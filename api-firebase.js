@@ -9,7 +9,7 @@ import {
   setDoc, updateDoc, deleteDoc, collection, query, where, onSnapshot, serverTimestamp, writeBatch, waitForPendingWrites,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { FIREBASE, DOMINIO } from './config.js';
-import { partir, gruposFotos, resumen, errTxt, consolidar, nombreBodegas, diaClave } from './comun.js';
+import { tiempoDe, partir, gruposFotos, resumen, errTxt, consolidar, nombreBodegas, diaClave } from './comun.js';
 
 export const demo = false;
 const app = initializeApp(FIREBASE);
@@ -160,18 +160,25 @@ export async function cargarFotos(id, nf) {
 export function watchMarcas(id, cb, err) {
   return onSnapshot(sub(id, 'marcas'), s => {
     const M = {};
-    s.forEach(d => { const x = d.data(); if (x.m && Object.keys(x.m).length) M[d.id] = x.m; });
-    cb(M, { cache: s.metadata.fromCache, pend: s.metadata.hasPendingWrites });
+    const T = [];
+    s.forEach(d => { const x = d.data(); if (x.m && Object.keys(x.m).length) { M[d.id] = x.m; const t = x.t && x.t.toMillis ? x.t.toMillis() : 0; if (t) T.push(t); } });
+    cb(M, { cache: s.metadata.fromCache, pend: s.metadata.hasPendingWrites, tiempos: T });
   }, e => err && err(errTxt(e)));
 }
 // Guarda cambios de marcas {renglón: {U,B,N}} y el resumen de avance (sin señal se guardan en el teléfono y se suben solos).
-export function marcar(id, cambios, res) {
+export function marcar(id, cambios, res, tm) {
   const b = writeBatch(db);
   for (const [i, m] of Object.entries(cambios)) b.set(doc(db, 'listas', id, 'marcas', String(i)), { m, t: serverTimestamp(), por: ME.uid, pn: ME.nombre });
-  if (res) b.update(lista(id), { res, ult: serverTimestamp(), ultPor: ME.nombre });
+  if (res) b.update(lista(id), { res, ult: serverTimestamp(), ultPor: ME.nombre, ...(tm ? { t0: tm.t0, t1: tm.t1, act: tm.act } : {}) });
   return b.commit().catch(e => { throw new Error(errTxt(e)); });
 }
 export const sincronizado = () => waitForPendingWrites(db);
+// Listas empezadas antes de medir el tiempo: el encargado calcula inicio y tiempo activo con la hora de las marcas.
+export async function rellenarTiempo(id) {
+  const s = await getDocs(sub(id, 'marcas')), T = [];
+  s.forEach(d => { const x = d.data(); if (x.m && Object.keys(x.m).length && x.t && x.t.toMillis) T.push(x.t.toMillis()); });
+  const tm = tiempoDe(T); if (tm) await updateDoc(lista(id), tm);
+}
 
 // ---- Terminar listas y bodegas pendientes ----
 // Al terminar, la lista pasa directo a Finalizadas (solo para ver). Si tiene piezas en Bodega queda "por consolidar".
