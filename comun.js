@@ -104,3 +104,49 @@ export function errTxt(e) {
   };
   return M[c] || (e && e.message) || 'Algo salió mal.';
 }
+
+// ---- Bodegas pendientes ----
+// Junta las piezas marcadas como Bodega de varias listas terminadas en una lista nueva (mismo formato que las listas de
+// Devoluciones TC). fuentes: [{meta, D, M, im}] con M = marcas {renglón: {U,B,N}}. Cada renglón lleva una columna ORIGEN
+// (lista · persona) y PIEZAS = piezas en bodega.
+export function consolidar(fuentes, nombre) {
+  const nm = s => String(s ?? '').trim().toLowerCase();
+  const cols = [];
+  const add = c => { if (!cols.some(x => nm(x) === nm(c))) cols.push(c); };
+  fuentes.forEach(f => (f.D.c || []).forEach(c => { if (nm(c) !== 'piezas' && nm(c) !== 'origen') add(c); }));
+  if (!cols.length) cols.push('ID');
+  cols.push('ORIGEN', 'PIEZAS');
+  const conL = fuentes.every(f => Array.isArray(f.D.l) && f.D.l.length === (f.D.r || []).length);
+  const conCv = fuentes.every(f => Array.isArray(f.D.cv) && f.D.cv.length === (f.D.r || []).length);
+  const D = { t: 'BODEGAS PENDIENTES', key: nombre, b: nombre, c: cols, r: [], f: [], s: [], u: [], im: {}, d: new Date().toISOString() };
+  if (conL) D.l = [];
+  if (conCv) { D.cv = []; const f0 = fuentes.find(f => f.D.cvf); if (f0) D.cvf = f0.D.cvf; }
+  let piezas = 0;
+  const usadas = [];
+  for (const f of fuentes) {
+    const src = f.D, M = f.M || {}, im = f.im || {};
+    const ix = c => (src.c || []).findIndex(x => nm(x) === nm(c));
+    const origen = `${f.meta.mov || f.meta.titulo || 'Lista'} · ${f.meta.asignadoNombre || ''}`.replace(/ · $/, '');
+    let n = 0;
+    (src.r || []).forEach((row, i) => {
+      const b = Number((M[i] || M[String(i)] || {}).B) || 0;
+      if (b <= 0) return;
+      n++; piezas += b;
+      D.r.push(cols.map(c => (nm(c) === 'origen' ? origen : nm(c) === 'piezas' ? String(Math.round(b * 100) / 100) : (ix(c) >= 0 ? String(row[ix(c)] ?? '') : ''))));
+      D.f.push(src.f ? src.f[i] : 1); D.s.push(src.s ? src.s[i] || '' : ''); D.u.push(src.u ? src.u[i] || '' : '');
+      if (conL) D.l.push(src.l[i] || []);
+      if (conCv) D.cv.push(src.cv[i] || '');
+      const id = String(row[0] ?? '');
+      const claves = [id, id.length > 4 && /[a-z]/i.test(id.slice(-2)) ? id.slice(0, -2) : '', ...String(src.s ? src.s[i] || '' : '').split(',')];
+      claves.forEach(k => { k = String(k).trim(); if (k && im[k]) D.im[k] = im[k]; });
+    });
+    usadas.push({ id: f.meta.id, n });
+  }
+  return { D, piezas: Math.round(piezas * 100) / 100, ids: D.r.length, usadas };
+}
+// Nombre del día: BODEGAS PENDIENTES dd/mm/aaaa (y #2, #3… si ya hay otras ese día)
+export function nombreBodegas(n, fecha = new Date()) {
+  const p2 = x => String(x).padStart(2, '0');
+  return `BODEGAS PENDIENTES ${p2(fecha.getDate())}/${p2(fecha.getMonth() + 1)}/${fecha.getFullYear()}` + (n > 1 ? ` #${n}` : '');
+}
+export const diaClave = (fecha = new Date()) => fecha.getFullYear() + '-' + String(fecha.getMonth() + 1).padStart(2, '0') + '-' + String(fecha.getDate()).padStart(2, '0');
