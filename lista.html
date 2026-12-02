@@ -99,7 +99,7 @@ main{max-width:1400px;margin:0 auto;padding:6px 10px 30px}
 .ab b{display:block;font:700 31px/1 var(--lab);letter-spacing:.02em;margin-top:2px}
 .ab small.cp{font:700 10.5px/1.08 var(--lab);letter-spacing:.04em;opacity:.95;-webkit-line-clamp:3;overflow-wrap:anywhere}
 .ab small.cp+b{font-size:25px;margin-top:1px}
-.ab.tx b{font-size:14.5px;line-height:1.12;letter-spacing:.03em;margin:0;overflow-wrap:break-word}
+.ab.tx{padding-left:8px}.ab.tx b{font-size:clamp(10px,3.1vw,14.5px);line-height:1.12;letter-spacing:.01em;margin:0;overflow-wrap:break-word;word-break:normal;hyphens:none}
 .ab.no{background:var(--hd);color:var(--mu)}
 .lc{padding:5px 5px 6px 10px;border-left:1px solid var(--bd2);min-width:0;display:flex;flex-direction:column}
 .lc small{display:block;font-size:11px;color:var(--mu);line-height:1.2}
@@ -651,7 +651,7 @@ const warn=i=>F[i]===2?`<div class="wr sb">Sustituto de: ${esc(SID[i]||'—')}</
 // etiqueta de ubicación: pasillo, cara, tramo y nivel, en el orden en que se camina
 function strip(L,more){
   const A=aisleOf(L[0]),cells=[['Cara',L[1]],['Tramo',L[2]],['Nivel',L[3]]].filter(x=>x[1]);
-  const blk=A.n?`<div class="ab"><small${A.t?' class="cp"':''}>${esc(A.t||'Pasillo')}</small><b>${esc(A.n)}</b></div>`:(A.t?`<div class="ab tx"><b>${esc(A.t)}</b></div>`:'<div class="ab no"><small>Sin pasillo</small></div>');
+  const blk=A.n?`<div class="ab"><small${A.t?' class="cp"':''}>${esc(A.t||'Pasillo')}</small><b>${esc(A.n)}</b></div>`:(A.t?`<div class="ab tx"><b>${esc(String(A.t).replace(/^PASILLO\s+PRINCIPAL$/i,'P. PRINCIPAL'))}</b></div>`:'<div class="ab no"><small>Sin pasillo</small></div>');
   return `<div class="st" style="grid-template-columns:minmax(62px,20%) repeat(${Math.max(1,cells.length)},minmax(0,1fr))${more?' auto':''}">${blk}${cells.map(x=>`<div class="lc"><small>${x[0]}</small><b class="v${vsz(x[1])}">${eo(x[1])}</b></div>`).join('')}`+
     (more?`<div class="lm" title="${more} ${pl(more,'ubicación','ubicaciones')} más"><b>+${more}</b><small>más</small></div>`:'')+`</div>`;
 }
