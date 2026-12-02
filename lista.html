@@ -464,8 +464,8 @@ td.bx button[data-k=B][aria-pressed=true]{color:#2a2200}
 button[aria-pressed=true]{--hole:var(--c)}
 </style>
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon-192.png">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.svg">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <style>
 /* ---- dentro de la app ---- */
@@ -924,7 +924,7 @@ $('dst').addEventListener('click',e=>{
   if(n){if(n.dataset.go==='')back();else{if(!NAV.includes(+n.dataset.go))NAV=ALL;NDIR=1;location.replace('#'+n.dataset.go)}return}
   const b=e.target.closest('button[data-k]');if(b&&cur>=0)mark(cur,b.dataset.k,b.dataset.a||'all')});
 // foto del artículo: viene incluida en la lista (funciona sin internet); si no, se abre la del portal por internet
-const IMGS=D.im||{};
+const IMGS=window.__IMGS||D.im||{};
 const IMGU=id=>'https://webservices.priceshoes.com/proxy/fsw/imgs/medium/articulo/'+encodeURIComponent(id)+'.jpg';
 $('blocks').addEventListener('click',e=>{
   const b=e.target.closest('.imgb');if(!b)return;
