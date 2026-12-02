@@ -1,0 +1,14 @@
+/* Colores que cada persona elige en Mi perfil. Azul es el de siempre (sin cambios).
+   Ubicado / Bodega / No ubicado no cambian nunca. */
+:root[data-tema=rosa]{--ink:#7A1747;--blk:#B42A6E;--ac:#B42A6E;--pen:#B42A6E}
+:root[data-tema=morado]{--ink:#35166E;--blk:#5B2BAE;--ac:#5B2BAE;--pen:#5B2BAE}
+:root[data-tema=turquesa]{--ink:#0B4A52;--blk:#0E7480;--ac:#0E7480;--pen:#0E7480}
+:root[data-tema=grafito]{--ink:#1F2733;--blk:#2E3A4B;--ac:#3C4A5E;--pen:#3C4A5E}
+:root[data-tema=cafe]{--ink:#4A2C17;--blk:#6B4226;--ac:#8A5530;--pen:#8A5530}
+@media(prefers-color-scheme:dark){
+:root[data-tema=rosa]{--ink:#FAD3E6;--blk:#8E2257;--ac:#F59AC6;--pen:#F59AC6}
+:root[data-tema=morado]{--ink:#E3D8FB;--blk:#4A2596;--ac:#B9A0F5;--pen:#B9A0F5}
+:root[data-tema=turquesa]{--ink:#CDF1F4;--blk:#0E5F69;--ac:#6FD3DE;--pen:#6FD3DE}
+:root[data-tema=grafito]{--ink:#E5E9EF;--blk:#3A4658;--ac:#AAB6C8;--pen:#AAB6C8}
+:root[data-tema=cafe]{--ink:#F2E2D3;--blk:#5C3820;--ac:#DDB48F;--pen:#DDB48F}
+}
