@@ -216,3 +216,22 @@ a.pp.lk2{text-decoration:none;color:inherit}
 .tmp{display:flex;flex-wrap:wrap;gap:2px 14px;margin:-4px 0 10px;padding:7px 10px;border-radius:10px;background:var(--hd);font-size:14px;color:var(--tx)}
 .tmp small{color:var(--mu);font-size:13px}
 .tmp b{font-weight:700;white-space:nowrap}
+
+/* foto de perfil y Mi perfil */
+.av{display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;border-radius:50%;object-fit:cover;background:var(--blk);color:#fff;font-weight:700;letter-spacing:.02em;font-family:var(--txt)}
+img.av{background:var(--hd)}
+.me{display:flex;align-items:center;gap:8px;text-decoration:none;color:inherit;padding:4px 8px 4px 4px;border-radius:24px;min-width:0}
+.me:hover{background:var(--hd)}
+.grupo>header{align-items:center}
+.avb{position:relative;border:0;background:none;padding:0;border-radius:50%;flex:0 0 auto;line-height:0}
+.avb .cam{position:absolute;right:-2px;bottom:-2px;width:20px;height:20px;border-radius:50%;background:var(--card);border:1.5px solid var(--bd);color:var(--ink);font:700 15px/17px var(--txt);text-align:center}
+.avb.big .cam{width:30px;height:30px;font-size:22px;line-height:26px}
+.perf{display:flex;align-items:center;gap:18px;margin:20px 0 26px;background:var(--card);border:1px solid var(--bd2);border-radius:14px;padding:16px}
+.perf b{display:block;font-size:19px}
+.perf small{display:block;color:var(--mu);font-size:14px;margin:2px 0 10px}
+.h2s{margin-top:6px}
+.temas{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin-top:14px}
+.tema{display:flex;align-items:center;gap:10px;min-height:52px;padding:0 14px;border-radius:12px;border:1.5px solid var(--bd);background:var(--card);font-weight:650;text-align:left}
+.tema i{width:24px;height:24px;border-radius:50%;flex:0 0 auto}
+.tema[aria-checked=true]{border-color:var(--ink);box-shadow:0 0 0 2px var(--ink) inset}
+label.btn{cursor:pointer}
