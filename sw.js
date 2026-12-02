@@ -1,7 +1,7 @@
 // Guarda la página en el teléfono para que abra sin señal. Las marcas las guarda Firestore por su cuenta.
-const V = 'tc-v9';
+const V = 'tc-v10';
 const APP = ['./', './index.html', './lista.html', './app.js', './lista.js', './api.js', './api-firebase.js', './api-demo.js',
-  './comun.js', './config.js', './app.css', './modo.js', './fuentes.css', './logo.svg', './icon.svg', './manifest.webmanifest'];
+  './comun.js', './config.js', './app.css', './modo.js', './escaner.js', './fuentes.css', './logo.svg', './icono.svg', './manifest.webmanifest'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(V).then(c => c.addAll(APP)).then(() => self.skipWaiting()));
@@ -25,4 +25,14 @@ self.addEventListener('fetch', e => {
       const c = r.clone(); caches.open(V).then(x => x.put(e.request, c)); return r;
     })));
   }
+});
+
+// Al tocar un aviso (lista nueva, lista sin avance) se abre o se trae al frente la app.
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const url = (e.notification.data && e.notification.data.url) || './';
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => {
+    for (const c of cs) if ('focus' in c) { c.navigate && c.navigate(url).catch(() => {}); return c.focus(); }
+    return self.clients.openWindow(url);
+  }));
 });
