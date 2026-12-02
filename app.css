@@ -211,3 +211,8 @@ a.pp.lk2{text-decoration:none;color:inherit}
   .tabs{flex-wrap:wrap;gap:0 2px;overflow:visible}
   .tabs a{flex:1 1 auto;text-align:center;padding:9px 8px 10px;font-size:15px}
 }
+
+/* tiempo de trabajo (panel del encargado) */
+.tmp{display:flex;flex-wrap:wrap;gap:2px 14px;margin:-4px 0 10px;padding:7px 10px;border-radius:10px;background:var(--hd);font-size:14px;color:var(--tx)}
+.tmp small{color:var(--mu);font-size:13px}
+.tmp b{font-weight:700;white-space:nowrap}
