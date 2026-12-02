@@ -1,0 +1,139 @@
+// Modo de prueba: mismas funciones que api-firebase.js, con datos de ejemplo guardados en este navegador.
+// Las pestañas abiertas se avisan entre sí, así se puede probar "en vivo" (encargado en una, persona en otra).
+import { resumen, canon } from './comun.js';
+
+export const demo = true;
+const K = 'tcdemo:v2';
+let ch = null;
+try { ch = 'BroadcastChannel' in self ? new BroadcastChannel('tcdemo') : null; } catch (e) {}
+const subs = new Set();
+let DB = null, ME = null, SES = null;
+const espera = (t = 120) => new Promise(r => setTimeout(r, t));
+const uid = () => Math.random().toString(36).slice(2, 10);
+const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+const ssGet = k => { try { return sessionStorage.getItem(k); } catch (e) { return SES; } };
+const ssSet = (k, v) => { SES = v; try { if (v == null) sessionStorage.removeItem(k); else sessionStorage.setItem(k, v); } catch (e) {} };
+
+async function base() {
+  if (DB) return DB;
+  try { DB = JSON.parse(lsGet(K) || 'null'); } catch (e) {}
+  if (!DB) {
+    DB = await (await fetch('./demo-datos.json')).json();
+    const t = Date.now(), m = x => (x == null ? null : t - x * 60000);
+    for (const l of Object.values(DB.listas)) {
+      l.ult = m(l.ultMin); l.creada = m(l.creadaMin); delete l.ultMin; delete l.creadaMin;
+      for (const x of Object.values(l.marcas)) { x.t = m(x.tMin); delete x.tMin; }
+    }
+    guardar();
+  }
+  return DB;
+}
+function guardar() {
+  lsSet(K, JSON.stringify(DB));
+  if (ch) ch.postMessage(1);
+  avisar();
+}
+function avisar() { subs.forEach(f => { try { f(); } catch (e) { console.error(e); } }); }
+if (ch) ch.onmessage = () => { try { DB = JSON.parse(lsGet(K) || 'null') || DB; } catch (e) {} avisar(); };
+function watch(calc, cb) {
+  let last = null;
+  const f = () => { const v = calc(); const c = canon(v); if (c !== last) { last = c; cb(v); } };
+  subs.add(f); base().then(() => setTimeout(f, 80));
+  return () => subs.delete(f);
+}
+const meta = l => { const { D, im, marcas, ...m } = l; return m; };
+
+export const yo = () => ME;
+export function onAuth(cb) {
+  const run = async () => {
+    await base();
+    const id = ssGet('tcdemo:uid');
+    if (id && DB.jefes[id]) ME = { uid: id, usuario: DB.jefes[id].usuario, nombre: DB.jefes[id].nombre, jefe: true, activo: true };
+    else if (id && DB.usuarios[id]) ME = { uid: id, usuario: DB.usuarios[id].usuario, nombre: DB.usuarios[id].nombre, jefe: false, activo: DB.usuarios[id].activo };
+    else ME = null;
+    cb(ME);
+  };
+  addEventListener('tcdemo-auth', run); run();
+  return () => removeEventListener('tcdemo-auth', run);
+}
+export async function login(usuario, clave) {
+  await base(); await espera(300);
+  const u = String(usuario).trim().toLowerCase();
+  const all = [...Object.entries(DB.jefes), ...Object.entries(DB.usuarios)];
+  const hit = all.find(([, x]) => x.usuario === u && x.clave === clave);
+  if (!hit) throw new Error('Usuario o contraseña incorrectos.');
+  ssSet('tcdemo:uid', hit[0]);
+  dispatchEvent(new Event('tcdemo-auth'));
+}
+export async function logout() { ssSet('tcdemo:uid', null); dispatchEvent(new Event('tcdemo-auth')); }
+export async function cambiarClave(actual, nueva) {
+  await base(); await espera();
+  const x = DB.jefes[ME.uid] || DB.usuarios[ME.uid];
+  if (x.clave !== actual) throw new Error('Usuario o contraseña incorrectos.');
+  if (nueva.length < 6) throw new Error('La contraseña debe tener al menos 6 caracteres.');
+  x.clave = nueva; guardar();
+}
+
+export function watchUsuarios(cb) {
+  return watch(() => Object.entries(DB.usuarios).map(([uid, x]) => ({ uid, nombre: x.nombre, usuario: x.usuario, activo: x.activo })), cb);
+}
+export async function crearUsuario({ nombre, usuario, clave }) {
+  await base(); await espera(400);
+  const u = String(usuario).trim().toLowerCase();
+  if (!/^[a-z0-9._-]+$/.test(u)) throw new Error('Ese nombre de usuario no es válido. Usa letras, números o punto, sin espacios.');
+  if ([...Object.values(DB.usuarios), ...Object.values(DB.jefes)].some(x => x.usuario === u)) throw new Error('Ese usuario ya existe. Elige otro nombre de usuario.');
+  if (String(clave).length < 6) throw new Error('La contraseña debe tener al menos 6 caracteres.');
+  const id = 'u' + uid();
+  DB.usuarios[id] = { nombre: nombre.trim(), usuario: u, clave, activo: true };
+  guardar(); return id;
+}
+export async function activarUsuario(id, activo) { await base(); DB.usuarios[id].activo = activo; guardar(); }
+
+export function watchListas(cb) {
+  return watch(() => Object.entries(DB.listas).filter(([, l]) => l.estado === 'activa').map(([id, l]) => ({ id, ...meta(l) })), cb);
+}
+export async function listasArchivadas() {
+  await base(); await espera();
+  return Object.entries(DB.listas).filter(([, l]) => l.estado === 'archivada').map(([id, l]) => ({ id, ...meta(l) }));
+}
+export function watchMisListas(cb) {
+  return watch(() => Object.entries(DB.listas).filter(([, l]) => l.estado === 'activa' && l.asignado === ME.uid).map(([id, l]) => ({ id, ...meta(l) })), v => cb(v, {}));
+}
+export function watchLista(id, cb) { return watch(() => (DB.listas[id] ? { id, ...meta(DB.listas[id]) } : null), cb); }
+
+export async function crearLista(D, persona, avance) {
+  await base();
+  const { im, ...resto } = D;
+  for (let k = 1; k <= 3; k++) { await espera(250); if (avance) avance(k, 3); }
+  const id = 'l' + uid();
+  DB.listas[id] = {
+    titulo: D.t || 'DEVOLUCIÓN', mov: D.b || '', key: D.key || '', fecha: D.d || '', ids: resto.r.length,
+    res: resumen(resto, {}), nfotos: Object.keys(im || {}).length, np: 1, nf: 1,
+    asignado: persona.uid, asignadoNombre: persona.nombre, estado: 'activa', creada: Date.now(), creadaPor: ME.nombre,
+    ult: null, ultPor: '', D: resto, im: {}, marcas: {},
+  };
+  guardar(); return id;
+}
+export async function reasignar(id, persona) { await base(); Object.assign(DB.listas[id], { asignado: persona.uid, asignadoNombre: persona.nombre }); guardar(); }
+export async function archivar(id) { await base(); await espera(); Object.assign(DB.listas[id], { estado: 'archivada', archivada: Date.now(), nf: 0, nfotos: 0, im: {} }); guardar(); }
+export async function reactivar(id) { await base(); DB.listas[id].estado = 'activa'; guardar(); }
+export async function borrarLista(id) { await base(); await espera(); delete DB.listas[id]; guardar(); }
+
+export async function cargarLista(id) {
+  await base(); await espera(200);
+  const l = DB.listas[id];
+  if (!l || (!ME.jefe && l.asignado !== ME.uid)) throw new Error('Esta lista ya no existe o no está asignada a ti.');
+  return { meta: { id, ...meta(l) }, D: { ...JSON.parse(JSON.stringify(l.D)), im: { ...(l.im || {}) } } };
+}
+export function watchMarcas(id, cb) {
+  return watch(() => { const l = DB.listas[id], M = {}; if (l) for (const [i, x] of Object.entries(l.marcas)) if (Object.keys(x.m).length) M[i] = x.m; return M; }, M => cb(M, {}));
+}
+export async function marcar(id, cambios, res) {
+  await base();
+  const l = DB.listas[id]; if (!l) throw new Error('Esta lista ya no existe.');
+  for (const [i, m] of Object.entries(cambios)) l.marcas[i] = { m, t: Date.now(), pn: ME.nombre };
+  if (res) Object.assign(l, { res, ult: Date.now(), ultPor: ME.nombre });
+  guardar();
+}
+export const sincronizado = () => espera(250);
