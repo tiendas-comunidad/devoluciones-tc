@@ -1,6 +1,6 @@
 // Modo de prueba: mismas funciones que api-firebase.js, con datos de ejemplo guardados en este navegador.
 // Las pestañas abiertas se avisan entre sí, así se puede probar "en vivo" (encargado en una, persona en otra).
-import { resumen, canon, consolidar, nombreBodegas, diaClave } from './comun.js';
+import { tiempoDe, resumen, canon, consolidar, nombreBodegas, diaClave } from './comun.js';
 
 export const demo = true;
 const K = 'tcdemo:v2';
@@ -128,16 +128,20 @@ export async function cargarLista(id) {
 }
 export async function cargarFotos(id) { await base(); return { ...((DB.listas[id] || {}).im || {}) }; }
 export function watchMarcas(id, cb) {
-  return watch(() => { const l = DB.listas[id], M = {}; if (l) for (const [i, x] of Object.entries(l.marcas)) if (Object.keys(x.m).length) M[i] = x.m; return M; }, M => cb(M, {}));
+  return watch(() => { const l = DB.listas[id], M = {}; if (l) for (const [i, x] of Object.entries(l.marcas)) if (Object.keys(x.m).length) M[i] = x.m; return M; }, M => { const l = DB.listas[id]; cb(M, { tiempos: l ? Object.values(l.marcas).filter(x => Object.keys(x.m).length && x.t).map(x => x.t) : [] }); });
 }
-export async function marcar(id, cambios, res) {
+export async function marcar(id, cambios, res, tm) {
   await base();
   const l = DB.listas[id]; if (!l) throw new Error('Esta lista ya no existe.');
   for (const [i, m] of Object.entries(cambios)) l.marcas[i] = { m, t: Date.now(), pn: ME.nombre };
-  if (res) Object.assign(l, { res, ult: Date.now(), ultPor: ME.nombre });
+  if (res) Object.assign(l, { res, ult: Date.now(), ultPor: ME.nombre, ...(tm ? { t0: tm.t0, t1: tm.t1, act: tm.act } : {}) });
   guardar();
 }
 export const sincronizado = () => espera(250);
+export async function rellenarTiempo(id) {
+  await base(); const l = DB.listas[id]; if (!l) return;
+  const tm = tiempoDe(Object.values(l.marcas).filter(x => Object.keys(x.m).length).map(x => x.t)); if (tm) { Object.assign(l, tm); guardar(); }
+}
 
 // ---- Terminar listas y bodegas pendientes ----
 const conEstado = (...E) => Object.entries(DB.listas).filter(([, l]) => E.includes(l.estado)).map(([id, l]) => ({ id, ...meta(l) }));
