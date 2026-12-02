@@ -1,0 +1,389 @@
+// Página principal: entrar, "Mis listas" (cada persona), tablero en vivo, personas y recibir listas (encargado).
+import { api, DEMO } from './api.js';
+import { esc, nf, pl, hace, fechaCorta, ms, leerListaHTML, validarLista } from './comun.js';
+
+const $ = id => document.getElementById(id);
+const main = $('main');
+const dq = DEMO ? '&demo=1' : '';
+let ME, LISTAS = null, USU = null, ERR = '', stop = [], vista = '', instalar = null;
+const RECIB = [];            // listas recibidas, esperando a quién mandarlas
+const vistos = new Set();    // ids de envíos del artefacto ya recibidos
+
+const IC = {
+  buscar: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  ok: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  sub: '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>',
+  ver: '<path d="M4 6h16M4 12h16M4 18h10"/>',
+};
+const ic = (k, z = 20) => `<svg class="ic" width="${z}" height="${z}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k]}</svg>`;
+
+// ---------- utilidades de pantalla ----------
+let tT = 0;
+function toast(m) { const t = $('toast'); t.textContent = m; t.hidden = false; clearTimeout(tT); tT = setTimeout(() => { t.hidden = true; }, 3500); }
+let raf = 0;
+const pintar = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; render(); }); };
+const ruta = () => location.hash.slice(1).split('=')[0];
+const titulo = l => l.mov || l.titulo || 'Lista';
+const enLinea = () => navigator.onLine !== false;
+function barra(r) {
+  const t = r && r.tot ? r.tot : 0, w = x => (t ? Math.min(100, (x / t) * 100) : 0);
+  return `<div class="barra" role="img" aria-label="Ubicado ${r?.U || 0}, Bodega ${r?.B || 0}, No ubicado ${r?.N || 0}, faltan ${r?.pend || 0} de ${t} piezas">` +
+    `<i class="u" style="width:${w(r?.U || 0)}%"></i><i class="b" style="width:${w(r?.B || 0)}%"></i><i class="n" style="width:${w(r?.N || 0)}%"></i></div>`;
+}
+const falta = r => (r && r.pend > 0 ? `<span class="fal">Faltan <b>${nf(r.pend)}</b> ${pl(r.pend, 'pieza', 'piezas')}</span>` : `<span class="ok">${ic('ok', 18)}</span><span class="ok">Completa</span>`);
+const linkLista = id => `lista.html?id=${encodeURIComponent(id)}${dq}`;
+const vivo = l => ms(l.ult) && Date.now() - ms(l.ult) < 10 * 60000;
+
+// ---------- sesión ----------
+api.onAuth(me => {
+  stop.forEach(f => f()); stop = []; LISTAS = null; USU = null; ERR = ''; vista = '';
+  ME = me;
+  if (me) {
+    const sig = new URLSearchParams(location.search).get('next');
+    if (sig && /^lista\.html\?id=[\w-]+/.test(sig)) { location.replace(sig + (DEMO && !/demo=/.test(sig) ? dq : '')); return; }
+    if (me.jefe) {
+      stop.push(api.watchListas((v, e) => { if (v) LISTAS = v; else ERR = e; pintar(); }));
+      stop.push(api.watchUsuarios((v, e) => { if (v) USU = v; else ERR = e; pintar(); }));
+    } else if (me.activo) {
+      stop.push(api.watchMisListas((v, e) => { if (v) LISTAS = v; else ERR = e; pintar(); }));
+    }
+  }
+  pintar();
+});
+addEventListener('hashchange', pintar);
+addEventListener('online', red); addEventListener('offline', red);
+function red() { $('net').hidden = enLinea(); }
+red();
+setInterval(() => { if (vista === 'tablero' || vista === 'mias') pintar(); }, 30000);
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); instalar = e; pintar(); });
+
+// ---------- dibujar ----------
+function render() {
+  $('demo').hidden = !DEMO;
+  if (ME === undefined) return;
+  if (!ME) { $('top').hidden = true; return ver('login', vLogin); }
+  top();
+  if (!ME.jefe && !ME.activo) return ver('inactivo', vInactivo);
+  const r = ruta();
+  if (r === 'clave') return ver('clave', vClave);
+  if (ME.jefe) {
+    if (r === 'personas') return ver('personas', vPersonas, dPersonas);
+    if (r === 'recibir') return ver('recibir', vRecibir, dRecibir);
+    if (r === 'archivadas') return ver('archivadas', vArchivadas);
+    return ver('tablero', vTablero, dTablero);
+  }
+  return ver('mias', vMias, dMias);
+}
+// Arma la página una vez (esqueleto) y en cada cambio solo actualiza los datos, para no borrar lo que se escribe.
+function ver(k, esqueleto, datos) {
+  if (vista !== k) { vista = k; main.innerHTML = ''; esqueleto(); window.scrollTo(0, 0); }
+  if (datos) datos();
+}
+function top() {
+  const t = $('top'); t.hidden = false;
+  const r = ruta() || 'tablero';
+  const tab = (h, l) => `<a href="#${h === 'tablero' ? '' : h}"${r === h ? ' aria-current="page"' : ''}>${l}</a>`;
+  const html = `<div class="tr"><a class="brand" href="#" aria-label="Inicio"><img src="logo.svg" alt=""><span class="bn"><span>TIENDAS</span><span>COMUNIDAD</span></span></a>` +
+    `<div class="who"><span class="nm">${esc(ME.nombre)}</span><a class="lk" href="#clave">Contraseña</a><button class="lk" type="button" id="salir">Salir</button></div></div>` +
+    (ME.jefe ? `<nav class="tabs" aria-label="Secciones">${tab('tablero', 'Tablero')}${tab('recibir', 'Recibir lista')}${tab('personas', 'Personas')}</nav>` : '');
+  if (t.dataset.h !== html) { t.innerHTML = html; t.dataset.h = html; $('salir').onclick = salir; }
+}
+async function salir() {
+  if (RECIB.some(x => x.estado === 'nueva') && !confirm('Tienes listas recibidas sin mandar. ¿Salir de todos modos?')) return;
+  await api.logout();
+}
+const errBox = () => (ERR ? `<div class="aviso err" role="alert">${esc(ERR)}</div>` : '');
+
+// ---------- entrar ----------
+function vLogin() {
+  main.innerHTML = `<section class="login">
+    <div class="lg"><img src="logo.svg" alt=""><span class="bn"><span>TIENDAS</span><span>COMUNIDAD</span></span></div>
+    <h1>Devoluciones</h1>
+    <p class="sub">Entra con el usuario y la contraseña que te dio el encargado.</p>
+    <form id="fl" novalidate>
+      <label class="f">Usuario<input id="lu" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>
+      <label class="f">Contraseña<input id="lc" name="password" type="password" autocomplete="current-password" required></label>
+      <p class="err" id="le" role="alert"></p>
+      <button class="btn pri big" id="lb">Entrar</button>
+    </form>
+    <p class="nota">¿Olvidaste tu contraseña? Pídele al encargado un usuario nuevo.</p>
+    ${DEMO ? '<div class="pista">Modo de prueba. Usuarios: <b>encargado</b>, <b>juan</b> y <b>ana</b>; contraseña <b>123456</b>.</div>' : ''}
+  </section>`;
+  $('fl').onsubmit = async e => {
+    e.preventDefault();
+    const u = $('lu').value.trim(), c = $('lc').value;
+    if (!u || !c) { $('le').textContent = 'Escribe tu usuario y tu contraseña.'; return; }
+    $('lb').disabled = true; $('lb').textContent = 'Entrando…'; $('le').textContent = '';
+    try { await api.login(u, c); } catch (err) { $('le').textContent = err.message; $('lb').disabled = false; $('lb').textContent = 'Entrar'; }
+  };
+}
+function vInactivo() {
+  main.innerHTML = `<section class="wrap narrow"><h1>Usuario desactivado</h1><p class="sub">Tu usuario no tiene listas activas. Habla con el encargado.</p></section>`;
+}
+
+// ---------- mis listas (cada persona) ----------
+function vMias() {
+  main.innerHTML = `<section class="wrap">${errBox()}<h1>Mis listas</h1><p class="sub">Hola, ${esc(ME.nombre.split(' ')[0])}. Aquí aparecen las listas que te manda el encargado.</p>
+    <div class="srch">${ic('buscar', 18)}<input id="bq" type="search" placeholder="Buscar por nombre o movimiento" aria-label="Buscar lista" autocomplete="off"></div>
+    <div id="mias" class="grid"></div><div id="inst"></div></section>`;
+  $('bq').oninput = dMias;
+}
+function dMias() {
+  const box = $('mias'); if (!box) return;
+  if (!LISTAS) { box.innerHTML = '<div class="cargando"><span class="spin"></span>Cargando tus listas…</div>'; return; }
+  const q = ($('bq').value || '').trim().toLowerCase();
+  const L = LISTAS.filter(l => !q || [l.mov, l.titulo, l.key].some(x => String(x || '').toLowerCase().includes(q)))
+    .sort((a, b) => (ms(b.creada) || 0) - (ms(a.creada) || 0));
+  box.innerHTML = L.length ? L.map(l => `<a class="li" href="${linkLista(l.id)}">
+      <div class="lt"><b>${esc(titulo(l))}</b><span class="fe">${esc(fechaCorta(l.fecha))}</span></div>
+      <div class="ln">${nf(l.ids)} ${pl(l.ids, 'ID', 'IDs')} · ${nf(l.res?.tot)} ${pl(l.res?.tot, 'pieza', 'piezas')}${l.nfotos ? ' · con fotos' : ''}</div>
+      ${barra(l.res)}<div class="est">${falta(l.res)}</div></a>`).join('')
+    : `<div class="vacio"><b>${q ? 'Ninguna lista coincide.' : 'No tienes listas por ahora.'}</b>${q ? 'Prueba con otro nombre o movimiento.' : 'Cuando el encargado te mande una, aparece aquí sola.'}</div>`;
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) && !navigator.standalone;
+  $('inst').innerHTML = instalar ? `<p class="mas"><button class="btn" id="ins" type="button">Instalar en el celular</button></p>`
+    : (ios ? '<p class="nota mas">Para tenerla como app en el iPhone: botón Compartir → Agregar a inicio.</p>' : '');
+  if (instalar) $('ins').onclick = async () => { instalar.prompt(); await instalar.userChoice; instalar = null; pintar(); };
+}
+
+// ---------- tablero (encargado) ----------
+function vTablero() {
+  main.innerHTML = `<section class="wrap"><div id="terr"></div>
+    <div class="thead"><div><h1>Tablero</h1><p class="sub">El avance se actualiza solo mientras cada persona marca.</p></div>
+      <div class="acc"><a class="btn pri" href="#recibir">${ic('sub', 18)}Recibir lista</a></div></div>
+    <div id="stats" class="stats"></div><div id="grupos" class="grupos"></div>
+    <p class="mas"><a href="#archivadas">Ver listas archivadas</a></p></section>`;
+  $('grupos').onclick = e => { const b = e.target.closest('[data-mas]'); if (b) menuLista(b.dataset.mas); };
+}
+function dTablero() {
+  $('terr').innerHTML = errBox();
+  if (!LISTAS) { $('grupos').innerHTML = '<div class="cargando"><span class="spin"></span>Cargando listas…</div>'; return; }
+  const pend = LISTAS.reduce((s, l) => s + (l.res?.pend || 0), 0);
+  const ahora = new Set(LISTAS.filter(vivo).map(l => l.asignado)).size;
+  $('stats').innerHTML = `<div><b>${nf(LISTAS.length)}</b><span>${pl(LISTAS.length, 'lista activa', 'listas activas')}</span></div>` +
+    `<div><b>${nf(pend)}</b><span>${pl(pend, 'pieza por revisar', 'piezas por revisar')}</span></div>` +
+    `<div class="${ahora ? 'vivo' : ''}"><b>${ahora}</b><span>${pl(ahora, 'persona marcando ahora', 'personas marcando ahora')}</span></div>`;
+  if (!LISTAS.length) {
+    $('grupos').innerHTML = `<div class="vacio"><b>No hay listas activas.</b>Genera una lista en Devoluciones TC y usa el botón Enviar, o súbela en <a href="#recibir">Recibir lista</a>.</div>`;
+    return;
+  }
+  const G = new Map();
+  LISTAS.forEach(l => { const k = l.asignado || ''; if (!G.has(k)) G.set(k, []); G.get(k).push(l); });
+  const nombre = uid => (USU || []).find(u => u.uid === uid)?.nombre;
+  const grupos = [...G.entries()].map(([uid, ls]) => ({ uid, ls, n: nombre(uid) || ls[0].asignadoNombre || 'Sin asignar', u: Math.max(0, ...ls.map(l => ms(l.ult))) }))
+    .sort((a, b) => b.u - a.u || a.n.localeCompare(b.n));
+  $('grupos').innerHTML = grupos.map(g => {
+    const on = Date.now() - g.u < 10 * 60000;
+    return `<section class="grupo"><header><h2>${esc(g.n)}</h2><span class="act${on ? ' on' : ''}">${on ? 'Marcando ahora' : g.u ? 'Última marca ' + hace(g.u) : 'Sin marcas todavía'}</span></header>
+      <div class="grid">${g.ls.sort((a, b) => (ms(b.creada) || 0) - (ms(a.creada) || 0)).map(cartaJefe).join('')}</div></section>`;
+  }).join('');
+}
+function cartaJefe(l) {
+  const r = l.res || {};
+  return `<article class="li">
+    <div class="lt"><b>${esc(titulo(l))}</b><span class="fe">${esc(fechaCorta(l.fecha))}</span></div>
+    <div class="ln">${nf(l.ids)} ${pl(l.ids, 'ID', 'IDs')} · ${nf(r.tot)} ${pl(r.tot, 'pieza', 'piezas')}${l.nfotos ? ' · con fotos' : ''}</div>
+    ${barra(r)}
+    <div class="cifras"><span class="u"><i></i>Ubicado <b>${nf(r.U)}</b></span><span class="b"><i></i>Bodega <b>${nf(r.B)}</b></span><span class="n"><i></i>No ubicado <b>${nf(r.N)}</b></span></div>
+    <div class="est">${falta(r)}<span class="ul">${ms(l.ult) ? `${esc(l.ultPor || '')} marcó ${hace(ms(l.ult))}` : 'Sin marcas todavía'}</span></div>
+    <div class="bts"><a class="btn sm" href="${linkLista(l.id)}">${ic('ver', 18)}Ver lista</a><button class="btn sm" type="button" data-mas="${esc(l.id)}">Más opciones</button></div>
+  </article>`;
+}
+function menuLista(id) {
+  const l = (LISTAS || []).find(x => x.id === id); if (!l) return;
+  const per = (USU || []).filter(u => u.activo && u.uid !== l.asignado).sort((a, b) => a.nombre.localeCompare(b.nombre));
+  const d = $('dlg');
+  d.innerHTML = `<div class="dh"><h2>${esc(titulo(l))}</h2><p class="sub">Asignada a ${esc(l.asignadoNombre || '—')}</p></div><div class="db">
+    <div class="q">Pasarla a otra persona</div>
+    <div class="chips">${per.length ? per.map(u => `<button class="chip" type="button" data-re="${esc(u.uid)}">${esc(u.nombre)}</button>`).join('') : '<span class="nota">No hay otras personas activas.</span>'}</div>
+    <div class="sep"></div>
+    <div class="acc"><button class="btn" type="button" id="arch">Archivar</button><button class="btn dan" type="button" id="borr">Borrar</button></div>
+    <p class="nota">Archivar la quita del celular de ${esc((l.asignadoNombre || 'la persona').split(' ')[0])} y del tablero; las marcas se guardan, las fotos se borran para ahorrar espacio.</p>
+    <div class="sep"></div><button class="btn" type="button" id="cer" style="width:100%">Cerrar</button></div>`;
+  d.showModal();
+  $('cer').onclick = () => d.close();
+  d.querySelectorAll('[data-re]').forEach(b => b.onclick = async () => {
+    const u = per.find(x => x.uid === b.dataset.re); d.close();
+    try { await api.reasignar(id, { uid: u.uid, nombre: u.nombre }); toast(`Lista pasada a ${u.nombre}.`); } catch (e) { toast(e.message); }
+  });
+  $('arch').onclick = async () => { d.close(); try { await api.archivar(id); toast('Lista archivada.'); } catch (e) { toast(e.message); } };
+  $('borr').onclick = () => {
+    $('borr').outerHTML = `<button class="btn dan pri" type="button" id="borr2">Sí, borrar todo</button>`;
+    $('borr2').onclick = async () => { d.close(); try { await api.borrarLista(id); toast('Lista borrada.'); } catch (e) { toast(e.message); } };
+  };
+}
+
+// ---------- archivadas ----------
+function vArchivadas() {
+  main.innerHTML = `<section class="wrap narrow"><h1>Listas archivadas</h1><p class="sub">Ya no aparecen en los celulares. Puedes regresarlas o borrarlas.</p><div id="arl" class="pl" style="margin-top:18px"><div class="cargando"><span class="spin"></span>Cargando…</div></div></section>`;
+  const cargar = async () => {
+    try {
+      const L = (await api.listasArchivadas()).sort((a, b) => (ms(b.archivada) || 0) - (ms(a.archivada) || 0));
+      $('arl').innerHTML = L.length ? L.map(l => `<div class="pp"><div class="pn"><b>${esc(titulo(l))}</b><small>${esc(l.asignadoNombre || '')} · ${nf(l.ids)} IDs · ${l.res?.pend ? `faltaron ${nf(l.res.pend)} pz` : 'completa'}</small></div>
+        <button class="btn sm" type="button" data-re="${esc(l.id)}">Regresar</button><button class="btn sm dan" type="button" data-bo="${esc(l.id)}">Borrar</button></div>`).join('')
+        : '<div class="vacio"><b>No hay listas archivadas.</b></div>';
+    } catch (e) { $('arl').innerHTML = `<div class="aviso err">${esc(e.message)}</div>`; }
+  };
+  $('arl').onclick = async e => {
+    const r = e.target.closest('[data-re]'), b = e.target.closest('[data-bo]');
+    try {
+      if (r) { await api.reactivar(r.dataset.re); toast('La lista regresó al tablero (sin fotos).'); cargar(); }
+      if (b) { if (b.dataset.ok !== '1') { b.dataset.ok = '1'; b.textContent = 'Sí, borrar'; return; } await api.borrarLista(b.dataset.bo); toast('Lista borrada.'); cargar(); }
+    } catch (err) { toast(err.message); }
+  };
+  cargar();
+}
+
+// ---------- personas (encargado) ----------
+function vPersonas() {
+  main.innerHTML = `<section class="wrap narrow"><div id="perr"></div><h1>Personas</h1><p class="sub">Cada persona entra con su usuario y solo ve las listas que le mandas.</p>
+    <form class="alta" id="fa" novalidate><h2>Agregar persona</h2>
+      <div class="row"><label class="f">Nombre<input id="an" autocomplete="off" placeholder="Juan Pérez"></label>
+      <label class="f">Usuario<input id="au" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="juan"></label>
+      <label class="f">Contraseña<input id="ac" autocomplete="new-password" placeholder="Mínimo 6 caracteres"></label></div>
+      <p class="err" id="ae" role="alert"></p><p><button class="btn pri" id="ab">Agregar persona</button></p></form>
+    <div id="pl" class="pl"></div>
+    <p class="nota mas">Si alguien olvida su contraseña, créale un usuario nuevo, pásale sus listas y desactiva el anterior.</p></section>`;
+  $('an').oninput = () => { if (!$('au').dataset.toc) $('au').value = sugerir($('an').value); };
+  $('au').oninput = () => { $('au').dataset.toc = '1'; };
+  $('fa').onsubmit = async e => {
+    e.preventDefault();
+    const nombre = $('an').value.trim(), usuario = $('au').value.trim().toLowerCase(), clave = $('ac').value;
+    if (!nombre || !usuario || !clave) { $('ae').textContent = 'Llena nombre, usuario y contraseña.'; return; }
+    if (!/^[a-z0-9._-]+$/.test(usuario)) { $('ae').textContent = 'El usuario solo lleva letras sin acento, números o punto, sin espacios.'; return; }
+    if (clave.length < 6) { $('ae').textContent = 'La contraseña debe tener al menos 6 caracteres.'; return; }
+    $('ab').disabled = true; $('ab').textContent = 'Agregando…'; $('ae').textContent = '';
+    try {
+      await api.crearUsuario({ nombre, usuario, clave });
+      toast(`Listo: ${nombre} entra con el usuario «${usuario}».`);
+      $('fa').reset(); delete $('au').dataset.toc;
+    } catch (err) { $('ae').textContent = err.message; }
+    $('ab').disabled = false; $('ab').textContent = 'Agregar persona';
+  };
+  $('pl').onclick = async e => {
+    const b = e.target.closest('[data-on]'); if (!b) return;
+    b.disabled = true;
+    try { await api.activarUsuario(b.dataset.on, b.dataset.v === '1'); } catch (err) { toast(err.message); b.disabled = false; }
+  };
+}
+const sugerir = n => n.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim().split(/\s+/).slice(0, 2).join('.').replace(/[^a-z0-9.]/g, '');
+function dPersonas() {
+  $('perr').innerHTML = errBox();
+  if (!USU) { $('pl').innerHTML = '<div class="cargando"><span class="spin"></span>Cargando…</div>'; return; }
+  const n = uid => (LISTAS || []).filter(l => l.asignado === uid).length;
+  const P = [...USU].sort((a, b) => (b.activo - a.activo) || a.nombre.localeCompare(b.nombre));
+  $('pl').innerHTML = P.length ? P.map(u => `<div class="pp${u.activo ? '' : ' off'}"><div class="pn"><b>${esc(u.nombre)}</b><small>Usuario: ${esc(u.usuario)} · ${n(u.uid)} ${pl(n(u.uid), 'lista activa', 'listas activas')}${u.activo ? '' : ' · desactivado'}</small></div>
+      <button class="btn sm${u.activo ? ' dan' : ''}" type="button" data-on="${esc(u.uid)}" data-v="${u.activo ? 0 : 1}">${u.activo ? 'Desactivar' : 'Activar'}</button></div>`).join('')
+    : '<div class="vacio"><b>Todavía no hay personas.</b>Agrega a quienes van a llenar listas.</div>';
+}
+
+// ---------- recibir listas (encargado) ----------
+function vRecibir() {
+  main.innerHTML = `<section class="wrap narrow"><h1>Recibir lista</h1>
+    <p class="sub" id="rmsg">En Devoluciones TC usa el botón <b>Enviar a la app</b> y la lista llega aquí. También puedes subir el HTML de una lista que ya descargaste.</p>
+    <div id="rl"></div>
+    <label class="drop" id="drop"><input type="file" id="rf" accept=".html,.htm,text/html" multiple hidden>${ic('sub', 26)}<b>Subir lista (HTML)</b><span>o arrástrala aquí</span></label></section>`;
+  const f = $('rf'), d = $('drop');
+  f.onchange = () => { leerArchivos(f.files); f.value = ''; };
+  d.ondragover = e => { e.preventDefault(); d.classList.add('sobre'); };
+  d.ondragleave = () => d.classList.remove('sobre');
+  d.ondrop = e => { e.preventDefault(); d.classList.remove('sobre'); leerArchivos(e.dataTransfer.files); };
+  $('rl').onclick = e => {
+    const c = e.target.closest('[data-pa]'); if (c) { const it = RECIB.find(x => x.k === c.dataset.k); if (it && it.estado !== 'enviando') { it.para = c.dataset.pa; dRecibir(); } return; }
+    const s = e.target.closest('[data-env]'); if (s) enviar(RECIB.find(x => x.k === s.dataset.env));
+    const q = e.target.closest('[data-qu]'); if (q) { const i = RECIB.findIndex(x => x.k === q.dataset.qu); if (i >= 0) RECIB.splice(i, 1); dRecibir(); }
+  };
+  escucharArtefacto();
+  leerHash();
+}
+async function leerArchivos(files) {
+  for (const file of files) {
+    try { agregar(leerListaHTML(await file.text()), file.name); }
+    catch (e) { toast(`${file.name}: ${e.message}`); }
+  }
+}
+let kk = 0;
+function agregar(D, origen, id) {
+  validarLista(D);
+  if (id) { if (vistos.has(id)) return; vistos.add(id); }
+  RECIB.unshift({ k: 'r' + (++kk), D, origen, id, estado: 'nueva', para: '', nfo: Object.keys(D.im || {}).length });
+  if (ruta() !== 'recibir') location.hash = 'recibir';
+  pintar();
+}
+function dRecibir() {
+  const box = $('rl'); if (!box) return;
+  const P = (USU || []).filter(u => u.activo).sort((a, b) => a.nombre.localeCompare(b.nombre));
+  const tot = D => { let t = 0; const qi = D.c.findIndex(c => String(c).trim().toLowerCase() === 'piezas'); D.r.forEach(r => { t += qi >= 0 ? parseFloat(r[qi]) || 0 : 1; }); return Math.round(t * 100) / 100; };
+  box.innerHTML = RECIB.map(it => {
+    const D = it.D, nfo = it.nfo, p = P.find(u => u.uid === it.para);
+    const cab = `<div class="lt"><b>${esc(D.b || D.t || 'Lista')}</b><span class="fe">${esc(fechaCorta(D.d))}</span></div>
+      <div class="ln">${nf(D.r.length)} ${pl(D.r.length, 'ID', 'IDs')} · ${nf(tot(D))} piezas · ${nfo ? `${nf(nfo)} fotos` : 'sin fotos'} · ${it.origen === 'artefacto' ? 'desde Devoluciones TC' : esc(it.origen)}</div>`;
+    if (it.estado === 'enviada') return `<div class="rc">${cab}<div class="okc">${ic('ok', 22)}<span>Enviada a ${esc(it.a)}. Ya le aparece en su celular.</span></div>
+      <div class="bts"><a class="btn sm" href="#">Ver en el tablero</a><button class="btn sm" type="button" data-qu="${it.k}">Quitar de aquí</button></div></div>`;
+    if (it.estado === 'enviando') return `<div class="rc">${cab}<div class="prg"><i style="width:${Math.round((it.av || 0) * 100)}%"></i></div><p class="nota">Mandando a ${esc(p?.nombre || '')}…</p></div>`;
+    return `<div class="rc">${cab}<div class="q">¿A quién se la mandas?</div>
+      <div class="chips">${P.length ? P.map(u => `<button class="chip" type="button" data-k="${it.k}" data-pa="${esc(u.uid)}" aria-pressed="${u.uid === it.para}">${esc(u.nombre)}</button>`).join('') : '<span class="nota">Primero agrega personas en <a href="#personas">Personas</a>.</span>'}</div>
+      ${it.estado === 'error' ? `<p class="err">${esc(it.msg)}</p>` : ''}
+      <button class="btn pri big" type="button" data-env="${it.k}"${p ? '' : ' disabled'}>${p ? `Enviar a ${esc(p.nombre)}` : 'Elige a quién'}</button>
+      <p style="margin:10px 0 0"><button class="lk" type="button" data-qu="${it.k}">Descartar</button></p></div>`;
+  }).join('');
+  $('rmsg').hidden = RECIB.length > 0 && !RECIB.every(x => x.estado === 'enviada');
+}
+async function enviar(it) {
+  if (!it) return;
+  const p = (USU || []).find(u => u.uid === it.para); if (!p) return;
+  if (!enLinea()) { toast('Sin internet: conéctate para mandar la lista.'); return; }
+  it.estado = 'enviando'; it.av = 0; dRecibir();
+  try {
+    await api.crearLista(it.D, { uid: p.uid, nombre: p.nombre }, (n, t) => { it.av = n / t; dRecibir(); });
+    it.estado = 'enviada'; it.a = p.nombre; it.D = { ...it.D, im: {} };
+    if (it.origen === 'artefacto' && window.opener) { try { window.opener.postMessage({ t: 'tc-enviada', id: it.id, a: p.nombre }, '*'); } catch (e) {} }
+  } catch (e) { it.estado = 'error'; it.msg = e.message; }
+  dRecibir();
+}
+
+// Devoluciones TC abre esta página con #recibir y le pasa la lista por mensaje (window.postMessage).
+let escuchando = false;
+function escucharArtefacto() {
+  if (escuchando || !window.opener) return;
+  escuchando = true;
+  const ping = () => { try { window.opener.postMessage({ t: 'tc-listo', v: 1 }, '*'); } catch (e) {} };
+  ping(); const iv = setInterval(ping, 700); setTimeout(() => clearInterval(iv), 120000);
+  addEventListener('message', e => {
+    if (e.source !== window.opener) return;
+    const x = e.data || {};
+    if (x.t === 'tc-lista' && x.D) {
+      try { agregar(x.D, 'artefacto', x.id || ''); e.source.postMessage({ t: 'tc-ok', id: x.id }, '*'); } catch (err) { toast(err.message); }
+    }
+  });
+}
+// También acepta la lista en la dirección: #recibir=<datos comprimidos>
+async function leerHash() {
+  const h = location.hash.slice(1); if (!h.startsWith('recibir=')) return;
+  try {
+    const b = h.slice(8).replace(/-/g, '+').replace(/_/g, '/');
+    const bytes = Uint8Array.from(atob(b), c => c.charCodeAt(0));
+    const txt = await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+    const x = JSON.parse(txt);
+    history.replaceState(null, '', location.pathname + location.search + '#recibir');
+    agregar(x.D || x, 'artefacto', x.id || '');
+  } catch (e) { toast('No se pudo leer la lista que llegó en la dirección.'); }
+}
+
+// ---------- cambiar contraseña ----------
+function vClave() {
+  main.innerHTML = `<section class="wrap narrow"><h1>Cambiar contraseña</h1><form class="alta" id="fc" novalidate style="margin-top:18px">
+    <label class="f">Contraseña actual<input id="c0" type="password" autocomplete="current-password"></label>
+    <label class="f">Contraseña nueva<input id="c1" type="password" autocomplete="new-password" placeholder="Mínimo 6 caracteres"></label>
+    <label class="f">Repite la nueva<input id="c2" type="password" autocomplete="new-password"></label>
+    <p class="err" id="ce" role="alert"></p><p><button class="btn pri" id="cb">Guardar contraseña</button> <a class="lk" href="#">Cancelar</a></p></form></section>`;
+  $('fc').onsubmit = async e => {
+    e.preventDefault();
+    const a = $('c0').value, n = $('c1').value;
+    if (n.length < 6) { $('ce').textContent = 'La contraseña nueva debe tener al menos 6 caracteres.'; return; }
+    if (n !== $('c2').value) { $('ce').textContent = 'Las contraseñas nuevas no coinciden.'; return; }
+    $('cb').disabled = true;
+    try { await api.cambiarClave(a, n); toast('Contraseña cambiada.'); location.hash = ''; } catch (err) { $('ce').textContent = err.message; $('cb').disabled = false; }
+  };
+}
+
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js').catch(() => {});
