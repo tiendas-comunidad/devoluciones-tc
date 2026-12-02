@@ -32,17 +32,19 @@ export function onAuth(cb) {
     const k = 'tc:perfil:' + u.uid;
     let p = null;
     try { p = JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) {}
+    // Rápido: si el perfil ya está guardado en el teléfono, se usa de inmediato y se revisa en segundo plano.
+    if (p) { ME = { uid: u.uid, usuario, ...p }; cb(ME); }
+    let q = null;
     try {
       const j = await getDoc(doc(db, 'jefes', u.uid));
-      if (j.exists()) p = { jefe: true, nombre: j.data().nombre || usuario, activo: true };
+      if (j.exists()) q = { jefe: true, nombre: j.data().nombre || usuario, activo: true };
       else {
         const s = await getDoc(doc(db, 'usuarios', u.uid));
-        p = s.exists() ? { jefe: false, nombre: s.data().nombre || usuario, activo: s.data().activo !== false } : { jefe: false, nombre: usuario, activo: false };
+        q = s.exists() ? { jefe: false, nombre: s.data().nombre || usuario, activo: s.data().activo !== false } : { jefe: false, nombre: usuario, activo: false };
       }
-      try { localStorage.setItem(k, JSON.stringify(p)); } catch (e) {}
-    } catch (e) { if (!p) p = { jefe: false, nombre: usuario, activo: true }; }
-    ME = { uid: u.uid, usuario, ...p };
-    cb(ME);
+      try { localStorage.setItem(k, JSON.stringify(q)); } catch (e) {}
+    } catch (e) { if (!p) q = { jefe: false, nombre: usuario, activo: true }; }
+    if (q && JSON.stringify(q) !== JSON.stringify(p)) { ME = { uid: u.uid, usuario, ...q }; cb(ME); }
   });
 }
 export async function login(usuario, clave) {
@@ -132,24 +134,26 @@ export async function borrarLista(id) {
   try { for (const n of ['marcas', 'fotos', 'partes']) await borrarSub(id, n); await deleteDoc(lista(id)); } catch (e) { falla(e); }
 }
 
-// Abre una lista: datos (primero de lo guardado en el teléfono) y fotos.
+// Abre una lista: datos de la lista (las fotos se cargan aparte con cargarFotos, para mostrar la lista antes).
 export async function cargarLista(id) {
-  let ms;
-  try { ms = await getDoc(lista(id)); } catch (e) { falla(e); }
+  let ms, ps;
+  try { [ms, ps] = await Promise.all([getDoc(lista(id)), getDocs(sub(id, 'partes'))]); } catch (e) { falla(e); }
   if (!ms.exists()) throw new Error('Esta lista ya no existe o no está asignada a ti.');
   const meta = { id, ...ms.data() };
-  const leer = async (n, cuantos) => {
-    if (cuantos) { try { const s = await getDocsFromCache(sub(id, n)); if (s.size === cuantos) return s.docs; } catch (e) {} }
-    return (await getDocs(sub(id, n))).docs;
-  };
   let D;
-  try {
-    const ps = (await leer('partes', meta.np)).sort((a, b) => (a.id < b.id ? -1 : 1)).map(d => d.data().t).join('');
-    D = JSON.parse(ps);
-  } catch (e) { falla(e); }
+  try { D = JSON.parse(ps.docs.sort((a, b) => (a.id < b.id ? -1 : 1)).map(d => d.data().t).join('')); } catch (e) { falla(e); }
   D.im = {};
-  if (meta.nf) { try { (await leer('fotos', meta.nf)).forEach(d => (d.data().f || []).forEach(x => { D.im[x.i] = x.b; })); } catch (e) {} }
   return { meta, D };
+}
+// Fotos de una lista {id: base64}: primero lo guardado en el teléfono, si no, del servidor.
+export async function cargarFotos(id, nf) {
+  const im = {};
+  if (!nf) return im;
+  let docs = null;
+  try { const s = await getDocsFromCache(sub(id, 'fotos')); if (s.size === nf) docs = s.docs; } catch (e) {}
+  try { if (!docs) docs = (await getDocs(sub(id, 'fotos'))).docs; } catch (e) { return im; }
+  docs.forEach(d => (d.data().f || []).forEach(x => { im[x.i] = x.b; }));
+  return im;
 }
 
 // Marcas de una lista, en vivo: cb({renglón: {U,B,N}}, info)
