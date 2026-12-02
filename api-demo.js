@@ -49,8 +49,8 @@ export function onAuth(cb) {
   const run = async () => {
     await base();
     const id = ssGet('tcdemo:uid');
-    if (id && DB.jefes[id]) ME = { uid: id, usuario: DB.jefes[id].usuario, nombre: DB.jefes[id].nombre, jefe: true, activo: true };
-    else if (id && DB.usuarios[id]) ME = { uid: id, usuario: DB.usuarios[id].usuario, nombre: DB.usuarios[id].nombre, jefe: false, activo: DB.usuarios[id].activo };
+    if (id && DB.jefes[id]) ME = { uid: id, usuario: DB.jefes[id].usuario, nombre: DB.jefes[id].nombre, jefe: true, activo: true, color: DB.jefes[id].color || '', foto: DB.jefes[id].foto || '' };
+    else if (id && DB.usuarios[id]) ME = { uid: id, usuario: DB.usuarios[id].usuario, nombre: DB.usuarios[id].nombre, jefe: false, activo: DB.usuarios[id].activo, color: DB.usuarios[id].color || '', foto: DB.usuarios[id].foto || '' };
     else ME = null;
     cb(ME);
   };
@@ -67,6 +67,12 @@ export async function login(usuario, clave) {
   dispatchEvent(new Event('tcdemo-auth'));
 }
 export async function logout() { ssSet('tcdemo:uid', null); dispatchEvent(new Event('tcdemo-auth')); }
+export async function guardarPerfil(cambios) {
+  await base(); await espera();
+  const x = {}; if ('color' in cambios) x.color = cambios.color || ''; if ('foto' in cambios) x.foto = cambios.foto || '';
+  Object.assign(DB.jefes[ME.uid] || DB.usuarios[ME.uid], x); Object.assign(ME, x); guardar();
+}
+export async function fotoUsuario(uid, foto) { await base(); await espera(); DB.usuarios[uid].foto = foto || ''; guardar(); }
 export async function cambiarClave(actual, nueva) {
   await base(); await espera();
   const x = DB.jefes[ME.uid] || DB.usuarios[ME.uid];
@@ -76,7 +82,7 @@ export async function cambiarClave(actual, nueva) {
 }
 
 export function watchUsuarios(cb) {
-  return watch(() => Object.entries(DB.usuarios).map(([uid, x]) => ({ uid, nombre: x.nombre, usuario: x.usuario, activo: x.activo })), cb);
+  return watch(() => Object.entries(DB.usuarios).map(([uid, x]) => ({ uid, nombre: x.nombre, usuario: x.usuario, activo: x.activo, foto: x.foto || '' })), cb);
 }
 export async function crearUsuario({ nombre, usuario, clave }) {
   await base(); await espera(400);
