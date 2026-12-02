@@ -44,27 +44,32 @@ api.onAuth(async me => {
   document.body.classList.toggle('jefe', !!me.jefe);
   $('abl').textContent = me.jefe ? 'Tablero' : 'Mis listas';
   if (!lid) { falla('Falta el número de la lista.'); return; }
-  try {
-    const r = await api.cargarLista(lid);
-    D = r.D;
-    $('d').textContent = JSON.stringify(D);
-    $('aw').textContent = me.jefe ? `Asignada a ${r.meta.asignadoNombre || '—'}` : '';
-    document.title = (r.meta.mov || r.meta.titulo || 'Lista') + ' · Devoluciones TC';
-  } catch (e) { falla(e.message); return; }
-
+  // Marcas y datos se piden al mismo tiempo; la lista se muestra cuando llegan los dos.
+  let M0 = null, avisar = null;
+  const primeras = new Promise(r => { avisar = r; });
+  let meta = null;
   api.watchMarcas(lid, M => {
     const M2 = limpio(M);
-    if (!listo) {
-      listo = true; last = M2;
-      SY = { S: clon(M2), save: guardar, remoto: null };
-      try { window.__runLista(SY); } catch (e) { falla('Error al mostrar la lista: ' + e.message); return; }
-      $('carga').hidden = true;
-      estado(navigator.onLine === false ? 'off' : 'ok');
-      return;
-    }
+    if (!listo) { M0 = M2; avisar(); return; }
     // cambios que vienen de otro teléfono o del tablero
     if (canon(M2) !== canon(last)) { last = M2; if (SY.remoto) SY.remoto(clon(M2)); }
   }, err => { if (!listo) falla(err); else aviso(err); });
+  try {
+    const r = await api.cargarLista(lid);
+    D = r.D; meta = r.meta;
+    $('d').textContent = JSON.stringify(D);
+    $('aw').textContent = me.jefe ? `Asignada a ${meta.asignadoNombre || '—'}` : '';
+    document.title = (meta.mov || meta.titulo || 'Lista') + ' · Devoluciones TC';
+  } catch (e) { falla(e.message); return; }
+  await primeras;
+  listo = true; last = M0;
+  SY = { S: clon(M0), save: guardar, remoto: null };
+  window.__IMGS = {};
+  try { window.__runLista(SY); } catch (e) { falla('Error al mostrar la lista: ' + e.message); return; }
+  $('carga').hidden = true;
+  estado(navigator.onLine === false ? 'off' : 'ok');
+  // Las fotos llegan después, sin detener la lista.
+  if (meta.nfotos || meta.nf) api.cargarFotos(lid, meta.nf).then(im => Object.assign(window.__IMGS, im)).catch(() => {});
 
   api.watchLista(lid, m => {
     if (!m) aviso('Esta lista se borró.');
