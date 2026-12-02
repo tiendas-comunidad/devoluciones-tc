@@ -17,6 +17,10 @@ const IC = {
   sub: '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>',
   ver: '<path d="M4 6h16M4 12h16M4 18h10"/>',
 };
+const SOL = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>';
+const LUNA = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7z"/></svg>';
+const oscuro = () => (window.tcOscuro ? window.tcOscuro() : false);
+function cambiarModo(m) { if (window.tcModo) window.tcModo(m); top(); if (vista === 'perfil') { vista = ''; pintar(); } }
 const ic = (k, z = 20) => `<svg class="ic" width="${z}" height="${z}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k]}</svg>`;
 
 // ---------- utilidades de pantalla ----------
@@ -107,10 +111,10 @@ function top() {
   const tab = (h, l) => `<a href="#${h === 'tablero' ? '' : h}"${r === h || (h === 'finalizadas' && r === 'terminadas') ? ' aria-current="page"' : ''}>${l}</a>`;
   const nT = (TERM || []).filter(l => l.porConsolidar).length;
   const html = `<div class="tr"><a class="brand" href="#" aria-label="Inicio"><img src="logo.svg" alt=""><span class="bn"><span>TIENDAS</span><span>COMUNIDAD</span></span></a>` +
-    `<div class="who"><a class="me" href="#perfil" title="Mi perfil" aria-label="Mi perfil">${avatar(ME, 34)}<span class="nm">${esc(ME.nombre)}</span></a><button class="lk" type="button" id="salir">Salir</button></div></div>` +
+    `<div class="who"><a class="me" href="#perfil" title="Mi perfil" aria-label="Mi perfil">${avatar(ME, 34)}<span class="nm">${esc(ME.nombre)}</span></a><button class="lk mo" type="button" id="modo" title="${oscuro() ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}" aria-label="${oscuro() ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}">${oscuro() ? SOL : LUNA}</button><button class="lk" type="button" id="salir">Salir</button></div></div>` +
     (ME.jefe ? `<nav class="tabs" aria-label="Secciones">${tab('tablero', 'Gestión')}${tab('finalizadas', 'Finalizadas' + (nT ? ` <span class="cnt" title="Con bodegas por consolidar">${nT}</span>` : ''))}${tab('recibir', 'Asignar devolución')}${tab('personas', 'Colaboradores')}</nav>`
       : `<nav class="tabs" aria-label="Secciones">${tab('tablero', 'Mis listas')}${tab('finalizadas', 'Finalizadas')}</nav>`);
-  if (t.dataset.h !== html) { t.innerHTML = html; t.dataset.h = html; $('salir').onclick = salir; }
+  if (t.dataset.h !== html) { t.innerHTML = html; t.dataset.h = html; $('salir').onclick = salir; $('modo').onclick = () => cambiarModo(oscuro() ? 'claro' : 'oscuro'); }
 }
 async function salir() {
   if (RECIB.some(x => x.estado === 'nueva') && !confirm('Tienes listas recibidas sin mandar. ¿Salir de todos modos?')) return;
@@ -543,7 +547,11 @@ function vPerfil() {
         <button class="btn sm" type="button" id="pf2">${ME.foto ? 'Cambiar foto' : 'Poner foto'}</button></div></div>
       <h2 class="h2s">Color de la app</h2><p class="sub">Solo cambia en tu celular o computadora. Los colores de Ubicado, Bodega y No ubicado no cambian.</p>
       <div class="temas" role="radiogroup" aria-label="Color de la app">${TEMAS.map(([k, n, c]) => `<button type="button" role="radio" class="tema" data-t="${k}" aria-checked="${k === sel}"><i style="background:${c}"></i>${n}</button>`).join('')}</div>
+      <h2 class="h2s" style="margin-top:26px">Modo de pantalla</h2><p class="sub">Claro para el día, oscuro para la noche. Se guarda en este celular o computadora.</p>
+      <div class="temas modos" role="radiogroup" aria-label="Modo de pantalla">${[['claro', SOL + 'Claro'], ['oscuro', LUNA + 'Oscuro'], ['', '<span class="au" aria-hidden="true">A</span>Automático']].map(([k, n]) => `<button type="button" role="radio" class="tema" data-m="${k}" aria-checked="${(window.tcModo ? window.tcModo() : '') === k}">${n}</button>`).join('')}</div>
+      <p class="nota">Automático usa el mismo modo que tu celular.</p>
       <p class="mas"><a class="btn" href="#clave">Cambiar contraseña</a></p></section>`;
+    main.querySelector('.modos').onclick = e => { const b = e.target.closest('[data-m]'); if (b) cambiarModo(b.dataset.m); };
     const foto = () => elegirFoto(async url => { await api.guardarPerfil({ foto: url }); toast('Foto guardada.'); pinta(); top(); },
       ME.foto ? async () => { await api.guardarPerfil({ foto: '' }); toast('Foto quitada.'); pinta(); top(); } : null);
     $('pf').onclick = foto; $('pf2').onclick = foto;
