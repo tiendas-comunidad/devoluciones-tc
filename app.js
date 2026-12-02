@@ -8,7 +8,8 @@ const dq = DEMO ? '&demo=1' : '';
 let ME, LISTAS = null, USU = null, TERM = null, MIST = null, ERR = '', stop = [], vista = '', instalar = null;
 let CONS = null;   // consolidación en curso o recién hecha: {para, estado, av, msg, res}
 const RECIB = [];            // listas recibidas, esperando a quién mandarlas
-const vistos = new Set();    // ids de envíos del artefacto ya recibidos
+const vistos = new Set();
+const RELL = new Set();     // listas a las que ya se les calculó el inicio con sus marcas    // ids de envíos del artefacto ya recibidos
 
 const IC = {
   buscar: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
@@ -35,6 +36,18 @@ const falta = r => (r && r.pend > 0 ? `<span class="fal">Faltan <b>${nf(r.pend)}
 const linkLista = id => `lista.html?id=${encodeURIComponent(id)}${dq}`;
 const vivo = l => ms(l.ult) && Date.now() - ms(l.ult) < 10 * 60000;
 const deQuien = l => (l.origenes || []).filter(o => o.uid !== l.asignado).map(o => (o.nombre || '').split(' ')[0]).filter(Boolean);
+// Tiempo de trabajo de cada lista (solo en el panel del encargado)
+const dur = x => { const m = Math.round(Math.max(0, x) / 60000); if (m < 1) return 'menos de 1 min'; const h = Math.floor(m / 60); return h ? `${h} h ${String(m % 60).padStart(2, '0')} min` : `${m} min`; };
+const hora = t => { const d = new Date(t), hoy = new Date().toDateString() === d.toDateString();
+  return (hoy ? '' : d.toLocaleDateString('es-MX', { day: '2-digit', month: '2-digit' }) + ' ') + d.toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' }); };
+function tiempo(l, fin) {
+  const t0 = ms(l.t0), t1 = ms(l.t1) || t0, a = l.act || 0;
+  if (!t0) return fin ? '' : (l.res && l.res.pend === l.res.tot ? '<div class="tmp">Sin iniciar</div>' : '');
+  const it = (k, v) => `<span><small>${k}</small> <b>${v}</b></span>`;
+  return '<div class="tmp">' + (fin
+    ? it('Inicio', hora(t0)) + it('Fin', hora(t1)) + it('Total', dur(t1 - t0)) + it('Activo', dur(a))
+    : it('Inicio', hora(t0)) + it('Transcurrido', dur(Date.now() - t0)) + it('Activo', dur(a))) + '</div>';
+}
 const tagApoyo = l => (l.apoyo ? `<span class="tg apoyo">Apoyo${deQuien(l).length ? ' · bodegas de ' + esc(deQuien(l).join(', ')) : ''}</span>` : (l.tipo === 'bodegas' ? '<span class="tg bod">Bodegas</span>' : ''));
 
 // ---------- sesión ----------
@@ -59,7 +72,7 @@ addEventListener('hashchange', pintar);
 addEventListener('online', red); addEventListener('offline', red);
 function red() { $('net').hidden = enLinea(); }
 red();
-setInterval(() => { if (vista === 'tablero' || vista === 'mias') pintar(); }, 30000);
+setInterval(() => { if (vista === 'tablero' || vista === 'mias') pintar(); }, 30000);   // también actualiza "Transcurrido"
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); instalar = e; pintar(); });
 
 // ---------- dibujar ----------
@@ -173,6 +186,7 @@ function dTablero() {
   $('stats').innerHTML = `<div><b>${nf(LISTAS.length)}</b><span>${pl(LISTAS.length, 'lista activa', 'listas activas')}</span></div>` +
     `<div><b>${nf(pend)}</b><span>${pl(pend, 'pieza por revisar', 'piezas por revisar')}</span></div>` +
     `<div class="${ahora ? 'vivo' : ''}"><b>${ahora}</b><span>${pl(ahora, 'persona marcando ahora', 'personas marcando ahora')}</span></div>`;
+  LISTAS.forEach(l => { if (!l.t0 && l.res && l.res.pend < l.res.tot && !RELL.has(l.id)) { RELL.add(l.id); api.rellenarTiempo(l.id).catch(() => {}); } });
   if (!LISTAS.length) {
     $('grupos').innerHTML = `<div class="vacio"><b>No hay listas activas.</b>Genera una lista en Devoluciones TC y usa el botón Enviar, o súbela en <a href="#recibir">Asignar devolución</a>.</div>`;
     return;
@@ -193,7 +207,7 @@ function cartaJefe(l) {
   return `<article class="li">
     <div class="lt"><b>${esc(titulo(l))}</b><span class="fe">${esc(fechaCorta(l.fecha))}</span></div>${tagApoyo(l)}
     <div class="ln">${nf(l.ids)} ${pl(l.ids, 'ID', 'IDs')} · ${nf(r.tot)} ${pl(r.tot, 'pieza', 'piezas')}${l.nfotos ? ' · con fotos' : ''}</div>
-    ${barra(r)}
+    ${tiempo(l, false)}${barra(r)}
     <div class="cifras"><span class="u"><i></i>Ubicado <b>${nf(r.U)}</b></span><span class="b"><i></i>Bodega <b>${nf(r.B)}</b></span><span class="n"><i></i>No ubicado <b>${nf(r.N)}</b></span></div>
     <div class="est">${falta(r)}<span class="ul">${ms(l.ult) ? `${esc(l.ultPor || '')} marcó ${hace(ms(l.ult))}` : 'Sin marcas todavía'}</span></div>
     <div class="bts"><a class="btn sm" href="${linkLista(l.id)}">${ic('ver', 18)}Ver lista</a><button class="btn sm" type="button" data-mas="${esc(l.id)}">Más opciones</button></div>
@@ -301,7 +315,7 @@ function dFinalizadas() {
   box.innerHTML = T.length ? T.map(l => { const r = l.res || {}; return `<article class="li">
       <div class="lt"><b>${esc(titulo(l))}</b><span class="fe">${esc(fechaCorta(l.fecha))}</span></div>${tagApoyo(l)}${estadoB(l)}
       <div class="ln">${esc(l.asignadoNombre || '')} · terminó ${hace(ms(l.terminada)) || ''} · ${nf(r.tot)} ${pl(r.tot, 'pieza', 'piezas')}</div>
-      ${barra(r)}${cifrasDe(r)}
+      ${tiempo(l, true)}${barra(r)}${cifrasDe(r)}
       <div class="bts"><a class="btn sm" href="${linkLista(l.id)}">${ic('ver', 18)}Ver lista</a>${l.consolidada ? '' : `<button class="btn sm" type="button" data-reg="${esc(l.id)}">Regresar al celular</button>`}</div></article>`; }).join('')
     : '<div class="vacio"><b>Todavía no hay listas finalizadas.</b>Cuando un colaborador termine una lista, aparece aquí con su resultado.</div>';
 }
