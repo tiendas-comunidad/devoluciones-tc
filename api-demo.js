@@ -141,30 +141,27 @@ export const sincronizado = () => espera(250);
 
 // ---- Terminar listas y bodegas pendientes ----
 const conEstado = (...E) => Object.entries(DB.listas).filter(([, l]) => E.includes(l.estado)).map(([id, l]) => ({ id, ...meta(l) }));
-export function watchMisTerminadas(cb) { return watch(() => conEstado('terminada', 'finalizada').filter(l => l.asignado === ME.uid), cb); }
-export function watchTerminadas(cb) { return watch(() => conEstado('terminada'), cb); }
-export async function listasFinalizadas() { await base(); await espera(); return conEstado('finalizada'); }
+export function watchMisTerminadas(cb) { return watch(() => conEstado('finalizada').filter(l => l.asignado === ME.uid), cb); }
+export function watchTerminadas(cb) { return watch(() => conEstado('finalizada'), cb); }
 export async function terminarLista(id, res) {
   await base(); await espera(300);
   if (!res || res.pend > 0) throw new Error('Todavía faltan piezas por marcar.');
-  Object.assign(DB.listas[id], { estado: 'terminada', terminada: Date.now(), terminadaPor: ME.nombre, res, ult: Date.now(), ultPor: ME.nombre });
+  Object.assign(DB.listas[id], { estado: 'finalizada', terminada: Date.now(), terminadaPor: ME.nombre, porConsolidar: (res.B || 0) > 0, res, ult: Date.now(), ultPor: ME.nombre });
   guardar();
 }
-export async function regresarActiva(id) { await base(); DB.listas[id].estado = 'activa'; guardar(); }
+export async function regresarActiva(id) { await base(); Object.assign(DB.listas[id], { estado: 'activa', porConsolidar: false }); guardar(); }
 export async function consolidarBodegas(fuentes, persona, avance) {
   await base();
   if (avance) avance('Leyendo listas…', 0.3); await espera(300);
   const F = fuentes.map(l => { const x = DB.listas[l.id], M = {}; for (const [k, v] of Object.entries(x.marcas)) M[k] = v.m; return { meta: { id: l.id, ...meta(x) }, D: x.D, M, im: x.im || {} }; });
   const dia = diaClave(), n = Object.values(DB.listas).filter(l => l.tipo === 'bodegas' && l.dia === dia).length + 1;
   const nombre = nombreBodegas(n), r = consolidar(F, nombre);
-  if (!r.ids) throw new Error('Las listas terminadas no tienen piezas en Bodega.');
+  if (!r.ids) throw new Error('Las listas finalizadas no tienen piezas en Bodega.');
   const origenes = [...new Map(fuentes.map(l => [l.asignado, { uid: l.asignado, nombre: l.asignadoNombre || '' }])).values()];
   const apoyo = !origenes.some(o => o.uid === persona.uid);
   const id = await crearLista(r.D, persona, (k, t) => avance && avance('Creando ' + nombre + '…', 0.5 + 0.45 * k / t), { tipo: 'bodegas', dia, fuentes: fuentes.map(l => l.id), origenes, apoyo });
-  fuentes.forEach(l => Object.assign(DB.listas[l.id], { estado: 'finalizada', finalizada: Date.now(), consolidada: id, consolidadaNombre: nombre }));
+  fuentes.forEach(l => Object.assign(DB.listas[l.id], { porConsolidar: false, consolidada: id, consolidadaNombre: nombre, consolidadaEl: Date.now() }));
   guardar();
   if (avance) avance('Listo', 1);
   return { id, nombre, piezas: r.piezas, ids: r.ids, apoyo, origenes };
 }
-
-export async function finalizar(ids) { await base(); ids.forEach(id => Object.assign(DB.listas[id], { estado: 'finalizada', finalizada: Date.now() })); guardar(); }
