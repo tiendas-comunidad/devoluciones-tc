@@ -1,7 +1,7 @@
 // Guarda la página en el teléfono para que abra sin señal. Las marcas las guarda Firestore por su cuenta.
 const V = 'tc-v1';
 const APP = ['./', './index.html', './lista.html', './app.js', './lista.js', './api.js', './api-firebase.js', './api-demo.js',
-  './comun.js', './config.js', './app.css', './fuentes.css', './logo.svg', './icon.svg', './manifest.webmanifest'];
+  './comun.js', './config.js', './app.css', './fuentes.css', './logo.png', './icon-192.png', './icon-512.png', './manifest.webmanifest'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(V).then(c => c.addAll(APP)).then(() => self.skipWaiting()));
