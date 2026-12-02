@@ -126,6 +126,7 @@ export async function cargarLista(id) {
   if (!l || (!ME.jefe && l.asignado !== ME.uid)) throw new Error('Esta lista ya no existe o no está asignada a ti.');
   return { meta: { id, ...meta(l) }, D: { ...JSON.parse(JSON.stringify(l.D)), im: { ...(l.im || {}) } } };
 }
+export async function cargarFotos(id) { await base(); return { ...((DB.listas[id] || {}).im || {}) }; }
 export function watchMarcas(id, cb) {
   return watch(() => { const l = DB.listas[id], M = {}; if (l) for (const [i, x] of Object.entries(l.marcas)) if (Object.keys(x.m).length) M[i] = x.m; return M; }, M => cb(M, {}));
 }
