@@ -1,0 +1,53 @@
+// Escáner de código de barras con la cámara. escanear() abre la cámara y regresa el texto leído (o null si se cancela).
+// Usa el lector del navegador (Android/Chrome) y, si no existe (iPhone), una librería que se descarga la primera vez.
+let zx = null;
+const css = `.esc{position:fixed;inset:0;z-index:100;background:#000;display:flex;flex-direction:column}
+.esc video{flex:1;min-height:0;width:100%;object-fit:cover}
+.esc .mira{position:absolute;left:50%;top:42%;width:min(78vw,420px);height:min(34vw,180px);transform:translate(-50%,-50%);border-radius:18px;
+  box-shadow:0 0 0 100vmax rgba(0,0,0,.45);outline:3px solid rgba(255,255,255,.9)}
+.esc .mira::after{content:"";position:absolute;left:8%;right:8%;top:50%;height:2px;background:#ff3b3b;box-shadow:0 0 12px #ff3b3b;animation:escl 1.6s ease-in-out infinite}
+@keyframes escl{0%,100%{transform:translateY(-38px)}50%{transform:translateY(38px)}}
+.esc .pie{position:absolute;left:0;right:0;bottom:0;padding:18px 18px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px;align-items:center;
+  background:linear-gradient(transparent,rgba(0,0,0,.75) 35%);color:#fff;font:600 16px/1.35 system-ui,sans-serif;text-align:center}
+.esc .pie button{min-height:50px;padding:0 28px;border-radius:14px;border:0;background:#fff;color:#111;font:700 16px system-ui,sans-serif}
+.esc .msg{max-width:420px}`;
+
+async function lectorZX() {
+  if (!zx) zx = await import('https://cdn.jsdelivr.net/npm/@zxing/browser@0.1.5/+esm');
+  return new zx.BrowserMultiFormatReader();
+}
+
+export async function escanear(titulo = 'Apunta al código de barras') {
+  if (!document.getElementById('esc-css')) { const s = document.createElement('style'); s.id = 'esc-css'; s.textContent = css; document.head.appendChild(s); }
+  const box = document.createElement('div'); box.className = 'esc'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Escanear código');
+  box.innerHTML = `<video playsinline muted autoplay></video><div class="mira" aria-hidden="true"></div><div class="pie"><div class="msg">${titulo}</div><button type="button">Cancelar</button></div>`;
+  document.body.appendChild(box);
+  const video = box.querySelector('video'), msg = box.querySelector('.msg');
+  let stream = null, fin = false, ctl = null;
+  const cerrar = () => { fin = true; try { ctl && ctl.stop(); } catch (e) {} if (stream) stream.getTracks().forEach(t => t.stop()); box.remove(); };
+  return new Promise(async resolve => {
+    const listo = v => { if (fin) return; try { navigator.vibrate && navigator.vibrate(40); } catch (e) {} cerrar(); resolve(String(v).trim()); };
+    box.querySelector('button').onclick = () => { cerrar(); resolve(null); };
+    try {
+      if ('BarcodeDetector' in window) {
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } }, audio: false });
+        video.srcObject = stream; await video.play();
+        const det = new window.BarcodeDetector({ formats: ['code_128', 'code_39', 'ean_13', 'ean_8', 'upc_a', 'upc_e', 'itf', 'qr_code', 'codabar', 'data_matrix'] });
+        const tick = async () => {
+          if (fin) return;
+          try { const r = await det.detect(video); if (r && r.length) return listo(r[0].rawValue); } catch (e) {}
+          setTimeout(tick, 120);
+        };
+        tick();
+      } else {
+        msg.textContent = 'Preparando la cámara…';
+        const lector = await lectorZX(); if (fin) return;
+        msg.textContent = titulo;
+        ctl = await lector.decodeFromConstraints({ video: { facingMode: 'environment' } }, video, (res) => { if (res) listo(res.getText()); });
+      }
+    } catch (e) {
+      msg.textContent = e && e.name === 'NotAllowedError' ? 'La app no tiene permiso de usar la cámara. Actívalo en los permisos del navegador.' : 'No se pudo abrir la cámara.';
+    }
+  });
+}
+export const ICONO_ESCANER = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 8v8M10 8v8M13 8v8M16.5 8v8"/></svg>';
