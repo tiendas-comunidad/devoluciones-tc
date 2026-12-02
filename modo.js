@@ -1,10 +1,45 @@
-// Modo claro (sol) / oscuro (luna) / automático (como el celular), y el color de cada persona.
-// Se carga en <head> antes de pintar. Cambia las reglas "prefers-color-scheme: dark" de las hojas de estilo:
-// claro = nunca se usan, oscuro = siempre se usan, automático = como estaban.
+// Preferencias de pantalla de este aparato. Se carga en <head> de index.html y lista.html antes de pintar.
+// - Modo claro (sol) / oscuro (luna) / automático: cambia las reglas "prefers-color-scheme: dark" de las hojas de estilo
+//   (claro = nunca se usan, oscuro = siempre, automático = como estaban).
+// - Color de la app: nombre de la paleta o un color libre (#rrggbb). Se calculan tonos con buen contraste.
+// - Tamaño de letra (normal / g / mg) y vista compacta de las listas.
 (function () {
-  var orig = new WeakMap(), modo = '';
-  try { modo = localStorage.getItem('tc:modo') || ''; } catch (e) {}
-  try { var t = localStorage.getItem('tc:tema'); if (t) document.documentElement.dataset.tema = t; } catch (e) {}
+  var orig = new WeakMap(), de = document.documentElement;
+  var ls = function (k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
+  var ss = function (k, v) { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) {} };
+  var modo = ls('tc:modo');
+
+  // ---- colores ----
+  var PALETA = { azul: '', marino: '', cielo: '#1E88E5', indigo: '#3949AB', morado: '#5B2BAE', lavanda: '#8E6CC9', rosa: '#B42A6E',
+    cereza: '#C2185B', coral: '#E0573F', ambar: '#D99600', menta: '#1FA187', turquesa: '#0E7480', bosque: '#2E7D32', grafito: '#2E3A4B', cafe: '#6B4226' };
+  function rgb(h) { h = h.replace('#', ''); return [0, 2, 4].map(function (i) { return parseInt(h.substr(i, 2), 16); }); }
+  function hex(c) { return '#' + c.map(function (x) { return ('0' + Math.round(Math.max(0, Math.min(255, x))).toString(16)).slice(-2); }).join(''); }
+  function mix(a, b, t) { var x = rgb(a), y = rgb(b); return hex(x.map(function (v, i) { return v + (y[i] - v) * t; })); }
+  function lum(h) { return rgb(h).map(function (v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); })
+    .reduce(function (s, v, i) { return s + v * [0.2126, 0.7152, 0.0722][i]; }, 0); }
+  function con(a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+  function hasta(c, hacia, fondo, min) { for (var k = 0; k < 30 && con(c, fondo) < min; k++) c = mix(c, hacia, 0.08); return c; }
+  function tonos(c) {
+    var blk = hasta(c, '#000000', '#ffffff', 4.8), ink = hasta(mix(blk, '#000000', 0.3), '#000000', '#E8ECF2', 8);
+    var dk = hasta(mix(c, '#000000', 0.25), '#000000', '#ffffff', 4.8), dink = mix(c, '#ffffff', 0.8), dac = hasta(mix(c, '#ffffff', 0.4), '#ffffff', '#171C26', 5);
+    return ':root[data-tc]{--ink:' + ink + ';--blk:' + blk + ';--ac:' + blk + ';--pen:' + blk + '}' +
+      '@media (prefers-color-scheme: dark){:root[data-tc]{--ink:' + dink + ';--blk:' + dk + ';--ac:' + dac + ';--pen:' + dac + '}}';
+  }
+  var BASE = 'html[data-letra="g"]{zoom:1.12}html[data-letra="mg"]{zoom:1.25}' +
+    'html[data-vista="compacta"] .cd{margin-bottom:5px}html[data-vista="compacta"] .lc small,html[data-vista="compacta"] .r3{display:none}' +
+    'html[data-vista="compacta"] .lc b{font-size:19px}html[data-vista="compacta"] .cm{padding:4px 10px 5px}html[data-vista="compacta"] .id{font-size:20px}' +
+    'html[data-vista="compacta"] .r2{font-size:13px}html[data-vista="compacta"] .bt button{min-height:38px;font-size:13.5px}';
+  var st = document.createElement('style'); st.id = 'tc-pref'; (document.head || de).appendChild(st);
+  function colorDe(t) { return /^#[0-9a-f]{6}$/i.test(t) ? t : (PALETA[t] || ''); }
+  function ponTema(t) {
+    var c = colorDe(t);
+    if (c) { de.dataset.tc = '1'; de.dataset.tema = t; } else { delete de.dataset.tc; delete de.dataset.tema; }
+    st.textContent = BASE + (c ? tonos(c) : '');
+    var m = document.querySelector('meta[name=theme-color]');
+    if (m && m.content !== '#ffffff') m.content = c ? hasta(c, '#000000', '#ffffff', 4.8) : '#011B51';
+  }
+
+  // ---- claro / oscuro ----
   function recorrer(reglas) {
     for (var i = 0; i < reglas.length; i++) {
       var r = reglas[i];
@@ -16,22 +51,26 @@
   }
   function aplicar() {
     for (var i = 0; i < document.styleSheets.length; i++) { try { recorrer(document.styleSheets[i].cssRules); } catch (e) {} }
-    var de = document.documentElement;
     de.style.colorScheme = modo === 'oscuro' ? 'dark' : modo === 'claro' ? 'light' : '';
     if (modo) de.dataset.modo = modo; else delete de.dataset.modo;
   }
+  function pref(attr, v) { if (v) de.dataset[attr] = v; else delete de.dataset[attr]; }
+
+  window.tcPaleta = PALETA;
+  window.tcTema = function (t) { if (t === undefined) return ls('tc:tema'); t = colorDe(t) ? t : ''; ss('tc:tema', t); ponTema(t); aplicar(); return t; };
   window.tcModo = function (m) {
     if (m === undefined) return modo;
-    modo = m === 'claro' || m === 'oscuro' ? m : '';
-    try { if (modo) localStorage.setItem('tc:modo', modo); else localStorage.removeItem('tc:modo'); } catch (e) {}
-    aplicar();
-    return modo;
+    modo = m === 'claro' || m === 'oscuro' ? m : ''; ss('tc:modo', modo); aplicar(); return modo;
   };
-  // ¿Se ve oscuro ahora? (para el botón sol/luna)
   window.tcOscuro = function () { return modo ? modo === 'oscuro' : matchMedia('(prefers-color-scheme: dark)').matches; };
+  window.tcLetra = function (v) { if (v === undefined) return ls('tc:letra'); v = v === 'g' || v === 'mg' ? v : ''; ss('tc:letra', v); pref('letra', v); return v; };
+  window.tcVista = function (v) { if (v === undefined) return ls('tc:vista'); v = v === 'compacta' ? v : ''; ss('tc:vista', v); pref('vista', v); return v; };
+  window.tcVibrar = function (v) { if (v === undefined) return ls('tc:vibrar') !== 'no'; ss('tc:vibrar', v ? '' : 'no'); return !!v; };
+
+  ponTema(ls('tc:tema')); pref('letra', ls('tc:letra')); pref('vista', ls('tc:vista'));
   aplicar();
   document.addEventListener('DOMContentLoaded', aplicar);
   addEventListener('load', aplicar);
-  var ls = document.querySelectorAll('link[rel=stylesheet]');
-  for (var j = 0; j < ls.length; j++) ls[j].addEventListener('load', aplicar);
+  var lk = document.querySelectorAll('link[rel=stylesheet]');
+  for (var j = 0; j < lk.length; j++) lk[j].addEventListener('load', aplicar);
 })();
