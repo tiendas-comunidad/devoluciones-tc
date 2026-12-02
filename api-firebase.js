@@ -116,7 +116,7 @@ export async function crearLista(D, persona, avance, extra) {
     for (let k = 0; k < partes.length; k++) { await setDoc(doc(ref, 'partes', String(k).padStart(3, '0')), { t: partes[k] }); paso(); }
     for (let k = 0; k < fotos.length; k++) { await setDoc(doc(ref, 'fotos', String(k).padStart(3, '0')), { f: fotos[k] }); paso(); }
     await setDoc(ref, {
-      titulo: D.t || 'DEVOLUCIÓN', mov: D.b || '', key: D.key || '', fecha: D.d || '', ids: resto.r.length,
+      titulo: D.t || 'DEVOLUCIÓN', mov: D.b || '', key: D.key || '', fecha: D.d || '', ids: resto.r.length, idx: resto.r.map(r => String(r[0] ?? '').trim()),
       res: resumen(resto, {}), nfotos: Object.keys(im || {}).length, np: partes.length, nf: fotos.length,
       asignado: persona.uid, asignadoNombre: persona.nombre, estado: 'activa',
       creada: serverTimestamp(), creadaPor: ME.nombre, ult: null, ultPor: '', ...(extra || {}),
@@ -244,4 +244,30 @@ export async function consolidarBodegas(fuentes, persona, avance) {
     paso('Listo', 1);
     return { id, nombre, piezas: r.piezas, ids: r.ids, apoyo, origenes };
   } catch (e) { throw new Error(e && e.message ? e.message : errTxt(e)); }
+}
+
+// ---- Reportes y búsqueda (encargado) ----
+export async function todasListas() {   // todas: activas, finalizadas y archivadas (sin renglones)
+  try { return docsDe(await getDocs(collection(db, 'listas'))); } catch (e) { falla(e); }
+}
+// Listas viejas sin índice de IDs: se arma leyendo sus renglones (una sola vez por lista).
+export async function indexar(id) {
+  const ps = (await getDocs(sub(id, 'partes'))).docs.sort((a, b) => (a.id < b.id ? -1 : 1)).map(d => d.data().t).join('');
+  const D = JSON.parse(ps), idx = (D.r || []).map(r => String(r[0] ?? '').trim());
+  await updateDoc(lista(id), { idx });
+  return idx;
+}
+// Busca un ID en todas las listas: [{l: lista, filas: [{i, m, pn, t}]}]
+export async function buscarID(q) {
+  q = String(q).trim(); if (!q) return [];
+  let L;
+  try { L = docsDe(await getDocs(query(collection(db, 'listas'), where('idx', 'array-contains', q)))); } catch (e) { falla(e); }
+  const out = [];
+  for (const l of L) {
+    const filas = [];
+    (l.idx || []).forEach((x, i) => { if (x === q) filas.push(i); });
+    const F = await Promise.all(filas.map(async i => { try { const d = await getDoc(doc(db, 'listas', l.id, 'marcas', String(i))); const x = d.exists() ? d.data() : {}; return { i, m: x.m || {}, pn: x.pn || '', t: x.t && x.t.toMillis ? x.t.toMillis() : 0 }; } catch (e) { return { i, m: {} }; } }));
+    out.push({ l, filas: F });
+  }
+  return out;
 }
