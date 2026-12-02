@@ -83,7 +83,7 @@ function top() {
   const t = $('top'); t.hidden = false;
   const r = ruta() || 'tablero';
   const tab = (h, l) => `<a href="#${h === 'tablero' ? '' : h}"${r === h ? ' aria-current="page"' : ''}>${l}</a>`;
-  const html = `<div class="tr"><a class="brand" href="#" aria-label="Inicio"><img src="logo.png" alt=""><span class="bn"><span>TIENDAS</span><span>COMUNIDAD</span></span></a>` +
+  const html = `<div class="tr"><a class="brand" href="#" aria-label="Inicio"><img src="logo.svg" alt=""><span class="bn"><span>TIENDAS</span><span>COMUNIDAD</span></span></a>` +
     `<div class="who"><span class="nm">${esc(ME.nombre)}</span><a class="lk" href="#clave">Contraseña</a><button class="lk" type="button" id="salir">Salir</button></div></div>` +
     (ME.jefe ? `<nav class="tabs" aria-label="Secciones">${tab('tablero', 'Tablero')}${tab('recibir', 'Recibir lista')}${tab('personas', 'Personas')}</nav>` : '');
   if (t.dataset.h !== html) { t.innerHTML = html; t.dataset.h = html; $('salir').onclick = salir; }
@@ -97,7 +97,7 @@ const errBox = () => (ERR ? `<div class="aviso err" role="alert">${esc(ERR)}</di
 // ---------- entrar ----------
 function vLogin() {
   main.innerHTML = `<section class="login">
-    <div class="lg"><img src="logo.png" alt=""><span class="bn"><span>TIENDAS</span><span>COMUNIDAD</span></span></div>
+    <div class="lg"><img src="logo.svg" alt=""><span class="bn"><span>TIENDAS</span><span>COMUNIDAD</span></span></div>
     <h1>Devoluciones</h1>
     <p class="sub">Entra con el usuario y la contraseña que te dio el encargado.</p>
     <form id="fl" novalidate>
