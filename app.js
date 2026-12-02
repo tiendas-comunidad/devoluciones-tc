@@ -180,8 +180,10 @@ function vLogin() {
       <button class="btn pri big" id="lb">Entrar</button>
     </form>
     <p class="nota">¿Olvidaste tu contraseña? Pídele al encargado un usuario nuevo.</p>
+    <p class="nota"><button class="lk" type="button" id="lidi">${window.tcIdioma && window.tcIdioma() === 'en' ? 'Español' : 'English'}</button></p>
     ${DEMO ? '<div class="pista">Modo de prueba. Usuarios: <b>encargado</b>, <b>juan</b> y <b>ana</b>; contraseña <b>123456</b>.</div>' : ''}
   </section>`;
+  $('lidi').onclick = () => window.tcIdioma && window.tcIdioma(window.tcIdioma() === 'en' ? 'es' : 'en');
   $('fl').onsubmit = async e => {
     e.preventDefault();
     const u = $('lu').value.trim(), c = $('lc').value;
@@ -275,6 +277,7 @@ async function notificar(t, cuerpo, hash) {
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
     const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
     const op = { body: cuerpo, icon: 'icono.svg', badge: 'icono.svg', tag: t, data: { url: location.pathname + location.search + (hash || '') } };
+    const T = window.tcT || (x => x); t = T(t); op.body = T(cuerpo);
     if (reg) await reg.showNotification(t, op); else new Notification(t, op);
   } catch (e) {}
 }
@@ -683,9 +686,10 @@ async function excel() {
     const per1 = per.map(p => ({ Colaborador: p.nombre, Listas: p.n, Piezas: p.pz, Ubicado: p.U, Bodega: p.B, 'No ubicado': p.N, 'Piezas por hora': p.pzh ? Math.round(p.pzh * 10) / 10 : '', 'Promedio por lista (min)': mn(p.prom), 'Tiempo activo (min)': mn(p.act) }));
     const lis = T.map(l => { const r = l.res || {}; return { Lista: titulo(l), Colaborador: l.asignadoNombre || '', 'Terminó': f(ms(l.terminada)), 'Inicio (1a pieza)': f(ms(l.t0)), 'Fin (última pieza)': f(ms(l.t1)), 'Total (min)': ms(l.t0) ? mn(ms(l.t1) - ms(l.t0)) : '', 'Activo (min)': mn(l.act), IDs: l.ids || '', Piezas: r.tot || 0, Ubicado: r.U || 0, Bodega: r.B || 0, 'No ubicado': r.N || 0, Apoyo: l.apoyo ? 'Sí' : '', 'Bodegas en': l.consolidadaNombre || (r.B ? 'Pendiente' : '') }; });
     const wb = XLSX.utils.book_new();
-    const h1 = XLSX.utils.json_to_sheet(per1.length ? per1 : [{ Colaborador: 'Sin listas en el periodo' }]), h2 = XLSX.utils.json_to_sheet(lis.length ? lis : [{ Lista: 'Sin listas en el periodo' }]);
+    const T0 = window.tcT || (x => x), trf = R => R.map(o => Object.fromEntries(Object.entries(o).map(([k, v]) => [T0(k), typeof v === 'string' ? T0(v) : v])));
+    const h1 = XLSX.utils.json_to_sheet(trf(per1.length ? per1 : [{ Colaborador: 'Sin listas en el periodo' }])), h2 = XLSX.utils.json_to_sheet(trf(lis.length ? lis : [{ Lista: 'Sin listas en el periodo' }]));
     h1['!cols'] = [{ wch: 24 }, ...Array(8).fill({ wch: 14 })]; h2['!cols'] = [{ wch: 28 }, { wch: 22 }, { wch: 20 }, { wch: 20 }, { wch: 20 }, ...Array(9).fill({ wch: 12 })];
-    XLSX.utils.book_append_sheet(wb, h1, 'Por colaborador'); XLSX.utils.book_append_sheet(wb, h2, 'Listas');
+    XLSX.utils.book_append_sheet(wb, h1, T0('Por colaborador')); XLSX.utils.book_append_sheet(wb, h2, T0('Listas'));
     const d = new Date(), p2 = n => String(n).padStart(2, '0'), nom = (PERS.find(x => x[0] === REP.per) || [, ''])[1];
     XLSX.writeFile(wb, `Reporte devoluciones ${nom} ${p2(d.getDate())}-${p2(d.getMonth() + 1)}-${d.getFullYear()}.xlsx`);
   } catch (e) { toast(e.message); }
@@ -731,6 +735,8 @@ function vPerfil() {
       <label class="tog"><input type="checkbox" id="vib"${window.tcVibrar && window.tcVibrar() ? ' checked' : ''}><span><b>Vibrar al marcar una pieza</b><small>Solo en celulares que lo permiten (Android).</small></span></label>
       <p class="nota">Modo, letra, vista y vibración se guardan en este celular o computadora.</p></div>
 
+      <div class="pset"><h2>Idioma · Language</h2>${op('idioma', window.tcIdioma ? window.tcIdioma() : 'es', [['es', 'Español'], ['en', 'English']])}</div>
+
       <div class="pset"><h2>Avisos</h2>
       <p class="sub">${ME.jefe ? 'Te avisa cuando una lista se queda sin avance.' : 'Te avisa cuando te llega una lista nueva.'} Funcionan mientras la app esté abierta, aunque estés en otra app.</p>
       <div class="bts"><button class="btn" type="button" id="pnot">${!('Notification' in window) ? 'Este navegador no permite avisos' : Notification.permission === 'granted' ? '✓ Avisos activados' : Notification.permission === 'denied' ? 'Avisos bloqueados (actívalos en el navegador)' : 'Activar avisos en este aparato'}</button></div>
@@ -754,6 +760,7 @@ function vPerfil() {
       const b = e.target.closest('[data-v]'); if (!b) return;
       const v = b.dataset.v, k = g.dataset.g;
       if (k === 'modo') return cambiarModo(v);
+      if (k === 'idioma') { if (window.tcIdioma) window.tcIdioma(v); return; }
       if (k === 'sinav') { try { localStorage.setItem('tc:sinav', v); } catch (e) {} top(); }
       if (k === 'letra' && window.tcLetra) window.tcLetra(v);
       if (k === 'vista' && window.tcVista) { window.tcVista(v); toast(v ? 'Las listas se verán compactas.' : 'Las listas se verán con tarjetas grandes.'); }
