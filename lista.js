@@ -131,6 +131,9 @@ api.onAuth(async me => {
   }
   window.__IMGS = {};
   try { window.__runLista(SY); } catch (e) { falla('Error al mostrar la lista: ' + e.message); return; }
+  // ?f=U|B|N: abre la lista mostrando solo las piezas marcadas así (desde las cifras del panel)
+  const fl = new URLSearchParams(location.search).get('f');
+  if (fl && /^[UBN]$/.test(fl)) { const t = document.querySelector(`#chips [data-f="${fl}"]`); if (t && t.getAttribute('aria-pressed') !== 'true') t.click(); }
   $('carga').hidden = true;
   estado(navigator.onLine === false ? 'off' : 'ok');
   botonTerminar();
