@@ -37,10 +37,10 @@ export function onAuth(cb) {
     let q = null;
     try {
       const j = await getDoc(doc(db, 'jefes', u.uid));
-      if (j.exists()) q = { jefe: true, nombre: j.data().nombre || usuario, activo: true };
+      if (j.exists()) q = { jefe: true, nombre: j.data().nombre || usuario, activo: true, color: j.data().color || '', foto: j.data().foto || '' };
       else {
         const s = await getDoc(doc(db, 'usuarios', u.uid));
-        q = s.exists() ? { jefe: false, nombre: s.data().nombre || usuario, activo: s.data().activo !== false } : { jefe: false, nombre: usuario, activo: false };
+        q = s.exists() ? { jefe: false, nombre: s.data().nombre || usuario, activo: s.data().activo !== false, color: s.data().color || '', foto: s.data().foto || '' } : { jefe: false, nombre: usuario, activo: false };
       }
       try { localStorage.setItem(k, JSON.stringify(q)); } catch (e) {}
     } catch (e) { if (!p) q = { jefe: false, nombre: usuario, activo: true }; }
@@ -51,6 +51,16 @@ export async function login(usuario, clave) {
   try { await signInWithEmailAndPassword(auth, correo(usuario), clave); } catch (e) { falla(e); }
 }
 export const logout = () => signOut(auth);
+// Mi perfil: color y foto ({color} y/o {foto}; foto '' la quita).
+export async function guardarPerfil(cambios) {
+  const x = {}; if ('color' in cambios) x.color = cambios.color || ''; if ('foto' in cambios) x.foto = cambios.foto || '';
+  try { await updateDoc(doc(db, ME.jefe ? 'jefes' : 'usuarios', ME.uid), x); } catch (e) { falla(e); }
+  Object.assign(ME, x);
+  try { const k = 'tc:perfil:' + ME.uid, p = JSON.parse(localStorage.getItem(k) || 'null'); if (p) localStorage.setItem(k, JSON.stringify(Object.assign(p, x))); } catch (e) {}
+}
+export async function fotoUsuario(uid, foto) {   // el encargado pone o quita la foto de un colaborador
+  try { await updateDoc(doc(db, 'usuarios', uid), { foto: foto || '' }); } catch (e) { falla(e); }
+}
 export async function cambiarClave(actual, nueva) {
   try {
     const u = auth.currentUser;
