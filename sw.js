@@ -1,5 +1,5 @@
 // Guarda la página en el teléfono para que abra sin señal. Las marcas las guarda Firestore por su cuenta.
-const V = 'tc-v2';
+const V = 'tc-v3';
 const APP = ['./', './index.html', './lista.html', './app.js', './lista.js', './api.js', './api-firebase.js', './api-demo.js',
   './comun.js', './config.js', './app.css', './fuentes.css', './logo.svg', './icon.svg', './manifest.webmanifest'];
 
