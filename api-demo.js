@@ -114,7 +114,7 @@ export async function crearLista(D, persona, avance, extra) {
   for (let k = 1; k <= 3; k++) { await espera(250); if (avance) avance(k, 3); }
   const id = 'l' + uid();
   DB.listas[id] = {
-    titulo: D.t || 'DEVOLUCIÓN', mov: D.b || '', key: D.key || '', fecha: D.d || '', ids: resto.r.length,
+    titulo: D.t || 'DEVOLUCIÓN', mov: D.b || '', key: D.key || '', fecha: D.d || '', ids: resto.r.length, idx: resto.r.map(r => String(r[0] ?? '').trim()),
     res: resumen(resto, {}), nfotos: Object.keys(im || {}).length, np: 1, nf: 1,
     asignado: persona.uid, asignadoNombre: persona.nombre, estado: 'activa', creada: Date.now(), creadaPor: ME.nombre,
     ult: null, ultPor: '', D: resto, im: {}, marcas: {}, ...(extra || {}),
@@ -174,4 +174,17 @@ export async function consolidarBodegas(fuentes, persona, avance) {
   guardar();
   if (avance) avance('Listo', 1);
   return { id, nombre, piezas: r.piezas, ids: r.ids, apoyo, origenes };
+}
+
+// ---- Reportes y búsqueda (encargado) ----
+export async function todasListas() { await base(); await espera(); return Object.entries(DB.listas).map(([id, l]) => ({ id, ...meta(l) })); }
+export async function indexar(id) { await base(); const l = DB.listas[id]; l.idx = l.D.r.map(r => String(r[0] ?? '').trim()); guardar(); return l.idx; }
+export async function buscarID(q) {
+  await base(); await espera(300); q = String(q).trim(); if (!q) return [];
+  const out = [];
+  for (const [id, l] of Object.entries(DB.listas)) {
+    const filas = []; l.D.r.forEach((r, i) => { if (String(r[0]).trim() === q) { const x = l.marcas[i] || {}; filas.push({ i, m: x.m || {}, pn: x.pn || '', t: x.t || 0 }); } });
+    if (filas.length) out.push({ l: { id, ...meta(l) }, filas });
+  }
+  return out;
 }
