@@ -59,6 +59,7 @@ function guardar(S) {
   for (const k of new Set([...Object.keys(now), ...Object.keys(last)])) if (canon(now[k] || {}) !== canon(last[k] || {})) cambios[k] = now[k] || {};
   if (!Object.keys(cambios).length) return;
   last = now; pend++;
+  try { if (navigator.vibrate && (!window.tcVibrar || window.tcVibrar())) navigator.vibrate(18); } catch (e) {}   // se siente que quedó marcada
   botonTerminar();
   estado('sync');
   api.marcar(lid, cambios, resumen(D, now), tic()).catch(e => { estado('err', e.message); aviso('No se guardó la última marca: ' + e.message); });
