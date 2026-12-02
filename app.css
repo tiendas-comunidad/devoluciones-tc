@@ -235,3 +235,13 @@ img.av{background:var(--hd)}
 .tema i{width:24px;height:24px;border-radius:50%;flex:0 0 auto}
 .tema[aria-checked=true]{border-color:var(--ink);box-shadow:0 0 0 2px var(--ink) inset}
 label.btn{cursor:pointer}
+
+/* cifras que abren la lista filtrada; elegir listas para consolidar */
+.cifras.lk3 a{display:inline-flex;align-items:center;gap:6px;color:var(--mu);text-decoration:none;padding:4px 8px;margin:-4px -4px;border-radius:8px}
+.cifras.lk3 a:hover{background:var(--hd);color:var(--tx)}
+.cifras.lk3 a b{text-decoration:underline;text-decoration-color:var(--bd);text-underline-offset:3px}
+.cbts{display:flex;gap:8px;flex-wrap:wrap}
+.li.selc{border:1.5px dashed var(--bd)}
+.li.selc.on{border:2px solid var(--ink)}
+.selk{display:flex;align-items:center;gap:10px;margin:-4px -6px 10px;padding:10px;border-radius:10px;background:var(--Bt);font-weight:650;cursor:pointer}
+.selk input{width:22px;height:22px;accent-color:var(--blk)}
