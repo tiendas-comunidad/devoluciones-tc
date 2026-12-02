@@ -159,15 +159,12 @@ export function tiempoDe(T, pausa = 10 * 60000) {
 }
 
 // ---- Personalización: color y foto de perfil ----
-export const TEMAS = [['azul', 'Azul', '#011B51'], ['rosa', 'Rosa', '#B42A6E'], ['morado', 'Morado', '#5B2BAE'],
-  ['turquesa', 'Turquesa', '#0E7480'], ['grafito', 'Grafito', '#2E3A4B'], ['cafe', 'Café', '#6B4226']];
-export function aplicarTema(t) {
-  const k = TEMAS.some(x => x[0] === t) && t !== 'azul' ? t : '';
-  if (k) document.documentElement.dataset.tema = k; else delete document.documentElement.dataset.tema;
-  try { if (k) localStorage.setItem('tc:tema', k); else localStorage.removeItem('tc:tema'); } catch (e) {}
-  const m = document.querySelector('meta[name=theme-color]'), c = (TEMAS.find(x => x[0] === (k || 'azul')) || TEMAS[0])[2];
-  if (m && m.content !== '#ffffff') m.content = c;
-}
+export const TEMAS = [['azul', 'Azul marino', '#011B51'], ['cielo', 'Azul cielo', '#1E88E5'], ['indigo', 'Índigo', '#3949AB'],
+  ['morado', 'Morado', '#5B2BAE'], ['lavanda', 'Lavanda', '#8E6CC9'], ['rosa', 'Rosa', '#B42A6E'], ['cereza', 'Cereza', '#C2185B'],
+  ['coral', 'Coral', '#E0573F'], ['ambar', 'Ámbar', '#D99600'], ['menta', 'Menta', '#1FA187'], ['turquesa', 'Turquesa', '#0E7480'],
+  ['bosque', 'Verde bosque', '#2E7D32'], ['grafito', 'Grafito', '#2E3A4B'], ['cafe', 'Café', '#6B4226']];
+// t = nombre de la paleta o color libre '#rrggbb'. modo.js calcula los tonos.
+export function aplicarTema(t) { if (window.tcTema) window.tcTema(t || ''); }
 // Foto cuadrada y chica (JPEG ~20 KB) para guardarla en el perfil.
 export async function fotoChica(file, lado = 240) {
   let img;
