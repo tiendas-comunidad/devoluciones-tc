@@ -8,7 +8,26 @@ const lid = new URLSearchParams(location.search).get('id');
 const inicio = './index.html' + (DEMO ? '?demo=1' : '');
 $('aback').href = inicio;
 
-let ME = null, D = null, SY = null, last = {}, listo = false, pend = 0;
+let ME = null, D = null, SY = null, last = {}, listo = false, pend = 0, soloVer = false, estado0 = '';
+const st = document.createElement('style');
+st.textContent = `body.ro .bt button,body.ro .dact .big,body.ro .dact .pm button,body.ro td.bx button,body.ro #rs{pointer-events:none;opacity:.45}
+.share .term{grid-column:1/-1;min-height:58px;font-size:17px;font-weight:700;background:var(--S);border-color:var(--S);color:#fff}
+.share .term:disabled{background:var(--hd);border-color:var(--bd);color:var(--mu);font-weight:600;font-size:15px}
+.share .term.ok2{background:var(--blk);border-color:var(--blk)}
+
+.finc .fin1{display:block;width:100%;margin-top:14px;min-height:52px;border-radius:12px;border:0;background:var(--S);color:#fff;font-weight:700;font-size:17px}
+.finc .fin2{background:transparent!important;color:var(--ac)!important;border:0!important;box-shadow:none!important;text-decoration:underline;margin-top:6px}
+.ronote{max-width:1400px;margin:8px auto 0;padding:10px 14px;border-radius:10px;background:var(--hd);border:1px solid var(--bd);font-size:14px;font-weight:600;color:var(--tx)}`;
+document.head.appendChild(st);
+const fecha = t => { const d = new Date(t && t.toMillis ? t.toMillis() : t); return isNaN(d) ? '' : d.toLocaleString('es-MX', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); };
+// Botón Terminar devolución (colaborador, lista activa): solo se puede cuando ya no faltan piezas.
+let term = null, confirmar = false;
+function botonTerminar() {
+  if (!term || !D) return;
+  const r = resumen(D, last);
+  if (r.pend > 0) { confirmar = false; term.disabled = true; term.classList.remove('ok2'); term.textContent = `Faltan ${r.pend} ${r.pend === 1 ? 'pieza' : 'piezas'} por marcar para terminar`; }
+  else { term.disabled = false; term.textContent = confirmar ? 'Toca otra vez para confirmar' : 'Terminar devolución'; term.classList.toggle('ok2', confirmar); }
+}
 const clon = o => JSON.parse(JSON.stringify(o || {}));
 
 function falla(m) {
@@ -29,6 +48,7 @@ function guardar(S) {
   for (const k of new Set([...Object.keys(now), ...Object.keys(last)])) if (canon(now[k] || {}) !== canon(last[k] || {})) cambios[k] = now[k] || {};
   if (!Object.keys(cambios).length) return;
   last = now; pend++;
+  botonTerminar();
   estado('sync');
   api.marcar(lid, cambios, resumen(D, now)).catch(e => { estado('err', e.message); aviso('No se guardó la última marca: ' + e.message); });
   api.sincronizado().then(() => { if (--pend <= 0) { pend = 0; estado(navigator.onLine === false ? 'off' : 'ok'); } });
@@ -42,7 +62,7 @@ api.onAuth(async me => {
   if (ME) return;
   ME = me;
   document.body.classList.toggle('jefe', !!me.jefe);
-  $('abl').textContent = me.jefe ? 'Tablero' : 'Mis listas';
+  $('abl').textContent = me.jefe ? 'Gestión' : 'Mis listas';
   if (!lid) { falla('Falta el número de la lista.'); return; }
   // Marcas y datos se piden al mismo tiempo; la lista se muestra cuando llegan los dos.
   let M0 = null, avisar = null;
@@ -52,7 +72,7 @@ api.onAuth(async me => {
     const M2 = limpio(M);
     if (!listo) { M0 = M2; avisar(); return; }
     // cambios que vienen de otro teléfono o del tablero
-    if (canon(M2) !== canon(last)) { last = M2; if (SY.remoto) SY.remoto(clon(M2)); }
+    if (canon(M2) !== canon(last)) { last = M2; if (SY.remoto) SY.remoto(clon(M2)); botonTerminar(); }
   }, err => { if (!listo) falla(err); else aviso(err); });
   try {
     const r = await api.cargarLista(lid);
@@ -63,17 +83,51 @@ api.onAuth(async me => {
   } catch (e) { falla(e.message); return; }
   await primeras;
   listo = true; last = M0;
-  SY = { S: clon(M0), save: guardar, remoto: null };
+  estado0 = meta.estado || 'activa';
+  soloVer = estado0 !== 'activa';
+  SY = { S: clon(M0), save: soloVer ? () => {} : guardar, remoto: null };
+  if (soloVer) {
+    document.body.classList.add('ro');
+    const n = document.createElement('div'); n.className = 'ronote';
+    n.textContent = 'Lista finalizada' + (meta.terminadaPor ? ` por ${meta.terminadaPor}` : '') +
+      (meta.terminada ? ` el ${fecha(meta.terminada)}` : '') + ' · Solo para consulta: ya no se pueden cambiar las marcas.';
+    document.querySelector('.ctl').after(n);
+  } else if (!me.jefe) {
+    $('cp').hidden = true;
+    term = document.createElement('button'); term.type = 'button'; term.className = 'term'; term.id = 'term';
+    document.querySelector('.share').prepend(term);
+    const terminarYa = async () => {
+      const r = resumen(D, last); if (r.pend > 0) return;
+      term.disabled = true; term.textContent = 'Terminando…'; estado0 = 'finalizada';
+      try { await api.terminarLista(lid, r); location.replace(inicio + '#finalizadas'); }
+      catch (e) { estado0 = 'activa'; confirmar = false; botonTerminar(); aviso('No se pudo terminar: ' + e.message); }
+    };
+    term.onclick = () => {
+      if (resumen(D, last).pend > 0) return;
+      if (!confirmar) { confirmar = true; botonTerminar(); setTimeout(() => { confirmar = false; botonTerminar(); }, 5000); return; }
+      terminarYa();
+    };
+    // La ventana "¡Lista completa!" de la lista ofrece terminar ahí mismo.
+    new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => {
+      if (!n.classList || !n.classList.contains('fin') || soloVer) return;
+      const b = n.querySelector('button'); if (!b) return;
+      b.textContent = 'Revisar antes de terminar'; b.classList.add('fin2');
+      const t = document.createElement('button'); t.type = 'button'; t.className = 'fin1'; t.textContent = 'Terminar devolución';
+      b.before(t); t.onclick = () => terminarYa(); setTimeout(() => t.focus(), 50);
+    }))).observe(document.body, { childList: true });
+  }
   window.__IMGS = {};
   try { window.__runLista(SY); } catch (e) { falla('Error al mostrar la lista: ' + e.message); return; }
   $('carga').hidden = true;
   estado(navigator.onLine === false ? 'off' : 'ok');
+  botonTerminar();
   // Las fotos llegan después, sin detener la lista.
   if (meta.nfotos || meta.nf) api.cargarFotos(lid, meta.nf).then(im => Object.assign(window.__IMGS, im)).catch(() => {});
 
   api.watchLista(lid, m => {
     if (!m) aviso('Esta lista se borró.');
-    else if (!me.jefe && (m.asignado !== me.uid || m.estado !== 'activa')) aviso('El encargado quitó esta lista de tu celular. Lo que marcaste ya está guardado.');
+    else if (estado0 && (m.estado || 'activa') !== estado0 && m.estado !== 'archivada') location.reload();
+    else if (!me.jefe && (m.asignado !== me.uid || m.estado === 'archivada')) aviso('El encargado quitó esta lista de tu celular. Lo que marcaste ya está guardado.');
     else aviso('');
   }, () => { if (!me.jefe) aviso('Esta lista ya no está asignada a ti. Lo que marcaste ya está guardado.'); });
 });
