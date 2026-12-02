@@ -1,0 +1,15 @@
+{
+  "name": "Devoluciones TC",
+  "short_name": "Devoluciones",
+  "description": "Listas de devolución de Tiendas Comunidad",
+  "lang": "es-MX",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#E8ECF2",
+  "theme_color": "#011B51",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ]
+}
