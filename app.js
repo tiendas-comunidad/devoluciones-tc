@@ -718,7 +718,7 @@ function vPerfil() {
     main.innerHTML = `<section class="wrap narrow"><h1>Mi perfil</h1>
       <div class="perf"><button class="avb big" type="button" id="pf" aria-label="Cambiar mi foto">${avatar(ME, 96)}<span class="cam" aria-hidden="true">+</span></button>
         <div><b>${esc(ME.nombre)}</b><small>Usuario: ${esc(ME.usuario)}${ME.jefe ? ' · Encargado' : ''}</small>
-        <button class="btn sm" type="button" id="pf2">${ME.foto ? 'Cambiar foto' : 'Poner foto'}</button></div></div>
+        <button class="btn sm" type="button" id="pf2">${ME.foto ? 'Cambiar foto' : 'Agregar foto'}</button></div></div>
 
       <div class="pset"><h2>Color de la app</h2><p class="sub">Los colores de Ubicado, Bodega y No ubicado no cambian.</p>
       <div class="sws" role="radiogroup" aria-label="Color de la app">${TEMAS.map(([k, n, c]) => `<button type="button" role="radio" class="sw" data-t="${k}" aria-checked="${k === sel}" title="${n}" aria-label="${n}"><i style="background:${c}"></i><span>${n}</span></button>`).join('')}
