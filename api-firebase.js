@@ -174,35 +174,33 @@ export function marcar(id, cambios, res) {
 export const sincronizado = () => waitForPendingWrites(db);
 
 // ---- Terminar listas y bodegas pendientes ----
-// Colaborador: sus listas terminadas o finalizadas (solo para ver)
+// Al terminar, la lista pasa directo a Finalizadas (solo para ver). Si tiene piezas en Bodega queda "por consolidar".
+// Colaborador: sus listas finalizadas
 export function watchMisTerminadas(cb) {
-  return onSnapshot(query(collection(db, 'listas'), where('asignado', '==', ME.uid), where('estado', 'in', ['terminada', 'finalizada'])),
+  return onSnapshot(query(collection(db, 'listas'), where('asignado', '==', ME.uid), where('estado', '==', 'finalizada')),
     s => cb(docsDe(s)), e => cb(null, errTxt(e)));
 }
-// Encargado: listas terminadas que esperan consolidarse, en vivo
+// Encargado: todas las finalizadas, en vivo
 export function watchTerminadas(cb) {
-  return onSnapshot(query(collection(db, 'listas'), where('estado', '==', 'terminada')), s => cb(docsDe(s)), e => cb(null, errTxt(e)));
-}
-export async function listasFinalizadas() {
-  try { return docsDe(await getDocs(query(collection(db, 'listas'), where('estado', '==', 'finalizada')))); } catch (e) { falla(e); }
+  return onSnapshot(query(collection(db, 'listas'), where('estado', '==', 'finalizada')), s => cb(docsDe(s)), e => cb(null, errTxt(e)));
 }
 // Terminar: solo si ya no faltan piezas (la base de datos también lo revisa)
 export async function terminarLista(id, res) {
   if (!res || res.pend > 0) throw new Error('Todavía faltan piezas por marcar.');
   try {
     await waitForPendingWrites(db);
-    await updateDoc(lista(id), { estado: 'terminada', terminada: serverTimestamp(), terminadaPor: ME.nombre, res, ult: serverTimestamp(), ultPor: ME.nombre });
+    await updateDoc(lista(id), { estado: 'finalizada', terminada: serverTimestamp(), terminadaPor: ME.nombre, porConsolidar: (res.B || 0) > 0, res, ult: serverTimestamp(), ultPor: ME.nombre });
   } catch (e) { falla(e); }
 }
-export async function regresarActiva(id) {   // encargado: la regresa al celular para corregir
-  try { await updateDoc(lista(id), { estado: 'activa' }); } catch (e) { falla(e); }
+export async function regresarActiva(id) {   // encargado: la regresa al celular para corregir (solo si sus bodegas no se han consolidado)
+  try { await updateDoc(lista(id), { estado: 'activa', porConsolidar: false }); } catch (e) { falla(e); }
 }
 async function leerMarcas(id) {
   const M = {};
   (await getDocs(sub(id, 'marcas'))).forEach(d => { const x = d.data(); if (x.m) M[d.id] = x.m; });
   return M;
 }
-// Junta las bodegas de las listas terminadas en una lista nueva, se la manda a una persona y pasa las listas a Finalizadas.
+// Junta las bodegas de las listas finalizadas que no se han consolidado en una lista nueva y se la manda a una persona.
 export async function consolidarBodegas(fuentes, persona, avance) {
   const paso = (t, x) => { if (avance) avance(t, x); };
   try {
@@ -218,20 +216,15 @@ export async function consolidarBodegas(fuentes, persona, avance) {
     const hoy = await getDocs(query(collection(db, 'listas'), where('tipo', '==', 'bodegas'), where('dia', '==', dia)));
     const nombre = nombreBodegas(hoy.size + 1);
     const r = consolidar(F, nombre);
-    if (!r.ids) throw new Error('Las listas terminadas no tienen piezas en Bodega.');
+    if (!r.ids) throw new Error('Las listas finalizadas no tienen piezas en Bodega.');
     const origenes = [...new Map(fuentes.map(l => [l.asignado, { uid: l.asignado, nombre: l.asignadoNombre || '' }])).values()];
     const apoyo = !origenes.some(o => o.uid === persona.uid);
     const id = await crearLista(r.D, persona, (n, t) => paso('Creando ' + nombre + '…', 0.5 + 0.45 * n / t),
       { tipo: 'bodegas', dia, fuentes: fuentes.map(l => l.id), origenes, apoyo });
     const b = writeBatch(db);
-    fuentes.forEach(l => b.update(lista(l.id), { estado: 'finalizada', finalizada: serverTimestamp(), consolidada: id, consolidadaNombre: nombre }));
+    fuentes.forEach(l => b.update(lista(l.id), { porConsolidar: false, consolidada: id, consolidadaNombre: nombre, consolidadaEl: serverTimestamp() }));
     await b.commit();
     paso('Listo', 1);
     return { id, nombre, piezas: r.piezas, ids: r.ids, apoyo, origenes };
   } catch (e) { throw new Error(e && e.message ? e.message : errTxt(e)); }
-}
-
-// Listas terminadas sin bodegas: pasan directo a Finalizadas
-export async function finalizar(ids) {
-  try { const b = writeBatch(db); ids.forEach(id => b.update(lista(id), { estado: 'finalizada', finalizada: serverTimestamp() })); await b.commit(); } catch (e) { falla(e); }
 }
