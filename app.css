@@ -327,3 +327,29 @@ body.connav .toast{bottom:calc(92px + env(safe-area-inset-bottom))}
 a.li:hover,article.li:hover{box-shadow:0 2px 4px rgba(1,27,81,.06),0 10px 24px rgba(1,27,81,.08)}
 .stats div{box-shadow:0 1px 2px rgba(1,27,81,.04)}
 @media(min-width:900px){@media(prefers-color-scheme:dark){.nav{background:color-mix(in srgb,var(--blk) 28%,#0C1017);border-right-color:#252C3B}}}
+
+/* ================= entrega 2: avisos, búsqueda, reportes ================= */
+@media(max-width:899px){.nit[href="#buscar"]{display:none}}
+.nit .dot.am{background:#B26A00}
+.li.stall{border-color:#E0A100;box-shadow:0 0 0 1px #E0A100 inset,0 4px 14px rgba(178,106,0,.12)}
+.stl{margin:-14px -16px 12px;padding:7px 16px;border-radius:14px 14px 0 0;background:var(--Bt);color:var(--Bk);font-weight:700;font-size:14px}
+.stl::before{content:"⏸ "}
+.avt.am{display:block;margin:0 0 14px;padding:12px 14px;border-radius:12px;background:var(--Bt);border:1px solid var(--B);color:var(--tx);text-decoration:none}
+.tg.nv{background:var(--blk);color:#fff;margin:0 0 6px}
+.li.nueva{border-color:var(--blk);box-shadow:0 0 0 1.5px var(--blk) inset,0 6px 18px rgba(1,27,81,.12)}
+.bus{display:flex;gap:8px;margin:18px 0 10px;align-items:stretch}
+.bus .btn{min-height:50px}
+.grid1{display:grid;gap:12px;margin-top:10px}
+.bres{margin:6px 0 0}.bres .pd{color:var(--mu);font-weight:600}.bres .pn2{color:var(--mu);font-size:13.5px;margin-left:auto}
+.stats.st4{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:700px){.stats.st4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.rres{background:var(--card);border:1px solid var(--bd2);border-radius:14px;padding:12px 14px;margin-top:-8px}
+.rtab{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));margin-top:12px}
+.rcol{background:var(--card);border:1px solid var(--bd2);border-radius:16px;padding:14px 16px}
+.rcol header{display:flex;align-items:center;gap:12px}
+.rcol header b{display:block;font-size:17px}.rcol header small{color:var(--mu)}
+.rbar{height:8px;border-radius:5px;background:var(--pend);margin:12px 0;overflow:hidden}.rbar i{display:block;height:100%;background:var(--blk);border-radius:5px}
+.rcol dl{display:grid;grid-template-columns:repeat(3,1fr);gap:10px 8px;margin:0}
+.rcol dt{font-size:12.5px;color:var(--mu)}.rcol dd{margin:2px 0 0;font:700 20px/1.1 var(--lab);color:var(--ink)}
+.rcol dd.u{color:var(--S)}.rcol dd.b{color:var(--Bk)}.rcol dd.n{color:var(--N)}
+#rper{margin-top:4px}
