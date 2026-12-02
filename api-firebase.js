@@ -9,7 +9,7 @@ import {
   setDoc, updateDoc, deleteDoc, collection, query, where, onSnapshot, serverTimestamp, writeBatch, waitForPendingWrites,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { FIREBASE, DOMINIO } from './config.js';
-import { partir, gruposFotos, resumen, errTxt } from './comun.js';
+import { partir, gruposFotos, resumen, errTxt, consolidar, nombreBodegas, diaClave } from './comun.js';
 
 export const demo = false;
 const app = initializeApp(FIREBASE);
@@ -94,7 +94,7 @@ export function watchLista(id, cb, err) {
 }
 
 // Guarda una lista nueva asignada a una persona. D = datos de la lista (los mismos del HTML de Devoluciones TC).
-export async function crearLista(D, persona, avance) {
+export async function crearLista(D, persona, avance, extra) {
   const { im, ...resto } = D;
   const partes = partir(JSON.stringify(resto), 300000);
   const fotos = gruposFotos(im, 650000);
@@ -109,14 +109,14 @@ export async function crearLista(D, persona, avance) {
       titulo: D.t || 'DEVOLUCIÓN', mov: D.b || '', key: D.key || '', fecha: D.d || '', ids: resto.r.length,
       res: resumen(resto, {}), nfotos: Object.keys(im || {}).length, np: partes.length, nf: fotos.length,
       asignado: persona.uid, asignadoNombre: persona.nombre, estado: 'activa',
-      creada: serverTimestamp(), creadaPor: ME.nombre, ult: null, ultPor: '',
+      creada: serverTimestamp(), creadaPor: ME.nombre, ult: null, ultPor: '', ...(extra || {}),
     });
     paso();
     return ref.id;
   } catch (e) { falla(e); }
 }
-export async function reasignar(id, persona) {
-  try { await updateDoc(lista(id), { asignado: persona.uid, asignadoNombre: persona.nombre }); } catch (e) { falla(e); }
+export async function reasignar(id, persona, extra) {
+  try { await updateDoc(lista(id), { asignado: persona.uid, asignadoNombre: persona.nombre, ...(extra || {}) }); } catch (e) { falla(e); }
 }
 async function borrarSub(id, n) {
   const s = await getDocs(sub(id, n));
@@ -172,3 +172,66 @@ export function marcar(id, cambios, res) {
   return b.commit().catch(e => { throw new Error(errTxt(e)); });
 }
 export const sincronizado = () => waitForPendingWrites(db);
+
+// ---- Terminar listas y bodegas pendientes ----
+// Colaborador: sus listas terminadas o finalizadas (solo para ver)
+export function watchMisTerminadas(cb) {
+  return onSnapshot(query(collection(db, 'listas'), where('asignado', '==', ME.uid), where('estado', 'in', ['terminada', 'finalizada'])),
+    s => cb(docsDe(s)), e => cb(null, errTxt(e)));
+}
+// Encargado: listas terminadas que esperan consolidarse, en vivo
+export function watchTerminadas(cb) {
+  return onSnapshot(query(collection(db, 'listas'), where('estado', '==', 'terminada')), s => cb(docsDe(s)), e => cb(null, errTxt(e)));
+}
+export async function listasFinalizadas() {
+  try { return docsDe(await getDocs(query(collection(db, 'listas'), where('estado', '==', 'finalizada')))); } catch (e) { falla(e); }
+}
+// Terminar: solo si ya no faltan piezas (la base de datos también lo revisa)
+export async function terminarLista(id, res) {
+  if (!res || res.pend > 0) throw new Error('Todavía faltan piezas por marcar.');
+  try {
+    await waitForPendingWrites(db);
+    await updateDoc(lista(id), { estado: 'terminada', terminada: serverTimestamp(), terminadaPor: ME.nombre, res, ult: serverTimestamp(), ultPor: ME.nombre });
+  } catch (e) { falla(e); }
+}
+export async function regresarActiva(id) {   // encargado: la regresa al celular para corregir
+  try { await updateDoc(lista(id), { estado: 'activa' }); } catch (e) { falla(e); }
+}
+async function leerMarcas(id) {
+  const M = {};
+  (await getDocs(sub(id, 'marcas'))).forEach(d => { const x = d.data(); if (x.m) M[d.id] = x.m; });
+  return M;
+}
+// Junta las bodegas de las listas terminadas en una lista nueva, se la manda a una persona y pasa las listas a Finalizadas.
+export async function consolidarBodegas(fuentes, persona, avance) {
+  const paso = (t, x) => { if (avance) avance(t, x); };
+  try {
+    paso('Leyendo listas…', 0.05);
+    const F = [];
+    for (let k = 0; k < fuentes.length; k++) {
+      const l = fuentes[k];
+      const [{ D }, M, im] = await Promise.all([cargarLista(l.id), leerMarcas(l.id), cargarFotos(l.id, l.nf)]);
+      F.push({ meta: l, D, M, im });
+      paso('Leyendo listas…', 0.05 + 0.45 * (k + 1) / fuentes.length);
+    }
+    const dia = diaClave();
+    const hoy = await getDocs(query(collection(db, 'listas'), where('tipo', '==', 'bodegas'), where('dia', '==', dia)));
+    const nombre = nombreBodegas(hoy.size + 1);
+    const r = consolidar(F, nombre);
+    if (!r.ids) throw new Error('Las listas terminadas no tienen piezas en Bodega.');
+    const origenes = [...new Map(fuentes.map(l => [l.asignado, { uid: l.asignado, nombre: l.asignadoNombre || '' }])).values()];
+    const apoyo = !origenes.some(o => o.uid === persona.uid);
+    const id = await crearLista(r.D, persona, (n, t) => paso('Creando ' + nombre + '…', 0.5 + 0.45 * n / t),
+      { tipo: 'bodegas', dia, fuentes: fuentes.map(l => l.id), origenes, apoyo });
+    const b = writeBatch(db);
+    fuentes.forEach(l => b.update(lista(l.id), { estado: 'finalizada', finalizada: serverTimestamp(), consolidada: id, consolidadaNombre: nombre }));
+    await b.commit();
+    paso('Listo', 1);
+    return { id, nombre, piezas: r.piezas, ids: r.ids, apoyo, origenes };
+  } catch (e) { throw new Error(e && e.message ? e.message : errTxt(e)); }
+}
+
+// Listas terminadas sin bodegas: pasan directo a Finalizadas
+export async function finalizar(ids) {
+  try { const b = writeBatch(db); ids.forEach(id => b.update(lista(id), { estado: 'finalizada', finalizada: serverTimestamp() })); await b.commit(); } catch (e) { falla(e); }
+}
