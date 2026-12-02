@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#011B51">
+<meta name="description" content="Listas de devolución de Tiendas Comunidad: cada persona ve las suyas y el encargado ve el avance en vivo.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Devoluciones">
+<title>Devoluciones TC</title>
+<link rel="stylesheet" href="fuentes.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top" id="top" hidden></header>
+<div class="aviso net" id="net" role="status" hidden>Sin señal. Lo que marques se guarda en el celular y se sube solo al volver la señal.</div>
+<div class="aviso demo" id="demo" hidden>Modo de prueba: datos de ejemplo guardados solo en este navegador.</div>
+<main id="main"><div class="cargando"><span class="spin" aria-hidden="true"></span>Cargando…</div></main>
+<dialog id="dlg"></dialog>
+<div class="toast" id="toast" role="status" hidden></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
