@@ -1,7 +1,7 @@
 // Abre una lista en la app: carga los datos, muestra la lista (misma pantalla que las listas HTML) y guarda las
 // marcas en la nube en cuanto se tocan. Sin señal se guardan en el teléfono y se suben solas al volver.
 import { api, DEMO } from './api.js';
-import { resumen, canon, limpio, esc } from './comun.js';
+import { resumen, canon, limpio, esc, ms, tiempoDe } from './comun.js';
 
 const $ = id => document.getElementById(id);
 const lid = new URLSearchParams(location.search).get('id');
@@ -42,6 +42,17 @@ function estado(s, det) {
 }
 function aviso(m) { const a = $('aviso'); a.textContent = m; a.hidden = !m; }
 
+// Tiempo de trabajo (solo lo ve el encargado): t0 = primera pieza marcada, t1 = última, act = tiempo activo
+// (suma de los ratos entre marcas de 10 min o menos; las pausas más largas no cuentan).
+const PAUSA = 10 * 60000;
+let TM = null;
+function tic() {
+  if (!ME || ME.jefe) return undefined;   // las correcciones del encargado no cuentan
+  const now = Date.now();
+  if (!TM || !TM.t0) TM = { t0: now, t1: now, act: 0 };
+  else { const g = now - (TM.t1 || now); if (g > 0 && g <= PAUSA) TM.act += g; TM.t1 = Math.max(now, TM.t1 || 0); }
+  return { ...TM };
+}
 // Guarda solo los renglones que cambiaron, más el resumen de avance para el tablero.
 function guardar(S) {
   const now = limpio(S), cambios = {};
@@ -50,7 +61,7 @@ function guardar(S) {
   last = now; pend++;
   botonTerminar();
   estado('sync');
-  api.marcar(lid, cambios, resumen(D, now)).catch(e => { estado('err', e.message); aviso('No se guardó la última marca: ' + e.message); });
+  api.marcar(lid, cambios, resumen(D, now), tic()).catch(e => { estado('err', e.message); aviso('No se guardó la última marca: ' + e.message); });
   api.sincronizado().then(() => { if (--pend <= 0) { pend = 0; estado(navigator.onLine === false ? 'off' : 'ok'); } });
 }
 
@@ -65,12 +76,12 @@ api.onAuth(async me => {
   $('abl').textContent = me.jefe ? 'Gestión' : 'Mis listas';
   if (!lid) { falla('Falta el número de la lista.'); return; }
   // Marcas y datos se piden al mismo tiempo; la lista se muestra cuando llegan los dos.
-  let M0 = null, avisar = null;
+  let M0 = null, avisar = null, T0 = [];
   const primeras = new Promise(r => { avisar = r; });
   let meta = null;
-  api.watchMarcas(lid, M => {
+  api.watchMarcas(lid, (M, info) => {
     const M2 = limpio(M);
-    if (!listo) { M0 = M2; avisar(); return; }
+    if (!listo) { M0 = M2; T0 = (info && info.tiempos) || []; avisar(); return; }
     // cambios que vienen de otro teléfono o del tablero
     if (canon(M2) !== canon(last)) { last = M2; if (SY.remoto) SY.remoto(clon(M2)); botonTerminar(); }
   }, err => { if (!listo) falla(err); else aviso(err); });
@@ -84,6 +95,8 @@ api.onAuth(async me => {
   await primeras;
   listo = true; last = M0;
   estado0 = meta.estado || 'activa';
+  // listas empezadas antes de medir el tiempo: se calcula con la hora de las marcas que ya tienen
+  TM = meta.t0 ? { t0: ms(meta.t0), t1: ms(meta.t1) || ms(meta.t0), act: meta.act || 0 } : tiempoDe(T0);
   soloVer = estado0 !== 'activa';
   SY = { S: clon(M0), save: soloVer ? () => {} : guardar, remoto: null };
   if (soloVer) {
@@ -125,6 +138,7 @@ api.onAuth(async me => {
   if (meta.nfotos || meta.nf) api.cargarFotos(lid, meta.nf).then(im => Object.assign(window.__IMGS, im)).catch(() => {});
 
   api.watchLista(lid, m => {
+    if (m && m.t0 && ms(m.t1) > ((TM && TM.t1) || 0)) TM = { t0: Math.min(ms(m.t0), (TM && TM.t0) || Infinity), t1: ms(m.t1), act: Math.max(m.act || 0, (TM && TM.act) || 0) };   // marcó desde otro teléfono
     if (!m) aviso('Esta lista se borró.');
     else if (estado0 && (m.estado || 'activa') !== estado0 && m.estado !== 'archivada') location.reload();
     else if (!me.jefe && (m.asignado !== me.uid || m.estado === 'archivada')) aviso('El encargado quitó esta lista de tu celular. Lo que marcaste ya está guardado.');
