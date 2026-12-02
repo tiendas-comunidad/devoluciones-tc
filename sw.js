@@ -1,5 +1,5 @@
 // Guarda la página en el teléfono para que abra sin señal. Las marcas las guarda Firestore por su cuenta.
-const V = 'tc-v4';
+const V = 'tc-v5';
 const APP = ['./', './index.html', './lista.html', './app.js', './lista.js', './api.js', './api-firebase.js', './api-demo.js',
   './comun.js', './config.js', './app.css', './fuentes.css', './logo.svg', './icon.svg', './manifest.webmanifest'];
 
@@ -14,7 +14,8 @@ self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (u.origin === location.origin) {
     // primero la red (para tener siempre la última versión); sin señal, lo guardado
-    e.respondWith(fetch(e.request).then(r => {
+    // cache:'no-cache' pregunta al servidor si hay versión nueva (sin esto el navegador usa hasta 10 min lo viejo)
+    e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(r => {
       if (r.ok) { const c = r.clone(); caches.open(V).then(x => x.put(e.request, c)); }
       return r;
     }).catch(() => caches.match(e.request, { ignoreSearch: true }).then(m => m || caches.match('./index.html'))));
