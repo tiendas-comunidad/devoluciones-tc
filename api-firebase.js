@@ -1,0 +1,170 @@
+// Conexión real: Firebase Authentication (usuario y contraseña) + Cloud Firestore (datos en vivo, funciona sin señal).
+import { initializeApp, deleteApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+import {
+  getAuth, onAuthStateChanged, signInWithEmailAndPassword, signOut, createUserWithEmailAndPassword,
+  updatePassword, initializeAuth, inMemoryPersistence, EmailAuthProvider, reauthenticateWithCredential,
+} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import {
+  initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, getDocs, getDocsFromCache,
+  setDoc, updateDoc, deleteDoc, collection, query, where, onSnapshot, serverTimestamp, writeBatch, waitForPendingWrites,
+} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { FIREBASE, DOMINIO } from './config.js';
+import { partir, gruposFotos, resumen, errTxt } from './comun.js';
+
+export const demo = false;
+const app = initializeApp(FIREBASE);
+const auth = getAuth(app);
+const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+const correo = u => String(u).trim().toLowerCase() + '@' + DOMINIO;
+const lista = id => doc(db, 'listas', id);
+const sub = (id, n) => collection(db, 'listas', id, n);
+const docsDe = s => s.docs.map(d => ({ id: d.id, ...d.data() }));
+const falla = e => { throw new Error(errTxt(e)); };
+
+let ME = null;
+export const yo = () => ME;
+
+// Sesión: avisa con el perfil {uid, usuario, nombre, jefe, activo} o null.
+export function onAuth(cb) {
+  return onAuthStateChanged(auth, async u => {
+    if (!u) { ME = null; cb(null); return; }
+    const usuario = (u.email || '').split('@')[0];
+    const k = 'tc:perfil:' + u.uid;
+    let p = null;
+    try { p = JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) {}
+    try {
+      const j = await getDoc(doc(db, 'jefes', u.uid));
+      if (j.exists()) p = { jefe: true, nombre: j.data().nombre || usuario, activo: true };
+      else {
+        const s = await getDoc(doc(db, 'usuarios', u.uid));
+        p = s.exists() ? { jefe: false, nombre: s.data().nombre || usuario, activo: s.data().activo !== false } : { jefe: false, nombre: usuario, activo: false };
+      }
+      try { localStorage.setItem(k, JSON.stringify(p)); } catch (e) {}
+    } catch (e) { if (!p) p = { jefe: false, nombre: usuario, activo: true }; }
+    ME = { uid: u.uid, usuario, ...p };
+    cb(ME);
+  });
+}
+export async function login(usuario, clave) {
+  try { await signInWithEmailAndPassword(auth, correo(usuario), clave); } catch (e) { falla(e); }
+}
+export const logout = () => signOut(auth);
+export async function cambiarClave(actual, nueva) {
+  try {
+    const u = auth.currentUser;
+    await reauthenticateWithCredential(u, EmailAuthProvider.credential(u.email, actual));
+    await updatePassword(u, nueva);
+  } catch (e) { falla(e); }
+}
+
+// ---- personas (solo encargado) ----
+export function watchUsuarios(cb) {
+  return onSnapshot(collection(db, 'usuarios'), s => cb(s.docs.map(d => ({ uid: d.id, ...d.data() }))), e => cb(null, errTxt(e)));
+}
+export async function crearUsuario({ nombre, usuario, clave }) {
+  // Se crea con una segunda conexión para no cerrar la sesión del encargado.
+  const a2 = initializeApp(FIREBASE, 'alta-' + Date.now());
+  try {
+    const au = initializeAuth(a2, { persistence: inMemoryPersistence });
+    const c = await createUserWithEmailAndPassword(au, correo(usuario), clave);
+    await setDoc(doc(db, 'usuarios', c.user.uid), { nombre: nombre.trim(), usuario: usuario.trim().toLowerCase(), activo: true, creado: serverTimestamp() });
+    await signOut(au);
+    return c.user.uid;
+  } catch (e) { falla(e); } finally { deleteApp(a2).catch(() => {}); }
+}
+export async function activarUsuario(uid, activo) {
+  try { await updateDoc(doc(db, 'usuarios', uid), { activo }); } catch (e) { falla(e); }
+}
+
+// ---- listas ----
+export function watchListas(cb) {   // encargado: todas las activas, en vivo
+  return onSnapshot(query(collection(db, 'listas'), where('estado', '==', 'activa')), s => cb(docsDe(s)), e => cb(null, errTxt(e)));
+}
+export async function listasArchivadas() {
+  try { return docsDe(await getDocs(query(collection(db, 'listas'), where('estado', '==', 'archivada')))); } catch (e) { falla(e); }
+}
+export function watchMisListas(cb) {   // cada persona: solo las suyas
+  return onSnapshot(query(collection(db, 'listas'), where('asignado', '==', ME.uid), where('estado', '==', 'activa')),
+    s => cb(docsDe(s), { cache: s.metadata.fromCache }), e => cb(null, errTxt(e)));
+}
+export function watchLista(id, cb, err) {
+  return onSnapshot(lista(id), s => cb(s.exists() ? { id, ...s.data() } : null), e => err && err(errTxt(e)));
+}
+
+// Guarda una lista nueva asignada a una persona. D = datos de la lista (los mismos del HTML de Devoluciones TC).
+export async function crearLista(D, persona, avance) {
+  const { im, ...resto } = D;
+  const partes = partir(JSON.stringify(resto), 300000);
+  const fotos = gruposFotos(im, 650000);
+  const ref = doc(collection(db, 'listas'));
+  const total = partes.length + fotos.length + 1;
+  let n = 0;
+  const paso = () => { n++; if (avance) avance(n, total); };
+  try {
+    for (let k = 0; k < partes.length; k++) { await setDoc(doc(ref, 'partes', String(k).padStart(3, '0')), { t: partes[k] }); paso(); }
+    for (let k = 0; k < fotos.length; k++) { await setDoc(doc(ref, 'fotos', String(k).padStart(3, '0')), { f: fotos[k] }); paso(); }
+    await setDoc(ref, {
+      titulo: D.t || 'DEVOLUCIÓN', mov: D.b || '', key: D.key || '', fecha: D.d || '', ids: resto.r.length,
+      res: resumen(resto, {}), nfotos: Object.keys(im || {}).length, np: partes.length, nf: fotos.length,
+      asignado: persona.uid, asignadoNombre: persona.nombre, estado: 'activa',
+      creada: serverTimestamp(), creadaPor: ME.nombre, ult: null, ultPor: '',
+    });
+    paso();
+    return ref.id;
+  } catch (e) { falla(e); }
+}
+export async function reasignar(id, persona) {
+  try { await updateDoc(lista(id), { asignado: persona.uid, asignadoNombre: persona.nombre }); } catch (e) { falla(e); }
+}
+async function borrarSub(id, n) {
+  const s = await getDocs(sub(id, n));
+  for (let k = 0; k < s.docs.length; k += 400) {
+    const b = writeBatch(db); s.docs.slice(k, k + 400).forEach(d => b.delete(d.ref)); await b.commit();
+  }
+}
+export async function archivar(id) {   // se quitan las fotos para ahorrar espacio; renglones y marcas se quedan
+  try { await updateDoc(lista(id), { estado: 'archivada', archivada: serverTimestamp(), nf: 0, nfotos: 0 }); await borrarSub(id, 'fotos'); } catch (e) { falla(e); }
+}
+export async function reactivar(id) {
+  try { await updateDoc(lista(id), { estado: 'activa' }); } catch (e) { falla(e); }
+}
+export async function borrarLista(id) {
+  try { for (const n of ['marcas', 'fotos', 'partes']) await borrarSub(id, n); await deleteDoc(lista(id)); } catch (e) { falla(e); }
+}
+
+// Abre una lista: datos (primero de lo guardado en el teléfono) y fotos.
+export async function cargarLista(id) {
+  let ms;
+  try { ms = await getDoc(lista(id)); } catch (e) { falla(e); }
+  if (!ms.exists()) throw new Error('Esta lista ya no existe o no está asignada a ti.');
+  const meta = { id, ...ms.data() };
+  const leer = async (n, cuantos) => {
+    if (cuantos) { try { const s = await getDocsFromCache(sub(id, n)); if (s.size === cuantos) return s.docs; } catch (e) {} }
+    return (await getDocs(sub(id, n))).docs;
+  };
+  let D;
+  try {
+    const ps = (await leer('partes', meta.np)).sort((a, b) => (a.id < b.id ? -1 : 1)).map(d => d.data().t).join('');
+    D = JSON.parse(ps);
+  } catch (e) { falla(e); }
+  D.im = {};
+  if (meta.nf) { try { (await leer('fotos', meta.nf)).forEach(d => (d.data().f || []).forEach(x => { D.im[x.i] = x.b; })); } catch (e) {} }
+  return { meta, D };
+}
+
+// Marcas de una lista, en vivo: cb({renglón: {U,B,N}}, info)
+export function watchMarcas(id, cb, err) {
+  return onSnapshot(sub(id, 'marcas'), s => {
+    const M = {};
+    s.forEach(d => { const x = d.data(); if (x.m && Object.keys(x.m).length) M[d.id] = x.m; });
+    cb(M, { cache: s.metadata.fromCache, pend: s.metadata.hasPendingWrites });
+  }, e => err && err(errTxt(e)));
+}
+// Guarda cambios de marcas {renglón: {U,B,N}} y el resumen de avance (sin señal se guardan en el teléfono y se suben solos).
+export function marcar(id, cambios, res) {
+  const b = writeBatch(db);
+  for (const [i, m] of Object.entries(cambios)) b.set(doc(db, 'listas', id, 'marcas', String(i)), { m, t: serverTimestamp(), por: ME.uid, pn: ME.nombre });
+  if (res) b.update(lista(id), { res, ult: serverTimestamp(), ultPor: ME.nombre });
+  return b.commit().catch(e => { throw new Error(errTxt(e)); });
+}
+export const sincronizado = () => waitForPendingWrites(db);
