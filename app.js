@@ -1,6 +1,6 @@
 // Página principal: entrar, "Mis listas" (cada persona), tablero en vivo, personas y recibir listas (encargado).
 import { api, DEMO } from './api.js';
-import { esc, nf, pl, hace, fechaCorta, ms, leerListaHTML, validarLista } from './comun.js';
+import { esc, nf, pl, hace, fechaCorta, ms, leerListaHTML, validarLista, TEMAS, aplicarTema, fotoChica, avatar } from './comun.js';
 
 const $ = id => document.getElementById(id);
 const main = $('main');
@@ -54,6 +54,7 @@ const tagApoyo = l => (l.apoyo ? `<span class="tg apoyo">Apoyo${deQuien(l).lengt
 api.onAuth(me => {
   stop.forEach(f => f()); stop = []; LISTAS = null; USU = null; TERM = null; MIST = null; ERR = ''; vista = ''; CONS = null;
   ME = me;
+  if (me) aplicarTema(me.color);
   if (me) {
     const sig = new URLSearchParams(location.search).get('next');
     if (sig && /^lista\.html\?id=[\w-]+/.test(sig)) { location.replace(sig + (DEMO && !/demo=/.test(sig) ? dq : '')); return; }
@@ -84,6 +85,7 @@ function render() {
   if (!ME.jefe && !ME.activo) return ver('inactivo', vInactivo);
   const r = ruta();
   if (r === 'clave') return ver('clave', vClave);
+  if (r === 'perfil') return ver('perfil', vPerfil);
   if (ME.jefe) {
     if (r === 'personas') return ver('personas', vPersonas, dPersonas);
     if (r === 'recibir') return ver('recibir', vRecibir, dRecibir);
@@ -105,7 +107,7 @@ function top() {
   const tab = (h, l) => `<a href="#${h === 'tablero' ? '' : h}"${r === h || (h === 'finalizadas' && r === 'terminadas') ? ' aria-current="page"' : ''}>${l}</a>`;
   const nT = (TERM || []).filter(l => l.porConsolidar).length;
   const html = `<div class="tr"><a class="brand" href="#" aria-label="Inicio"><img src="logo.svg" alt=""><span class="bn"><span>TIENDAS</span><span>COMUNIDAD</span></span></a>` +
-    `<div class="who"><span class="nm">${esc(ME.nombre)}</span><a class="lk" href="#clave">Contraseña</a><button class="lk" type="button" id="salir">Salir</button></div></div>` +
+    `<div class="who"><a class="me" href="#perfil" title="Mi perfil" aria-label="Mi perfil">${avatar(ME, 34)}<span class="nm">${esc(ME.nombre)}</span></a><button class="lk" type="button" id="salir">Salir</button></div></div>` +
     (ME.jefe ? `<nav class="tabs" aria-label="Secciones">${tab('tablero', 'Gestión')}${tab('finalizadas', 'Finalizadas' + (nT ? ` <span class="cnt" title="Con bodegas por consolidar">${nT}</span>` : ''))}${tab('recibir', 'Asignar devolución')}${tab('personas', 'Colaboradores')}</nav>`
       : `<nav class="tabs" aria-label="Secciones">${tab('tablero', 'Mis listas')}${tab('finalizadas', 'Finalizadas')}</nav>`);
   if (t.dataset.h !== html) { t.innerHTML = html; t.dataset.h = html; $('salir').onclick = salir; }
@@ -198,7 +200,8 @@ function dTablero() {
     .sort((a, b) => b.u - a.u || a.n.localeCompare(b.n));
   $('grupos').innerHTML = grupos.map(g => {
     const on = Date.now() - g.u < 10 * 60000;
-    return `<section class="grupo"><header><h2>${esc(g.n)}</h2><span class="act${on ? ' on' : ''}">${on ? 'Marcando ahora' : g.u ? 'Última marca ' + hace(g.u) : 'Sin marcas todavía'}</span></header>
+    const pu = (USU || []).find(u => u.uid === g.uid) || { nombre: g.n };
+    return `<section class="grupo"><header>${avatar(pu, 34)}<h2>${esc(g.n)}</h2><span class="act${on ? ' on' : ''}">${on ? 'Marcando ahora' : g.u ? 'Última marca ' + hace(g.u) : 'Sin marcas todavía'}</span></header>
       <div class="grid">${g.ls.sort((a, b) => (ms(b.creada) || 0) - (ms(a.creada) || 0)).map(cartaJefe).join('')}</div></section>`;
   }).join('');
 }
@@ -373,6 +376,8 @@ function vPersonas() {
     $('ab').disabled = false; $('ab').textContent = 'Agregar colaborador';
   };
   $('pl').onclick = async e => {
+    const f = e.target.closest('[data-foto]');
+    if (f) { const uid = f.dataset.foto, u = (USU || []).find(x => x.uid === uid); elegirFoto(async url => { await api.fotoUsuario(uid, url); toast(`Foto de ${u ? u.nombre : 'colaborador'} guardada.`); }, u && u.foto ? async () => { await api.fotoUsuario(uid, ''); toast('Foto quitada.'); } : null, u ? u.nombre : ''); return; }
     const b = e.target.closest('[data-on]'); if (!b) return;
     b.disabled = true;
     try { await api.activarUsuario(b.dataset.on, b.dataset.v === '1'); } catch (err) { toast(err.message); b.disabled = false; }
@@ -384,7 +389,7 @@ function dPersonas() {
   if (!USU) { $('pl').innerHTML = '<div class="cargando"><span class="spin"></span>Cargando…</div>'; return; }
   const n = uid => (LISTAS || []).filter(l => l.asignado === uid).length;
   const P = [...USU].sort((a, b) => (b.activo - a.activo) || a.nombre.localeCompare(b.nombre));
-  $('pl').innerHTML = P.length ? P.map(u => `<div class="pp${u.activo ? '' : ' off'}"><div class="pn"><b>${esc(u.nombre)}</b><small>Usuario: ${esc(u.usuario)} · ${n(u.uid)} ${pl(n(u.uid), 'lista activa', 'listas activas')}${u.activo ? '' : ' · desactivado'}</small></div>
+  $('pl').innerHTML = P.length ? P.map(u => `<div class="pp${u.activo ? '' : ' off'}"><button class="avb" type="button" data-foto="${esc(u.uid)}" title="Cambiar foto de ${esc(u.nombre)}" aria-label="Cambiar foto de ${esc(u.nombre)}">${avatar(u, 44)}<span class="cam" aria-hidden="true">+</span></button><div class="pn"><b>${esc(u.nombre)}</b><small>Usuario: ${esc(u.usuario)} · ${n(u.uid)} ${pl(n(u.uid), 'lista activa', 'listas activas')}${u.activo ? '' : ' · desactivado'}</small></div>
       <button class="btn sm${u.activo ? ' dan' : ''}" type="button" data-on="${esc(u.uid)}" data-v="${u.activo ? 0 : 1}">${u.activo ? 'Desactivar' : 'Activar'}</button></div>`).join('')
     : '<div class="vacio"><b>Todavía no hay colaboradores.</b>Agrega a quienes van a llenar listas.</div>';
 }
@@ -483,6 +488,48 @@ async function leerHash() {
 }
 
 // ---------- cambiar contraseña ----------
+// ---------- Mi perfil: color y foto ----------
+// Abre el selector de foto (galería o cámara); con quitar, ofrece también quitarla.
+function elegirFoto(guardar, quitar, quien) {
+  const d = $('dlg');
+  d.innerHTML = `<div class="dh"><h2>Foto de perfil</h2>${quien ? `<p class="sub">${esc(quien)}</p>` : ''}</div><div class="db">
+    <label class="btn pri" style="width:100%">Elegir foto<input type="file" accept="image/*" id="ff" hidden></label>
+    ${quitar ? '<button class="btn dan" type="button" id="fq" style="width:100%;margin-top:8px">Quitar foto</button>' : ''}
+    <p class="err" id="fe" role="alert"></p>
+    <div class="sep"></div><button class="btn" type="button" id="fc0" style="width:100%">Cancelar</button></div>`;
+  d.showModal();
+  $('fc0').onclick = () => d.close();
+  $('ff').onchange = async () => {
+    const file = $('ff').files[0]; if (!file) return;
+    if (!enLinea()) { $('fe').textContent = 'Sin internet: conéctate para guardar la foto.'; return; }
+    $('fe').textContent = 'Guardando…';
+    try { await guardar(await fotoChica(file)); d.close(); } catch (e) { $('fe').textContent = e.message || 'No se pudo guardar la foto.'; }
+  };
+  if (quitar) $('fq').onclick = async () => { try { await quitar(); d.close(); } catch (e) { $('fe').textContent = e.message; } };
+}
+function vPerfil() {
+  const pinta = () => {
+    const sel = ME.color && ME.color !== 'azul' ? ME.color : 'azul';
+    main.innerHTML = `<section class="wrap narrow"><h1>Mi perfil</h1>
+      <div class="perf"><button class="avb big" type="button" id="pf" aria-label="Cambiar mi foto">${avatar(ME, 96)}<span class="cam" aria-hidden="true">+</span></button>
+        <div><b>${esc(ME.nombre)}</b><small>Usuario: ${esc(ME.usuario)}${ME.jefe ? ' · Encargado' : ''}</small>
+        <button class="btn sm" type="button" id="pf2">${ME.foto ? 'Cambiar foto' : 'Poner foto'}</button></div></div>
+      <h2 class="h2s">Color de la app</h2><p class="sub">Solo cambia en tu celular o computadora. Los colores de Ubicado, Bodega y No ubicado no cambian.</p>
+      <div class="temas" role="radiogroup" aria-label="Color de la app">${TEMAS.map(([k, n, c]) => `<button type="button" role="radio" class="tema" data-t="${k}" aria-checked="${k === sel}"><i style="background:${c}"></i>${n}</button>`).join('')}</div>
+      <p class="mas"><a class="btn" href="#clave">Cambiar contraseña</a></p></section>`;
+    const foto = () => elegirFoto(async url => { await api.guardarPerfil({ foto: url }); toast('Foto guardada.'); pinta(); top(); },
+      ME.foto ? async () => { await api.guardarPerfil({ foto: '' }); toast('Foto quitada.'); pinta(); top(); } : null);
+    $('pf').onclick = foto; $('pf2').onclick = foto;
+    main.querySelector('.temas').onclick = async e => {
+      const b = e.target.closest('[data-t]'); if (!b) return;
+      const t = b.dataset.t, antes = ME.color || 'azul'; if (t === antes) return;
+      aplicarTema(t); main.querySelectorAll('.tema').forEach(x => x.setAttribute('aria-checked', x.dataset.t === t));
+      try { await api.guardarPerfil({ color: t }); } catch (err) { aplicarTema(antes); toast(err.message); pinta(); }
+    };
+  };
+  pinta();
+}
+
 function vClave() {
   main.innerHTML = `<section class="wrap narrow"><h1>Cambiar contraseña</h1><form class="alta" id="fc" novalidate style="margin-top:18px">
     <label class="f">Contraseña actual<input id="c0" type="password" autocomplete="current-password"></label>
