@@ -150,3 +150,10 @@ export function nombreBodegas(n, fecha = new Date()) {
   return `BODEGAS PENDIENTES ${p2(fecha.getDate())}/${p2(fecha.getMonth() + 1)}/${fecha.getFullYear()}` + (n > 1 ? ` #${n}` : '');
 }
 export const diaClave = (fecha = new Date()) => fecha.getFullYear() + '-' + String(fecha.getMonth() + 1).padStart(2, '0') + '-' + String(fecha.getDate()).padStart(2, '0');
+
+// Tiempo de trabajo a partir de las horas de las marcas: t0 primera, t1 última, act = ratos entre marcas de 10 min o menos.
+export function tiempoDe(T, pausa = 10 * 60000) {
+  const t = [...T].filter(Boolean).sort((a, b) => a - b); if (!t.length) return null;
+  let act = 0; for (let k = 1; k < t.length; k++) { const g = t[k] - t[k - 1]; if (g <= pausa) act += g; }
+  return { t0: t[0], t1: t[t.length - 1], act };
+}
