@@ -5,7 +5,8 @@ import { esc, nf, pl, hace, fechaCorta, ms, leerListaHTML, validarLista } from '
 const $ = id => document.getElementById(id);
 const main = $('main');
 const dq = DEMO ? '&demo=1' : '';
-let ME, LISTAS = null, USU = null, ERR = '', stop = [], vista = '', instalar = null;
+let ME, LISTAS = null, USU = null, TERM = null, MIST = null, ERR = '', stop = [], vista = '', instalar = null;
+let CONS = null;   // consolidación en curso o recién hecha: {para, estado, av, msg, res}
 const RECIB = [];            // listas recibidas, esperando a quién mandarlas
 const vistos = new Set();    // ids de envíos del artefacto ya recibidos
 
@@ -33,10 +34,12 @@ function barra(r) {
 const falta = r => (r && r.pend > 0 ? `<span class="fal">Faltan <b>${nf(r.pend)}</b> ${pl(r.pend, 'pieza', 'piezas')}</span>` : `<span class="ok">${ic('ok', 18)}</span><span class="ok">Completa</span>`);
 const linkLista = id => `lista.html?id=${encodeURIComponent(id)}${dq}`;
 const vivo = l => ms(l.ult) && Date.now() - ms(l.ult) < 10 * 60000;
+const deQuien = l => (l.origenes || []).filter(o => o.uid !== l.asignado).map(o => (o.nombre || '').split(' ')[0]).filter(Boolean);
+const tagApoyo = l => (l.apoyo ? `<span class="tg apoyo">Apoyo${deQuien(l).length ? ' · bodegas de ' + esc(deQuien(l).join(', ')) : ''}</span>` : (l.tipo === 'bodegas' ? '<span class="tg bod">Bodegas</span>' : ''));
 
 // ---------- sesión ----------
 api.onAuth(me => {
-  stop.forEach(f => f()); stop = []; LISTAS = null; USU = null; ERR = ''; vista = '';
+  stop.forEach(f => f()); stop = []; LISTAS = null; USU = null; TERM = null; MIST = null; ERR = ''; vista = ''; CONS = null;
   ME = me;
   if (me) {
     const sig = new URLSearchParams(location.search).get('next');
@@ -44,8 +47,10 @@ api.onAuth(me => {
     if (me.jefe) {
       stop.push(api.watchListas((v, e) => { if (v) LISTAS = v; else ERR = e; pintar(); }));
       stop.push(api.watchUsuarios((v, e) => { if (v) USU = v; else ERR = e; pintar(); }));
+      stop.push(api.watchTerminadas((v, e) => { if (v) TERM = v; else ERR = e; pintar(); }));
     } else if (me.activo) {
       stop.push(api.watchMisListas((v, e) => { if (v) LISTAS = v; else ERR = e; pintar(); }));
+      stop.push(api.watchMisTerminadas((v, e) => { if (v) MIST = v; else ERR = e; pintar(); }));
     }
   }
   pintar();
@@ -70,8 +75,10 @@ function render() {
     if (r === 'personas') return ver('personas', vPersonas, dPersonas);
     if (r === 'recibir') return ver('recibir', vRecibir, dRecibir);
     if (r === 'archivadas') return ver('archivadas', vArchivadas);
+    if (r === 'finalizadas' || r === 'terminadas') return ver('finalizadas', vFinalizadas, dFinalizadas);
     return ver('tablero', vTablero, dTablero);
   }
+  if (r === 'finalizadas' || r === 'terminadas') return ver('misterm', vMisTerm, dMisTerm);
   return ver('mias', vMias, dMias);
 }
 // Arma la página una vez (esqueleto) y en cada cambio solo actualiza los datos, para no borrar lo que se escribe.
@@ -82,10 +89,12 @@ function ver(k, esqueleto, datos) {
 function top() {
   const t = $('top'); t.hidden = false;
   const r = ruta() || 'tablero';
-  const tab = (h, l) => `<a href="#${h === 'tablero' ? '' : h}"${r === h ? ' aria-current="page"' : ''}>${l}</a>`;
+  const tab = (h, l) => `<a href="#${h === 'tablero' ? '' : h}"${r === h || (h === 'finalizadas' && r === 'terminadas') ? ' aria-current="page"' : ''}>${l}</a>`;
+  const nT = (TERM || []).filter(l => l.porConsolidar).length;
   const html = `<div class="tr"><a class="brand" href="#" aria-label="Inicio"><img src="logo.svg" alt=""><span class="bn"><span>TIENDAS</span><span>COMUNIDAD</span></span></a>` +
     `<div class="who"><span class="nm">${esc(ME.nombre)}</span><a class="lk" href="#clave">Contraseña</a><button class="lk" type="button" id="salir">Salir</button></div></div>` +
-    (ME.jefe ? `<nav class="tabs" aria-label="Secciones">${tab('tablero', 'Tablero')}${tab('recibir', 'Recibir lista')}${tab('personas', 'Personas')}</nav>` : '');
+    (ME.jefe ? `<nav class="tabs" aria-label="Secciones">${tab('tablero', 'Gestión')}${tab('finalizadas', 'Finalizadas' + (nT ? ` <span class="cnt" title="Con bodegas por consolidar">${nT}</span>` : ''))}${tab('recibir', 'Asignar devolución')}${tab('personas', 'Colaboradores')}</nav>`
+      : `<nav class="tabs" aria-label="Secciones">${tab('tablero', 'Mis listas')}${tab('finalizadas', 'Finalizadas')}</nav>`);
   if (t.dataset.h !== html) { t.innerHTML = html; t.dataset.h = html; $('salir').onclick = salir; }
 }
 async function salir() {
@@ -135,7 +144,7 @@ function dMias() {
   const L = LISTAS.filter(l => !q || [l.mov, l.titulo, l.key].some(x => String(x || '').toLowerCase().includes(q)))
     .sort((a, b) => (ms(b.creada) || 0) - (ms(a.creada) || 0));
   box.innerHTML = L.length ? L.map(l => `<a class="li" href="${linkLista(l.id)}">
-      <div class="lt"><b>${esc(titulo(l))}</b><span class="fe">${esc(fechaCorta(l.fecha))}</span></div>
+      <div class="lt"><b>${esc(titulo(l))}</b><span class="fe">${esc(fechaCorta(l.fecha))}</span></div>${tagApoyo(l)}
       <div class="ln">${nf(l.ids)} ${pl(l.ids, 'ID', 'IDs')} · ${nf(l.res?.tot)} ${pl(l.res?.tot, 'pieza', 'piezas')}${l.nfotos ? ' · con fotos' : ''}</div>
       ${barra(l.res)}<div class="est">${falta(l.res)}</div></a>`).join('')
     : `<div class="vacio"><b>${q ? 'Ninguna lista coincide.' : 'No tienes listas por ahora.'}</b>${q ? 'Prueba con otro nombre o movimiento.' : 'Cuando el encargado te mande una, aparece aquí sola.'}</div>`;
@@ -148,14 +157,16 @@ function dMias() {
 // ---------- tablero (encargado) ----------
 function vTablero() {
   main.innerHTML = `<section class="wrap"><div id="terr"></div>
-    <div class="thead"><div><h1>Tablero</h1><p class="sub">El avance se actualiza solo mientras cada persona marca.</p></div>
-      <div class="acc"><a class="btn pri" href="#recibir">${ic('sub', 18)}Recibir lista</a></div></div>
-    <div id="stats" class="stats"></div><div id="grupos" class="grupos"></div>
+    <div class="thead"><div><h1>Gestión</h1><p class="sub">El avance se actualiza solo mientras cada persona marca.</p></div>
+      <div class="acc"><a class="btn pri" href="#recibir">${ic('sub', 18)}Asignar devolución</a></div></div>
+    <div id="stats" class="stats"></div><div id="tlink"></div><div id="grupos" class="grupos"></div>
     <p class="mas"><a href="#archivadas">Ver listas archivadas</a></p></section>`;
   $('grupos').onclick = e => { const b = e.target.closest('[data-mas]'); if (b) menuLista(b.dataset.mas); };
 }
 function dTablero() {
   $('terr').innerHTML = errBox();
+  const nT = (TERM || []).filter(l => l.porConsolidar).length;
+  $('tlink').innerHTML = nT ? `<a class="avt" href="#finalizadas"><b>${nT}</b> ${pl(nT, 'lista finalizada tiene', 'listas finalizadas tienen')} bodegas por consolidar →</a>` : '';
   if (!LISTAS) { $('grupos').innerHTML = '<div class="cargando"><span class="spin"></span>Cargando listas…</div>'; return; }
   const pend = LISTAS.reduce((s, l) => s + (l.res?.pend || 0), 0);
   const ahora = new Set(LISTAS.filter(vivo).map(l => l.asignado)).size;
@@ -163,7 +174,7 @@ function dTablero() {
     `<div><b>${nf(pend)}</b><span>${pl(pend, 'pieza por revisar', 'piezas por revisar')}</span></div>` +
     `<div class="${ahora ? 'vivo' : ''}"><b>${ahora}</b><span>${pl(ahora, 'persona marcando ahora', 'personas marcando ahora')}</span></div>`;
   if (!LISTAS.length) {
-    $('grupos').innerHTML = `<div class="vacio"><b>No hay listas activas.</b>Genera una lista en Devoluciones TC y usa el botón Enviar, o súbela en <a href="#recibir">Recibir lista</a>.</div>`;
+    $('grupos').innerHTML = `<div class="vacio"><b>No hay listas activas.</b>Genera una lista en Devoluciones TC y usa el botón Enviar, o súbela en <a href="#recibir">Asignar devolución</a>.</div>`;
     return;
   }
   const G = new Map();
@@ -180,7 +191,7 @@ function dTablero() {
 function cartaJefe(l) {
   const r = l.res || {};
   return `<article class="li">
-    <div class="lt"><b>${esc(titulo(l))}</b><span class="fe">${esc(fechaCorta(l.fecha))}</span></div>
+    <div class="lt"><b>${esc(titulo(l))}</b><span class="fe">${esc(fechaCorta(l.fecha))}</span></div>${tagApoyo(l)}
     <div class="ln">${nf(l.ids)} ${pl(l.ids, 'ID', 'IDs')} · ${nf(r.tot)} ${pl(r.tot, 'pieza', 'piezas')}${l.nfotos ? ' · con fotos' : ''}</div>
     ${barra(r)}
     <div class="cifras"><span class="u"><i></i>Ubicado <b>${nf(r.U)}</b></span><span class="b"><i></i>Bodega <b>${nf(r.B)}</b></span><span class="n"><i></i>No ubicado <b>${nf(r.N)}</b></span></div>
@@ -194,16 +205,17 @@ function menuLista(id) {
   const d = $('dlg');
   d.innerHTML = `<div class="dh"><h2>${esc(titulo(l))}</h2><p class="sub">Asignada a ${esc(l.asignadoNombre || '—')}</p></div><div class="db">
     <div class="q">Pasarla a otra persona</div>
-    <div class="chips">${per.length ? per.map(u => `<button class="chip" type="button" data-re="${esc(u.uid)}">${esc(u.nombre)}</button>`).join('') : '<span class="nota">No hay otras personas activas.</span>'}</div>
+    <div class="chips">${per.length ? per.map(u => `<button class="chip" type="button" data-re="${esc(u.uid)}">${esc(u.nombre)}</button>`).join('') : '<span class="nota">No hay otros colaboradores activos.</span>'}</div>
     <div class="sep"></div>
     <div class="acc"><button class="btn" type="button" id="arch">Archivar</button><button class="btn dan" type="button" id="borr">Borrar</button></div>
-    <p class="nota">Archivar la quita del celular de ${esc((l.asignadoNombre || 'la persona').split(' ')[0])} y del tablero; las marcas se guardan, las fotos se borran para ahorrar espacio.</p>
+    <p class="nota">Archivar la quita del celular de ${esc((l.asignadoNombre || 'la persona').split(' ')[0])} y de Gestión; las marcas se guardan, las fotos se borran para ahorrar espacio.</p>
     <div class="sep"></div><button class="btn" type="button" id="cer" style="width:100%">Cerrar</button></div>`;
   d.showModal();
   $('cer').onclick = () => d.close();
   d.querySelectorAll('[data-re]').forEach(b => b.onclick = async () => {
     const u = per.find(x => x.uid === b.dataset.re); d.close();
-    try { await api.reasignar(id, { uid: u.uid, nombre: u.nombre }); toast(`Lista pasada a ${u.nombre}.`); } catch (e) { toast(e.message); }
+    const ex = l.tipo === 'bodegas' ? { apoyo: !(l.origenes || []).some(o => o.uid === u.uid) } : undefined;
+    try { await api.reasignar(id, { uid: u.uid, nombre: u.nombre }, ex); toast(`Lista pasada a ${u.nombre}${ex && ex.apoyo ? ' como apoyo' : ''}.`); } catch (e) { toast(e.message); }
   });
   $('arch').onclick = async () => { d.close(); try { await api.archivar(id); toast('Lista archivada.'); } catch (e) { toast(e.message); } };
   $('borr').onclick = () => {
@@ -226,21 +238,108 @@ function vArchivadas() {
   $('arl').onclick = async e => {
     const r = e.target.closest('[data-re]'), b = e.target.closest('[data-bo]');
     try {
-      if (r) { await api.reactivar(r.dataset.re); toast('La lista regresó al tablero (sin fotos).'); cargar(); }
+      if (r) { await api.reactivar(r.dataset.re); toast('La lista regresó a Gestión (sin fotos).'); cargar(); }
       if (b) { if (b.dataset.ok !== '1') { b.dataset.ok = '1'; b.textContent = 'Sí, borrar'; return; } await api.borrarLista(b.dataset.bo); toast('Lista borrada.'); cargar(); }
     } catch (err) { toast(err.message); }
   };
   cargar();
 }
 
+// ---------- finalizadas (encargado) ----------
+const cifrasDe = r => `<div class="cifras"><span class="u"><i></i>Ubicado <b>${nf(r.U)}</b></span><span class="b"><i></i>Bodega <b>${nf(r.B)}</b></span><span class="n"><i></i>No ubicado <b>${nf(r.N)}</b></span></div>`;
+function vFinalizadas() {
+  main.innerHTML = `<section class="wrap"><div id="terr2"></div>
+    <div class="thead"><div><h1>Finalizadas</h1><p class="sub">Listas que tus colaboradores ya terminaron, con su resultado. Junta las bodegas pendientes en una lista nueva y mándala a alguien.</p></div></div>
+    <div id="cons" class="cons"></div><div id="tlist" class="grid"></div></section>`;
+  $('cons').onclick = e => {
+    const c = e.target.closest('[data-pa]'); if (c && CONS && CONS.estado === 'elegir') { CONS.para = c.dataset.pa; dFinalizadas(); return; }
+    if (e.target.closest('#cbtn')) { CONS = { estado: 'elegir', para: '' }; dFinalizadas(); return; }
+    if (e.target.closest('#ccan')) { CONS = null; dFinalizadas(); return; }
+    if (e.target.closest('#cgo')) consolidarYa();
+    if (e.target.closest('#cok')) { CONS = null; dFinalizadas(); }
+  };
+  $('tlist').onclick = async e => {
+    const b = e.target.closest('[data-reg]'); if (!b) return;
+    if (b.dataset.ok !== '1') { b.dataset.ok = '1'; b.textContent = 'Sí, regresarla'; setTimeout(() => { if (b.isConnected) { b.dataset.ok = ''; b.textContent = 'Regresar al celular'; } }, 5000); return; }
+    try { await api.regresarActiva(b.dataset.reg); toast('La lista regresó al celular para corregirla.'); } catch (err) { toast(err.message); }
+  };
+}
+function dFinalizadas() {
+  $('terr2').innerHTML = errBox();
+  const box = $('tlist'), cb = $('cons'); if (!box) return;
+  if (!TERM) { box.innerHTML = '<div class="cargando"><span class="spin"></span>Cargando…</div>'; return; }
+  const T = [...TERM].sort((a, b) => (ms(b.terminada) || 0) - (ms(a.terminada) || 0));
+  const PC = T.filter(l => l.porConsolidar);
+  const bod = PC.reduce((x, l) => x + (l.res?.B || 0), 0);
+  const duenos = [...new Map(PC.map(l => [l.asignado, l.asignadoNombre || ''])).entries()];
+  if (CONS && CONS.estado === 'hecha') {
+    const r = CONS.res;
+    cb.innerHTML = `<div class="okc">${ic('ok', 22)}<span>Se creó <b>${esc(r.nombre)}</b> (${nf(r.ids)} ${pl(r.ids, 'ID', 'IDs')}, ${nf(r.piezas)} ${pl(r.piezas, 'pieza', 'piezas')}) y se mandó a <b>${esc(r.a)}</b>${r.apoyo ? ' como <b>apoyo</b>' : ''}.</span></div>
+      <div class="bts"><a class="btn sm" href="#">Ver en Gestión</a><button class="btn sm" type="button" id="cok">Listo</button></div>`;
+  } else if (CONS && CONS.estado === 'creando') {
+    cb.innerHTML = `<p class="q">${esc(CONS.msg || 'Trabajando…')}</p><div class="prg"><i style="width:${Math.round((CONS.av || 0) * 100)}%"></i></div>`;
+  } else if (CONS && CONS.estado === 'elegir' && PC.length) {
+    const P = (USU || []).filter(u => u.activo).sort((a, b) => a.nombre.localeCompare(b.nombre));
+    const p = P.find(u => u.uid === CONS.para), ap = p && !duenos.some(([u]) => u === p.uid);
+    cb.innerHTML = `<h2>Consolidar bodegas</h2><p class="sub">${nf(bod)} ${pl(bod, 'pieza', 'piezas')} en bodega de ${PC.length} ${pl(PC.length, 'lista', 'listas')}. Se creará una lista nueva con todas.</p>
+      <div class="q">¿A quién se la mandas?</div>
+      <div class="chips">${P.map(u => `<button class="chip" type="button" data-pa="${esc(u.uid)}" aria-pressed="${u.uid === CONS.para}">${esc(u.nombre)}</button>`).join('')}</div>
+      ${p ? `<p class="nota">${ap ? `<span class="tg apoyo">Apoyo</span> ${esc(p.nombre.split(' ')[0])} no hizo estas listas: se marcará como apoyo con las bodegas de ${esc(duenos.map(([, n]) => n.split(' ')[0]).join(', '))}.` : `${esc(p.nombre.split(' ')[0])} hizo alguna de estas listas.`}</p>` : ''}
+      ${CONS.msg ? `<p class="err">${esc(CONS.msg)}</p>` : ''}
+      <button class="btn pri big" type="button" id="cgo"${p ? '' : ' disabled'}>${p ? `Crear lista y mandarla a ${esc(p.nombre)}` : 'Elige a quién'}</button>
+      <p style="margin:10px 0 0"><button class="lk" type="button" id="ccan">Cancelar</button></p>`;
+  } else if (PC.length) {
+    cb.innerHTML = `<div class="crow"><div><h2>${nf(bod)} ${pl(bod, 'pieza', 'piezas')} en bodega por consolidar</h2><p class="sub">De ${PC.length} ${pl(PC.length, 'lista finalizada', 'listas finalizadas')}.</p></div>
+      <button class="btn pri" type="button" id="cbtn">${ic('sub', 18)}Consolidar bodegas</button></div>`;
+  } else {
+    if (CONS) CONS = null;
+    cb.innerHTML = T.length ? '<p class="sub" style="margin:0">No hay bodegas pendientes por consolidar.</p>' : '';
+  }
+  cb.hidden = !cb.innerHTML;
+  const estadoB = l => l.porConsolidar ? '<span class="tg pc">Bodegas por consolidar</span>'
+    : l.consolidadaNombre ? `<span class="tg hc">Bodegas en ${esc(l.consolidadaNombre)}</span>` : '<span class="tg hc">Sin bodegas</span>';
+  box.innerHTML = T.length ? T.map(l => { const r = l.res || {}; return `<article class="li">
+      <div class="lt"><b>${esc(titulo(l))}</b><span class="fe">${esc(fechaCorta(l.fecha))}</span></div>${tagApoyo(l)}${estadoB(l)}
+      <div class="ln">${esc(l.asignadoNombre || '')} · terminó ${hace(ms(l.terminada)) || ''} · ${nf(r.tot)} ${pl(r.tot, 'pieza', 'piezas')}</div>
+      ${barra(r)}${cifrasDe(r)}
+      <div class="bts"><a class="btn sm" href="${linkLista(l.id)}">${ic('ver', 18)}Ver lista</a>${l.consolidada ? '' : `<button class="btn sm" type="button" data-reg="${esc(l.id)}">Regresar al celular</button>`}</div></article>`; }).join('')
+    : '<div class="vacio"><b>Todavía no hay listas finalizadas.</b>Cuando un colaborador termine una lista, aparece aquí con su resultado.</div>';
+}
+async function consolidarYa() {
+  const p = (USU || []).find(u => u.uid === CONS.para); if (!p) return;
+  if (!enLinea()) { CONS.msg = 'Sin internet: conéctate para consolidar.'; dFinalizadas(); return; }
+  const fuentes = (TERM || []).filter(l => l.porConsolidar);
+  CONS = { estado: 'creando', av: 0, msg: 'Leyendo listas…' }; dFinalizadas();
+  try {
+    const r = await api.consolidarBodegas(fuentes, { uid: p.uid, nombre: p.nombre }, (msg, av) => { if (CONS) { CONS.msg = msg; CONS.av = av; dFinalizadas(); } });
+    CONS = { estado: 'hecha', res: { ...r, a: p.nombre } };
+  } catch (e) { CONS = { estado: 'elegir', para: p.uid, msg: e.message }; }
+  dFinalizadas();
+}
+
+// ---------- finalizadas (colaborador) ----------
+function vMisTerm() {
+  main.innerHTML = `<section class="wrap">${errBox()}<h1>Finalizadas</h1><p class="sub">Las listas que ya terminaste. Puedes abrirlas, pero ya no se pueden cambiar.</p><div id="mt" class="grid" style="margin-top:18px"></div></section>`;
+}
+function dMisTerm() {
+  const box = $('mt'); if (!box) return;
+  if (!MIST) { box.innerHTML = '<div class="cargando"><span class="spin"></span>Cargando…</div>'; return; }
+  const L = [...MIST].sort((a, b) => (ms(b.terminada) || 0) - (ms(a.terminada) || 0));
+  box.innerHTML = L.length ? L.map(l => `<a class="li" href="${linkLista(l.id)}">
+      <div class="lt"><b>${esc(titulo(l))}</b><span class="tg fin">Finalizada</span></div>${tagApoyo(l)}
+      <div class="ln">Terminada ${hace(ms(l.terminada)) || ''} · ${nf(l.res?.tot)} ${pl(l.res?.tot, 'pieza', 'piezas')}</div>
+      ${barra(l.res)}${cifrasDe(l.res || {})}</a>`).join('')
+    : '<div class="vacio"><b>Todavía no terminas ninguna lista.</b>Cuando termines una, aparece aquí.</div>';
+}
+
 // ---------- personas (encargado) ----------
 function vPersonas() {
-  main.innerHTML = `<section class="wrap narrow"><div id="perr"></div><h1>Personas</h1><p class="sub">Cada persona entra con su usuario y solo ve las listas que le mandas.</p>
-    <form class="alta" id="fa" novalidate><h2>Agregar persona</h2>
+  main.innerHTML = `<section class="wrap narrow"><div id="perr"></div><h1>Colaboradores</h1><p class="sub">Cada colaborador entra con su usuario y solo ve las listas que le mandas.</p>
+    <form class="alta" id="fa" novalidate><h2>Agregar colaborador</h2>
       <div class="row"><label class="f">Nombre<input id="an" autocomplete="off" placeholder="Juan Pérez"></label>
       <label class="f">Usuario<input id="au" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="juan"></label>
       <label class="f">Contraseña<input id="ac" autocomplete="new-password" placeholder="Mínimo 6 caracteres"></label></div>
-      <p class="err" id="ae" role="alert"></p><p><button class="btn pri" id="ab">Agregar persona</button></p></form>
+      <p class="err" id="ae" role="alert"></p><p><button class="btn pri" id="ab">Agregar colaborador</button></p></form>
     <div id="pl" class="pl"></div>
     <p class="nota mas">Si alguien olvida su contraseña, créale un usuario nuevo, pásale sus listas y desactiva el anterior.</p></section>`;
   $('an').oninput = () => { if (!$('au').dataset.toc) $('au').value = sugerir($('an').value); };
@@ -257,7 +356,7 @@ function vPersonas() {
       toast(`Listo: ${nombre} entra con el usuario «${usuario}».`);
       $('fa').reset(); delete $('au').dataset.toc;
     } catch (err) { $('ae').textContent = err.message; }
-    $('ab').disabled = false; $('ab').textContent = 'Agregar persona';
+    $('ab').disabled = false; $('ab').textContent = 'Agregar colaborador';
   };
   $('pl').onclick = async e => {
     const b = e.target.closest('[data-on]'); if (!b) return;
@@ -273,12 +372,12 @@ function dPersonas() {
   const P = [...USU].sort((a, b) => (b.activo - a.activo) || a.nombre.localeCompare(b.nombre));
   $('pl').innerHTML = P.length ? P.map(u => `<div class="pp${u.activo ? '' : ' off'}"><div class="pn"><b>${esc(u.nombre)}</b><small>Usuario: ${esc(u.usuario)} · ${n(u.uid)} ${pl(n(u.uid), 'lista activa', 'listas activas')}${u.activo ? '' : ' · desactivado'}</small></div>
       <button class="btn sm${u.activo ? ' dan' : ''}" type="button" data-on="${esc(u.uid)}" data-v="${u.activo ? 0 : 1}">${u.activo ? 'Desactivar' : 'Activar'}</button></div>`).join('')
-    : '<div class="vacio"><b>Todavía no hay personas.</b>Agrega a quienes van a llenar listas.</div>';
+    : '<div class="vacio"><b>Todavía no hay colaboradores.</b>Agrega a quienes van a llenar listas.</div>';
 }
 
 // ---------- recibir listas (encargado) ----------
 function vRecibir() {
-  main.innerHTML = `<section class="wrap narrow"><h1>Recibir lista</h1>
+  main.innerHTML = `<section class="wrap narrow"><h1>Asignar devolución</h1>
     <p class="sub" id="rmsg">En Devoluciones TC usa el botón <b>Enviar a la app</b> y la lista llega aquí. También puedes subir el HTML de una lista que ya descargaste.</p>
     <div id="rl"></div>
     <label class="drop" id="drop"><input type="file" id="rf" accept=".html,.htm,text/html" multiple hidden>${ic('sub', 26)}<b>Subir lista (HTML)</b><span>o arrástrala aquí</span></label></section>`;
@@ -318,10 +417,10 @@ function dRecibir() {
     const cab = `<div class="lt"><b>${esc(D.b || D.t || 'Lista')}</b><span class="fe">${esc(fechaCorta(D.d))}</span></div>
       <div class="ln">${nf(D.r.length)} ${pl(D.r.length, 'ID', 'IDs')} · ${nf(tot(D))} piezas · ${nfo ? `${nf(nfo)} fotos` : 'sin fotos'} · ${it.origen === 'artefacto' ? 'desde Devoluciones TC' : esc(it.origen)}</div>`;
     if (it.estado === 'enviada') return `<div class="rc">${cab}<div class="okc">${ic('ok', 22)}<span>Enviada a ${esc(it.a)}. Ya le aparece en su celular.</span></div>
-      <div class="bts"><a class="btn sm" href="#">Ver en el tablero</a><button class="btn sm" type="button" data-qu="${it.k}">Quitar de aquí</button></div></div>`;
+      <div class="bts"><a class="btn sm" href="#">Ver en Gestión</a><button class="btn sm" type="button" data-qu="${it.k}">Quitar de aquí</button></div></div>`;
     if (it.estado === 'enviando') return `<div class="rc">${cab}<div class="prg"><i style="width:${Math.round((it.av || 0) * 100)}%"></i></div><p class="nota">Mandando a ${esc(p?.nombre || '')}…</p></div>`;
     return `<div class="rc">${cab}<div class="q">¿A quién se la mandas?</div>
-      <div class="chips">${P.length ? P.map(u => `<button class="chip" type="button" data-k="${it.k}" data-pa="${esc(u.uid)}" aria-pressed="${u.uid === it.para}">${esc(u.nombre)}</button>`).join('') : '<span class="nota">Primero agrega personas en <a href="#personas">Personas</a>.</span>'}</div>
+      <div class="chips">${P.length ? P.map(u => `<button class="chip" type="button" data-k="${it.k}" data-pa="${esc(u.uid)}" aria-pressed="${u.uid === it.para}">${esc(u.nombre)}</button>`).join('') : '<span class="nota">Primero agrega colaboradores en <a href="#personas">Colaboradores</a>.</span>'}</div>
       ${it.estado === 'error' ? `<p class="err">${esc(it.msg)}</p>` : ''}
       <button class="btn pri big" type="button" data-env="${it.k}"${p ? '' : ' disabled'}>${p ? `Enviar a ${esc(p.nombre)}` : 'Elige a quién'}</button>
       <p style="margin:10px 0 0"><button class="lk" type="button" data-qu="${it.k}">Descartar</button></p></div>`;
