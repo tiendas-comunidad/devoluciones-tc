@@ -84,7 +84,7 @@ addEventListener('beforeinstallprompt', e => { e.preventDefault(); instalar = e;
 function render() {
   $('demo').hidden = !DEMO;
   if (ME === undefined) return;
-  if (!ME) { $('top').hidden = true; return ver('login', vLogin); }
+  if (!ME) { $('top').hidden = true; $('nav').hidden = true; document.body.classList.remove('connav'); return ver('login', vLogin); }
   top();
   if (!ME.jefe && !ME.activo) return ver('inactivo', vInactivo);
   const r = ruta();
@@ -105,16 +105,34 @@ function ver(k, esqueleto, datos) {
   if (vista !== k) { vista = k; main.innerHTML = ''; esqueleto(); window.scrollTo(0, 0); }
   if (datos) datos();
 }
+// Íconos de la navegación
+const NI = {
+  gestion: '<rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/>',
+  fin: '<circle cx="12" cy="12" r="9"/><path d="m7.8 12.3 2.9 2.9 5.6-5.8"/>',
+  asignar: '<path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M4 14v4.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V14"/>',
+  equipo: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6.5 6.5-6.5s6.5 2.9 6.5 6.5"/><circle cx="17.5" cy="9" r="2.6"/><path d="M16.5 13.6c2.9.2 5 2.6 5 5.9"/>',
+  listas: '<rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="M8 8h8M8 12h8M8 16h5"/>',
+  perfil: '<circle cx="12" cy="8.5" r="4"/><path d="M4 20.5c0-4.4 3.6-7.5 8-7.5s8 3.1 8 7.5"/>',
+  salir: '<path d="M15 4h3.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H15"/><path d="M10 16.5 14.5 12 10 7.5M14.5 12H4"/>',
+};
+const nic = k => `<svg class="ni" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${NI[k]}</svg>`;
 function top() {
-  const t = $('top'); t.hidden = false;
+  const t = $('top'), nv = $('nav'); t.hidden = false; nv.hidden = false; document.body.classList.add('connav');
   const r = ruta() || 'tablero';
-  const tab = (h, l) => `<a href="#${h === 'tablero' ? '' : h}"${r === h || (h === 'finalizadas' && r === 'terminadas') ? ' aria-current="page"' : ''}>${l}</a>`;
   const nT = (TERM || []).filter(l => l.porConsolidar).length;
+  const act = h => r === h || (h === 'finalizadas' && r === 'terminadas') || (h === 'tablero' && r === 'archivadas') || (h === 'perfil' && r === 'clave');
+  const its = ME.jefe
+    ? [['tablero', 'Gestión', 'Gestión', 'gestion'], ['finalizadas', 'Finalizadas', 'Finalizadas', 'fin', nT], ['recibir', 'Asignar', 'Asignar devolución', 'asignar'], ['personas', 'Equipo', 'Colaboradores', 'equipo']]
+    : [['tablero', 'Mis listas', 'Mis listas', 'listas'], ['finalizadas', 'Finalizadas', 'Finalizadas', 'fin'], ['perfil', 'Mi perfil', 'Mi perfil', 'perfil']];
+  const modoBtn = id => `<button class="lk mo" type="button" id="${id}" title="${oscuro() ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}" aria-label="${oscuro() ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}">${oscuro() ? SOL : LUNA}</button>`;
   const html = `<div class="tr"><a class="brand" href="#" aria-label="Inicio"><img src="logo.svg" alt=""><span class="bn"><span>TIENDAS</span><span>COMUNIDAD</span></span></a>` +
-    `<div class="who"><a class="me" href="#perfil" title="Mi perfil" aria-label="Mi perfil">${avatar(ME, 34)}<span class="nm">${esc(ME.nombre)}</span></a><button class="lk mo" type="button" id="modo" title="${oscuro() ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}" aria-label="${oscuro() ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}">${oscuro() ? SOL : LUNA}</button><button class="lk" type="button" id="salir">Salir</button></div></div>` +
-    (ME.jefe ? `<nav class="tabs" aria-label="Secciones">${tab('tablero', 'Gestión')}${tab('finalizadas', 'Finalizadas' + (nT ? ` <span class="cnt" title="Con bodegas por consolidar">${nT}</span>` : ''))}${tab('recibir', 'Asignar devolución')}${tab('personas', 'Colaboradores')}</nav>`
-      : `<nav class="tabs" aria-label="Secciones">${tab('tablero', 'Mis listas')}${tab('finalizadas', 'Finalizadas')}</nav>`);
-  if (t.dataset.h !== html) { t.innerHTML = html; t.dataset.h = html; $('salir').onclick = salir; $('modo').onclick = () => cambiarModo(oscuro() ? 'claro' : 'oscuro'); }
+    `<div class="who">${modoBtn('modo')}<a class="me" href="#perfil" title="Mi perfil" aria-label="Mi perfil">${avatar(ME, 36)}</a></div></div>`;
+  const nav = `<a class="sbl" href="#" aria-label="Inicio"><img src="logo.svg" alt=""><span class="bn"><span>TIENDAS</span><span>COMUNIDAD</span></span></a>` +
+    `<div class="nis">${its.map(([h, l, ll, k, n]) => `<a class="nit" href="#${h === 'tablero' ? '' : h}"${act(h) ? ' aria-current="page"' : ''}><span class="nic">${nic(k)}${n ? `<span class="dot" title="Con bodegas por consolidar">${n}</span>` : ''}</span><span class="nl">${l}</span><span class="nll">${ll}</span></a>`).join('')}</div>` +
+    `<div class="sbf"><a class="sbme${act('perfil') ? ' on' : ''}" href="#perfil">${avatar(ME, 36)}<span><b>${esc(ME.nombre)}</b><small>${ME.jefe ? 'Encargado' : 'Colaborador'} · Mi perfil</small></span></a>` +
+    `<div class="sbb">${modoBtn('modo2')}<button class="lk sbs" type="button" id="salir2">${nic('salir')}Salir</button></div></div>`;
+  if (t.dataset.h !== html) { t.innerHTML = html; t.dataset.h = html; $('modo').onclick = () => cambiarModo(oscuro() ? 'claro' : 'oscuro'); }
+  if (nv.dataset.h !== nav) { nv.innerHTML = nav; nv.dataset.h = nav; $('modo2').onclick = () => cambiarModo(oscuro() ? 'claro' : 'oscuro'); $('salir2').onclick = salir; }
 }
 async function salir() {
   if (RECIB.some(x => x.estado === 'nueva') && !confirm('Tienes listas recibidas sin mandar. ¿Salir de todos modos?')) return;
@@ -540,27 +558,46 @@ function elegirFoto(guardar, quitar, quien) {
 }
 function vPerfil() {
   const pinta = () => {
-    const sel = ME.color && ME.color !== 'azul' ? ME.color : 'azul';
+    const sel = ME.color || 'azul', libre = /^#/.test(sel);
+    const op = (grupo, val, items) => `<div class="temas seg2" role="radiogroup" data-g="${grupo}">${items.map(([k, n]) => `<button type="button" role="radio" class="tema" data-v="${k}" aria-checked="${val === k}">${n}</button>`).join('')}</div>`;
     main.innerHTML = `<section class="wrap narrow"><h1>Mi perfil</h1>
       <div class="perf"><button class="avb big" type="button" id="pf" aria-label="Cambiar mi foto">${avatar(ME, 96)}<span class="cam" aria-hidden="true">+</span></button>
         <div><b>${esc(ME.nombre)}</b><small>Usuario: ${esc(ME.usuario)}${ME.jefe ? ' · Encargado' : ''}</small>
         <button class="btn sm" type="button" id="pf2">${ME.foto ? 'Cambiar foto' : 'Poner foto'}</button></div></div>
-      <h2 class="h2s">Color de la app</h2><p class="sub">Solo cambia en tu celular o computadora. Los colores de Ubicado, Bodega y No ubicado no cambian.</p>
-      <div class="temas" role="radiogroup" aria-label="Color de la app">${TEMAS.map(([k, n, c]) => `<button type="button" role="radio" class="tema" data-t="${k}" aria-checked="${k === sel}"><i style="background:${c}"></i>${n}</button>`).join('')}</div>
-      <h2 class="h2s" style="margin-top:26px">Modo de pantalla</h2><p class="sub">Claro para el día, oscuro para la noche. Se guarda en este celular o computadora.</p>
-      <div class="temas modos" role="radiogroup" aria-label="Modo de pantalla">${[['claro', SOL + 'Claro'], ['oscuro', LUNA + 'Oscuro'], ['', '<span class="au" aria-hidden="true">A</span>Automático']].map(([k, n]) => `<button type="button" role="radio" class="tema" data-m="${k}" aria-checked="${(window.tcModo ? window.tcModo() : '') === k}">${n}</button>`).join('')}</div>
-      <p class="nota">Automático usa el mismo modo que tu celular.</p>
-      <p class="mas"><a class="btn" href="#clave">Cambiar contraseña</a></p></section>`;
-    main.querySelector('.modos').onclick = e => { const b = e.target.closest('[data-m]'); if (b) cambiarModo(b.dataset.m); };
+
+      <div class="pset"><h2>Color de la app</h2><p class="sub">Los colores de Ubicado, Bodega y No ubicado no cambian.</p>
+      <div class="sws" role="radiogroup" aria-label="Color de la app">${TEMAS.map(([k, n, c]) => `<button type="button" role="radio" class="sw" data-t="${k}" aria-checked="${k === sel}" title="${n}" aria-label="${n}"><i style="background:${c}"></i><span>${n}</span></button>`).join('')}
+        <label class="sw libre" title="Color libre" aria-checked="${libre}"><i style="background:${libre ? sel : 'conic-gradient(#e53935,#fdd835,#43a047,#1e88e5,#8e24aa,#e53935)'}"></i><span>Color libre</span><input type="color" id="clib" value="${libre ? sel : '#B42A6E'}"></label></div></div>
+
+      <div class="pset"><h2>Pantalla</h2>
+      <div class="q">Modo</div>${op('modo', window.tcModo ? window.tcModo() : '', [['claro', SOL + 'Claro'], ['oscuro', LUNA + 'Oscuro'], ['', '<span class="au" aria-hidden="true">A</span>Automático']])}
+      <div class="q">Tamaño de letra</div>${op('letra', window.tcLetra ? window.tcLetra() : '', [['', '<span style="font-size:15px">Aa</span> Normal'], ['g', '<span style="font-size:18px">Aa</span> Grande'], ['mg', '<span style="font-size:21px">Aa</span> Muy grande']])}
+      <div class="q">Vista de las listas</div>${op('vista', window.tcVista ? window.tcVista() : '', [['', 'Tarjetas grandes'], ['compacta', 'Compacta (más piezas)']])}
+      <label class="tog"><input type="checkbox" id="vib"${window.tcVibrar && window.tcVibrar() ? ' checked' : ''}><span><b>Vibrar al marcar una pieza</b><small>Solo en celulares que lo permiten (Android).</small></span></label>
+      <p class="nota">Modo, letra, vista y vibración se guardan en este celular o computadora.</p></div>
+
+      <div class="pset"><h2>Cuenta</h2><div class="bts"><a class="btn" href="#clave">Cambiar contraseña</a><button class="btn dan" type="button" id="psal">${nic('salir')}Cerrar sesión</button></div></div></section>`;
     const foto = () => elegirFoto(async url => { await api.guardarPerfil({ foto: url }); toast('Foto guardada.'); pinta(); top(); },
       ME.foto ? async () => { await api.guardarPerfil({ foto: '' }); toast('Foto quitada.'); pinta(); top(); } : null);
-    $('pf').onclick = foto; $('pf2').onclick = foto;
-    main.querySelector('.temas').onclick = async e => {
-      const b = e.target.closest('[data-t]'); if (!b) return;
-      const t = b.dataset.t, antes = ME.color || 'azul'; if (t === antes) return;
-      aplicarTema(t); main.querySelectorAll('.tema').forEach(x => x.setAttribute('aria-checked', x.dataset.t === t));
-      try { await api.guardarPerfil({ color: t }); } catch (err) { aplicarTema(antes); toast(err.message); pinta(); }
+    $('pf').onclick = foto; $('pf2').onclick = foto; $('psal').onclick = salir;
+    const color = async t => {
+      const antes = ME.color || 'azul'; if (t === antes) return;
+      aplicarTema(t); ME.color = t;
+      try { await api.guardarPerfil({ color: t }); } catch (err) { aplicarTema(antes); ME.color = antes; toast(err.message); }
+      pinta(); top();
     };
+    main.querySelector('.sws').onclick = e => { const b = e.target.closest('[data-t]'); if (b) color(b.dataset.t); };
+    $('clib').oninput = e => { if (window.tcTema) window.tcTema(e.target.value); };
+    $('clib').onchange = e => color(e.target.value.toUpperCase());
+    main.querySelectorAll('[data-g]').forEach(g => g.onclick = e => {
+      const b = e.target.closest('[data-v]'); if (!b) return;
+      const v = b.dataset.v, k = g.dataset.g;
+      if (k === 'modo') return cambiarModo(v);
+      if (k === 'letra' && window.tcLetra) window.tcLetra(v);
+      if (k === 'vista' && window.tcVista) { window.tcVista(v); toast(v ? 'Las listas se verán compactas.' : 'Las listas se verán con tarjetas grandes.'); }
+      g.querySelectorAll('[data-v]').forEach(x => x.setAttribute('aria-checked', x.dataset.v === v));
+    });
+    $('vib').onchange = e => { if (window.tcVibrar) window.tcVibrar(e.target.checked); if (e.target.checked && navigator.vibrate) navigator.vibrate(30); };
   };
   pinta();
 }
