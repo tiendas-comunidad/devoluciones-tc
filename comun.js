@@ -157,3 +157,31 @@ export function tiempoDe(T, pausa = 10 * 60000) {
   let act = 0; for (let k = 1; k < t.length; k++) { const g = t[k] - t[k - 1]; if (g <= pausa) act += g; }
   return { t0: t[0], t1: t[t.length - 1], act };
 }
+
+// ---- Personalización: color y foto de perfil ----
+export const TEMAS = [['azul', 'Azul', '#011B51'], ['rosa', 'Rosa', '#B42A6E'], ['morado', 'Morado', '#5B2BAE'],
+  ['turquesa', 'Turquesa', '#0E7480'], ['grafito', 'Grafito', '#2E3A4B'], ['cafe', 'Café', '#6B4226']];
+export function aplicarTema(t) {
+  const k = TEMAS.some(x => x[0] === t) && t !== 'azul' ? t : '';
+  if (k) document.documentElement.dataset.tema = k; else delete document.documentElement.dataset.tema;
+  try { if (k) localStorage.setItem('tc:tema', k); else localStorage.removeItem('tc:tema'); } catch (e) {}
+  const m = document.querySelector('meta[name=theme-color]'), c = (TEMAS.find(x => x[0] === (k || 'azul')) || TEMAS[0])[2];
+  if (m && m.content !== '#ffffff') m.content = c;
+}
+// Foto cuadrada y chica (JPEG ~20 KB) para guardarla en el perfil.
+export async function fotoChica(file, lado = 240) {
+  let img;
+  try { img = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+  catch (e) { img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => no(new Error('No se pudo leer la foto.')); i.src = URL.createObjectURL(file); }); }
+  const w = img.width, h = img.height, s = Math.min(w, h);
+  const cv = document.createElement('canvas'); cv.width = cv.height = lado;
+  cv.getContext('2d').drawImage(img, (w - s) / 2, (h - s) / 2, s, s, 0, 0, lado, lado);
+  let q = 0.82, url = cv.toDataURL('image/jpeg', q);
+  while (url.length > 90000 && q > 0.4) { q -= 0.12; url = cv.toDataURL('image/jpeg', q); }
+  return url;
+}
+export function avatar(p, z = 32) {
+  const n = String((p && p.nombre) || '?').trim().split(/\s+/), ini = ((n[0] || '')[0] || '?') + ((n[1] || '')[0] || '');
+  return p && p.foto ? `<img class="av" src="${esc(p.foto)}" alt="" width="${z}" height="${z}" style="width:${z}px;height:${z}px">`
+    : `<span class="av ini" style="width:${z}px;height:${z}px;font-size:${Math.round(z * 0.4)}px" aria-hidden="true">${esc(ini.toUpperCase())}</span>`;
+}
