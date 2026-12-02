@@ -211,7 +211,7 @@ function cartaJefe(l) {
     <div class="lt"><b>${esc(titulo(l))}</b><span class="fe">${esc(fechaCorta(l.fecha))}</span></div>${tagApoyo(l)}
     <div class="ln">${nf(l.ids)} ${pl(l.ids, 'ID', 'IDs')} · ${nf(r.tot)} ${pl(r.tot, 'pieza', 'piezas')}${l.nfotos ? ' · con fotos' : ''}</div>
     ${tiempo(l, false)}${barra(r)}
-    <div class="cifras"><span class="u"><i></i>Ubicado <b>${nf(r.U)}</b></span><span class="b"><i></i>Bodega <b>${nf(r.B)}</b></span><span class="n"><i></i>No ubicado <b>${nf(r.N)}</b></span></div>
+    ${cifrasDe(r, l.id)}
     <div class="est">${falta(r)}<span class="ul">${ms(l.ult) ? `${esc(l.ultPor || '')} marcó ${hace(ms(l.ult))}` : 'Sin marcas todavía'}</span></div>
     <div class="bts"><a class="btn sm" href="${linkLista(l.id)}">${ic('ver', 18)}Ver lista</a><button class="btn sm" type="button" data-mas="${esc(l.id)}">Más opciones</button></div>
   </article>`;
@@ -263,42 +263,65 @@ function vArchivadas() {
 }
 
 // ---------- finalizadas (encargado) ----------
-const cifrasDe = r => `<div class="cifras"><span class="u"><i></i>Ubicado <b>${nf(r.U)}</b></span><span class="b"><i></i>Bodega <b>${nf(r.B)}</b></span><span class="n"><i></i>No ubicado <b>${nf(r.N)}</b></span></div>`;
+// Cifras de una lista; con id, cada una abre la lista filtrada en ese estado (qué piezas se marcaron así).
+const cifrasDe = (r, id) => {
+  const c = (k, cl, lb, v) => id ? `<a class="${cl}" href="${linkLista(id)}&f=${k}" title="Ver las piezas marcadas como ${lb}"><i></i>${lb} <b>${nf(v)}</b></a>`
+    : `<span class="${cl}"><i></i>${lb} <b>${nf(v)}</b></span>`;
+  return `<div class="cifras${id ? ' lk3' : ''}">${c('U', 'u', 'Ubicado', r.U)}${c('B', 'b', 'Bodega', r.B)}${c('N', 'n', 'No ubicado', r.N)}</div>`;
+};
 function vFinalizadas() {
   main.innerHTML = `<section class="wrap"><div id="terr2"></div>
-    <div class="thead"><div><h1>Finalizadas</h1><p class="sub">Listas que tus colaboradores ya terminaron, con su resultado. Junta las bodegas pendientes en una lista nueva y mándala a alguien.</p></div></div>
+    <div class="thead"><div><h1>Finalizadas</h1><p class="sub">Listas que tus colaboradores ya terminaron, con su resultado. Toca Ubicado, Bodega o No ubicado para ver qué piezas marcaron así.</p></div></div>
     <div id="cons" class="cons"></div><div id="tlist" class="grid"></div></section>`;
   $('cons').onclick = e => {
     const c = e.target.closest('[data-pa]'); if (c && CONS && CONS.estado === 'elegir') { CONS.para = c.dataset.pa; dFinalizadas(); return; }
-    if (e.target.closest('#cbtn')) { CONS = { estado: 'elegir', para: '' }; dFinalizadas(); return; }
+    if (e.target.closest('#cbtn')) { CONS = { estado: 'elegir', para: '', sel: null }; dFinalizadas(); return; }
+    if (e.target.closest('#csel')) { CONS = { estado: 'sel', sel: new Set() }; dFinalizadas(); return; }
+    if (e.target.closest('#cnext')) { CONS = { estado: 'elegir', para: '', sel: CONS.sel }; dFinalizadas(); return; }
+    if (e.target.closest('#ctodas')) { const PC = (TERM || []).filter(l => l.porConsolidar); CONS.sel = CONS.sel.size === PC.length ? new Set() : new Set(PC.map(l => l.id)); dFinalizadas(); return; }
     if (e.target.closest('#ccan')) { CONS = null; dFinalizadas(); return; }
     if (e.target.closest('#cgo')) consolidarYa();
     if (e.target.closest('#cok')) { CONS = null; dFinalizadas(); }
   };
+  $('tlist').onchange = e => {
+    const k = e.target.closest('[data-sel]'); if (!k || !CONS || CONS.estado !== 'sel') return;
+    if (k.checked) CONS.sel.add(k.dataset.sel); else CONS.sel.delete(k.dataset.sel);
+    dFinalizadas();
+  };
   $('tlist').onclick = async e => {
     const b = e.target.closest('[data-reg]'); if (!b) return;
-    if (b.dataset.ok !== '1') { b.dataset.ok = '1'; b.textContent = 'Sí, regresarla'; setTimeout(() => { if (b.isConnected) { b.dataset.ok = ''; b.textContent = 'Regresar al celular'; } }, 5000); return; }
-    try { await api.regresarActiva(b.dataset.reg); toast('La lista regresó al celular para corregirla.'); } catch (err) { toast(err.message); }
+    if (b.dataset.ok !== '1') { b.dataset.ok = '1'; b.textContent = 'Sí, reabrirla'; setTimeout(() => { if (b.isConnected) { b.dataset.ok = ''; b.textContent = 'Reabrir para corregir'; } }, 5000); return; }
+    const l = (TERM || []).find(x => x.id === b.dataset.reg);
+    try { await api.regresarActiva(b.dataset.reg); toast(`La lista regresó a Mis listas de ${l ? (l.asignadoNombre || '').split(' ')[0] : 'el colaborador'} para que la corrija.`); } catch (err) { toast(err.message); }
   };
 }
+// Listas que entran a la consolidación: todas las que tienen bodegas pendientes, o solo las elegidas.
+const fuentesCons = () => { const PC = (TERM || []).filter(l => l.porConsolidar); return CONS && CONS.sel ? PC.filter(l => CONS.sel.has(l.id)) : PC; };
 function dFinalizadas() {
   $('terr2').innerHTML = errBox();
   const box = $('tlist'), cb = $('cons'); if (!box) return;
   if (!TERM) { box.innerHTML = '<div class="cargando"><span class="spin"></span>Cargando…</div>'; return; }
   const T = [...TERM].sort((a, b) => (ms(b.terminada) || 0) - (ms(a.terminada) || 0));
   const PC = T.filter(l => l.porConsolidar);
-  const bod = PC.reduce((x, l) => x + (l.res?.B || 0), 0);
-  const duenos = [...new Map(PC.map(l => [l.asignado, l.asignadoNombre || ''])).entries()];
+  if (CONS && CONS.sel) for (const id of [...CONS.sel]) if (!PC.some(l => l.id === id)) CONS.sel.delete(id);
+  const F = fuentesCons(), pzs = L => L.reduce((x, l) => x + (l.res?.B || 0), 0), bod = pzs(F);
+  const duenos = [...new Map(F.map(l => [l.asignado, l.asignadoNombre || ''])).entries()];
+  const sel = CONS && CONS.estado === 'sel';
   if (CONS && CONS.estado === 'hecha') {
     const r = CONS.res;
     cb.innerHTML = `<div class="okc">${ic('ok', 22)}<span>Se creó <b>${esc(r.nombre)}</b> (${nf(r.ids)} ${pl(r.ids, 'ID', 'IDs')}, ${nf(r.piezas)} ${pl(r.piezas, 'pieza', 'piezas')}) y se mandó a <b>${esc(r.a)}</b>${r.apoyo ? ' como <b>apoyo</b>' : ''}.</span></div>
       <div class="bts"><a class="btn sm" href="#">Ver en Gestión</a><button class="btn sm" type="button" id="cok">Listo</button></div>`;
   } else if (CONS && CONS.estado === 'creando') {
     cb.innerHTML = `<p class="q">${esc(CONS.msg || 'Trabajando…')}</p><div class="prg"><i style="width:${Math.round((CONS.av || 0) * 100)}%"></i></div>`;
-  } else if (CONS && CONS.estado === 'elegir' && PC.length) {
+  } else if (sel && PC.length) {
+    const n = CONS.sel.size;
+    cb.innerHTML = `<h2>Elige las listas</h2><p class="sub">Marca abajo las listas cuyas bodegas quieres juntar. ${n ? `<b>${n} ${pl(n, 'lista', 'listas')} · ${nf(bod)} ${pl(bod, 'pieza', 'piezas')} en bodega.</b>` : 'Todavía no eliges ninguna.'}</p>
+      <div class="bts"><button class="btn pri" type="button" id="cnext"${n ? '' : ' disabled'}>Continuar${n ? ` con ${n} ${pl(n, 'lista', 'listas')}` : ''}</button><button class="btn" type="button" id="ctodas">${n === PC.length ? 'Quitar todas' : 'Marcar todas'}</button></div>
+      <p style="margin:10px 0 0"><button class="lk" type="button" id="ccan">Cancelar</button></p>`;
+  } else if (CONS && CONS.estado === 'elegir' && F.length) {
     const P = (USU || []).filter(u => u.activo).sort((a, b) => a.nombre.localeCompare(b.nombre));
     const p = P.find(u => u.uid === CONS.para), ap = p && !duenos.some(([u]) => u === p.uid);
-    cb.innerHTML = `<h2>Consolidar bodegas</h2><p class="sub">${nf(bod)} ${pl(bod, 'pieza', 'piezas')} en bodega de ${PC.length} ${pl(PC.length, 'lista', 'listas')}. Se creará una lista nueva con todas.</p>
+    cb.innerHTML = `<h2>Consolidar bodegas</h2><p class="sub">${nf(bod)} ${pl(bod, 'pieza', 'piezas')} en bodega de ${F.length} ${pl(F.length, 'lista', 'listas')}${CONS.sel ? pl(F.length, ' elegida', ' elegidas') : ''}: ${esc(F.map(titulo).join(', '))}. Se creará una lista nueva con todas.</p>
       <div class="q">¿A quién se la mandas?</div>
       <div class="chips">${P.map(u => `<button class="chip" type="button" data-pa="${esc(u.uid)}" aria-pressed="${u.uid === CONS.para}">${esc(u.nombre)}</button>`).join('')}</div>
       ${p ? `<p class="nota">${ap ? `<span class="tg apoyo">Apoyo</span> ${esc(p.nombre.split(' ')[0])} no hizo estas listas: se marcará como apoyo con las bodegas de ${esc(duenos.map(([, n]) => n.split(' ')[0]).join(', '))}.` : `${esc(p.nombre.split(' ')[0])} hizo alguna de estas listas.`}</p>` : ''}
@@ -306,8 +329,10 @@ function dFinalizadas() {
       <button class="btn pri big" type="button" id="cgo"${p ? '' : ' disabled'}>${p ? `Crear lista y mandarla a ${esc(p.nombre)}` : 'Elige a quién'}</button>
       <p style="margin:10px 0 0"><button class="lk" type="button" id="ccan">Cancelar</button></p>`;
   } else if (PC.length) {
-    cb.innerHTML = `<div class="crow"><div><h2>${nf(bod)} ${pl(bod, 'pieza', 'piezas')} en bodega por consolidar</h2><p class="sub">De ${PC.length} ${pl(PC.length, 'lista finalizada', 'listas finalizadas')}.</p></div>
-      <button class="btn pri" type="button" id="cbtn">${ic('sub', 18)}Consolidar bodegas</button></div>`;
+    if (CONS && CONS.estado !== 'hecha') CONS = null;
+    const tb = pzs(PC);
+    cb.innerHTML = `<div class="crow"><div><h2>${nf(tb)} ${pl(tb, 'pieza', 'piezas')} en bodega por consolidar</h2><p class="sub">De ${PC.length} ${pl(PC.length, 'lista finalizada', 'listas finalizadas')}.</p></div>
+      <div class="cbts"><button class="btn pri" type="button" id="cbtn">${ic('sub', 18)}Consolidar todas</button>${PC.length > 1 ? '<button class="btn" type="button" id="csel">Elegir listas</button>' : ''}</div></div>`;
   } else {
     if (CONS) CONS = null;
     cb.innerHTML = T.length ? '<p class="sub" style="margin:0">No hay bodegas pendientes por consolidar.</p>' : '';
@@ -315,22 +340,24 @@ function dFinalizadas() {
   cb.hidden = !cb.innerHTML;
   const estadoB = l => l.porConsolidar ? '<span class="tg pc">Bodegas por consolidar</span>'
     : l.consolidadaNombre ? `<span class="tg hc">Bodegas en ${esc(l.consolidadaNombre)}</span>` : '<span class="tg hc">Sin bodegas</span>';
-  box.innerHTML = T.length ? T.map(l => { const r = l.res || {}; return `<article class="li">
+  box.innerHTML = T.length ? T.map(l => { const r = l.res || {}, puede = sel && l.porConsolidar, on = puede && CONS.sel.has(l.id); return `<article class="li${puede ? ' selc' : ''}${on ? ' on' : ''}">
+      ${puede ? `<label class="selk"><input type="checkbox" data-sel="${esc(l.id)}"${on ? ' checked' : ''}> Juntar sus ${nf(r.B)} ${pl(r.B, 'pieza', 'piezas')} de bodega</label>` : ''}
       <div class="lt"><b>${esc(titulo(l))}</b><span class="fe">${esc(fechaCorta(l.fecha))}</span></div>${tagApoyo(l)}${estadoB(l)}
       <div class="ln">${esc(l.asignadoNombre || '')} · terminó ${hace(ms(l.terminada)) || ''} · ${nf(r.tot)} ${pl(r.tot, 'pieza', 'piezas')}</div>
-      ${tiempo(l, true)}${barra(r)}${cifrasDe(r)}
-      <div class="bts"><a class="btn sm" href="${linkLista(l.id)}">${ic('ver', 18)}Ver lista</a>${l.consolidada ? '' : `<button class="btn sm" type="button" data-reg="${esc(l.id)}">Regresar al celular</button>`}</div></article>`; }).join('')
+      ${tiempo(l, true)}${barra(r)}${cifrasDe(r, l.id)}
+      <div class="bts"><a class="btn sm" href="${linkLista(l.id)}">${ic('ver', 18)}Ver lista</a>${l.consolidada ? '' : `<button class="btn sm" type="button" data-reg="${esc(l.id)}" title="La lista vuelve a Mis listas del colaborador para que corrija sus marcas; después la termina otra vez.">Reabrir para corregir</button>`}</div></article>`; }).join('')
     : '<div class="vacio"><b>Todavía no hay listas finalizadas.</b>Cuando un colaborador termine una lista, aparece aquí con su resultado.</div>';
 }
 async function consolidarYa() {
   const p = (USU || []).find(u => u.uid === CONS.para); if (!p) return;
   if (!enLinea()) { CONS.msg = 'Sin internet: conéctate para consolidar.'; dFinalizadas(); return; }
-  const fuentes = (TERM || []).filter(l => l.porConsolidar);
+  const fuentes = fuentesCons(), sel = CONS.sel;
+  if (!fuentes.length) return;
   CONS = { estado: 'creando', av: 0, msg: 'Leyendo listas…' }; dFinalizadas();
   try {
     const r = await api.consolidarBodegas(fuentes, { uid: p.uid, nombre: p.nombre }, (msg, av) => { if (CONS) { CONS.msg = msg; CONS.av = av; dFinalizadas(); } });
     CONS = { estado: 'hecha', res: { ...r, a: p.nombre } };
-  } catch (e) { CONS = { estado: 'elegir', para: p.uid, msg: e.message }; }
+  } catch (e) { CONS = { estado: 'elegir', para: p.uid, sel, msg: e.message }; }
   dFinalizadas();
 }
 
