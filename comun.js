@@ -222,3 +222,18 @@ export function existenciaDe(txt, id) {
   out.forEach(o => { if (o.tallas.every(([t]) => !isNaN(num(t)))) o.tallas.sort((a, b) => num(a[0]) - num(b[0])); });
   return { hay: out.some(o => o.total > 0), B: out };
 }
+
+// Comprimir texto (gzip) a base64 y al revés (para guardar bases grandes en la nube).
+export async function gzB64(s) {
+  const u = new Uint8Array(await new Response(new Blob([s]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
+  let b = ''; for (let i = 0; i < u.length; i += 0x8000) b += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
+  return btoa(b);
+}
+export async function unGzB64(t) {
+  const b = Uint8Array.from(atob(t), c => c.charCodeAt(0));
+  return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+}
+// Guardado local de bases ya descargadas (IndexedDB), para no bajarlas cada vez.
+function idbB() { return new Promise((res, rej) => { const r = indexedDB.open('tc-bases', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
+export async function cacheGet(k) { try { const d = await idbB(); return await new Promise(res => { const r = d.transaction('kv').objectStore('kv').get(k); r.onsuccess = () => res(r.result || null); r.onerror = () => res(null); }); } catch (e) { return null; } }
+export async function cachePut(k, v) { try { const d = await idbB(); await new Promise(res => { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = res; t.onerror = res; }); } catch (e) {} }
