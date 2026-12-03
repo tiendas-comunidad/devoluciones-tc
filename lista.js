@@ -13,6 +13,7 @@ let ME = null, D = null, SY = null, last = {}, listo = false, pend = 0, soloVer 
 const st = document.createElement('style');
 st.textContent = `.escfab{position:fixed;right:16px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:40;display:flex;align-items:center;gap:8px;min-height:54px;padding:0 20px 0 16px;border:0;border-radius:18px;background:var(--blk);color:#fff;font:700 16px var(--txt,system-ui);box-shadow:0 8px 22px rgba(1,27,81,.35)}
 .escfab:active{transform:scale(.97)}
+.escfab.mini{width:58px;height:58px;min-height:0;padding:0;justify-content:center;border-radius:50%}.escfab.mini span{display:none}
 body.ro .bt button,body.ro .dact .big,body.ro .dact .pm button,body.ro td.bx button,body.ro #rs{pointer-events:none;opacity:.45}
 .share .term{grid-column:1/-1;min-height:58px;font-size:17px;font-weight:700;background:var(--S);border-color:var(--S);color:#fff}
 .share .term:disabled{background:var(--hd);border-color:var(--bd);color:var(--mu);font-weight:600;font-size:15px}
@@ -208,6 +209,10 @@ api.onAuth(async me => {
   const ids = (D.r || []).map(r => String(r[0] ?? '').trim());
   const fab = document.createElement('button'); fab.type = 'button'; fab.className = 'escfab'; fab.innerHTML = ICONO_ESCANER + '<span>Escanear</span>'; fab.setAttribute('aria-label', 'Escanear código de barras');
   document.body.appendChild(fab);
+  // En la pantalla de una pieza, el botón sube arriba de Bodega / Ubicado / No ubicado para no taparlos.
+  const posFab = () => { const b = [...document.querySelectorAll('.dact')].find(x => !x.closest('[hidden]') && x.getClientRects().length); const h = b ? b.getBoundingClientRect().height : 0;
+    fab.classList.toggle('mini', !!b); fab.style.bottom = b ? `${Math.round(h + 12)}px` : ''; };
+  addEventListener('hashchange', () => setTimeout(posFab, 30)); addEventListener('resize', posFab); setTimeout(posFab, 50);
   fab.onclick = async () => {
     const c = await escanear('Apunta al código de barras de la pieza'); if (!c) return;
     // el código puede traer el ID tal cual o con más números alrededor
