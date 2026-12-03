@@ -1,7 +1,7 @@
 /* Devoluciones TC — misma paleta y letras que las listas */
 :root{--bg:#E8ECF2;--card:#fff;--tx:#17202E;--ink:#011B51;--blk:#011B51;--mu:#5A6576;--bd:#C4CDD9;--bd2:#E1E6ED;--hd:#F0F3F7;--ac:#1E4FA3;
 --S:#0A7F45;--St:#E2F4E9;--N:#C42121;--Nt:#FCE8E8;--B:#F2B200;--Bk:#8A5A00;--Bt:#FFF3D0;--pend:#D3DAE4;
---lab:'TC Rotulo','Roboto Condensed','Arial Narrow',system-ui,sans-serif;--txt:Roboto,-apple-system,'Segoe UI',Inter,system-ui,'Helvetica Neue',Arial,sans-serif;color-scheme:light}
+--lab:'TC Titulo','TC Rotulo','Roboto Condensed','Arial Narrow',system-ui,sans-serif;--txt:'TC Texto',Roboto,-apple-system,'Segoe UI',system-ui,'Helvetica Neue',Arial,sans-serif;color-scheme:light}
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0C1017;--card:#171C26;--tx:#E7EAF0;--ink:#DDE6FB;--blk:#1B3A82;--mu:#9CA5B4;--bd:#333B4C;--bd2:#252C3B;--hd:#1E2431;--ac:#8DB1F5;
 --S:#1F9D58;--St:#11301F;--N:#DD4444;--Nt:#3A1717;--Bk:#F2B200;--Bt:#352B0E;--pend:#2B3344;color-scheme:dark}}
 :root[data-theme="dark"]{--bg:#0C1017;--card:#171C26;--tx:#E7EAF0;--ink:#DDE6FB;--blk:#1B3A82;--mu:#9CA5B4;--bd:#333B4C;--bd2:#252C3B;--hd:#1E2431;--ac:#8DB1F5;
