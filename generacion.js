@@ -177,12 +177,13 @@ const desempacar = P => P ? ({ ...P, rows: P.rows.map(a => { const o = {}; P.hea
 // cx: { api, $, toast, ic, agregar(D, origen), linkPlantilla }
 export function crearGeneracion(cx) {
   const { api, $, toast } = cx;
-  let DB = null, UBPJ = null, UBP = new Map(), CURV = new Map(), CURV_F = '', MOTOR = null, Q = null, OUT = null, HS = ['ID'], CARGA = null;
+  let DB = null, UBPJ = null, UBP = new Map(), CURV = new Map(), CURV_F = '', MOTOR = null, Q = null, OUT = null, HS = ['ID'], CARGA = null, COLS = null, tCols = 0;
 
   async function cargarBases(forzar) {
     if (CARGA && !forzar) return CARGA;
     return (CARGA = (async () => {
-      const [dbp, ub, cv] = await Promise.all([api.leerBase('dommy').catch(() => null), api.leerBase('ubp').catch(() => null), api.leerBase('curvas').catch(() => null)]);
+      const [dbp, ub, cv, cfg] = await Promise.all([api.leerBase('dommy').catch(() => null), api.leerBase('ubp').catch(() => null), api.leerBase('curvas').catch(() => null), api.cfgGen ? api.cfgGen().catch(() => ({})) : {}]);
+      COLS = cfg && Array.isArray(cfg.cols) ? cfg.cols : null;
       DB = desempacar(dbp); UBPJ = ub; UBP = mapaUBP(ub); CURV_F = (cv && cv.f) || ''; CURV = await mapaCurvas(cv).catch(() => new Map());
       MOTOR = DB ? crearMotor(DB, UBP) : null;
     })());
@@ -250,7 +251,7 @@ export function crearGeneracion(cx) {
   // ---- columnas a incluir ----
   function pintaCols() {
     if (!DB || !$('gcols')) return;
-    let prev = null; try { prev = JSON.parse(lsG('tc:gen:cols') || 'null'); } catch (e) {}
+    let prev = COLS; if (!prev) try { prev = JSON.parse(lsG('tc:gen:cols') || 'null'); } catch (e) {}   // las columnas se guardan en la nube para todos
     const cand = DB.headers.filter(h => h !== DB.idCol), def = cand.filter(h => WANT.includes(norm(h)));
     const on = h => prev ? prev.includes(h) : (def.length ? def.includes(h) : true);
     $('gcols').innerHTML = cand.map(h => `<button type="button" class="chip" data-c="${esc(h)}" aria-pressed="${on(h)}">${esc(h)}</button>`).join('');
@@ -368,7 +369,7 @@ export function crearGeneracion(cx) {
     qd.ondragover = e => { e.preventDefault(); qd.classList.add('sobre'); }; qd.ondragleave = () => qd.classList.remove('sobre');
     qd.ondrop = e => { e.preventDefault(); qd.classList.remove('sobre'); const f = e.dataTransfer.files[0]; if (f) tomarQ(f); };
     $('gqid').onchange = correr; $('gqq').onchange = correr;
-    $('gcols').onclick = e => { const b = e.target.closest('[data-c]'); if (!b) return; b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'); lsS('tc:gen:cols', JSON.stringify(colsSel())); contarCols(); correr(); };
+    $('gcols').onclick = e => { const b = e.target.closest('[data-c]'); if (!b) return; b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'); COLS = colsSel(); lsS('tc:gen:cols', JSON.stringify(COLS)); clearTimeout(tCols); tCols = setTimeout(() => { if (api.guardarCfgGen) api.guardarCfgGen({ cols: COLS }).catch(e => toast(e.message)); }, 1200); contarCols(); correr(); };
     const ocupado = async (b, fn) => { const t = b.innerHTML; b.disabled = true; b.textContent = 'Preparando…'; $('gerr').textContent = ''; try { await fn(); } catch (e) { $('gerr').textContent = e.message; } b.disabled = false; b.innerHTML = t; };
     $('gxl').onclick = () => ocupado($('gxl'), excel);
     $('gjpg').onclick = () => ocupado($('gjpg'), jpg);
