@@ -186,6 +186,7 @@ export async function consolidarBodegas(fuentes, persona, avance) {
 }
 
 // ---- Reportes y búsqueda (encargado) ----
+export async function misListasTodas() { await base(); await espera(); return Object.entries(DB.listas).filter(([, l]) => l.asignado === ME.uid).map(([id, l]) => ({ id, ...meta(l) })); }
 export async function todasListas() { await base(); await espera(); return Object.entries(DB.listas).map(([id, l]) => ({ id, ...meta(l) })); }
 export async function indexar(id) { await base(); const l = DB.listas[id]; l.idx = l.D.r.map(r => String(r[0] ?? '').trim()); guardar(); return l.idx; }
 export async function buscarID(q) {
