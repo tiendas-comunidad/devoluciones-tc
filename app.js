@@ -59,7 +59,7 @@ function tiempo(l, fin) {
   if (!t0) return fin ? '' : '<span class="tm">Sin iniciar</span>';
   return `<span class="tm" title="${fin ? `Inicio ${hora(t0)} · fin ${hora(t1)}` : `Inicio ${hora(t0)}`} · activo ${dur(a)}">⏱ ${fin ? `${hora(t0)}–${hora(t1)} · <b>${dur(t1 - t0)}</b>` : `<b>${dur(Date.now() - t0)}</b>`} · activo ${dur(a)}</span>`;
 }
-const tagApoyo = l => (l.apoyo ? `<span class="tg apoyo">Apoyo${deQuien(l).length ? ' · bodegas de ' + esc(deQuien(l).join(', ')) : ''}</span>` : (l.tipo === 'bodegas' ? '<span class="tg bod">Bodegas</span>' : ''));
+const tagApoyo = l => l.tipo === 'rec' ? `<span class="tg bod">Recolección Boutique${l.tienda ? ' · ' + esc(l.tienda) : ''}</span>` : (l.apoyo ? `<span class="tg apoyo">Apoyo${deQuien(l).length ? ' · bodegas de ' + esc(deQuien(l).join(', ')) : ''}</span>` : (l.tipo === 'bodegas' ? '<span class="tg bod">Bodegas</span>' : ''));
 
 const avisosOn = () => 'Notification' in window && Notification.permission === 'granted';
 // ---------- listas nuevas (colaborador) ----------
@@ -99,6 +99,12 @@ api.onAuth(me => {
       revisarSols(); const isol = setInterval(revisarSols, 45000), vsol = () => { if (!document.hidden) revisarSols(); };
       document.addEventListener('visibilitychange', vsol); stop.push(() => { clearInterval(isol); document.removeEventListener('visibilitychange', vsol); });
       stop.push(api.watchTerminadas((v, e) => { if (v) TERM = v; else ERR = e; pintar(); }));
+      let avb0 = null;
+      stop.push(api.watchAvisosBod(v => {
+        AVB = (v || []).sort((a, b) => ms(b.t) - ms(a.t));
+        if (avb0) AVB.filter(a => !avb0.has(a.id)).forEach(a => { toast(a.titulo || 'Aviso'); notificar(a.titulo || 'Aviso', a.cuerpo || '', '#avisosbod', 'ab-' + a.id); });
+        avb0 = new Set(AVB.map(a => a.id)); if (vista === 'tablero') dTablero(); if ($('dlg').open && $('avbl')) pintaAvb();
+      }));
     } else if (me.activo) {
       stop.push(api.watchMisListas((v, e) => { if (v) { LISTAS = v; revisarNuevas(); } else ERR = e; pintar(); }));
       stop.push(api.watchMisTerminadas((v, e) => { if (v) MIST = v; else ERR = e; pintar(); }));
@@ -129,6 +135,7 @@ function render() {
   if (!ME.jefe && !ME.activo) return ver('inactivo', vInactivo);
   const r = ruta();
   if (r === 'chat') { const cid = decodeURIComponent(location.hash.split('=')[1] || ''); return cid ? ver('conv:' + cid, () => chat.vConv(cid), () => chat.dConv(cid)) : ver('chats', chat.vChats, chat.dChats); }
+  if (r === 'avisosbod') { history.replaceState(null, '', location.pathname + location.search + '#'); if (ME.jefe) setTimeout(verAvb, 300); return render(); }
   if (r === 'solicitudes') { history.replaceState(null, '', location.pathname + location.search + '#'); revisarSols(true); return render(); }
   if (r === 'clave') return ver('clave', vClave);
   if (r === 'perfil') { const sp = location.hash.split('=')[1] || ''; return ver('perfil:' + sp, () => vPerfil(sp)); }
@@ -220,7 +227,7 @@ function vLogin() {
   };
 }
 // ---------- Solicitudes de contraseña (jefe) ----------
-let SOLS = [];
+let SOLS = [], AVB = [];
 const SOLV = new Set();
 async function revisarSols(abrir) {
   if (!ME || !ME.jefe) return;
@@ -245,6 +252,21 @@ function autorizarSol(x) {
     catch (e) { $('sle').textContent = e.message; $('slsi').disabled = $('slno').disabled = false; }
     revisarSols(); };
   $('slsi').onclick = () => resp(true); $('slno').onclick = () => resp(false); $('sldes').onclick = () => d.close();
+}
+// ---------- Avisos de recolección (jefe y administradores) ----------
+function pintaAvb() {
+  const box = $('avbl'); if (!box) return;
+  box.innerHTML = AVB.length ? AVB.map(a => `<div class="avbi"><div><b>${esc(a.titulo || 'Aviso')}</b><small>${esc(a.deNombre || '')}${ms(a.t) ? ' · ' + hace(ms(a.t)) : ''}</small>
+      <p>${esc(a.cuerpo || '')}</p>${a.foto ? `<a href="${esc(api.urlFoto(a.foto))}" target="_blank" rel="noopener"><img src="${esc(api.urlFoto(a.foto))}" alt="Foto del defecto"></a>` : ''}
+      ${a.lid ? `<a class="lk" href="${linkLista(a.lid)}">Abrir la lista</a>` : ''}</div><button class="btn sm" type="button" data-avv="${esc(a.id)}">Visto</button></div>`).join('')
+    : '<p class="nota">No hay avisos pendientes.</p>';
+}
+function verAvb() {
+  const d = $('dlg');
+  d.innerHTML = `<div class="dh"><h2>🏬 Avisos de recolección</h2><p class="sub">Solicitudes a bodega y piezas con defecto.</p></div><div class="db"><div id="avbl" class="avbl"></div>
+    <div class="sep"></div><button class="btn" type="button" id="avbx" style="width:100%">Cerrar</button></div>`;
+  d.showModal(); $('avbx').onclick = () => d.close(); pintaAvb();
+  $('avbl').onclick = async e => { const b = e.target.closest('[data-avv]'); if (!b) return; b.disabled = true; try { await api.vistoAvisoBod(b.dataset.avv); } catch (err) { toast(err.message); b.disabled = false; } };
 }
 // ---------- Olvidé mi contraseña ----------
 // 1) el colaborador escribe su usuario y pide; 2) al jefe le llega el aviso y autoriza (sí o no);
@@ -371,7 +393,8 @@ function dTablero() {
   if (!LISTAS) { $('grupos').innerHTML = '<div class="cargando"><span class="spin"></span>Cargando listas…</div>'; return; }
   const SA = sinAvance();
   $('tlink').innerHTML += SOLS.length ? `<button type="button" class="avt am solb" id="solb">🔑 <b>${SOLS.length}</b> ${pl(SOLS.length, 'solicitud', 'solicitudes')} para restablecer contraseña · Ver</button>` : '';
-  if ($('solb')) $('solb').onclick = () => revisarSols(true);
+  $('tlink').innerHTML += AVB.length ? `<button type="button" class="avt am solb" id="avbb">🏬 <b>${AVB.length}</b> ${pl(AVB.length, 'aviso', 'avisos')} de recolección (solicitudes a bodega y defectos) · Ver</button>` : '';
+  $('tlink').onclick = e => { if (e.target.closest('#solb')) revisarSols(true); else if (e.target.closest('#avbb')) verAvb(); };
   $('tlink').innerHTML += SA.length ? `<div class="avt am"><b>${SA.length}</b> ${pl(SA.length, 'lista lleva', 'listas llevan')} más de ${minSinAvance()} min sin avance: ${esc(SA.map(l => `${titulo(l)} (${(l.asignadoNombre || '').split(' ')[0]})`).join(', '))}</div>` : '';
   avisarSinAvance();
   const pend = LISTAS.reduce((s, l) => s + (l.res?.pend || 0), 0);
@@ -420,7 +443,7 @@ function cartaJefe(l) {
   const r = l.res || {}, para = r.pend > 0 && ms(l.ult) && Date.now() - ms(l.ult) > minSinAvance() * 60000;
   return `<article class="li lc2${para ? ' stall' : ''}"><a class="cov" href="${linkLista(l.id)}" aria-label="Abrir ${esc(titulo(l))}"></a>
     ${para ? `<div class="stl">Sin avance desde hace ${dur(Date.now() - ms(l.ult))}</div>` : ''}<div class="lt"><b>${esc(titulo(l))}</b><span class="fe">${nf(r.tot)} pz</span><button class="mas" type="button" data-mas="${esc(l.id)}" aria-label="Más opciones" title="Más opciones">⋯</button></div>${tagApoyo(l)}
-    ${barra(r)}<div class="ln2">${falta(r)}${tiempo(l, false)}</div>${r.U || r.B || r.N ? cifrasDe(r, l.id) : ''}
+    ${barra(r)}<div class="ln2">${falta(r)}${tiempo(l, false)}</div>${r.U || r.B || r.N ? cifrasDe(r, l.id, l.tipo) : ''}
   </article>`;
 }
 function menuLista(id) {
@@ -471,10 +494,11 @@ function vArchivadas() {
 
 // ---------- finalizadas (encargado) ----------
 // Cifras de una lista; con id, cada una abre la lista filtrada en ese estado (qué piezas se marcaron así).
-const cifrasDe = (r, id) => {
+const cifrasDe = (r, id, tipo) => {
+  const rc = tipo === 'rec';
   const c = (k, cl, lb, v) => id ? `<a class="${cl}" href="${linkLista(id)}&f=${k}" title="Ver las piezas marcadas como ${lb}"><i></i>${lb} <b>${nf(v)}</b></a>`
     : `<span class="${cl}"><i></i>${lb} <b>${nf(v)}</b></span>`;
-  return `<div class="cifras${id ? ' lk3' : ''}">${c('U', 'u', 'Ubicado', r.U)}${c('B', 'b', 'Bodega', r.B)}${c('N', 'n', 'No ubicado', r.N)}</div>`;
+  return `<div class="cifras${id ? ' lk3' : ''}">${c('U', 'u', rc ? 'Surtido' : 'Ubicado', r.U)}${c('B', 'b', rc ? 'Solicitado' : 'Bodega', r.B)}${c('N', 'n', rc ? 'No encontrado' : 'No ubicado', r.N)}</div>`;
 };
 function vFinalizadas() {
   main.innerHTML = `<section class="wrap"><div id="terr2"></div>
@@ -559,7 +583,7 @@ function dFinalizadas() {
   box.innerHTML = T.length ? T.map(l => { const r = l.res || {}, puede = sel && l.porConsolidar, on = puede && CONS.sel.has(l.id); return `<article class="li lc2${puede ? ' selc' : ''}${on ? ' on' : ''}">${puede ? '' : `<a class="cov" href="${linkLista(l.id)}" aria-label="Abrir ${esc(titulo(l))}"></a>`}
       ${puede ? `<label class="selk"><input type="checkbox" data-sel="${esc(l.id)}"${on ? ' checked' : ''}> Juntar sus ${nf(r.B)} ${pl(r.B, 'pieza', 'piezas')} de bodega</label>` : ''}
       <div class="lt"><b>${esc(titulo(l))}</b><span class="fe">${esc((l.asignadoNombre || '').split(' ')[0])} · ${hace(ms(l.terminada)) || ''}</span>${l.consolidada ? '' : `<button class="mas" type="button" data-regm="${esc(l.id)}" aria-label="Más opciones" title="Más opciones">⋯</button>`}</div>${tagApoyo(l)}${estadoB(l)}
-      ${barra(r)}<div class="ln2"><span class="fal"><b>${nf(r.tot)}</b> ${pl(r.tot, 'pieza', 'piezas')}</span>${tiempo(l, true)}</div>${cifrasDe(r, l.id)}</article>`; }).join('')
+      ${barra(r)}<div class="ln2"><span class="fal"><b>${nf(r.tot)}</b> ${pl(r.tot, 'pieza', 'piezas')}</span>${tiempo(l, true)}</div>${cifrasDe(r, l.id, l.tipo)}</article>`; }).join('')
     : '<div class="vacio"><b>Todavía no hay listas finalizadas.</b>Cuando un colaborador termine una lista, aparece aquí con su resultado.</div>';
 }
 async function consolidarYa() {
@@ -587,7 +611,7 @@ function dMisTerm() {
   box.innerHTML = L.length ? L.map(l => `<a class="li" href="${linkLista(l.id)}">
       <div class="lt"><b>${esc(titulo(l))}</b><span class="tg fin">Finalizada</span></div>${tagApoyo(l)}
       <div class="ln">Terminada ${hace(ms(l.terminada)) || ''} · ${nf(l.res?.tot)} ${pl(l.res?.tot, 'pieza', 'piezas')}</div>
-      ${barra(l.res)}${cifrasDe(l.res || {})}</a>`).join('')
+      ${barra(l.res)}${cifrasDe(l.res || {}, '', l.tipo)}</a>`).join('')
     : '<div class="vacio"><b>Todavía no terminas ninguna lista.</b>Cuando termines una, aparece aquí.</div>';
 }
 
@@ -789,13 +813,13 @@ function vRecibir() {
       <div class="gpan" id="gs-cal" role="tabpanel">
         <p class="sub">Crea las listas de devolución de calzado y mándalas a tu equipo.</p>
         <div id="genA"></div>
-        <div id="rl"></div>
         <details class="gmas"><summary>Más: subir una lista HTML ya hecha</summary>
         <p class="sub" id="rmsg" style="margin-top:8px">Si tienes el HTML de una lista que ya descargaste, súbelo aquí.</p>
         <label class="drop" id="drop"><input type="file" id="rf" accept=".html,.htm,text/html" multiple hidden>${ic('sub', 26)}<b>Subir lista (HTML)</b><span>o arrástrala aquí</span></label></details></div>
       <div class="gpan" id="gs-ropa" role="tabpanel" hidden>${prox('Aquí vas a generar las listas de devolución de ropa.')}</div></div>
-    <div class="gpan" id="gp-bou" role="tabpanel" hidden>${prox('Aquí vas a generar las listas de recolección de Boutique.')}</div>
+    <div class="gpan" id="gp-bou" role="tabpanel" hidden><p class="sub">Listas de surtido de Boutique: del folio se toma el ID, la talla y las piezas; lo demás sale del DOMMY, el portal y el inventario.</p><div id="genR"></div></div>
     <div class="gpan" id="gp-ped" role="tabpanel" hidden>${prox('Aquí vas a generar las listas de recolección de pedidos.')}</div>
+    <div id="rl"></div>
     <details class="gbx" id="gbx"><summary><span>⚙ Bases</span><small>DOMMY, ubicaciones, curvas, fotos e inventario · sirven para todas las pestañas</small></summary>
     <div id="genB"></div>
     <div class="invc"><div class="invt"><b>🏬 Existencia en bodegas</b><span id="invf">Revisando…</span></div>
@@ -820,6 +844,7 @@ function vRecibir() {
     pintaInv();
   };
   GEN.montar($('genA'), $('genB'));
+  GEN.montarRec($('genR'));
   $('genB').appendChild(main.querySelector('.invc'));
   const f = $('rf'), d = $('drop');
   f.onchange = () => { leerArchivos(f.files); f.value = ''; };
