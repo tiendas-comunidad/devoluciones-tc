@@ -50,7 +50,7 @@ export function onAuth(cb) {
     await base();
     const id = ssGet('tcdemo:uid');
     if (id && DB.jefes[id]) ME = { uid: id, usuario: DB.jefes[id].usuario, nombre: DB.jefes[id].nombre, jefe: true, activo: true, color: DB.jefes[id].color || '', foto: DB.jefes[id].foto || '' };
-    else if (id && DB.usuarios[id]) ME = { uid: id, usuario: DB.usuarios[id].usuario, nombre: DB.usuarios[id].nombre, jefe: false, activo: DB.usuarios[id].activo, color: DB.usuarios[id].color || '', foto: DB.usuarios[id].foto || '' };
+    else if (id && DB.usuarios[id]) ME = { uid: id, usuario: DB.usuarios[id].usuario, nombre: DB.usuarios[id].nombre, puesto: DB.usuarios[id].puesto || '', jefe: false, activo: DB.usuarios[id].activo, color: DB.usuarios[id].color || '', foto: DB.usuarios[id].foto || '' };
     else ME = null;
     cb(ME);
   };
@@ -82,18 +82,19 @@ export async function cambiarClave(actual, nueva) {
 }
 
 export function watchUsuarios(cb) {
-  return watch(() => Object.entries(DB.usuarios).map(([uid, x]) => ({ uid, nombre: x.nombre, usuario: x.usuario, activo: x.activo, foto: x.foto || '' })), cb);
+  return watch(() => Object.entries(DB.usuarios).map(([uid, x]) => ({ uid, nombre: x.nombre, nombres: x.nombres || '', apellidos: x.apellidos || '', puesto: x.puesto || '', usuario: x.usuario, activo: x.activo, foto: x.foto || '' })), cb);
 }
-export async function crearUsuario({ nombre, usuario, clave }) {
+export async function crearUsuario({ nombre, nombres, apellidos, puesto, usuario, clave }) {
   await base(); await espera(400);
   const u = String(usuario).trim().toLowerCase();
   if (!/^[a-z0-9._-]+$/.test(u)) throw new Error('Ese nombre de usuario no es válido. Usa letras, números o punto, sin espacios.');
   if ([...Object.values(DB.usuarios), ...Object.values(DB.jefes)].some(x => x.usuario === u)) throw new Error('Ese usuario ya existe. Elige otro nombre de usuario.');
   if (String(clave).length < 6) throw new Error('La contraseña debe tener al menos 6 caracteres.');
   const id = 'u' + uid();
-  DB.usuarios[id] = { nombre: nombre.trim(), usuario: u, clave, activo: true };
+  DB.usuarios[id] = { nombre: nombre.trim(), nombres: nombres || '', apellidos: apellidos || '', puesto: puesto || '', usuario: u, clave, activo: true };
   guardar(); return id;
 }
+export async function editarUsuario(id, { nombres, apellidos, puesto }) { await base(); await espera(); Object.assign(DB.usuarios[id], { nombres: nombres.trim(), apellidos: apellidos.trim(), puesto: (puesto || '').trim(), nombre: (nombres.trim() + ' ' + apellidos.trim()).trim() }); guardar(); }
 export async function activarUsuario(id, activo) { await base(); DB.usuarios[id].activo = activo; guardar(); }
 
 export function watchListas(cb) {
