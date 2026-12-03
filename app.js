@@ -115,7 +115,7 @@ function render() {
   if (!ME.jefe && !ME.activo) return ver('inactivo', vInactivo);
   const r = ruta();
   if (r === 'clave') return ver('clave', vClave);
-  if (r === 'perfil') return ver('perfil', vPerfil);
+  if (r === 'perfil') { const sp = location.hash.split('=')[1] || ''; return ver('perfil:' + sp, () => vPerfil(sp)); }
   if (ME.jefe) {
     if (r === 'personas') return ver('personas', vPersonas, dPersonas);
     if (r === 'recibir') return ver('recibir', vRecibir, dRecibir);
@@ -790,45 +790,72 @@ function elegirFoto(guardar, quitar, quien) {
   };
   if (quitar) $('fq').onclick = async () => { try { await quitar(); d.close(); } catch (e) { $('fe').textContent = e.message; } };
 }
-function vPerfil() {
+// Mi perfil por secciones (como los ajustes del celular): menú principal → Mis datos / Configuración / Seguridad.
+const PI = {
+  datos: '<circle cx="12" cy="8.5" r="4"/><path d="M4 20.5c0-4.4 3.6-7.5 8-7.5s8 3.1 8 7.5"/>',
+  config: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.4M12 18.8v2.4M21.2 12h-2.4M5.2 12H2.8M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7M18.5 18.5l-1.7-1.7M7.2 7.2 5.5 5.5"/>',
+  seguridad: '<rect x="4.5" y="10.5" width="15" height="10" rx="2.2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.3"/>',
+  apariencia: '<path d="M12 3a9 9 0 1 0 0 18c1.3 0 2-.8 2-1.8 0-1.3-1.1-1.7-1.1-2.9 0-1 .8-1.8 1.8-1.8H17a4 4 0 0 0 4-4C21 6.3 17 3 12 3z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10" cy="7" r="1.2"/><circle cx="15" cy="7.2" r="1.2"/>',
+  pantalla: '<path d="M4 19 9 5l5 14M5.8 14h6.4"/><path d="M15 19l3-8 3 8M15.9 16.6h4.2"/>',
+  idioma: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9S9.5 5.6 12 3z"/>',
+  avisos: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2H4.5z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
+  clave: '<circle cx="8" cy="14" r="4"/><path d="m11 11 8.5-8.5M16.5 5.5l2.5 2.5M14.5 7.5l2 2"/>',
+};
+const pic = k => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PI[k]}</svg>`;
+const mrow = (href, k, t, d, extra = '') => `<a class="mrow" href="${href}"><span class="mi">${pic(k)}</span><span class="mt"><b>${t}</b><small>${d}</small></span>${extra}<span class="chev" aria-hidden="true">›</span></a>`;
+const SECP = { datos: ['Mis datos', ''], config: ['Configuración', ''], seguridad: ['Seguridad', ''], apariencia: ['Apariencia', 'config'], pantalla: ['Pantalla', 'config'], idioma: ['Idioma · Language', 'config'], avisos: ['Avisos', 'config'] };
+function vPerfil(sec) {
+  if (!SECP[sec]) sec = '';
   const pinta = () => {
     const sel = ME.color || 'azul', libre = /^#/.test(sel);
     const op = (grupo, val, items) => `<div class="temas seg2" role="radiogroup" data-g="${grupo}">${items.map(([k, n]) => `<button type="button" role="radio" class="tema" data-v="${k}" aria-checked="${val === k}">${n}</button>`).join('')}</div>`;
-    main.innerHTML = `<section class="wrap narrow"><h1>Mi perfil</h1>
-      <div class="perf"><button class="avb big" type="button" id="pf" aria-label="Cambiar mi foto">${avatar(ME, 96)}<span class="cam" aria-hidden="true">+</span></button>
+    const cab = `<div class="perf"><button class="avb big" type="button" id="pf" aria-label="Cambiar mi foto">${avatar(ME, sec ? 64 : 96)}<span class="cam" aria-hidden="true">+</span></button>
         <div><b>${esc(ME.nombre)}</b>${ME.puesto || ME.jefe ? `<span class="pto">${esc(ME.puesto || (ME.delegado ? 'Administrador' : 'Jefe Operativo'))}</span>` : ''}<small>${ME.nomina ? `Nómina ${esc(ME.nomina)} · ` : ''}Usuario: ${esc(verUsu(ME))}</small>
-        <button class="btn sm" type="button" id="pf2">${ME.foto ? 'Cambiar foto' : 'Agregar foto'}</button></div></div>
-
-      ${ME.jefe ? (() => { const p = String(ME.nombre || '').trim().split(/\s+/), nom = ME.nombres || (ME.apellidos ? '' : p.slice(0, Math.max(1, p.length - 2)).join(' ')), ape = ME.apellidos || (ME.nombres ? '' : p.slice(Math.max(1, p.length - 2)).join(' '));
-        return `<div class="pset"><h2>Mis datos</h2><form id="fpu" novalidate><div class="row">
+        ${sec === 'datos' ? `<button class="btn sm" type="button" id="pf2">${ME.foto ? 'Cambiar foto' : 'Agregar foto'}</button>` : ''}</div></div>`;
+    const idi = window.tcIdioma && window.tcIdioma() === 'en' ? 'English' : 'Español';
+    const modoTxt = { claro: 'Claro', oscuro: 'Oscuro' }[window.tcModo ? window.tcModo() : ''] || 'Automático';
+    const notTxt = !('Notification' in window) ? 'No disponibles' : Notification.permission === 'granted' ? 'Activados' : Notification.permission === 'denied' ? 'Bloqueados' : 'Desactivados';
+    let cuerpo = '';
+    if (!sec) cuerpo = cab + `<nav class="menu" aria-label="Secciones de mi perfil">
+        ${mrow('#perfil=datos', 'datos', 'Mis datos', ME.jefe ? 'Nombre, apellidos, puesto, nómina y foto' : 'Tu nombre, puesto, nómina y foto')}
+        ${mrow('#perfil=config', 'config', 'Configuración', 'Apariencia, pantalla, idioma y avisos')}
+        ${mrow('#perfil=seguridad', 'seguridad', 'Seguridad', 'Contraseña y acceso')}</nav>
+      <button class="btn dan salirb" type="button" id="psal">${nic('salir')}Cerrar sesión</button>`;
+    else if (sec === 'datos') cuerpo = cab + (ME.jefe ? ((() => { const p = String(ME.nombre || '').trim().split(/\s+/), nom = ME.nombres || (ME.apellidos ? '' : p.slice(0, Math.max(1, p.length - 2)).join(' ')), ape = ME.apellidos || (ME.nombres ? '' : p.slice(Math.max(1, p.length - 2)).join(' '));
+        return `<div class="pset"><form id="fpu" novalidate><div class="row">
         <label class="f">Nombre(s)<input id="inm" value="${esc(nom)}" autocomplete="off"></label>
         <label class="f">Apellidos<input id="iap" value="${esc(ape)}" autocomplete="off"></label>
         <label class="f">Puesto<input id="ipu" value="${esc(ME.puesto || '')}" placeholder="Jefe Operativo" autocomplete="off"></label>
         <label class="f">Nómina<input id="ino" value="${esc(ME.nomina || '')}" inputmode="numeric" autocomplete="off" placeholder="124179"></label></div>
-        <p class="nota">El usuario para entrar no cambia aquí.</p><p class="err" id="ipe" role="alert"></p><p><button class="btn pri" id="bpu">Guardar mis datos</button></p></form></div>`; })() : ''}
-
-      <div class="pset"><h2>Color de la app</h2><p class="sub">Los colores de Ubicado, Bodega y No ubicado no cambian.</p>
+        <p class="nota">El usuario para entrar no cambia aquí.</p><p class="err" id="ipe" role="alert"></p><p><button class="btn pri" id="bpu">Guardar mis datos</button></p></form></div>`; })()) : `<div class="pset"><dl class="dl"><div><dt>Nombre</dt><dd>${esc(ME.nombre)}</dd></div><div><dt>Puesto</dt><dd>${esc(ME.puesto || 'Colaborador')}</dd></div><div><dt>Nómina</dt><dd>${esc(ME.nomina || '—')}</dd></div><div><dt>Usuario</dt><dd>${esc(verUsu(ME))}</dd></div></dl><p class="nota">Si algún dato está mal, pídele a tu jefe que lo corrija.</p></div>`);
+    else if (sec === 'config') cuerpo = `<nav class="menu" aria-label="Configuración">
+        ${mrow('#perfil=apariencia', 'apariencia', 'Apariencia', 'Color de la app y modo claro u oscuro', `<span class="mval"><i class="pt" style="background:var(--blk)"></i>${modoTxt}</span>`)}
+        ${mrow('#perfil=pantalla', 'pantalla', 'Pantalla', 'Tamaño de letra, vista de listas y vibración')}
+        ${mrow('#perfil=idioma', 'idioma', 'Idioma · Language', 'Idioma de la app', `<span class="mval">${idi}</span>`)}
+        ${mrow('#perfil=avisos', 'avisos', 'Avisos', ME.jefe ? 'Listas sin avance' : 'Listas nuevas', `<span class="mval">${notTxt}</span>`)}</nav>
+      <p class="nota">Apariencia, pantalla e idioma se guardan en este celular o computadora (el color también en tu cuenta).</p>`;
+    else if (sec === 'apariencia') cuerpo = `<div class="pset"><div class="q" style="margin-top:4px">Modo</div>${op('modo', window.tcModo ? window.tcModo() : '', [['claro', SOL + 'Claro'], ['oscuro', LUNA + 'Oscuro'], ['', '<span class="au" aria-hidden="true">A</span>Automático']])}<div class="q">Color de la app</div><p class="sub">Los colores de Ubicado, Bodega y No ubicado no cambian.</p>
       <div class="sws" role="radiogroup" aria-label="Color de la app">${TEMAS.map(([k, n, c]) => `<button type="button" role="radio" class="sw" data-t="${k}" aria-checked="${k === sel}" title="${n}" aria-label="${n}"><i style="background:${c}"></i><span>${n}</span></button>`).join('')}
-        <label class="sw libre" title="Color libre" aria-checked="${libre}"><i style="background:${libre ? sel : 'conic-gradient(#e53935,#fdd835,#43a047,#1e88e5,#8e24aa,#e53935)'}"></i><span>Color libre</span><input type="color" id="clib" value="${libre ? sel : '#B42A6E'}"></label></div></div>
-
-      <div class="pset"><h2>Pantalla</h2>
-      <div class="q">Modo</div>${op('modo', window.tcModo ? window.tcModo() : '', [['claro', SOL + 'Claro'], ['oscuro', LUNA + 'Oscuro'], ['', '<span class="au" aria-hidden="true">A</span>Automático']])}
-      <div class="q">Tamaño de letra</div>${op('letra', window.tcLetra ? window.tcLetra() : '', [['', '<span style="font-size:15px">Aa</span> Normal'], ['g', '<span style="font-size:18px">Aa</span> Grande'], ['mg', '<span style="font-size:21px">Aa</span> Muy grande']])}
+        <label class="sw libre" title="Color libre" aria-checked="${libre}"><i style="background:${libre ? sel : 'conic-gradient(#e53935,#fdd835,#43a047,#1e88e5,#8e24aa,#e53935)'}"></i><span>Color libre</span><input type="color" id="clib" value="${libre ? sel : '#B42A6E'}"></label></div></div>`;
+    else if (sec === 'pantalla') cuerpo = `<div class="pset">
+      <div class="q" style="margin-top:4px">Tamaño de letra</div>${op('letra', window.tcLetra ? window.tcLetra() : '', [['', '<span style="font-size:15px">Aa</span> Normal'], ['g', '<span style="font-size:18px">Aa</span> Grande'], ['mg', '<span style="font-size:21px">Aa</span> Muy grande']])}
       <div class="q">Vista de las listas</div>${op('vista', window.tcVista ? window.tcVista() : '', [['', 'Tarjetas grandes'], ['compacta', 'Compacta (más piezas)']])}
       <label class="tog"><input type="checkbox" id="vib"${window.tcVibrar && window.tcVibrar() ? ' checked' : ''}><span><b>Vibrar al marcar una pieza</b><small>Solo en celulares que lo permiten (Android).</small></span></label>
-      <p class="nota">Modo, letra, vista y vibración se guardan en este celular o computadora.</p></div>
-
-      <div class="pset"><h2>Idioma · Language</h2>${op('idioma', window.tcIdioma ? window.tcIdioma() : 'es', [['es', 'Español'], ['en', 'English']])}</div>
-
-      <div class="pset"><h2>Avisos</h2>
+      <p class="nota">Modo, letra, vista y vibración se guardan en este celular o computadora.</p></div>`;
+    else if (sec === 'idioma') cuerpo = `<div class="pset">${op('idioma', window.tcIdioma ? window.tcIdioma() : 'es', [['es', 'Español'], ['en', 'English']])}</div>`;
+    else if (sec === 'avisos') cuerpo = `<div class="pset">
       <p class="sub"><span>${ME.jefe ? 'Te avisa cuando una lista se queda sin avance.' : 'Te avisa cuando te llega una lista nueva.'}</span> <span>${api.pushListo() ? 'Te llegan aunque tengas la app cerrada. En iPhone, primero agrega la app a la pantalla de inicio.' : 'Funcionan mientras la app esté abierta, aunque estés en otra app.'}</span></p>
       <div class="bts"><button class="btn" type="button" id="pnot">${!('Notification' in window) ? 'Este navegador no permite avisos' : Notification.permission === 'granted' ? '✓ Avisos activados' : Notification.permission === 'denied' ? 'Avisos bloqueados (actívalos en el navegador)' : 'Activar avisos en este aparato'}</button></div>
-      ${ME.jefe ? `<div class="q">Avisarme si una lista lleva sin avance</div>${op('sinav', String(minSinAvance()), [['10', '10 min'], ['20', '20 min'], ['30', '30 min'], ['60', '1 hora']])}` : ''}</div>
-
-      <div class="pset"><h2>Cuenta</h2><div class="bts"><a class="btn" href="#clave">Cambiar contraseña</a><button class="btn dan" type="button" id="psal">${nic('salir')}Cerrar sesión</button></div></div></section>`;
+      ${ME.jefe ? `<div class="q">Avisarme si una lista lleva sin avance</div>${op('sinav', String(minSinAvance()), [['10', '10 min'], ['20', '20 min'], ['30', '30 min'], ['60', '1 hora']])}` : ''}</div>`;
+    else if (sec === 'seguridad') cuerpo = `<nav class="menu" aria-label="Seguridad">
+        ${mrow('#clave', 'clave', 'Cambiar contraseña', 'Escribe tu contraseña actual y una nueva')}</nav>
+      <div class="pset"><dl class="dl"><div><dt>Usuario para entrar</dt><dd>${esc(verUsu(ME))}</dd></div><div><dt>Tipo de cuenta</dt><dd>${ME.jefe ? (ME.delegado ? 'Administrador' : 'Jefe (todos los permisos)') : 'Colaborador'}</dd></div></dl>
+      <p class="nota">${ME.jefe ? 'Si alguien de tu equipo olvida su contraseña, ve a Equipo → Editar.' : '¿Olvidaste tu contraseña? Pídele a tu jefe que te ponga una nueva.'}</p></div>`;
+    const [tit, padre] = SECP[sec] || ['Mi perfil', ''];
+    main.innerHTML = `<section class="wrap narrow">${sec ? `<a class="atras" href="#perfil${padre ? '=' + padre : ''}">‹ ${padre ? 'Configuración' : 'Mi perfil'}</a>` : ''}<h1>${sec ? tit : 'Mi perfil'}</h1>${cuerpo}</section>`;
     const foto = () => elegirFoto(async url => { await api.guardarPerfil({ foto: url }); toast('Foto guardada.'); pinta(); top(); },
       ME.foto ? async () => { await api.guardarPerfil({ foto: '' }); toast('Foto quitada.'); pinta(); top(); } : null);
-    $('pf').onclick = foto; $('pf2').onclick = foto; $('psal').onclick = salir;
+    if ($('pf')) $('pf').onclick = foto; if ($('pf2')) $('pf2').onclick = foto; if ($('psal')) $('psal').onclick = salir;
     if ($('fpu')) $('fpu').onsubmit = async e => {
       e.preventDefault();
       const nombres = $('inm').value.trim(), apellidos = $('iap').value.trim(), nomina = $('ino').value.trim();
@@ -836,7 +863,7 @@ function vPerfil() {
       if (nomina && !/^\d{3,10}$/.test(nomina)) { $('ipe').textContent = 'La nómina solo lleva números.'; return; }
       try { await api.guardarPerfil({ nombres, apellidos, puesto: $('ipu').value, nomina }); toast('Datos guardados.'); pinta(); top(); } catch (err) { $('ipe').textContent = err.message; }
     };
-    $('pnot').onclick = async () => {
+    if ($('pnot')) $('pnot').onclick = async () => {
       if (!('Notification' in window)) return;
       if (Notification.permission === 'default') await Notification.requestPermission();
       if (Notification.permission === 'granted') {
@@ -851,9 +878,9 @@ function vPerfil() {
       try { await api.guardarPerfil({ color: t }); } catch (err) { aplicarTema(antes); ME.color = antes; toast(err.message); }
       pinta(); top();
     };
-    main.querySelector('.sws').onclick = e => { const b = e.target.closest('[data-t]'); if (b) color(b.dataset.t); };
-    $('clib').oninput = e => { if (window.tcTema) window.tcTema(e.target.value); };
-    $('clib').onchange = e => color(e.target.value.toUpperCase());
+    if (main.querySelector('.sws')) main.querySelector('.sws').onclick = e => { const b = e.target.closest('[data-t]'); if (b) color(b.dataset.t); };
+    if ($('clib')) $('clib').oninput = e => { if (window.tcTema) window.tcTema(e.target.value); };
+    if ($('clib')) $('clib').onchange = e => color(e.target.value.toUpperCase());
     main.querySelectorAll('[data-g]').forEach(g => g.onclick = e => {
       const b = e.target.closest('[data-v]'); if (!b) return;
       const v = b.dataset.v, k = g.dataset.g;
@@ -864,13 +891,13 @@ function vPerfil() {
       if (k === 'vista' && window.tcVista) { window.tcVista(v); toast(v ? 'Las listas se verán compactas.' : 'Las listas se verán con tarjetas grandes.'); }
       g.querySelectorAll('[data-v]').forEach(x => x.setAttribute('aria-checked', x.dataset.v === v));
     });
-    $('vib').onchange = e => { if (window.tcVibrar) window.tcVibrar(e.target.checked); if (e.target.checked && navigator.vibrate) navigator.vibrate(30); };
+    if ($('vib')) $('vib').onchange = e => { if (window.tcVibrar) window.tcVibrar(e.target.checked); if (e.target.checked && navigator.vibrate) navigator.vibrate(30); };
   };
   pinta();
 }
 
 function vClave() {
-  main.innerHTML = `<section class="wrap narrow"><h1>Cambiar contraseña</h1><form class="alta" id="fc" novalidate style="margin-top:18px">
+  main.innerHTML = `<section class="wrap narrow"><a class="atras" href="#perfil=seguridad">‹ Seguridad</a><h1>Cambiar contraseña</h1><form class="alta" id="fc" novalidate style="margin-top:18px">
     <label class="f">Contraseña actual<input id="c0" type="password" autocomplete="current-password"></label>
     <label class="f">Contraseña nueva<input id="c1" type="password" autocomplete="new-password" placeholder="Mínimo 6 caracteres"></label>
     <label class="f">Repite la nueva<input id="c2" type="password" autocomplete="new-password"></label>
