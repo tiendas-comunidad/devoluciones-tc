@@ -201,16 +201,16 @@ export async function cargarFotos(id, nf) {
 // Marcas de una lista, en vivo: cb({renglón: {U,B,N}}, info)
 export function watchMarcas(id, cb, err) {
   return onSnapshot(sub(id, 'marcas'), s => {
-    const M = {};
+    const M = {}, EV = {};
     const T = [];
-    s.forEach(d => { const x = d.data(); if (x.m && Object.keys(x.m).length) { M[d.id] = x.m; const t = x.t && x.t.toMillis ? x.t.toMillis() : 0; if (t) T.push(t); } });
-    cb(M, { cache: s.metadata.fromCache, pend: s.metadata.hasPendingWrites, tiempos: T });
+    s.forEach(d => { const x = d.data(); if (x.ev && x.ev.id) EV[d.id] = x.ev; if (x.m && Object.keys(x.m).length) { M[d.id] = x.m; const t = x.t && x.t.toMillis ? x.t.toMillis() : 0; if (t) T.push(t); } });
+    cb(M, { cache: s.metadata.fromCache, pend: s.metadata.hasPendingWrites, tiempos: T, ev: EV });
   }, e => err && err(errTxt(e)));
 }
 // Guarda cambios de marcas {renglón: {U,B,N}} y el resumen de avance (sin señal se guardan en el teléfono y se suben solos).
 export function marcar(id, cambios, res, tm) {
   const b = writeBatch(db);
-  for (const [i, m] of Object.entries(cambios)) b.set(doc(db, 'listas', id, 'marcas', String(i)), { m, t: serverTimestamp(), por: ME.uid, pn: ME.nombre });
+  for (const [i, m] of Object.entries(cambios)) b.set(doc(db, 'listas', id, 'marcas', String(i)), { m, t: serverTimestamp(), por: ME.uid, pn: ME.nombre }, { merge: true });
   if (res) b.update(lista(id), { res, ult: serverTimestamp(), ultPor: ME.nombre, ...(tm ? { t0: tm.t0, t1: tm.t1, act: tm.act } : {}) });
   return b.commit().catch(e => { throw new Error(errTxt(e)); });
 }
@@ -244,10 +244,14 @@ export async function terminarLista(id, res) {
 export async function regresarActiva(id) {   // encargado: la regresa al celular para corregir (solo si sus bodegas no se han consolidado)
   try { await updateDoc(lista(id), { estado: 'activa', porConsolidar: false }); } catch (e) { falla(e); }
 }
-async function leerMarcas(id) {
+async function leerMarcas(id, EV) {
   const M = {};
-  (await getDocs(sub(id, 'marcas'))).forEach(d => { const x = d.data(); if (x.m) M[d.id] = x.m; });
+  (await getDocs(sub(id, 'marcas'))).forEach(d => { const x = d.data(); if (x.m) M[d.id] = x.m; if (EV && x.ev && x.ev.id) EV[d.id] = x.ev; });
   return M;
+}
+// Foto de evidencia de una pieza (al marcarla en Bodega). ev = {id, t, pn} o null para quitarla.
+export async function evidencia(lid, i, ev) {
+  try { await setDoc(doc(db, 'listas', lid, 'marcas', String(i)), { ev: ev || null, por: ME.uid }, { merge: true }); } catch (e) { falla(e); }
 }
 // Junta las bodegas de las listas finalizadas que no se han consolidado en una lista nueva y se la manda a una persona.
 export async function consolidarBodegas(fuentes, persona, avance) {
@@ -257,8 +261,9 @@ export async function consolidarBodegas(fuentes, persona, avance) {
     const F = [];
     for (let k = 0; k < fuentes.length; k++) {
       const l = fuentes[k];
-      const [{ D }, M, im] = await Promise.all([cargarLista(l.id), leerMarcas(l.id), cargarFotos(l.id, l.nf)]);
-      F.push({ meta: l, D, M, im });
+      const EV = {};
+      const [{ D }, M, im] = await Promise.all([cargarLista(l.id), leerMarcas(l.id, EV), cargarFotos(l.id, l.nf)]);
+      F.push({ meta: l, D, M, im, EV });
       paso('Leyendo listas…', 0.05 + 0.45 * (k + 1) / fuentes.length);
     }
     const dia = diaClave();
@@ -375,12 +380,15 @@ export function watchMsgs(cid, cb, err) {
   return onSnapshot(query(collection(db, 'chats', cid, 'msgs'), orderBy('t', 'desc'), limit(120)),
     s => cb(s.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) })).reverse()), e => err && err(errTxt(e)));
 }
-const resumenMsg = m => m.foto ? '📷 Foto' + (m.texto ? ': ' + m.texto : '') : m.lista ? '📋 Lista ' + m.lista.titulo : (m.texto || '');
+const resumenMsg = m => m.foto ? '📷 Foto' + (m.texto ? ': ' + m.texto : '') : m.video ? '🎥 Video' + (m.texto ? ': ' + m.texto : '') : m.archivo ? '📎 ' + m.archivo.nombre : m.lista ? '📋 Lista ' + m.lista.titulo : (m.texto || '');
 export async function enviarMsg(cid, m) {
   const x = { de: ME.uid, deNombre: ME.nombre, t: serverTimestamp() };
   if (m.texto) x.texto = String(m.texto).slice(0, 4000);
   if (m.foto) x.foto = m.foto;
   if (m.lista) x.lista = m.lista;
+  if (m.video) x.video = m.video;
+  if (m.archivo) x.archivo = m.archivo;
+  if (m.resp) x.resp = m.resp;
   const b = writeBatch(db), ref = doc(collection(db, 'chats', cid, 'msgs'));
   b.set(ref, x);
   b.update(doc(db, 'chats', cid), { ult: { texto: resumenMsg(m).slice(0, 120), de: ME.uid, deNombre: ME.nombre, t: serverTimestamp() }, ['leido.' + ME.uid]: serverTimestamp() });
@@ -393,12 +401,15 @@ export function silenciarChat(cid, on) { return updateDoc(doc(db, 'chats', cid),
 export async function borrarMsg(cid, mid) { try { await deleteDoc(doc(db, 'chats', cid, 'msgs', mid)); } catch (e) { falla(e); } }
 // Fotos del chat en calidad original: se guardan en el servicio (Cloudflare) y el mensaje solo lleva su número.
 export const urlFoto = id => PUSH + '/f/' + encodeURIComponent(id);
-export async function subirFoto(blob, avance) {
+export async function subirFoto(blob, op) {
   if (!PUSH || !auth.currentUser) throw new Error('No hay conexión con el servicio de fotos.');
-  const t = await auth.currentUser.getIdToken();
-  const r = await fetch(PUSH + '/foto', { method: 'POST', headers: { Authorization: 'Bearer ' + t, 'Content-Type': blob.type || 'image/jpeg' }, body: blob });
+  const t = await auth.currentUser.getIdToken(), q = new URLSearchParams();
+  if (op && op.dias) q.set('dias', op.dias); if (op && op.nombre) q.set('nombre', op.nombre);
+  const r = await fetch(PUSH + '/foto' + (q.toString() ? '?' + q : ''), { method: 'POST', headers: { Authorization: 'Bearer ' + t, 'Content-Type': blob.type || 'image/jpeg' }, body: blob });
   const j = await r.json().catch(() => ({}));
   if (!r.ok || !j.id) throw new Error(j.error === 'muy grande' ? 'La foto pesa demasiado (máximo 20 MB).' : 'No se pudo subir la foto.');
   return j;
 }
+// "En línea": cada persona marca la hora en que tiene la app abierta (cada 90 s).
+export function latido() { if (ME) updateDoc(doc(db, 'directorio', ME.uid), { visto: serverTimestamp() }).catch(() => {}); }
 export async function espacioFotos() { return llamar('/espacio', {}); }
