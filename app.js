@@ -56,6 +56,7 @@ function tiempo(l, fin) {
 }
 const tagApoyo = l => (l.apoyo ? `<span class="tg apoyo">Apoyo${deQuien(l).length ? ' · bodegas de ' + esc(deQuien(l).join(', ')) : ''}</span>` : (l.tipo === 'bodegas' ? '<span class="tg bod">Bodegas</span>' : ''));
 
+const avisosOn = () => 'Notification' in window && Notification.permission === 'granted';
 // ---------- listas nuevas (colaborador) ----------
 // Se recuerdan en el teléfono las listas que ya vio; las demás salen como "Nueva" y se avisa al llegar.
 const kVistas = () => 'tc:vistas:' + (ME ? ME.uid : '');
@@ -71,7 +72,7 @@ function revisarNuevas() {
     if (yaAvisadasN.has(l.id)) return; yaAvisadasN.add(l.id);
     toast(`Te llegó una lista nueva: ${titulo(l)}`);
     try { navigator.vibrate && navigator.vibrate([60, 60, 60]); } catch (e) {}
-    if (document.hidden) notificar('Lista nueva', `${titulo(l)} · ${nf(l.ids)} IDs`, '');
+    if (document.hidden) notificar('Lista nueva', `${titulo(l)} · ${nf(l.ids)} IDs`, '', 'nueva-' + l.id);
   });
   try { if (navigator.setAppBadge) N.length ? navigator.setAppBadge(N.length) : navigator.clearAppBadge(); } catch (e) {}
 }
@@ -82,6 +83,7 @@ api.onAuth(me => {
   stop.forEach(f => f()); stop = []; LISTAS = null; USU = null; TERM = null; MIST = null; ERR = ''; vista = ''; CONS = null;
   ME = me;
   if (me) aplicarTema(me.color);
+  if (me && avisosOn() && api.pushListo()) setTimeout(() => api.activarPush(minSinAvance()).catch(() => {}), 3000);
   if (me) {
     const sig = new URLSearchParams(location.search).get('next');
     if (sig && /^lista\.html\?id=[\w-]+/.test(sig)) { location.replace(sig + (DEMO && !/demo=/.test(sig) ? dq : '')); return; }
@@ -268,15 +270,15 @@ const yaAvisadas = new Set();
 function avisarSinAvance() {
   sinAvance().forEach(l => {
     const k = l.id + ':' + ms(l.ult); if (yaAvisadas.has(k)) return; yaAvisadas.add(k);
-    notificar(`Sin avance: ${titulo(l)}`, `${l.asignadoNombre || 'Nadie'} no marca nada desde hace ${dur(Date.now() - ms(l.ult))}.`, '#');
+    notificar(`Sin avance: ${titulo(l)}`, `${l.asignadoNombre || 'Nadie'} no marca nada desde hace ${dur(Date.now() - ms(l.ult))}.`, '#', 'sinav-' + l.id);
   });
 }
 // Aviso del sistema (si la persona lo permitió); se ve aunque la app esté en segundo plano.
-async function notificar(t, cuerpo, hash) {
+async function notificar(t, cuerpo, hash, tag) {
   try {
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
     const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
-    const op = { body: cuerpo, icon: 'icono.svg', badge: 'icono.svg', tag: t, data: { url: location.pathname + location.search + (hash || '') } };
+    const op = { body: cuerpo, icon: 'icono.svg', badge: 'icono.svg', tag: tag || t, data: { url: location.pathname + location.search + (hash || '') } };
     const T = window.tcT || (x => x); t = T(t); op.body = T(cuerpo);
     if (reg) await reg.showNotification(t, op); else new Notification(t, op);
   } catch (e) {}
@@ -308,7 +310,7 @@ function menuLista(id) {
   d.querySelectorAll('[data-re]').forEach(b => b.onclick = async () => {
     const u = per.find(x => x.uid === b.dataset.re); d.close();
     const ex = l.tipo === 'bodegas' ? { apoyo: !(l.origenes || []).some(o => o.uid === u.uid) } : undefined;
-    try { await api.reasignar(id, { uid: u.uid, nombre: u.nombre }, ex); toast(`Lista pasada a ${u.nombre}${ex && ex.apoyo ? ' como apoyo' : ''}.`); } catch (e) { toast(e.message); }
+    try { await api.reasignar(id, { uid: u.uid, nombre: u.nombre }, ex); api.avisarPush(u.uid, 'Lista nueva', `${titulo(l)} · ${nf(l.ids)} IDs`, 'nueva-' + id); toast(`Lista pasada a ${u.nombre}${ex && ex.apoyo ? ' como apoyo' : ''}.`); } catch (e) { toast(e.message); }
   });
   $('arch').onclick = async () => { d.close(); try { await api.archivar(id); toast('Lista archivada.'); } catch (e) { toast(e.message); } };
   $('borr').onclick = () => {
@@ -432,6 +434,7 @@ async function consolidarYa() {
   CONS = { estado: 'creando', av: 0, msg: 'Leyendo listas…' }; dFinalizadas();
   try {
     const r = await api.consolidarBodegas(fuentes, { uid: p.uid, nombre: p.nombre }, (msg, av) => { if (CONS) { CONS.msg = msg; CONS.av = av; dFinalizadas(); } });
+    api.avisarPush(p.uid, 'Lista nueva', `${r.nombre} · ${nf(r.ids)} IDs`, 'nueva-' + r.id);
     CONS = { estado: 'hecha', res: { ...r, a: p.nombre } };
   } catch (e) { CONS = { estado: 'elegir', para: p.uid, sel, msg: e.message }; }
   dFinalizadas();
@@ -555,7 +558,8 @@ async function enviar(it) {
   if (!enLinea()) { toast('Sin internet: conéctate para mandar la lista.'); return; }
   it.estado = 'enviando'; it.av = 0; dRecibir();
   try {
-    await api.crearLista(it.D, { uid: p.uid, nombre: p.nombre }, (n, t) => { it.av = n / t; dRecibir(); });
+    const nid = await api.crearLista(it.D, { uid: p.uid, nombre: p.nombre }, (n, t) => { it.av = n / t; dRecibir(); });
+    api.avisarPush(p.uid, 'Lista nueva', `${it.D.b || it.D.t || 'Lista'} · ${nf(it.D.r.length)} IDs`, 'nueva-' + nid);
     it.estado = 'enviada'; it.a = p.nombre; it.D = { ...it.D, im: {} };
     if (it.origen === 'artefacto' && window.opener) { try { window.opener.postMessage({ t: 'tc-enviada', id: it.id, a: p.nombre }, '*'); } catch (e) {} }
   } catch (e) { it.estado = 'error'; it.msg = e.message; }
@@ -738,7 +742,7 @@ function vPerfil() {
       <div class="pset"><h2>Idioma · Language</h2>${op('idioma', window.tcIdioma ? window.tcIdioma() : 'es', [['es', 'Español'], ['en', 'English']])}</div>
 
       <div class="pset"><h2>Avisos</h2>
-      <p class="sub">${ME.jefe ? 'Te avisa cuando una lista se queda sin avance.' : 'Te avisa cuando te llega una lista nueva.'} Funcionan mientras la app esté abierta, aunque estés en otra app.</p>
+      <p class="sub"><span>${ME.jefe ? 'Te avisa cuando una lista se queda sin avance.' : 'Te avisa cuando te llega una lista nueva.'}</span> <span>${api.pushListo() ? 'Te llegan aunque tengas la app cerrada. En iPhone, primero agrega la app a la pantalla de inicio.' : 'Funcionan mientras la app esté abierta, aunque estés en otra app.'}</span></p>
       <div class="bts"><button class="btn" type="button" id="pnot">${!('Notification' in window) ? 'Este navegador no permite avisos' : Notification.permission === 'granted' ? '✓ Avisos activados' : Notification.permission === 'denied' ? 'Avisos bloqueados (actívalos en el navegador)' : 'Activar avisos en este aparato'}</button></div>
       ${ME.jefe ? `<div class="q">Avisarme si una lista lleva sin avance</div>${op('sinav', String(minSinAvance()), [['10', '10 min'], ['20', '20 min'], ['30', '30 min'], ['60', '1 hora']])}` : ''}</div>
 
@@ -746,7 +750,15 @@ function vPerfil() {
     const foto = () => elegirFoto(async url => { await api.guardarPerfil({ foto: url }); toast('Foto guardada.'); pinta(); top(); },
       ME.foto ? async () => { await api.guardarPerfil({ foto: '' }); toast('Foto quitada.'); pinta(); top(); } : null);
     $('pf').onclick = foto; $('pf2').onclick = foto; $('psal').onclick = salir;
-    $('pnot').onclick = async () => { if (!('Notification' in window)) return; if (Notification.permission === 'default') await Notification.requestPermission(); if (Notification.permission === 'granted') notificar('Avisos activados', 'Así se verán los avisos de Devoluciones.', ''); pinta(); };
+    $('pnot').onclick = async () => {
+      if (!('Notification' in window)) return;
+      if (Notification.permission === 'default') await Notification.requestPermission();
+      if (Notification.permission === 'granted') {
+        try { if (api.pushListo()) await api.activarPush(minSinAvance()); } catch (e) { toast('No se pudieron activar los avisos con la app cerrada: ' + e.message); }
+        notificar('Avisos activados', 'Así se verán los avisos de Devoluciones.', '');
+      }
+      pinta();
+    };
     const color = async t => {
       const antes = ME.color || 'azul'; if (t === antes) return;
       aplicarTema(t); ME.color = t;
@@ -761,7 +773,7 @@ function vPerfil() {
       const v = b.dataset.v, k = g.dataset.g;
       if (k === 'modo') return cambiarModo(v);
       if (k === 'idioma') { if (window.tcIdioma) window.tcIdioma(v); return; }
-      if (k === 'sinav') { try { localStorage.setItem('tc:sinav', v); } catch (e) {} top(); }
+      if (k === 'sinav') { try { localStorage.setItem('tc:sinav', v); } catch (e) {} top(); if (avisosOn()) api.activarPush(parseInt(v, 10)).catch(() => {}); }
       if (k === 'letra' && window.tcLetra) window.tcLetra(v);
       if (k === 'vista' && window.tcVista) { window.tcVista(v); toast(v ? 'Las listas se verán compactas.' : 'Las listas se verán con tarjetas grandes.'); }
       g.querySelectorAll('[data-v]').forEach(x => x.setAttribute('aria-checked', x.dataset.v === v));
