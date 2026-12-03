@@ -363,9 +363,15 @@ export function crearChat(cx) {
     $('cbq').oninput = () => { BUS = $('cbq').value.trim().toLowerCase(); $('cmsgs').dataset.h = ''; dConv(cid); };
     $('cbx').onclick = () => { BUS = ''; $('cbq').value = ''; $('cbus').hidden = true; $('cmsgs').dataset.h = ''; dConv(cid); };
     $('cfij').onclick = e => { if (e.target.closest('#cfx')) { api.fijarMsg(cid, null).catch(err => toast(err.message)); return; } const c = chatDe(cid); if (c && c.fijado) irA(c.fijado.id); };
+    // El teclado se queda abierto al mandar (como WhatsApp): tocar "Enviar" no le quita el foco al cuadro de texto.
+    const quedaFoco = e => { if (document.activeElement === ta) e.preventDefault(); };
+    $('cenv').addEventListener('pointerdown', quedaFoco); $('cenv').addEventListener('mousedown', quedaFoco); $('cenv').addEventListener('touchstart', quedaFoco, { passive: false });
+    $('cenv').addEventListener('touchend', e => { if (document.activeElement === ta) { e.preventDefault(); $('cin').requestSubmit(); } }, { passive: false });
     $('cin').onsubmit = async e => {
-      e.preventDefault(); const t = ta.value.trim(); if (!t) return;
+      e.preventDefault(); const t = ta.value.trim(); if (!t) { ta.focus(); return; }
+      const teniaFoco = document.activeElement === ta || document.activeElement === $('cenv');
       const resp = RESP; ta.value = ''; ta.style.height = 'auto'; RESP = null; $('crep').hidden = true;
+      if (teniaFoco) ta.focus({ preventScroll: true });
       try { await api.enviarMsg(cid, { texto: t, ...(resp ? { resp } : {}) }); } catch (err) { toast(err.message); ta.value = t; }
     };
     ['cff', 'cfv', 'cfg', 'cfa'].forEach(k => { $(k).onchange = () => { const f = $(k).files[0]; $(k).value = ''; if (f) previaArchivo(cid, f); }; });
