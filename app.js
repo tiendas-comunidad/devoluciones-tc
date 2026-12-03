@@ -196,7 +196,7 @@ const errBox = () => (ERR ? `<div class="aviso err" role="alert">${esc(ERR)}</di
 function vLogin() {
   main.innerHTML = `<section class="login">
     <div class="lg"><img src="logo.svg" alt=""><span class="bn"><span>TIENDAS</span><span>COMUNIDAD</span></span></div>
-    <h1>Devoluciones</h1>
+    <h1>Iniciar sesión</h1>
     <p class="sub">Entra con tu usuario (iniciales y número de nómina) y tu contraseña.</p>
     <form id="fl" novalidate>
       <label class="f">Usuario<input id="lu" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></label>
@@ -319,6 +319,8 @@ const SALUDOS = {
     noche: ['Good evening', 'Have a nice evening', 'Almost done', 'Thanks for your effort today', 'Last push of the day'],
   },
 };
+// Cómo llama la app a cada quien: su apodo, o si no tiene, su primer nombre.
+const llamame = () => (ME && (ME.apodo || String(ME.nombre || '').split(' ')[0])) || '';
 function saludo(nombre) {
   const d = new Date(), h = d.getHours(), en = window.tcIdioma && window.tcIdioma() === 'en';
   const t = h < 6 ? 'madrugada' : h < 12 ? 'manana' : h < 19 ? 'tarde' : 'noche';
@@ -330,7 +332,7 @@ function saludo(nombre) {
 
 // ---------- mis listas (cada persona) ----------
 function vMias() {
-  main.innerHTML = `<section class="wrap">${errBox()}<h1>Mis listas</h1><p class="sub sal" translate="no">${esc(saludo(ME.nombre.split(' ')[0]))}</p>
+  main.innerHTML = `<section class="wrap">${errBox()}<h1>Mis listas</h1><p class="sub sal" translate="no">${esc(saludo(llamame()))}</p>
     <div class="srch">${ic('buscar', 18)}<input id="bq" type="search" placeholder="Buscar por nombre o movimiento" aria-label="Buscar lista" autocomplete="off"></div>
     <div id="mias" class="grid"></div><div id="inst"></div></section>`;
   $('bq').oninput = dMias;
@@ -357,7 +359,7 @@ function dMias() {
 // ---------- tablero (encargado) ----------
 function vTablero() {
   main.innerHTML = `<section class="wrap"><div id="terr"></div>
-    <div class="thead"><div><h1>Gestión</h1><p class="sub sal">${esc(saludo(ME.nombre.split(' ')[0]))}</p></div></div>
+    <div class="thead"><div><h1>Gestión</h1><p class="sub sal">${esc(saludo(llamame()))}</p></div></div>
     <div id="stats" class="stats"></div><div id="tlink"></div><div id="grupos" class="grupos"></div>
     <p class="mas"><a href="#archivadas">Ver listas archivadas</a></p></section>`;
   $('grupos').onclick = e => { const b = e.target.closest('[data-mas]'); if (b) menuLista(b.dataset.mas); };
@@ -379,7 +381,7 @@ function dTablero() {
     `<div class="${ahora ? 'vivo' : ''}"><b>${ahora}</b><span>${pl(ahora, 'persona marcando ahora', 'personas marcando ahora')}</span></div>`;
   LISTAS.forEach(l => { if (!l.t0 && l.res && l.res.pend < l.res.tot && !RELL.has(l.id)) { RELL.add(l.id); api.rellenarTiempo(l.id).catch(() => {}); } });
   if (!LISTAS.length) {
-    $('grupos').innerHTML = `<div class="vacio"><b>No hay listas activas.</b>Genera una lista en Devoluciones TC y usa el botón Enviar, o créala en <a href="#recibir">Generación</a>.</div>`;
+    $('grupos').innerHTML = `<div class="vacio"><b>No hay listas activas.</b>Créala en <a href="#recibir">Generación</a>.</div>`;
     return;
   }
   const G = new Map();
@@ -724,6 +726,24 @@ function claveColab(u) {
   };
 }
 // Editar nombre(s), apellidos y puesto de un colaborador (el usuario para entrar no se cambia)
+// El jefe (o un administrador) cambia su propio usuario para entrar; la contraseña sigue igual.
+function cambiarMiUsuario(listo) {
+  const d = $('dlg');
+  d.innerHTML = `<div class="dh"><h2>Cambiar mi usuario</h2><p class="sub">Ahora entras con: ${esc(verUsu(ME))}</p></div><form class="db" id="fmu" novalidate>
+    <label class="f">Nuevo usuario para entrar<input id="mus" value="${esc(sugerir(ME.nombres || '', ME.apellidos || '', ME.nomina || '') || verUsu(ME))}" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+    <p class="nota">Solo letras sin acento, números o punto, sin espacios. Tu contraseña no cambia. Desde este momento entras con el usuario nuevo en todos tus aparatos.</p>
+    <p class="err" id="mue" role="alert"></p>
+    <div class="acc"><button class="btn" type="button" id="mcan">Cancelar</button><button class="btn pri" id="mok">Cambiar</button></div></form>`;
+  d.showModal(); $('mcan').onclick = () => d.close();
+  $('fmu').onsubmit = async e => {
+    e.preventDefault();
+    const usu = $('mus').value.trim().toLowerCase();
+    if (!/^[a-z0-9._-]{2,40}$/.test(usu)) { $('mue').textContent = 'El usuario solo lleva letras sin acento, números o punto, sin espacios.'; return; }
+    if (usu === String(ME.usuario || '').toLowerCase()) { d.close(); return; }
+    $('mok').disabled = true;
+    try { await api.cambiarUsuario(ME.uid, usu); d.close(); try { sessionStorage.setItem('tc:lu', usu.toUpperCase()); } catch (x) {} toast(`Listo. Ahora entras con el usuario «${usu.toUpperCase()}» y la misma contraseña.`); if (listo) listo(); } catch (err) { $('mue').textContent = err.message; $('mok').disabled = false; }
+  };
+}
 function editarColab(u) {
   if (!u) return;
   const p = String(u.nombre || '').trim().split(/\s+/), nom = u.nombres || p[0] || '', ape = u.apellidos || p.slice(1).join(' ');
@@ -816,7 +836,7 @@ function dRecibir() {
   box.innerHTML = RECIB.map(it => {
     const D = it.D, nfo = it.nfo, p = P.find(u => u.uid === it.para);
     const cab = `<div class="lt"><b>${esc(D.b || D.t || 'Lista')}</b><span class="fe">${esc(fechaCorta(D.d))}</span></div>
-      <div class="ln">${nf(D.r.length)} ${pl(D.r.length, 'ID', 'IDs')} · ${nf(tot(D))} piezas · ${nfo ? `${nf(nfo)} fotos` : 'sin fotos'} · ${it.origen === 'artefacto' ? 'desde Devoluciones TC' : esc(it.origen)}</div>`;
+      <div class="ln">${nf(D.r.length)} ${pl(D.r.length, 'ID', 'IDs')} · ${nf(tot(D))} piezas · ${nfo ? `${nf(nfo)} fotos` : 'sin fotos'} · ${it.origen === 'artefacto' ? 'desde el artefacto' : esc(it.origen)}</div>`;
     if (it.estado === 'enviada') return `<div class="rc">${cab}<div class="okc">${ic('ok', 22)}<span>Enviada a ${esc(it.a)}. Ya le aparece en su celular.</span></div>
       <div class="bts"><a class="btn sm" href="#">Ver en Gestión</a><button class="btn sm" type="button" data-qu="${it.k}">Quitar de aquí</button></div></div>`;
     if (it.estado === 'enviando') return `<div class="rc">${cab}<div class="prg"><i style="width:${Math.round((it.av || 0) * 100)}%"></i></div><p class="nota">Mandando a ${esc(p?.nombre || '')}…</p></div>`;
@@ -1097,13 +1117,14 @@ function vPerfil(sec) {
         ${mrow('#perfil=config', 'config', 'Configuración', 'Apariencia, pantalla, idioma y avisos')}
         ${mrow('#perfil=seguridad', 'seguridad', 'Seguridad', 'Contraseña y acceso')}</nav>
       <button class="btn dan salirb" type="button" id="psal">${nic('salir')}Cerrar sesión</button>`;
-    else if (sec === 'datos') cuerpo = cab + (ME.jefe ? ((() => { const p = String(ME.nombre || '').trim().split(/\s+/), nom = ME.nombres || (ME.apellidos ? '' : p.slice(0, Math.max(1, p.length - 2)).join(' ')), ape = ME.apellidos || (ME.nombres ? '' : p.slice(Math.max(1, p.length - 2)).join(' '));
+    else if (sec === 'datos') cuerpo = cab + `<div class="pset"><form id="fap" novalidate><label class="f">¿Cómo quieres que te llame la app?<input id="iapo" value="${esc(ME.apodo || '')}" maxlength="30" autocomplete="off" placeholder="${esc(String(ME.nombre || '').split(' ')[0])}"></label>
+        <p class="nota">Tu apodo o el nombre que prefieras. Se usa en el saludo de la app; en el equipo y en el chat sigues apareciendo con tu nombre. Déjalo vacío para usar tu primer nombre.</p><p class="err" id="iape" role="alert"></p><p><button class="btn pri" id="bap">Guardar</button></p></form></div>` + (ME.jefe ? ((() => { const p = String(ME.nombre || '').trim().split(/\s+/), nom = ME.nombres || (ME.apellidos ? '' : p.slice(0, Math.max(1, p.length - 2)).join(' ')), ape = ME.apellidos || (ME.nombres ? '' : p.slice(Math.max(1, p.length - 2)).join(' '));
         return `<div class="pset"><form id="fpu" novalidate><div class="row">
         <label class="f">Nombre(s)<input id="inm" value="${esc(nom)}" autocomplete="off"></label>
         <label class="f">Apellidos<input id="iap" value="${esc(ape)}" autocomplete="off"></label>
         <label class="f">Puesto<input id="ipu" value="${esc(ME.puesto || '')}" placeholder="Jefe Operativo" autocomplete="off"></label>
         <label class="f">Nómina<input id="ino" value="${esc(ME.nomina || '')}" inputmode="numeric" autocomplete="off" placeholder="124179"></label></div>
-        <p class="nota">El usuario para entrar no cambia aquí.</p><p class="err" id="ipe" role="alert"></p><p><button class="btn pri" id="bpu">Guardar mis datos</button></p></form></div>`; })()) : `<div class="pset"><dl class="dl"><div><dt>Nombre</dt><dd>${esc(ME.nombre)}</dd></div><div><dt>Puesto</dt><dd>${esc(ME.puesto || 'Colaborador')}</dd></div><div><dt>Nómina</dt><dd>${esc(ME.nomina || '—')}</dd></div><div><dt>Usuario</dt><dd>${esc(verUsu(ME))}</dd></div></dl><p class="nota">Si algún dato está mal, pídele a tu jefe que lo corrija.</p></div>`);
+        <p class="nota">Tu usuario para entrar se cambia en Mi perfil → Seguridad.</p><p class="err" id="ipe" role="alert"></p><p><button class="btn pri" id="bpu">Guardar mis datos</button></p></form></div>`; })()) : `<div class="pset"><dl class="dl"><div><dt>Nombre</dt><dd>${esc(ME.nombre)}</dd></div><div><dt>Puesto</dt><dd>${esc(ME.puesto || 'Colaborador')}</dd></div><div><dt>Nómina</dt><dd>${esc(ME.nomina || '—')}</dd></div><div><dt>Usuario</dt><dd>${esc(verUsu(ME))}</dd></div></dl><p class="nota">Si algún dato está mal, pídele a tu jefe que lo corrija.</p></div>`);
     else if (sec === 'config') cuerpo = `<nav class="menu" aria-label="Configuración">
         ${mrow('#perfil=apariencia', 'apariencia', 'Apariencia', 'Color de la app y modo claro u oscuro', `<span class="mval"><i class="pt" style="background:var(--blk)"></i>${modoTxt}</span>`)}
         ${mrow('#perfil=pantalla', 'pantalla', 'Pantalla', 'Tamaño de letra, vista de listas y vibración')}
@@ -1127,7 +1148,7 @@ function vPerfil(sec) {
     else if (sec === 'chats') cuerpo = chat.ajustesHTML();
     else if (sec === 'estadisticas') cuerpo = '<div id="estb"><div class="cargando"><span class="spin"></span>Cargando…</div></div>';
     else if (sec === 'seguridad') cuerpo = `<nav class="menu" aria-label="Seguridad">
-        ${mrow('#clave', 'clave', 'Cambiar contraseña', 'Escribe tu contraseña actual y una nueva')}</nav>
+        ${mrow('#clave', 'clave', 'Cambiar contraseña', 'Escribe tu contraseña actual y una nueva')}${ME.jefe ? mrow('#perfil=seguridad', 'datos', 'Cambiar mi usuario para entrar', 'Ahora: ' + esc(verUsu(ME))).replace('<a class="mrow"', '<a class="mrow" id="pcu"') : ''}</nav>
       <div class="pset"><dl class="dl"><div><dt>Usuario para entrar</dt><dd>${esc(verUsu(ME))}</dd></div><div><dt>Tipo de cuenta</dt><dd>${ME.jefe ? (ME.delegado ? 'Administrador' : 'Jefe (todos los permisos)') : 'Colaborador'}</dd></div></dl>
       <p class="nota">${ME.jefe ? 'Si alguien de tu equipo olvida su contraseña, la puede pedir desde la pantalla de entrar (te llega un aviso para autorizar) o tú le pones una en Equipo → su nombre → Restablecer contraseña.' : 'Si la olvidas, en la pantalla de entrar toca «¿Olvidaste tu contraseña?» y tu jefe la autoriza.'}</p></div>`;
     const [tit, padre] = SECP[sec] || ['Mi perfil', ''];
@@ -1137,6 +1158,11 @@ function vPerfil(sec) {
     const foto = () => elegirFoto(async url => { await api.guardarPerfil({ foto: url }); toast('Foto guardada.'); pinta(); top(); },
       ME.foto ? async () => { await api.guardarPerfil({ foto: '' }); toast('Foto quitada.'); pinta(); top(); } : null);
     if ($('pf')) $('pf').onclick = foto; if ($('pf2')) $('pf2').onclick = foto; if ($('psal')) $('psal').onclick = salir;
+    if ($('fap')) $('fap').onsubmit = async e => {
+      e.preventDefault(); const a = $('iapo').value.trim();
+      try { await api.guardarPerfil({ apodo: a }); toast(a ? `Listo, la app te dirá «${a}».` : 'Listo, la app usará tu primer nombre.'); } catch (err) { $('iape').textContent = err.message; }
+    };
+    if ($('pcu')) $('pcu').onclick = e => { e.preventDefault(); cambiarMiUsuario(() => vPerfil('seguridad')); };
     if ($('fpu')) $('fpu').onsubmit = async e => {
       e.preventDefault();
       const nombres = $('inm').value.trim(), apellidos = $('iap').value.trim(), nomina = $('ino').value.trim();
@@ -1149,7 +1175,7 @@ function vPerfil(sec) {
       if (Notification.permission === 'default') await Notification.requestPermission();
       if (Notification.permission === 'granted') {
         try { if (api.pushListo()) await api.activarPush(minSinAvance()); } catch (e) { toast('No se pudieron activar los avisos con la app cerrada: ' + e.message); }
-        notificar('Avisos activados', 'Así se verán los avisos de Devoluciones.', '');
+        notificar('Avisos activados', 'Así se verán los avisos de Tiendas Comunidad.', '');
       }
       pinta();
     };
