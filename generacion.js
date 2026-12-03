@@ -459,40 +459,37 @@ export function crearGeneracion(cx) {
     const tienda = (partes[0] && !/^\d+$/.test(partes[0]) ? partes[0] : wb.SheetNames[0]).toUpperCase();
     return rows.map(r => ({ ...r, __tienda: tienda, __folio: String(r.an_pedido || partes.find(x => /^\d{4,}$/.test(x)) || '').trim() }));
   }
-  function armarRec(todas) {
-    const T = new Map();
+  // Folios: tienda|folio -> renglones (ID + talla + piezas). Solo esto sale del folio.
+  function porFolio(todas) {
+    const M = new Map(), vistos = new Set();
     for (const r of todas) {
       const id = String(r.id_art ?? '').trim(); if (!id) continue;
-      const t = T.get(r.__tienda) || { folios: new Set(), filas: new Map(), vistos: new Set() }; T.set(r.__tienda, t);
-      t.folios.add(r.__folio);
-      const vk = r.__folio + '|' + id; if (t.vistos.has(vk)) continue; t.vistos.add(vk);   // el mismo ID puede venir repetido por bodega
-      for (let k = 1; k <= 35; k++) {
-        const q = parseFloat(String(r['an_di' + k] ?? '').replace(/[^\d.]/g, '')) || 0; if (q <= 0) continue;
-        const talla = String(r['adec_ta' + k] ?? '').trim(), eq = String(r['equiv_ta' + k] ?? '').trim();
-        const clave = id + '|' + talla;
-        const x = t.filas.get(clave) || { id, talla, eq: eq || talla, q: 0, folios: new Map(), p: r };
-        x.q += q; x.folios.set(r.__folio, (x.folios.get(r.__folio) || 0) + q); t.filas.set(clave, x);
+      const vk = r.__tienda + '|' + r.__folio + '|' + id; if (vistos.has(vk)) continue; vistos.add(vk);   // el mismo ID puede venir repetido por bodega
+      const k = r.__tienda + '|' + r.__folio, f = M.get(k) || { tienda: r.__tienda, folio: r.__folio, filas: new Map() }; M.set(k, f);
+      for (let n = 1; n <= 35; n++) {
+        const q = parseFloat(String(r['an_di' + n] ?? '').replace(/[^\d.]/g, '')) || 0; if (q <= 0) continue;
+        const talla = String(r['adec_ta' + n] ?? '').trim(), eq = String(r['equiv_ta' + n] ?? '').trim(), ck = id + '|' + talla;
+        const x = f.filas.get(ck) || { id, talla, eq: eq || talla, q: 0, p: r }; x.q += q; f.filas.set(ck, x);
       }
     }
-    return T;
+    return [...M.values()].filter(f => f.filas.size);
   }
   const CATS = ['Calzado', 'Ropa', 'Joyería y accesorios'];
   const catDe = m => { const d = m && DB ? norm(m[DB.headers.find(x => norm(x) === 'division')] || '') : ''; return d === 'calzado' ? 'Calzado' : d === 'ropa' ? 'Ropa' : 'Joyería y accesorios'; };
-  // Una lista por tienda y categoría (juntando sus folios); cada renglón dice de qué folio viene.
-  async function listasRec(tienda, t) {
+  const coll = new Intl.Collator('es', { numeric: true, sensitivity: 'base' }), lkE = e => (e.__l && e.__l[0]) || ['', '', '', ''];
+  const ordenE = (a, b) => (b.__piso > 0) - (a.__piso > 0) || [0, 1, 2, 3].reduce((c, j) => c || coll.compare(String(lkE(a)[j] || ''), String(lkE(b)[j] || '')), 0) || coll.compare(a.ID, b.ID);
+  // Datos de cada ID + talla: del DOMMY (marca, modelo, color, subcategoría, división), portal (ubicación) e inventario (existencias).
+  async function enriquecedor() {
     await cargarBases();
     const inv = await api.inventario().catch(() => null);
     const idx = new Map(); if (DB) DB.rows.forEach(r => { const k = norm(r[DB.idCol]); if (k && !idx.has(k)) idx.set(k, r); });
     const h = n => DB && DB.headers.find(x => norm(x) === n);
     const hMP = h('marca price'), hMPr = h('marca proveedor'), hMo = h('modelo'), hCo = h('color'), hSc = h('subcategoria');
-    const filas = [...t.filas.values()].map(x => {
-      const m = idx.get(norm(x.id)), p = x.p;
-      const ex = inv ? existenciaDe(inv.txt, x.id) : null;
+    return (tienda, x) => {
+      const m = idx.get(norm(x.id)), p = x.p, ex = inv ? existenciaDe(inv.txt, x.id) : null;
       const deTalla = o => { if (!o) return 0; const y = o.tallas.find(([tt]) => fts(tt) === fts(x.talla)); return y ? y[1] : (o.tallas.length === 1 && !x.talla ? o.tallas[0][1] : 0); };
       const piso = ex ? deTalla(ex.B[0]) : '', otras = ex ? ex.B.slice(1).map(o => [o.nombre, deTalla(o)]).filter(([, q]) => q > 0) : [];
-      return {
-        ID: x.id, TALLA: x.eq, PIEZAS: x.q, TIENDA: tienda,
-        PEDIDO: [...x.folios].map(([f, q]) => x.folios.size > 1 ? `${f} (${q})` : f).join(' · '),
+      return { ID: x.id, TALLA: x.eq, TIENDA: tienda,
         // Del folio solo salen ID, talla y piezas; lo demás, del DOMMY. Solo si el ID no está en el DOMMY se usa lo que trae el folio.
         MARCA: m ? ((hMP && String(m[hMP]).trim()) || (hMPr && String(m[hMPr]).trim()) || '') : (sinCodigo(p.as_marca_prov) || String(p.as_marca || '').trim()),
         MODELO: m ? ((hMo && String(m[hMo]).trim()) || '') : String(p.as_modelo_prov || p.as_modelo || '').trim(),
@@ -500,11 +497,14 @@ export function crearGeneracion(cx) {
         SUBCATEGORIA: m ? ((hSc && String(m[hSc]).trim()) || '') : '',
         'PISO DE VENTA': inv ? String(piso) + ' pz' : 'sin inventario',
         'OTRAS BODEGAS': otras.map(([n, q]) => `${n} ${q}`).join(' · ') || (inv ? 'ninguna' : ''),
-        __m: m, __l: m && MOTOR ? MOTOR.resolveLoc(m) : [], __piso: +piso || 0, __talla: x.talla, __cat: catDe(m), __folios: [...x.folios.keys()],
-      };
-    });
-    const coll = new Intl.Collator('es', { numeric: true, sensitivity: 'base' }), lk = r => (r.__l && r.__l[0]) || ['', '', '', ''];
-    filas.sort((a, b) => (b.__piso > 0) - (a.__piso > 0) || [0, 1, 2, 3].reduce((c, j) => c || coll.compare(String(lk(a)[j] || ''), String(lk(b)[j] || '')), 0) || coll.compare(a.ID, b.ID));
+        __m: m, __l: m && MOTOR ? MOTOR.resolveLoc(m) : [], __piso: +piso || 0, __talla: x.talla, __cat: catDe(m) };
+    };
+  }
+  // Listas para una persona: partes = [{e, folio, q}] de una misma tienda -> una lista por categoría.
+  async function construir(tienda, partes) {
+    const M = new Map();
+    for (const { e, folio, q } of partes) { if (q <= 0) continue; const k = e.ID + '|' + e.__talla; const x = M.get(k) || { e, q: 0, folios: new Map() }; x.q += q; x.folios.set(folio, (x.folios.get(folio) || 0) + q); M.set(k, x); }
+    const filas = [...M.values()].map(x => ({ ...x.e, PIEZAS: Math.round(x.q * 100) / 100, PEDIDO: [...x.folios].map(([f, q]) => x.folios.size > 1 ? `${f} (${q})` : f).join(' · '), __folios: [...x.folios.keys()] })).sort(ordenE);
     const C = ['ID', 'TALLA', 'PIEZAS', 'TIENDA', 'PEDIDO', 'MARCA', 'MODELO', 'COLOR', 'SUBCATEGORIA', 'PISO DE VENTA', 'OTRAS BODEGAS'];
     const im = await fotosPara(api, filas.map(r => ({ ID: r.ID })));
     const out = [];
@@ -512,64 +512,113 @@ export function crearGeneracion(cx) {
       const F = filas.filter(r => r.__cat === cat); if (!F.length) continue;
       const folios = [...new Set(F.flatMap(r => r.__folios))].filter(Boolean), imc = {};
       F.forEach(r => { const id = norm(r.ID); if (im[id]) imc[id] = im[id]; });
-      out.push({ tienda, cat, folios, ids: new Set(F.map(r => r.ID)).size, pz: F.reduce((a, r) => a + r.PIEZAS, 0), piso: F.filter(r => r.__piso > 0).length,
-        D: { t: 'RECOLECCIÓN BOUTIQUE', modo: 'rec', tienda, cat, folios, key: `Recolección ${tienda} · ${cat}`, b: `${tienda} · ${cat}`, arch: tienda, c: C,
-          r: F.map(r => C.map(c => String(r[c] ?? ''))), f: F.map(r => r.__m ? 1 : 0), s: F.map(() => ''), u: F.map(() => ''),
-          l: F.map(r => r.__l || []), cv: F.map(r => curvaPara({ ID: r.ID })), cvf: CURV_F, ta: F.map(r => r.__talla), im: imc, d: new Date().toISOString() } });
+      out.push({ t: 'RECOLECCIÓN BOUTIQUE', modo: 'rec', tienda, cat, folios, key: `Recolección ${tienda} · ${cat}`, b: `${tienda} · ${cat}`, arch: tienda, c: C,
+        r: F.map(r => C.map(c => String(r[c] ?? ''))), f: F.map(r => r.__m ? 1 : 0), s: F.map(() => ''), u: F.map(() => ''),
+        l: F.map(r => r.__l || []), cv: F.map(r => curvaPara({ ID: r.ID })), cvf: CURV_F, ta: F.map(r => r.__talla), im: imc, d: new Date().toISOString() });
     }
     return out;
   }
-  let GL = [];   // listas generadas: {k, tienda, cat, folios, ids, pz, piso, D, sel, estado, a}
+  // Divide un folio (en orden de ubicación) en partes por porcentaje de piezas; un renglón de varias piezas puede quedar repartido.
+  function dividir(fo, pcts) {
+    const R = fo.rows, tot = R.reduce((a, x) => a + x.q, 0), lim = []; let acc = 0;
+    pcts.forEach((p, i) => { acc += p; lim.push(i === pcts.length - 1 ? tot : Math.round(tot * acc / 100)); });
+    const partes = pcts.map(() => []); let i = 0, usado = 0;
+    for (const x of R) { let q = x.q; while (q > 0) { while (i < pcts.length - 1 && usado >= lim[i]) i++; const toma = Math.min(q, lim[i] - usado) || q; partes[i].push({ e: x.e, folio: fo.folio, q: toma }); usado += toma; q -= toma; } }
+    return partes;
+  }
+  let FO = [];   // folios subidos: {k, tienda, folio, rows:[{e, q}], ids, pz, cats, sel, estado, a}
   function montarRec(el) {
-    el.innerHTML = `<section class="gcard"><div class="gh"><span class="gn">1</span><div><h2>Folios de surtido</h2><p class="sub">Sube uno o varios archivos de folio (por ejemplo CELAYA.2056251.xls). Se arma una lista por tienda y categoría (Calzado, Ropa, Joyería y accesorios), juntando los folios de esa tienda.</p></div></div>
+    el.innerHTML = `<section class="gcard"><div class="gh"><span class="gn">1</span><div><h2>Folios de surtido</h2><p class="sub">Sube uno o varios archivos de folio (por ejemplo CELAYA.2056251.xls).</p></div></div>
       <label class="drop" id="rqd"><input type="file" id="rqf" accept=".xls,.xlsx,.csv" multiple hidden>${cx.ic('sub', 26)}<b>Subir folios</b><span>Excel · puedes elegir varios · o arrástralos aquí</span></label>
       <p class="err" id="rqe" role="alert"></p><p class="nota" id="rqi"></p></section>
-      <section class="gcard" id="rqs" hidden><div class="gh"><span class="gn">2</span><div><h2>Asignar listas</h2><p class="sub">Marca las listas y elige a quién se las mandas. Puedes mandar unas a una persona y otras a otra.</p></div></div>
+      <section class="gcard" id="rqs" hidden><div class="gh"><span class="gn">2</span><div><h2>Asignar folios</h2><p class="sub">Marca uno o varios folios y elige a quién se los mandas (folio completo). Para repartir un folio entre varias personas usa ✂ Dividir. Cada quien recibe sus listas por tienda y por categoría.</p></div></div>
       <div id="rql"></div><div id="rqa"></div></section>`;
     const P = () => (cx.usuarios ? cx.usuarios() : []);
     let para = '';
+    const resumenCats = fo => CATS.map(c => [c, fo.rows.filter(x => x.e.__cat === c).reduce((a, x) => a + x.q, 0)]).filter(([, q]) => q).map(([c, q]) => `${c} ${nf(q)}`).join(' · ');
     const pintar = () => {
-      $('rqs').hidden = !GL.length; if (!GL.length) return;
-      const T = [...new Set(GL.map(x => x.tienda))];
-      $('rql').innerHTML = T.map(tienda => { const L = GL.filter(x => x.tienda === tienda), libres = L.filter(x => x.estado !== 'ok');
-        return `<div class="rqt"><div class="rqh"><b>🏬 ${esc(tienda)}</b>${libres.length > 1 ? `<button type="button" class="lk" data-todas="${esc(tienda)}">${libres.every(x => x.sel) ? 'Quitar todas' : 'Marcar todas'}</button>` : ''}</div>` +
-          L.map(x => `<label class="rqi${x.estado === 'ok' ? ' ok' : ''}"><input type="checkbox" data-k="${x.k}"${x.sel ? ' checked' : ''}${x.estado === 'ok' || x.estado === 'env' ? ' disabled' : ''}>
-            <span><b>${esc(x.cat)}</b><small>${nf(x.ids)} ${pl(x.ids, 'ID', 'IDs')} · ${nf(x.pz)} ${pl(x.pz, 'pieza', 'piezas')} · ${nf(x.piso)} con existencia en piso · Folio${x.folios.length > 1 ? 's' : ''} ${esc(x.folios.join(', '))}</small>
-            ${x.estado === 'ok' ? `<em>✓ Asignada a ${esc(x.a)}</em>` : x.estado === 'env' ? '<em>Mandando…</em>' : x.estado ? `<em class="err">${esc(x.estado)}</em>` : ''}</span></label>`).join('') + '</div>'; }).join('');
-      const S = GL.filter(x => x.sel && x.estado !== 'ok'), gente = P();
+      $('rqs').hidden = !FO.length; if (!FO.length) return;
+      const T = [...new Set(FO.map(x => x.tienda))];
+      $('rql').innerHTML = T.map(tienda => { const L = FO.filter(x => x.tienda === tienda), libres = L.filter(x => !x.estado);
+        return `<div class="rqt"><div class="rqh"><b>🏬 ${esc(tienda)}</b><small>${L.length} ${pl(L.length, 'folio', 'folios')}</small>${libres.length > 1 ? `<button type="button" class="lk" data-todas="${esc(tienda)}">${libres.every(x => x.sel) ? 'Quitar todos' : 'Marcar todos'}</button>` : ''}</div>` +
+          L.map(x => `<div class="rqi${x.estado === 'ok' ? ' ok' : ''}"><label><input type="checkbox" data-k="${x.k}"${x.sel ? ' checked' : ''}${x.estado ? ' disabled' : ''}>
+            <span><b>Folio ${esc(x.folio)}</b><small>${nf(x.ids)} ${pl(x.ids, 'ID', 'IDs')} · ${nf(x.pz)} ${pl(x.pz, 'pieza', 'piezas')} · ${esc(resumenCats(x))}</small>
+            ${x.estado === 'ok' ? `<em>✓ ${esc(x.a)}</em>` : x.estado === 'env' ? '<em>Mandando…</em>' : x.err ? `<em class="err">${esc(x.err)}</em>` : ''}</span></label>
+            ${x.estado ? '' : `<button type="button" class="btn sm" data-div="${x.k}">✂ Dividir</button>`}</div>`).join('') + '</div>'; }).join('');
+      const S = FO.filter(x => x.sel && !x.estado), gente = P();
       if (para && !gente.some(u => u.uid === para)) para = '';
       const quien = gente.find(u => u.uid === para);
-      $('rqa').innerHTML = `<div class="q">¿A quién se ${S.length === 1 ? 'la' : 'las'} mandas?</div>
+      $('rqa').innerHTML = `<div class="q">¿A quién ${S.length === 1 ? 'le mandas el folio' : 'le mandas los folios'}?</div>
         <div class="chips">${gente.length ? gente.map(u => `<button class="chip" type="button" data-pa="${esc(u.uid)}" aria-pressed="${u.uid === para}">${esc(u.nombre)}</button>`).join('') : '<span class="nota">Primero agrega colaboradores en Equipo.</span>'}</div>
-        <button class="btn pri big" type="button" id="rqgo" style="margin-top:14px"${S.length && quien ? '' : ' disabled'}>${!S.length ? 'Marca las listas que vas a mandar' : !quien ? 'Elige a quién' : `Mandar ${S.length} ${pl(S.length, 'lista', 'listas')} a ${esc(quien.nombre)}`}</button>`;
+        <button class="btn pri big" type="button" id="rqgo" style="margin-top:14px"${S.length && quien ? '' : ' disabled'}>${!S.length ? 'Marca los folios que vas a mandar' : !quien ? 'Elige a quién' : `Mandar ${S.length} ${pl(S.length, 'folio completo', 'folios completos')} a ${esc(quien.nombre)}`}</button>`;
+    };
+    // Manda a una persona las partes de una o varias tiendas: una lista por tienda y categoría.
+    const mandar = async (p, partes) => {
+      const T = new Map(); partes.forEach(x => { const t = x.tienda; if (!T.has(t)) T.set(t, []); T.get(t).push(x); });
+      let n = 0; for (const [tienda, X] of T) for (const D of await construir(tienda, X)) { await cx.asignar(D, p); n++; }
+      return n;
     };
     const tomar = async files => {
       $('rqe').textContent = ''; $('rqi').textContent = 'Leyendo los folios…'; const todas = [];
       for (const f of files) { try { todas.push(...await leerPedido(f)); } catch (e) { $('rqe').textContent += e.message + ' '; } }
       if (!todas.length) { $('rqi').textContent = ''; return; }
-      const T = armarRec(todas); let n = 0;
-      for (const [tienda, t] of T) {
-        $('rqi').textContent = `Armando las listas de ${tienda}…`;
-        for (const x of await listasRec(tienda, t)) GL.push({ ...x, k: 'q' + Date.now().toString(36) + (n++), sel: true, estado: '' });
+      const enr = await enriquecedor(); let n = 0;
+      for (const fo of porFolio(todas)) {
+        if (FO.some(x => x.tienda === fo.tienda && x.folio === fo.folio && !x.estado)) continue;   // ya estaba
+        const rows = [...fo.filas.values()].map(x => ({ e: enr(fo.tienda, x), q: x.q })).sort((a, b) => ordenE(a.e, b.e));
+        FO.push({ k: 'f' + Date.now().toString(36) + (n++), tienda: fo.tienda, folio: fo.folio, rows, ids: new Set(rows.map(x => x.e.ID)).size, pz: rows.reduce((a, x) => a + x.q, 0), sel: false, estado: '' });
       }
-      $('rqi').textContent = `${files.length} ${pl(files.length, 'folio leído', 'folios leídos')}. Las listas están abajo, listas para asignar.`;
+      $('rqi').textContent = `${files.length} ${pl(files.length, 'archivo leído', 'archivos leídos')}. Los folios están abajo, listos para asignar.`;
       pintar();
     };
     $('rqf').onchange = () => { const fs = [...$('rqf').files]; $('rqf').value = ''; if (fs.length) tomar(fs); };
     const qd = $('rqd'); qd.ondragover = e => { e.preventDefault(); qd.classList.add('sobre'); }; qd.ondragleave = () => qd.classList.remove('sobre');
     qd.ondrop = e => { e.preventDefault(); qd.classList.remove('sobre'); if (e.dataTransfer.files.length) tomar([...e.dataTransfer.files]); };
-    $('rql').onchange = e => { const c = e.target.closest('[data-k]'); if (!c) return; const x = GL.find(y => y.k === c.dataset.k); if (x) x.sel = c.checked; pintar(); };
-    $('rql').onclick = e => { const b = e.target.closest('[data-todas]'); if (!b) return; e.preventDefault(); const L = GL.filter(x => x.tienda === b.dataset.todas && x.estado !== 'ok'), v = !L.every(x => x.sel); L.forEach(x => { x.sel = v; }); pintar(); };
+    $('rql').onchange = e => { const c = e.target.closest('[data-k]'); if (!c) return; const x = FO.find(y => y.k === c.dataset.k); if (x) x.sel = c.checked; pintar(); };
+    $('rql').onclick = e => {
+      const b = e.target.closest('[data-todas]'); if (b) { e.preventDefault(); const L = FO.filter(x => x.tienda === b.dataset.todas && !x.estado), v = !L.every(x => x.sel); L.forEach(x => { x.sel = v; }); pintar(); return; }
+      const d = e.target.closest('[data-div]'); if (d) dialogoDividir(FO.find(x => x.k === d.dataset.div));
+    };
     $('rqa').onclick = async e => {
       const c = e.target.closest('[data-pa]'); if (c) { para = c.dataset.pa; pintar(); return; }
       if (!e.target.closest('#rqgo')) return;
       const p = P().find(u => u.uid === para); if (!p) return;
-      const S = GL.filter(x => x.sel && x.estado !== 'ok');
-      for (const x of S) { x.estado = 'env'; pintar();
-        try { await cx.asignar(x.D, p); x.estado = 'ok'; x.a = p.nombre; x.sel = false; } catch (err) { x.estado = err.message; } pintar(); }
-      const ok = S.filter(x => x.estado === 'ok').length; if (ok) toast(`${ok} ${pl(ok, 'lista mandada', 'listas mandadas')} a ${p.nombre}. Ya le aparecen en su celular.`);
-      if (GL.length && GL.every(x => x.estado === 'ok')) setTimeout(() => { if (GL.every(x => x.estado === 'ok')) { GL = []; pintar(); $('rqi').textContent = 'Todas las listas quedaron asignadas.'; } }, 4000);
+      const S = FO.filter(x => x.sel && !x.estado); S.forEach(x => { x.estado = 'env'; x.err = ''; }); pintar();
+      try { const n = await mandar(p, S.flatMap(x => x.rows.map(r => ({ e: r.e, folio: x.folio, q: r.q, tienda: x.tienda }))));
+        S.forEach(x => { x.estado = 'ok'; x.a = 'Asignado a ' + p.nombre; x.sel = false; }); toast(`${n} ${pl(n, 'lista mandada', 'listas mandadas')} a ${p.nombre}. Ya le aparecen en su celular.`); }
+      catch (err) { S.forEach(x => { x.estado = ''; x.err = err.message; }); }
+      pintar();
     };
+    function dialogoDividir(fo) {
+      if (!fo) return;
+      const d = $('dlg'), gente = P(); let sel = [], pct = {};
+      const reparte = () => { const n = sel.length; if (!n) return; const base = Math.floor(100 / n); sel.forEach((u, i) => { pct[u] = i === n - 1 ? 100 - base * (n - 1) : base; }); };
+      const pinta = () => {
+        const suma = sel.reduce((a, u) => a + (+pct[u] || 0), 0), ok = sel.length >= 2 && suma === 100 && sel.every(u => +pct[u] > 0);
+        const partes = ok ? dividir(fo, sel.map(u => +pct[u])) : null;
+        d.innerHTML = `<div class="dh"><h2>✂ Dividir folio ${esc(fo.folio)}</h2><p class="sub">${esc(fo.tienda)} · ${nf(fo.pz)} ${pl(fo.pz, 'pieza', 'piezas')}. Se reparte en orden de ubicación: cada quien recorre su zona.</p></div><div class="db">
+          <div class="q">¿Entre quiénes?</div><div class="chips">${gente.map(u => `<button class="chip" type="button" data-u="${esc(u.uid)}" aria-pressed="${sel.includes(u.uid)}">${esc(u.nombre)}</button>`).join('')}</div>
+          ${sel.length ? `<div class="q">Porcentaje para cada uno</div>${sel.map((u, i) => { const g = gente.find(x => x.uid === u), pz = partes ? partes[i].reduce((a, x) => a + x.q, 0) : null;
+            return `<div class="dvr"><span>${esc(g ? g.nombre : '')}</span><input type="number" inputmode="numeric" min="1" max="99" data-p="${esc(u)}" value="${pct[u] ?? ''}"><b>%</b><small>${pz !== null ? nf(pz) + ' pz' : ''}</small></div>`; }).join('')}
+            <p class="nota">Suma: <b style="color:${suma === 100 ? 'var(--S)' : 'var(--N)'}">${suma}%</b>${suma !== 100 ? ' · debe dar 100%' : ''}</p>` : '<p class="nota">Elige al menos a dos personas.</p>'}
+          <p class="err" id="dve"></p>
+          <div class="acc"><button class="btn" type="button" id="dvx">Cancelar</button><button class="btn pri" type="button" id="dvok"${ok ? '' : ' disabled'}>Mandar partes</button></div></div>`;
+      };
+      pinta(); d.showModal();
+      d.onclick = async e => {
+        const u = e.target.closest('[data-u]'); if (u) { const id = u.dataset.u; sel = sel.includes(id) ? sel.filter(x => x !== id) : [...sel, id]; reparte(); pinta(); return; }
+        if (e.target.closest('#dvx')) { d.close(); d.onclick = null; d.oninput = null; return; }
+        if (e.target.closest('#dvok')) {
+          const partes = dividir(fo, sel.map(u => +pct[u])); $('dvok').disabled = true; $('dvok').textContent = 'Mandando…';
+          try { const nombres = [];
+            for (let i = 0; i < sel.length; i++) { const p = gente.find(x => x.uid === sel[i]); if (!partes[i].length) continue; await mandar(p, partes[i].map(x => ({ ...x, tienda: fo.tienda }))); nombres.push(`${p.nombre.split(' ')[0]} ${pct[sel[i]]}% (${nf(partes[i].reduce((a, x) => a + x.q, 0))} pz)`); }
+            fo.estado = 'ok'; fo.sel = false; fo.a = 'Dividido: ' + nombres.join(' · '); d.close(); d.onclick = null; d.oninput = null; toast('Folio dividido y mandado.'); pintar(); }
+          catch (err) { $('dve').textContent = err.message; $('dvok').disabled = false; $('dvok').textContent = 'Mandar partes'; }
+        }
+      };
+      d.oninput = e => { const i = e.target.closest('[data-p]'); if (!i) return; pct[i.dataset.p] = Math.max(0, Math.min(100, parseInt(i.value, 10) || 0));
+        const pos = i.selectionStart, k = i.dataset.p; pinta(); const n = d.querySelector(`[data-p="${CSS.escape(k)}"]`); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (x) {} } };
+    }
     pintar();
   }
   return { montar, cargarBases, montarRec };
