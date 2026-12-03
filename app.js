@@ -46,7 +46,9 @@ const linkLista = id => `lista.html?id=${encodeURIComponent(id)}${dq}`;
 const listasParaCompartir = () => [...(LISTAS || []).map(l => ({ id: l.id, titulo: titulo(l), sub: (ME.jefe ? (l.asignadoNombre || '') + ' · ' : '') + 'activa' })),
   ...((ME.jefe ? TERM : MIST) || []).map(l => ({ id: l.id, titulo: titulo(l), sub: (ME.jefe ? (l.asignadoNombre || '') + ' · ' : '') + 'finalizada' }))];
 const chat = crearChat({ api, $, esc, avatar, toast, ms, main, ME: () => ME, USU: () => USU, linkLista: id => linkLista(id), listasParaCompartir });
-const GEN = crearGeneracion({ api, $, toast, ic: (k, z) => ic(k, z), agregar: (D, origen) => agregar(D, origen) });
+const GEN = crearGeneracion({ api, $, toast, ic: (k, z) => ic(k, z), agregar: (D, origen) => agregar(D, origen),
+  usuarios: () => (USU || []).filter(u => u.activo).sort((a, b) => a.nombre.localeCompare(b.nombre)),
+  asignar: async (D, p) => { if (!enLinea()) throw new Error('Sin internet: conéctate para mandar la lista.'); const nid = await api.crearLista(D, { uid: p.uid, nombre: p.nombre }); api.avisarPush(p.uid, 'Lista nueva', `${D.b} · ${nf(D.r.length)} IDs`, 'nueva-' + nid); return nid; } });
 let nChatAnt = 0;
 const vivo = l => ms(l.ult) && Date.now() - ms(l.ult) < 10 * 60000;
 const deQuien = l => (l.origenes || []).filter(o => o.uid !== l.asignado).map(o => (o.nombre || '').split(' ')[0]).filter(Boolean);
@@ -356,7 +358,7 @@ function saludo(nombre) {
 function vMias() {
   main.innerHTML = `<section class="wrap">${errBox()}<h1>Mis listas</h1><p class="sub sal" translate="no">${esc(saludo(llamame()))}</p>
     <div class="srch">${ic('buscar', 18)}<input id="bq" type="search" placeholder="Buscar por nombre o movimiento" aria-label="Buscar lista" autocomplete="off"></div>
-    <div id="mias" class="grid"></div><div id="inst"></div></section>`;
+    <div id="mias"></div><div id="inst"></div></section>`;
   $('bq').oninput = dMias;
   $('mias').onclick = e => { const a = e.target.closest('[data-lid]'); if (a) marcarVista(a.dataset.lid); };
 }
@@ -367,10 +369,16 @@ function dMias() {
   const NV = new Set(nuevas().map(l => l.id));
   const L = LISTAS.filter(l => !q || [l.mov, l.titulo, l.key].some(x => String(x || '').toLowerCase().includes(q)))
     .sort((a, b) => (ms(b.creada) || 0) - (ms(a.creada) || 0));
-  box.innerHTML = L.length ? L.map(l => `<a class="li${NV.has(l.id) ? ' nueva' : ''}" href="${linkLista(l.id)}" data-lid="${esc(l.id)}">
+  const carta = l => `<a class="li${NV.has(l.id) ? ' nueva' : ''}" href="${linkLista(l.id)}" data-lid="${esc(l.id)}">
       ${NV.has(l.id) ? '<span class="tg nv">Nueva</span>' : ''}<div class="lt"><b>${esc(titulo(l))}</b><span class="fe">${esc(fechaCorta(l.fecha))}</span></div>${tagApoyo(l)}
       <div class="ln">${nf(l.ids)} ${pl(l.ids, 'ID', 'IDs')} · ${nf(l.res?.tot)} ${pl(l.res?.tot, 'pieza', 'piezas')}${l.nfotos ? ' · con fotos' : ''}</div>
-      ${barra(l.res)}<div class="est">${falta(l.res)}</div></a>`).join('')
+      ${barra(l.res)}<div class="est">${falta(l.res)}</div></a>`;
+  // Recolección: agrupadas por tienda y separadas por categoría
+  const RC = ['Calzado', 'Ropa', 'Joyería y accesorios'], rec = L.filter(l => l.tipo === 'rec'), otras = L.filter(l => l.tipo !== 'rec');
+  const tiendas = [...new Set(rec.map(l => l.tienda || '—'))].sort();
+  const htmlRec = tiendas.map(t => `<section class="mrec"><h2>🏬 ${esc(t)}</h2>` + RC.concat([...new Set(rec.map(l => l.cat))].filter(c => !RC.includes(c)))
+    .map(c => { const X = rec.filter(l => (l.tienda || '—') === t && (l.cat || '') === (c || '')); return X.length ? `<div class="mcat"><div class="q2">${esc(c || 'Otras')}</div><div class="grid">${X.map(carta).join('')}</div></div>` : ''; }).join('') + '</section>').join('');
+  box.innerHTML = L.length ? (otras.length ? `<div class="grid">${otras.map(carta).join('')}</div>` : '') + htmlRec
     : `<div class="vacio"><b>${q ? 'Ninguna lista coincide.' : 'No tienes listas por ahora.'}</b>${q ? 'Prueba con otro nombre o movimiento.' : 'Cuando el encargado te mande una, aparece aquí sola.'}</div>`;
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) && !navigator.standalone;
   $('inst').innerHTML = instalar ? `<p class="mas"><button class="btn" id="ins" type="button">Instalar en el celular</button></p>`
