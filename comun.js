@@ -124,7 +124,7 @@ export function consolidar(fuentes, nombre) {
   let piezas = 0;
   const usadas = [];
   for (const f of fuentes) {
-    const src = f.D, M = f.M || {}, im = f.im || {};
+    const src = f.D, M = f.M || {}, im = f.im || {}, EV = f.EV || {};
     const ix = c => (src.c || []).findIndex(x => nm(x) === nm(c));
     const origen = `${f.meta.mov || f.meta.titulo || 'Lista'} · ${f.meta.asignadoNombre || ''}`.replace(/ · $/, '');
     let n = 0;
@@ -134,6 +134,7 @@ export function consolidar(fuentes, nombre) {
       n++; piezas += b;
       D.r.push(cols.map(c => (nm(c) === 'origen' ? origen : nm(c) === 'piezas' ? String(Math.round(b * 100) / 100) : (ix(c) >= 0 ? String(row[ix(c)] ?? '') : ''))));
       D.f.push(src.f ? src.f[i] : 1); D.s.push(src.s ? src.s[i] || '' : ''); D.u.push(src.u ? src.u[i] || '' : '');
+      const ev = EV[i] || EV[String(i)] || (src.ev && src.ev[i]); if (ev) { D.ev = D.ev || {}; D.ev[D.r.length - 1] = ev; }
       if (conL) D.l.push(src.l[i] || []);
       if (conCv) D.cv.push(src.cv[i] || '');
       const id = String(row[0] ?? '');
