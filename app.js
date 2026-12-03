@@ -2,6 +2,7 @@
 import { api, DEMO } from './api.js';
 import { escanear, ICONO_ESCANER } from './escaner.js';
 import { crearChat } from './chat.js';
+import { crearGeneracion } from './generacion.js';
 import { esc, nf, pl, hace, fechaCorta, ms, leerListaHTML, validarLista, TEMAS, aplicarTema, fotoChica, avatar, leerInventario } from './comun.js';
 
 const $ = id => document.getElementById(id);
@@ -45,6 +46,7 @@ const linkLista = id => `lista.html?id=${encodeURIComponent(id)}${dq}`;
 const listasParaCompartir = () => [...(LISTAS || []).map(l => ({ id: l.id, titulo: titulo(l), sub: (ME.jefe ? (l.asignadoNombre || '') + ' · ' : '') + 'activa' })),
   ...((ME.jefe ? TERM : MIST) || []).map(l => ({ id: l.id, titulo: titulo(l), sub: (ME.jefe ? (l.asignadoNombre || '') + ' · ' : '') + 'finalizada' }))];
 const chat = crearChat({ api, $, esc, avatar, toast, ms, main, ME: () => ME, USU: () => USU, linkLista: id => linkLista(id), listasParaCompartir });
+const GEN = crearGeneracion({ api, $, toast, ic: (k, z) => ic(k, z), agregar: (D, origen) => agregar(D, origen) });
 let nChatAnt = 0;
 const vivo = l => ms(l.ult) && Date.now() - ms(l.ult) < 10 * 60000;
 const deQuien = l => (l.origenes || []).filter(o => o.uid !== l.asignado).map(o => (o.nombre || '').split(' ')[0]).filter(Boolean);
@@ -172,7 +174,7 @@ function top() {
   nChatAnt = nC;
   const act = h => r === h || (h === 'finalizadas' && r === 'terminadas') || (h === 'tablero' && r === 'archivadas') || (h === 'perfil' && r === 'clave') || (h === 'personas' && ['agregar', 'persona', 'est'].includes(r));
   const its = ME.jefe
-    ? [['tablero', 'Gestión', 'Gestión', 'gestion', nS ? `<span class="dot am" title="Listas sin avance">${nS}</span>` : 0], ['finalizadas', 'Finalizadas', 'Finalizadas', 'fin', nT], ['recibir', 'Asignar', 'Asignar devolución', 'asignar'], ['personas', 'Equipo', 'Colaboradores', 'equipo'], ['chat', 'Chat', 'Chat', 'chat', nC], ['reportes', 'Reportes', 'Reportes', 'reportes'], ['buscar', 'Buscar', 'Buscar ID', 'buscar']]
+    ? [['tablero', 'Gestión', 'Gestión', 'gestion', nS ? `<span class="dot am" title="Listas sin avance">${nS}</span>` : 0], ['finalizadas', 'Finalizadas', 'Finalizadas', 'fin', nT], ['recibir', 'Generación', 'Generación', 'asignar'], ['personas', 'Equipo', 'Colaboradores', 'equipo'], ['chat', 'Chat', 'Chat', 'chat', nC], ['reportes', 'Reportes', 'Reportes', 'reportes'], ['buscar', 'Buscar', 'Buscar ID', 'buscar']]
     : [['tablero', 'Mis listas', 'Mis listas', 'listas', nN], ['finalizadas', 'Finalizadas', 'Finalizadas', 'fin'], ['chat', 'Chat', 'Chat', 'chat', nC], ['perfil', 'Mi perfil', 'Mi perfil', 'perfil']];
   const modoBtn = id => `<button class="lk mo" type="button" id="${id}" title="${oscuro() ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}" aria-label="${oscuro() ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}">${oscuro() ? SOL : LUNA}</button>`;
   const html = `<div class="tr"><a class="brand" href="#" aria-label="Inicio"><img src="logo.svg" alt=""><span class="bn"><span>TIENDAS</span><span>COMUNIDAD</span></span></a>` +
@@ -377,7 +379,7 @@ function dTablero() {
     `<div class="${ahora ? 'vivo' : ''}"><b>${ahora}</b><span>${pl(ahora, 'persona marcando ahora', 'personas marcando ahora')}</span></div>`;
   LISTAS.forEach(l => { if (!l.t0 && l.res && l.res.pend < l.res.tot && !RELL.has(l.id)) { RELL.add(l.id); api.rellenarTiempo(l.id).catch(() => {}); } });
   if (!LISTAS.length) {
-    $('grupos').innerHTML = `<div class="vacio"><b>No hay listas activas.</b>Genera una lista en Devoluciones TC y usa el botón Enviar, o súbela en <a href="#recibir">Asignar devolución</a>.</div>`;
+    $('grupos').innerHTML = `<div class="vacio"><b>No hay listas activas.</b>Genera una lista en Devoluciones TC y usa el botón Enviar, o créala en <a href="#recibir">Generación</a>.</div>`;
     return;
   }
   const G = new Map();
@@ -757,10 +759,14 @@ function editarColab(u) {
 }
 // ---------- recibir listas (encargado) ----------
 function vRecibir() {
-  main.innerHTML = `<section class="wrap narrow"><h1>Asignar devolución</h1>
-    <p class="sub" id="rmsg">En Devoluciones TC usa el botón <b>Enviar a la app</b> y la lista llega aquí. También puedes subir el HTML de una lista que ya descargaste.</p>
+  main.innerHTML = `<section class="wrap narrow"><h1>Generación</h1>
+    <p class="sub">Crea las listas de devolución aquí mismo y mándalas a tu equipo.</p>
+    <div id="genA"></div>
     <div id="rl"></div>
-    <label class="drop" id="drop"><input type="file" id="rf" accept=".html,.htm,text/html" multiple hidden>${ic('sub', 26)}<b>Subir lista (HTML)</b><span>o arrástrala aquí</span></label>
+    <div id="genB"></div>
+    <details class="gmas"><summary>Más: subir una lista HTML ya hecha</summary>
+    <p class="sub" id="rmsg" style="margin-top:8px">Si tienes el HTML de una lista que ya descargaste, súbelo aquí.</p>
+    <label class="drop" id="drop"><input type="file" id="rf" accept=".html,.htm,text/html" multiple hidden>${ic('sub', 26)}<b>Subir lista (HTML)</b><span>o arrástrala aquí</span></label></details>
     <div class="invc"><div class="invt"><b>🏬 Existencia en bodegas</b><span id="invf">Revisando…</span></div>
       <p class="nota" style="margin:6px 0 10px">Sube el archivo de inventario del sistema (.txt). En cada pieza de las listas sale el botón <b>Existencia en bodegas</b> con Piso de venta, Inventario en riesgo, Tapanco, Bodega ropa y Recepción.</p>
       <label class="btn" style="width:100%"><input type="file" id="invi" accept=".txt,.tsv,.csv,text/plain" hidden>${ic('sub', 18)}Cargar inventario</label><p class="err" id="inve" role="alert"></p></div></section>`;
@@ -774,6 +780,8 @@ function vRecibir() {
     catch (e) { $('inve').textContent = e.message; }
     pintaInv();
   };
+  GEN.montar($('genA'), $('genB'));
+  $('genB').appendChild(document.querySelector('.invc'));
   const f = $('rf'), d = $('drop');
   f.onchange = () => { leerArchivos(f.files); f.value = ''; };
   d.ondragover = e => { e.preventDefault(); d.classList.add('sobre'); };
