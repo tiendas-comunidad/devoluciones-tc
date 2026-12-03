@@ -188,3 +188,10 @@ export async function buscarID(q) {
   }
   return out;
 }
+
+// Avisos con la app cerrada: en modo de prueba no hay servicio.
+export const pushListo = () => false;
+export async function activarPush() { return null; }
+export async function avisarPush() { return null; }
+export function actividad() {}
+export function finPush() {}
