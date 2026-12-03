@@ -360,3 +360,5 @@ a.li:hover,article.li:hover{box-shadow:0 2px 4px rgba(1,27,81,.06),0 10px 24px r
 .ppb{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .pp .ppb .btn{margin-left:0}
 @media(max-width:560px){.pp{flex-wrap:wrap}.ppb{width:100%;justify-content:stretch}.ppb .btn{flex:1}}
+
+.pue{display:flex;gap:8px;margin-top:10px}.pue input{flex:1;min-width:0;min-height:46px;padding:0 12px;border-radius:12px;border:1.5px solid var(--bd);background:var(--card);font-size:16px;color:var(--tx)}
