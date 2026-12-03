@@ -9,6 +9,7 @@ import {
   setDoc, updateDoc, deleteDoc, collection, query, where, onSnapshot, serverTimestamp, writeBatch, waitForPendingWrites,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { FIREBASE, DOMINIO } from './config.js';
+import { PUSH } from './avisos.js';
 import { tiempoDe, partir, gruposFotos, resumen, errTxt, consolidar, nombreBodegas, diaClave } from './comun.js';
 
 export const demo = false;
@@ -271,3 +272,27 @@ export async function buscarID(q) {
   }
   return out;
 }
+
+// ---- Avisos con la app cerrada (servicio en Cloudflare, ver worker/worker.js) ----
+export const pushListo = () => !!PUSH && 'PushManager' in window && 'serviceWorker' in navigator;
+async function llamar(ruta, cuerpo) {
+  if (!PUSH || !auth.currentUser) return null;
+  const t = await auth.currentUser.getIdToken();
+  const r = await fetch(PUSH + ruta, { method: 'POST', keepalive: true, headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo || {}) });
+  return r.json().catch(() => ({}));
+}
+const u8 = s => { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; const b = atob(s); return Uint8Array.from(b, c => c.charCodeAt(0)); };
+export async function activarPush(min) {
+  if (!pushListo()) return null;
+  const reg = await navigator.serviceWorker.ready;
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub) { const { key } = await (await fetch(PUSH + '/vapid')).json(); sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: u8(key) }); }
+  return llamar('/suscribir', { sub: sub.toJSON(), min });
+}
+export function avisarPush(para, titulo, cuerpo, tag) { return llamar('/avisar', { para, titulo, cuerpo, tag }).catch(() => null); }
+const ultAct = {};
+export function actividad(lista, titulo, quien, pend) {
+  const now = Date.now(); if (pend > 0 && now - (ultAct[lista] || 0) < 60000) return;
+  ultAct[lista] = now; llamar(pend > 0 ? '/actividad' : '/fin', { lista, titulo, quien, ult: now, pend }).catch(() => {});
+}
+export function finPush(lista) { llamar('/fin', { lista }).catch(() => {}); }
