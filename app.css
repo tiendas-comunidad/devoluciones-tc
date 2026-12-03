@@ -735,3 +735,6 @@ button.bn2{border:0;background:none;padding:0;cursor:pointer;font:inherit;font-s
 .rqi.ok{opacity:.75;background:var(--St);border-color:var(--S)}
 .mrec{margin:22px 0 6px}.mrec h2{font-size:24px;margin:0 2px 6px}
 .mcat{margin:8px 0 14px}.mcat .q2{margin:8px 2px 8px}
+.mtabs{margin:4px 0 6px}.mtn{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;margin-left:4px;border-radius:10px;background:var(--hd);color:var(--mu);font-size:12px;font-weight:800;vertical-align:1px}
+.mtabs button[aria-selected="true"] .mtn{background:var(--blk);color:#fff}.mtn.nv{background:#C42121!important;color:#fff!important}
+.mrec:first-child,.mcat:first-child{margin-top:8px}
