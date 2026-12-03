@@ -530,7 +530,7 @@ function vAgregar() {
       <label class="f">Apellidos<input id="aa" autocomplete="off" placeholder="Pérez López"></label>
       <label class="f">Puesto<input id="ap" autocomplete="off" list="puestos" placeholder="Auxiliar de devoluciones"></label>
       <label class="f">Nómina<input id="anm" autocomplete="off" inputmode="numeric" placeholder="124179"></label>
-      <label class="f">Usuario<input id="au" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="JCP124179"></label>
+      <label class="f">Usuario<input id="au" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="PLJ124179"></label>
       <label class="f">Contraseña<input id="ac" autocomplete="new-password" placeholder="Mínimo 6 caracteres"></label></div>
       <datalist id="puestos">${puestosSug().map(p => `<option value="${esc(p)}">`).join('')}</datalist>
       <p class="nota" style="margin-top:0">El usuario se arma solo: iniciales + nómina. Dale el usuario y la contraseña a la persona para que entre.</p>
@@ -588,9 +588,13 @@ function dPersona(uid) {
     catch (err) { toast(err.message); b.disabled = false; }
   };
 }
-// Usuario = iniciales de nombre(s) + primer apellido + nómina. Michael Adan / Meza Alejandro / 124179 → MAM124179
+// Usuario = inicial del 1er apellido + inicial del 2º apellido + inicial del primer nombre + nómina.
+// Gloria Yazmin / Trujillo Catalan / 130775 → TCG130775 · Marcelo / de la Cruz García / 148191 → DGM148191
 const limpio = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().split(/\s+/).filter(w => w && !/^(DE|DEL|LA|LAS|LOS|Y|MC|VAN|VON)$/.test(w));
-const sugerir = (nom, ape, nomina) => (limpio(nom).map(w => w[0]).join('') + (limpio(ape)[0] || '').slice(0, 1) + String(nomina || '').replace(/\D/g, '')).replace(/[^A-Z0-9]/g, '');
+// Apellidos compuestos: "de la Cruz García" → ["DE LA CRUZ", "GARCIA"] (la partícula va con el apellido y cuenta su inicial: D)
+const apellidos = t => { const W = String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().split(/\s+/).filter(Boolean), G = []; let p = '';
+  for (const w of W) { if (/^(DE|DEL|LA|LAS|LOS|Y|MC|VAN|VON|SAN|SANTA)$/.test(w)) { p += w + ' '; continue; } G.push(p + w); p = ''; } if (p) G.push(p.trim()); return G; };
+const sugerir = (nom, ape, nomina) => { const A = apellidos(ape), N = limpio(nom); return ((A[0] || '').slice(0, 1) + (A[1] || '').slice(0, 1) + (N[0] || '').slice(0, 1) + String(nomina || '').replace(/\D/g, '')).replace(/[^A-Z0-9]/g, ''); };
 const verUsu = u => u && u.nomina ? String(u.usuario || '').toUpperCase() : (u && u.usuario) || '';
 const puestosSug = () => [...new Set(['Auxiliar de devoluciones', 'Auxiliar de bodega', 'Almacenista', 'Supervisor', ...(USU || []).map(u => u.puesto).filter(Boolean)])];
 // Dar o quitar permisos de administrador (lo mismo que el jefe, menos dar o quitar este permiso).
