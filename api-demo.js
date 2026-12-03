@@ -155,7 +155,7 @@ export async function crearLista(D, persona, avance, extra) {
   const id = 'l' + uid();
   DB.listas[id] = {
     titulo: D.t || 'DEVOLUCIÓN', mov: D.b || '', key: D.key || '', fecha: D.d || '', ids: resto.r.length, idx: resto.r.map(r => String(r[0] ?? '').trim()),
-    res: resumen(resto, {}), nfotos: Object.keys(im || {}).length, np: 1, nf: 1, ...(D.modo === 'rec' ? { tipo: 'rec', tienda: D.tienda || '' } : {}),
+    res: resumen(resto, {}), nfotos: Object.keys(im || {}).length, np: 1, nf: 1, ...(D.modo === 'rec' ? { tipo: 'rec', tienda: D.tienda || '', cat: D.cat || '' } : {}),
     asignado: persona.uid, asignadoNombre: persona.nombre, estado: 'activa', creada: Date.now(), creadaPor: ME.nombre,
     ult: null, ultPor: '', D: resto, im: {}, marcas: {}, ...(extra || {}),
   };
