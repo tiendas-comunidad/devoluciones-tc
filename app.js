@@ -2,7 +2,7 @@
 import { api, DEMO } from './api.js';
 import { escanear, ICONO_ESCANER } from './escaner.js';
 import { crearChat } from './chat.js';
-import { esc, nf, pl, hace, fechaCorta, ms, leerListaHTML, validarLista, TEMAS, aplicarTema, fotoChica, avatar } from './comun.js';
+import { esc, nf, pl, hace, fechaCorta, ms, leerListaHTML, validarLista, TEMAS, aplicarTema, fotoChica, avatar, leerInventario } from './comun.js';
 
 const $ = id => document.getElementById(id);
 const main = $('main');
@@ -760,7 +760,20 @@ function vRecibir() {
   main.innerHTML = `<section class="wrap narrow"><h1>Asignar devolución</h1>
     <p class="sub" id="rmsg">En Devoluciones TC usa el botón <b>Enviar a la app</b> y la lista llega aquí. También puedes subir el HTML de una lista que ya descargaste.</p>
     <div id="rl"></div>
-    <label class="drop" id="drop"><input type="file" id="rf" accept=".html,.htm,text/html" multiple hidden>${ic('sub', 26)}<b>Subir lista (HTML)</b><span>o arrástrala aquí</span></label></section>`;
+    <label class="drop" id="drop"><input type="file" id="rf" accept=".html,.htm,text/html" multiple hidden>${ic('sub', 26)}<b>Subir lista (HTML)</b><span>o arrástrala aquí</span></label>
+    <div class="invc"><div class="invt"><b>🏬 Existencia en bodegas</b><span id="invf">Revisando…</span></div>
+      <p class="nota" style="margin:6px 0 10px">Sube el archivo de inventario del sistema (.txt). En cada pieza de las listas sale el botón <b>Existencia en bodegas</b> con Piso de venta, Inventario en riesgo, Tapanco, Bodega ropa y Recepción.</p>
+      <label class="btn" style="width:100%"><input type="file" id="invi" accept=".txt,.tsv,.csv,text/plain" hidden>${ic('sub', 18)}Cargar inventario</label><p class="err" id="inve" role="alert"></p></div></section>`;
+  const pintaInv = async () => { const m = await api.infoInventario(); if ($('invf')) $('invf').textContent = m ? `Corte ${m.fecha || '—'} · ${nf(m.n)} IDs${m.por ? ' · subió ' + m.por.split(' ')[0] : ''}` : 'Todavía no se carga ninguno'; };
+  pintaInv();
+  $('invi').onchange = async () => {
+    const file = $('invi').files[0]; $('invi').value = ''; if (!file) return;
+    $('inve').textContent = ''; $('invf').textContent = 'Leyendo el archivo…';
+    try { const x = leerInventario(new TextDecoder('utf-8').decode(await file.arrayBuffer())); $('invf').textContent = `Guardando ${nf(x.n)} IDs…`;
+      await api.guardarInventario(x); toast(`Inventario cargado: ${nf(x.n)} IDs con existencia (corte ${x.fecha}).`); }
+    catch (e) { $('inve').textContent = e.message; }
+    pintaInv();
+  };
   const f = $('rf'), d = $('drop');
   f.onchange = () => { leerArchivos(f.files); f.value = ''; };
   d.ondragover = e => { e.preventDefault(); d.classList.add('sobre'); };
