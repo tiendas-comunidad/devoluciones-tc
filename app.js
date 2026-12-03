@@ -48,11 +48,8 @@ const hora = t => { const d = new Date(t), hoy = new Date().toDateString() === d
   return (hoy ? '' : d.toLocaleDateString('es-MX', { day: '2-digit', month: '2-digit' }) + ' ') + d.toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' }); };
 function tiempo(l, fin) {
   const t0 = ms(l.t0), t1 = ms(l.t1) || t0, a = l.act || 0;
-  if (!t0) return fin ? '' : (l.res && l.res.pend === l.res.tot ? '<div class="tmp">Sin iniciar</div>' : '');
-  const it = (k, v) => `<span><small>${k}</small> <b>${v}</b></span>`;
-  return '<div class="tmp">' + (fin
-    ? it('Inicio', hora(t0)) + it('Fin', hora(t1)) + it('Total', dur(t1 - t0)) + it('Activo', dur(a))
-    : it('Inicio', hora(t0)) + it('Transcurrido', dur(Date.now() - t0)) + it('Activo', dur(a))) + '</div>';
+  if (!t0) return fin ? '' : '<span class="tm">Sin iniciar</span>';
+  return `<span class="tm" title="${fin ? `Inicio ${hora(t0)} · fin ${hora(t1)}` : `Inicio ${hora(t0)}`} · activo ${dur(a)}">⏱ ${fin ? `${hora(t0)}–${hora(t1)} · <b>${dur(t1 - t0)}</b>` : `<b>${dur(Date.now() - t0)}</b>`} · activo ${dur(a)}</span>`;
 }
 const tagApoyo = l => (l.apoyo ? `<span class="tg apoyo">Apoyo${deQuien(l).length ? ' · bodegas de ' + esc(deQuien(l).join(', ')) : ''}</span>` : (l.tipo === 'bodegas' ? '<span class="tg bod">Bodegas</span>' : ''));
 
@@ -204,7 +201,7 @@ function vInactivo() {
 
 // ---------- mis listas (cada persona) ----------
 function vMias() {
-  main.innerHTML = `<section class="wrap">${errBox()}<h1>Mis listas</h1><p class="sub">Hola, ${esc(ME.nombre.split(' ')[0])}. Aquí aparecen las listas que te manda el encargado.</p>
+  main.innerHTML = `<section class="wrap">${errBox()}<h1>Mis listas</h1><p class="sub">Hola, ${esc(ME.nombre.split(' ')[0])}.</p>
     <div class="srch">${ic('buscar', 18)}<input id="bq" type="search" placeholder="Buscar por nombre o movimiento" aria-label="Buscar lista" autocomplete="off"></div>
     <div id="mias" class="grid"></div><div id="inst"></div></section>`;
   $('bq').oninput = dMias;
@@ -231,8 +228,7 @@ function dMias() {
 // ---------- tablero (encargado) ----------
 function vTablero() {
   main.innerHTML = `<section class="wrap"><div id="terr"></div>
-    <div class="thead"><div><h1>Gestión</h1><p class="sub">El avance se actualiza solo mientras cada persona marca.</p></div>
-      <div class="acc"><a class="btn pri" href="#recibir">${ic('sub', 18)}Asignar devolución</a></div></div>
+    <div class="thead"><div><h1>Gestión</h1></div></div>
     <div id="stats" class="stats"></div><div id="tlink"></div><div id="grupos" class="grupos"></div>
     <p class="mas"><a href="#archivadas">Ver listas archivadas</a></p></section>`;
   $('grupos').onclick = e => { const b = e.target.closest('[data-mas]'); if (b) menuLista(b.dataset.mas); };
@@ -289,13 +285,9 @@ async function notificar(t, cuerpo, hash, tag) {
 }
 function cartaJefe(l) {
   const r = l.res || {}, para = r.pend > 0 && ms(l.ult) && Date.now() - ms(l.ult) > minSinAvance() * 60000;
-  return `<article class="li${para ? ' stall' : ''}">
-    ${para ? `<div class="stl">Sin avance desde hace ${dur(Date.now() - ms(l.ult))}</div>` : ''}<div class="lt"><b>${esc(titulo(l))}</b><span class="fe">${esc(fechaCorta(l.fecha))}</span></div>${tagApoyo(l)}
-    <div class="ln">${nf(l.ids)} ${pl(l.ids, 'ID', 'IDs')} · ${nf(r.tot)} ${pl(r.tot, 'pieza', 'piezas')}${l.nfotos ? ' · con fotos' : ''}</div>
-    ${tiempo(l, false)}${barra(r)}
-    ${cifrasDe(r, l.id)}
-    <div class="est">${falta(r)}<span class="ul">${ms(l.ult) ? `${esc(l.ultPor || '')} marcó ${hace(ms(l.ult))}` : 'Sin marcas todavía'}</span></div>
-    <div class="bts"><a class="btn sm" href="${linkLista(l.id)}">${ic('ver', 18)}Ver lista</a><button class="btn sm" type="button" data-mas="${esc(l.id)}">Más opciones</button></div>
+  return `<article class="li lc2${para ? ' stall' : ''}"><a class="cov" href="${linkLista(l.id)}" aria-label="Abrir ${esc(titulo(l))}"></a>
+    ${para ? `<div class="stl">Sin avance desde hace ${dur(Date.now() - ms(l.ult))}</div>` : ''}<div class="lt"><b>${esc(titulo(l))}</b><span class="fe">${nf(r.tot)} pz</span><button class="mas" type="button" data-mas="${esc(l.id)}" aria-label="Más opciones" title="Más opciones">⋯</button></div>${tagApoyo(l)}
+    ${barra(r)}<div class="ln2">${falta(r)}${tiempo(l, false)}</div>${r.U || r.B || r.N ? cifrasDe(r, l.id) : ''}
   </article>`;
 }
 function menuLista(id) {
@@ -353,7 +345,7 @@ const cifrasDe = (r, id) => {
 };
 function vFinalizadas() {
   main.innerHTML = `<section class="wrap"><div id="terr2"></div>
-    <div class="thead"><div><h1>Finalizadas</h1><p class="sub">Listas que tus colaboradores ya terminaron, con su resultado. Toca Ubicado, Bodega o No ubicado para ver qué piezas marcaron así.</p></div></div>
+    <div class="thead"><div><h1>Finalizadas</h1></div></div>
     <div id="cons" class="cons"></div><div id="tlist" class="grid"></div></section>`;
   $('cons').onclick = e => {
     const c = e.target.closest('[data-pa]'); if (c && CONS && CONS.estado === 'elegir') { CONS.para = c.dataset.pa; dFinalizadas(); return; }
@@ -371,6 +363,15 @@ function vFinalizadas() {
     dFinalizadas();
   };
   $('tlist').onclick = async e => {
+    const m = e.target.closest('[data-regm]');
+    if (m) { const l = (TERM || []).find(x => x.id === m.dataset.regm); if (!l) return; const d = $('dlg');
+      d.innerHTML = `<div class="dh"><h2>${esc(titulo(l))}</h2><p class="sub">${esc(l.asignadoNombre || '')}</p></div><div class="db">
+        <button class="btn" type="button" data-reg="${esc(l.id)}" style="width:100%">Reabrir para corregir</button>
+        <p class="nota">La lista vuelve a Mis listas de ${esc((l.asignadoNombre || 'el colaborador').split(' ')[0])} para que corrija sus marcas; después la termina otra vez.</p>
+        <div class="sep"></div><button class="btn" type="button" id="rgc" style="width:100%">Cerrar</button></div>`;
+      d.showModal(); $('rgc').onclick = () => d.close();
+      d.querySelector('[data-reg]').onclick = async () => { d.close(); try { await api.regresarActiva(l.id); toast(`La lista regresó a Mis listas de ${(l.asignadoNombre || '').split(' ')[0] || 'el colaborador'} para que la corrija.`); } catch (err) { toast(err.message); } };
+      return; }
     const b = e.target.closest('[data-reg]'); if (!b) return;
     if (b.dataset.ok !== '1') { b.dataset.ok = '1'; b.textContent = 'Sí, reabrirla'; setTimeout(() => { if (b.isConnected) { b.dataset.ok = ''; b.textContent = 'Reabrir para corregir'; } }, 5000); return; }
     const l = (TERM || []).find(x => x.id === b.dataset.reg);
@@ -422,12 +423,10 @@ function dFinalizadas() {
   cb.hidden = !cb.innerHTML;
   const estadoB = l => l.porConsolidar ? '<span class="tg pc">Bodegas por consolidar</span>'
     : l.consolidadaNombre ? `<span class="tg hc">Bodegas en ${esc(l.consolidadaNombre)}</span>` : '<span class="tg hc">Sin bodegas</span>';
-  box.innerHTML = T.length ? T.map(l => { const r = l.res || {}, puede = sel && l.porConsolidar, on = puede && CONS.sel.has(l.id); return `<article class="li${puede ? ' selc' : ''}${on ? ' on' : ''}">
+  box.innerHTML = T.length ? T.map(l => { const r = l.res || {}, puede = sel && l.porConsolidar, on = puede && CONS.sel.has(l.id); return `<article class="li lc2${puede ? ' selc' : ''}${on ? ' on' : ''}">${puede ? '' : `<a class="cov" href="${linkLista(l.id)}" aria-label="Abrir ${esc(titulo(l))}"></a>`}
       ${puede ? `<label class="selk"><input type="checkbox" data-sel="${esc(l.id)}"${on ? ' checked' : ''}> Juntar sus ${nf(r.B)} ${pl(r.B, 'pieza', 'piezas')} de bodega</label>` : ''}
-      <div class="lt"><b>${esc(titulo(l))}</b><span class="fe">${esc(fechaCorta(l.fecha))}</span></div>${tagApoyo(l)}${estadoB(l)}
-      <div class="ln">${esc(l.asignadoNombre || '')} · terminó ${hace(ms(l.terminada)) || ''} · ${nf(r.tot)} ${pl(r.tot, 'pieza', 'piezas')}</div>
-      ${tiempo(l, true)}${barra(r)}${cifrasDe(r, l.id)}
-      <div class="bts"><a class="btn sm" href="${linkLista(l.id)}">${ic('ver', 18)}Ver lista</a>${l.consolidada ? '' : `<button class="btn sm" type="button" data-reg="${esc(l.id)}" title="La lista vuelve a Mis listas del colaborador para que corrija sus marcas; después la termina otra vez.">Reabrir para corregir</button>`}</div></article>`; }).join('')
+      <div class="lt"><b>${esc(titulo(l))}</b><span class="fe">${esc((l.asignadoNombre || '').split(' ')[0])} · ${hace(ms(l.terminada)) || ''}</span>${l.consolidada ? '' : `<button class="mas" type="button" data-regm="${esc(l.id)}" aria-label="Más opciones" title="Más opciones">⋯</button>`}</div>${tagApoyo(l)}${estadoB(l)}
+      ${barra(r)}<div class="ln2"><span class="fal"><b>${nf(r.tot)}</b> ${pl(r.tot, 'pieza', 'piezas')}</span>${tiempo(l, true)}</div>${cifrasDe(r, l.id)}</article>`; }).join('')
     : '<div class="vacio"><b>Todavía no hay listas finalizadas.</b>Cuando un colaborador termine una lista, aparece aquí con su resultado.</div>';
 }
 async function consolidarYa() {
@@ -446,7 +445,7 @@ async function consolidarYa() {
 
 // ---------- finalizadas (colaborador) ----------
 function vMisTerm() {
-  main.innerHTML = `<section class="wrap">${errBox()}<h1>Finalizadas</h1><p class="sub">Las listas que ya terminaste. Puedes abrirlas, pero ya no se pueden cambiar.</p><div id="mt" class="grid" style="margin-top:18px"></div></section>`;
+  main.innerHTML = `<section class="wrap">${errBox()}<h1>Finalizadas</h1><div id="mt" class="grid" style="margin-top:18px"></div></section>`;
 }
 function dMisTerm() {
   const box = $('mt'); if (!box) return;
@@ -463,7 +462,7 @@ function dMisTerm() {
 // Equipo: lista corta (toca a una persona para ver su ficha). Agregar va en su propia pantalla.
 function vPersonas() {
   main.innerHTML = `<section class="wrap narrow"><div id="perr"></div>
-    <div class="thead"><div><h1>Equipo</h1><p class="sub">Toca a una persona para ver su ficha.</p></div>
+    <div class="thead"><div><h1>Equipo</h1></div>
     <div class="acc"><a class="btn pri" href="#agregar">+ Agregar</a></div></div>
     <div class="srch" style="margin:0 0 14px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="pq" type="search" placeholder="Buscar por nombre, nómina o puesto" aria-label="Buscar colaborador" autocomplete="off"></div>
     <div id="pl"></div></section>`;
@@ -714,8 +713,8 @@ async function leerHash() {
 // ---------- Buscar un ID en todas las listas (encargado) ----------
 let INDEXADO = false;
 function vBuscar() {
-  main.innerHTML = `<section class="wrap narrow"><h1>Buscar ID</h1><p class="sub">Encuentra en qué devolución está una pieza y cómo la marcaron, en todas las listas (activas, finalizadas y archivadas).</p>
-    <form class="bus" id="bf"><div class="srch" style="margin:0;flex:1">${ic('buscar', 18)}<input id="bi" type="search" inputmode="numeric" placeholder="Escribe o escanea el ID" aria-label="ID a buscar" autocomplete="off"></div>
+  main.innerHTML = `<section class="wrap narrow"><h1>Buscar ID</h1><p class="sub">En todas las listas: activas, finalizadas y archivadas.</p>
+    <form class="bus" id="bf"><div class="srch" style="margin:0;flex:1">${ic('buscar', 18)}<input id="bi" type="search" inputmode="numeric" placeholder="ID de la pieza" aria-label="ID a buscar" autocomplete="off"></div>
     <button class="btn pri" type="submit">Buscar</button><button class="btn" type="button" id="besc" aria-label="Escanear código de barras">${ICONO_ESCANER}</button></form>
     <div id="bprep" class="nota"></div><div id="br" class="grid1"></div></section>`;
   const buscar = async q => {
@@ -751,13 +750,13 @@ let REP = { per: 'hoy', L: null };
 const iniPer = p => { const d = new Date(); d.setHours(0, 0, 0, 0); if (p === 'semana') d.setDate(d.getDate() - 6); if (p === 'mes') d.setDate(1); return p === 'todo' ? 0 : d.getTime(); };
 const PERS = [['hoy', 'Hoy'], ['semana', 'Últimos 7 días'], ['mes', 'Este mes'], ['todo', 'Todo']];
 function vReportes() {
-  main.innerHTML = `<section class="wrap"><div class="thead"><div><h1>Reportes</h1><p class="sub">Cómo va el equipo: listas terminadas, piezas y tiempos.</p></div>
-    <div class="acc"><button class="btn" type="button" id="rre">Actualizar</button><button class="btn pri" type="button" id="rxl">${ic('baja', 18)}Descargar Excel</button></div></div>
-    <div class="chips" id="rper" role="radiogroup" aria-label="Periodo">${PERS.map(([k, n]) => `<button class="chip" type="button" data-p="${k}" aria-pressed="${REP.per === k}">${n}</button>`).join('')}</div>
+  main.innerHTML = `<section class="wrap"><div class="thead"><div><h1>Reportes</h1></div>
+    <div class="acc"><button class="btn" type="button" id="rxl">${ic('baja', 18)}Excel</button></div></div>
+    <div class="chips scr" id="rper" role="radiogroup" aria-label="Periodo">${PERS.map(([k, n]) => `<button class="chip" type="button" data-p="${k}" aria-pressed="${REP.per === k}">${n}</button>`).join('')}</div>
     <div id="rbody" style="margin-top:16px"><div class="cargando"><span class="spin"></span>Cargando…</div></div></section>`;
   $('rper').onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; REP.per = b.dataset.p; $('rper').querySelectorAll('[data-p]').forEach(x => x.setAttribute('aria-pressed', x === b)); pintaRep(); };
   const cargar = async () => { $('rbody').innerHTML = '<div class="cargando"><span class="spin"></span>Cargando…</div>'; try { REP.L = await api.todasListas(); pintaRep(); } catch (e) { $('rbody').innerHTML = `<div class="aviso err">${esc(e.message)}</div>`; } };
-  $('rre').onclick = cargar; $('rxl').onclick = excel;
+  $('rxl').onclick = excel;
   cargar();
 }
 function datosRep() {
@@ -886,7 +885,7 @@ async function estadisticas(box, cargar, quien) {
       rit && rec('🚀', 'Mejor ritmo', `${n1(rit.r)} pz/h`, `${esc(titulo(rit.l))}`),
       mdia && DIA.size > 1 && rec('🏆', 'Mejor día', `${nf(mdia.v)} pz`, new Date(mdia.t).toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' })),
     ].filter(Boolean).join('');
-    box.innerHTML = `<div class="chips" id="eper" role="radiogroup" aria-label="Periodo">${PERS_E.map(([k, n]) => `<button class="chip" type="button" data-p="${k}" aria-pressed="${EST.per === k}">${n}</button>`).join('')}</div>
+    box.innerHTML = `<div class="chips scr" id="eper" role="radiogroup" aria-label="Periodo">${PERS_E.map(([k, n]) => `<button class="chip" type="button" data-p="${k}" aria-pressed="${EST.per === k}">${n}</button>`).join('')}</div>
       ${T.length ? `<div class="stats st4" style="margin-top:14px">
         <div><b>${nf(pz)}</b><span>piezas procesadas</span></div>
         <div><b>${nf(T.length)}</b><span>${pl(T.length, 'lista terminada', 'listas terminadas')}</span></div>
