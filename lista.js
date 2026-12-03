@@ -2,7 +2,7 @@
 // marcas en la nube en cuanto se tocan. Sin señal se guardan en el teléfono y se suben solas al volver.
 import { api, DEMO } from './api.js';
 import { escanear, ICONO_ESCANER } from './escaner.js';
-import { resumen, canon, limpio, esc, ms, tiempoDe } from './comun.js';
+import { resumen, canon, limpio, esc, ms, tiempoDe, existenciaDe } from './comun.js';
 
 const $ = id => document.getElementById(id);
 const lid = new URLSearchParams(location.search).get('id');
@@ -29,6 +29,18 @@ body.ro .bt button,body.ro .dact .big,body.ro .dact .pm button,body.ro td.bx but
 .evb{display:flex;gap:8px;padding:8px 12px;flex-wrap:wrap}
 .evv{padding:14px 12px;color:var(--mu);font-size:14px}
 .evt{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:50px;border-radius:12px;border:1.5px dashed var(--B);background:var(--Bt);color:var(--tx);font-weight:700;font-size:15.5px}
+.exb{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:48px;border-radius:12px;border:1.5px solid var(--bd);background:var(--card);color:var(--tx);font-weight:700;font-size:15.5px}
+.exv{position:fixed;inset:0;z-index:300;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center}
+.exc{width:min(560px,100%);max-height:88vh;overflow:auto;background:var(--card);color:var(--tx);border-radius:20px 20px 0 0;padding:18px 16px calc(16px + env(safe-area-inset-bottom));box-shadow:0 -10px 40px rgba(0,0,0,.35)}
+@media(min-width:700px){.exv{align-items:center}.exc{border-radius:20px}}
+.exc h3{margin:0;font-size:21px}.exc .exsub{color:var(--mu);font-size:13.5px;margin:3px 0 12px}
+.exr{border:1px solid var(--bd);border-radius:12px;padding:10px 12px;margin-bottom:8px}
+.exr.cero{opacity:.55}
+.exr .exh{display:flex;align-items:center;gap:8px}.exr .exh b{flex:1;font-size:16px}.exr .exh span{font-weight:800;font-size:18px}
+.exr .ext{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.exr .ext i{font-style:normal;font-size:13px;padding:3px 8px;border-radius:8px;background:var(--hd);border:1px solid var(--bd)}
+.exr .ext i b{margin-left:4px}
+.exc .exx{width:100%;min-height:48px;margin-top:6px;border-radius:12px;border:1.5px solid var(--bd);background:var(--card);color:var(--tx);font-weight:700;font-size:16px}
 .ronote{max-width:1400px;margin:8px auto 0;padding:10px 14px;border-radius:10px;background:var(--hd);border:1px solid var(--bd);font-size:14px;font-weight:600;color:var(--tx)}`;
 document.head.appendChild(st);
 const fecha = t => { const d = new Date(t && t.toMillis ? t.toMillis() : t); return isNaN(d) ? '' : d.toLocaleString('es-MX', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); };
@@ -116,6 +128,31 @@ function pintaEv() {
     if (b.dataset.ev === 'tomar') tomarEv(i);
   };
 }
+// ---------- Existencia en bodegas (del inventario que sube el jefe) ----------
+let INVP = null;
+function pintaExi() {
+  const box = $('blocks'); if (!box || !D || $('v2').hidden) return;
+  const h = location.hash.slice(1), i = /^\d+$/.test(h) ? +h : -1; if (i < 0 || box.querySelector('.exb')) return;
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'exb'; b.textContent = '🏬 Existencia en bodegas';
+  b.onclick = () => verExi(String((D.r[i] || [])[0] ?? '').trim());
+  const ref = box.querySelector('.evid,.evt') || box.querySelector('.hero'); if (ref) ref.after(b); else box.prepend(b);
+}
+async function verExi(id) {
+  const v = document.createElement('div'); v.className = 'exv'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-label', 'Existencia en bodegas');
+  v.innerHTML = `<div class="exc"><h3>Existencia en bodegas</h3><p class="exsub">ID ${esc(id)} · cargando…</p><div class="exl"></div><button type="button" class="exx">Cerrar</button></div>`;
+  const cerrar = () => { v.remove(); removeEventListener('hashchange', cerrar); };
+  v.onclick = e => { if (e.target === v || e.target.closest('.exx')) cerrar(); };
+  addEventListener('hashchange', cerrar); document.body.appendChild(v);
+  try {
+    if (!INVP) INVP = api.inventario();
+    const inv = await INVP; if (!v.isConnected) return;
+    if (!inv) { v.querySelector('.exsub').textContent = `ID ${id}`; v.querySelector('.exl').innerHTML = '<p>Todavía no se carga el inventario. Pídele a tu jefe que lo suba en "Asignar devolución".</p>'; return; }
+    const x = existenciaDe(inv.txt, id), tot = x.B.reduce((a, o) => a + o.total, 0);
+    v.querySelector('.exsub').textContent = `ID ${id} · inventario del ${inv.fecha || '—'} · ${tot} ${tot === 1 ? 'pieza' : 'piezas'} en total`;
+    v.querySelector('.exl').innerHTML = x.B.map(o => `<div class="exr${o.total ? '' : ' cero'}"><div class="exh"><b>${esc(o.nombre)}</b><span>${o.total ? o.total + ' pz' : '—'}</span></div>${o.tallas.length ? `<div class="ext">${o.tallas.map(([t, q]) => `<i>${esc(t)}<b>×${q}</b></i>`).join('')}</div>` : ''}</div>`).join('')
+      + (x.hay ? '' : '<p style="color:var(--mu);font-size:14px">Este ID no tiene existencia en esas bodegas según el inventario.</p>');
+  } catch (e) { INVP = null; if (v.isConnected) { v.querySelector('.exsub').textContent = `ID ${id}`; v.querySelector('.exl').innerHTML = `<p>No se pudo leer el inventario: ${esc(e.message)}</p>`; } }
+}
 // Abre la cámara (la foto no se guarda en la galería del celular), la achica y la sube; dura 3 días.
 function tomarEv(i) {
   const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.setAttribute('capture', 'environment');
@@ -201,9 +238,10 @@ api.onAuth(async me => {
   window.__IMGS = {};
   try { window.__runLista(SY); } catch (e) { falla('Error al mostrar la lista: ' + e.message); return; }
   // Foto de evidencia (opcional) al marcar Bodega: se ve dentro del ID y pasa a la lista consolidada de bodegas.
-  const esEv = n => n.nodeType === 1 && (n.classList.contains('evid') || n.classList.contains('evt'));
-  new MutationObserver(ms => { if (ms.every(m => [...m.addedNodes, ...m.removedNodes].every(esEv))) return; pintaEv(); }).observe($('blocks'), { childList: true });
-  addEventListener('hashchange', () => setTimeout(pintaEv, 0));
+  const esEv = n => n.nodeType === 1 && (n.classList.contains('evid') || n.classList.contains('evt') || n.classList.contains('exb'));
+  new MutationObserver(ms => { if (ms.every(m => [...m.addedNodes, ...m.removedNodes].every(esEv))) return; pintaEv(); pintaExi(); }).observe($('blocks'), { childList: true });
+  addEventListener('hashchange', () => setTimeout(() => { pintaEv(); pintaExi(); }, 0));
+  pintaExi();
   // Botón de escanear: lee el código de barras y busca esa pieza en la lista.
   const buscarEn = txt => { const q = $('q'); if (!q) return; q.value = txt; q.dispatchEvent(new Event('input')); window.scrollTo({ top: Math.max(0, q.getBoundingClientRect().top + scrollY - 70), behavior: 'smooth' }); };
   const ids = (D.r || []).map(r => String(r[0] ?? '').trim());
