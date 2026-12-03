@@ -605,6 +605,7 @@ const REC=D.modo==='rec';   // Recolección Boutique: Surtido / Solicitado a bod
 const ST=REC?[{k:'U',l:'Surtido',h:'Surt.',e:'✅'},{k:'B',l:'Solicitado',h:'Solic.',e:'📦'},{k:'N',l:'No encontrado',h:'No enc.',e:'❌'}]:[{k:'U',l:'Ubicado',h:'Ubic.',e:'✅'},{k:'B',l:'Bodega',h:'Bodega',e:'📦'},{k:'N',l:'No ubicado',h:'No ubic.',e:'❌'}];
 const SC={U:'var(--S)',B:'var(--B)',N:'var(--N)'},SI={U:'var(--S)',B:'var(--Bk)',N:'var(--N)'},NAME=REC?{U:'SURTIDO',B:'SOLICITADO A BODEGA',N:'NO ENCONTRADO'}:{U:'UBICADO',B:'BODEGA',N:'NO UBICADO'};
 const STL=k=>ST.find(t=>t.k===k);
+const LB=(i,k)=>REC&&k!=='N'&&!cnt(i,k)?{U:'Surtir',B:'Solicitar'}[k]:STL(k).l;   // recolección: el botón dice la acción hasta que se marca
 const ORD=REC?['U','B','N']:['B','U','N'];   // orden de los botones, como en la versión anterior
 const ALL=R.map((_,i)=>i),TOT=rd(ALL.reduce((s,i)=>s+qty(i),0));
 // ---- curva por talla del portal (la lista la trae en D.cv: 'tallas~cantidades' por renglón) ----
@@ -668,7 +669,7 @@ function card(i){
     `<div class="cm"><div class="r1"><span class="id">${esc(R[i][0])}</span>${g(i,cTl)?`<span class="tl">T ${esc(ft(g(i,cTl)))}</span>`:''}${sc}<span class="qy${q>1?' m':''}">${q}<small>${pl(q,'pieza','piezas')}</small></span></div>`+
     (ds||st?`<div class="r2">${ds}${st}</div>`:'')+(ex?`<div class="r3">${ex}</div>`:'')+
     (a&&r>0?`<div class="wr pf">Faltan ${r} de ${q} piezas</div>`:'')+warn(i)+cvCard(i)+
-    `</div><div class="bt">${ORD.map(k=>{const n=cnt(i,k);return `<button type="button" data-k="${k}" style="--c:${SC[k]};--ci:${SI[k]}" aria-pressed="${n>0}">${ic(k,k==='N'?20:22)}${k==='B'?blLab(i,STL(k).l,n&&q>1?` ${n}`:''):`<span>${STL(k).l}${n&&q>1?` ${n}`:''}</span>`}</button>`}).join('')}</div></div>`;
+    `</div><div class="bt">${ORD.map(k=>{const n=cnt(i,k);return `<button type="button" data-k="${k}" style="--c:${SC[k]};--ci:${SI[k]}" aria-pressed="${n>0}">${ic(k,k==='N'?20:22)}${k==='B'?blLab(i,LB(i,k),n&&q>1?` ${n}`:''):`<span>${LB(i,k)}${n&&q>1?` ${n}`:''}</span>`}</button>`}).join('')}</div></div>`;
 }
 
 // columnas de la tabla (solo las que traen datos)
@@ -917,7 +918,7 @@ function show(i){
   const done=a>0&&r<=0,nx=done?nextPend(i):null;
   const sum=done?`<div class="dnx${q>1?'':' solo'}">${q>1?'<span>Todas las piezas asignadas. Usa − para cambiar el reparto.</span>':''}<button type="button" class="nx" data-go="${nx===null?'':nx}">${nx===null?'Volver a la lista':'Siguiente'}${ic('next',20)}</button></div>`
     :(q>1?`<div class="dsum">Sin asignar: <b>${r}</b> de ${q} piezas</div>`:'');
-  const btn=k=>{const n=cnt(i,k);return `<div class="dsc"><button type="button" class="big" data-k="${k}" data-a="all" style="--c:${SC[k]};--ci:${SI[k]}" aria-pressed="${n>0}">${ic(k,30)}${k==='B'?blLab(i,STL(k).l):`<span>${STL(k).l}</span>`}${q>1?`<b>${n}</b>`:''}</button>`+
+  const btn=k=>{const n=cnt(i,k);return `<div class="dsc"><button type="button" class="big" data-k="${k}" data-a="all" style="--c:${SC[k]};--ci:${SI[k]}" aria-pressed="${n>0}">${ic(k,30)}${k==='B'?blLab(i,LB(i,k)):`<span>${LB(i,k)}</span>`}${q>1?`<b>${n}</b>`:''}</button>`+
     (q>1?`<div class="pm"><button type="button" data-k="${k}" data-a="-" aria-label="Quitar una pieza de ${STL(k).l}">−</button><button type="button" data-k="${k}" data-a="+" aria-label="Agregar una pieza a ${STL(k).l}">+</button></div>`:'')+`</div>`};
   $('dst').innerHTML=`<div>${sum}<div class="tri${q>1?'':' uno'}">${ORD.map(btn).join('')}</div></div>`;
 }
