@@ -7,7 +7,7 @@ import {
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, getDocs, getDocsFromCache,
   setDoc, updateDoc, deleteDoc, collection, query, where, onSnapshot, serverTimestamp, writeBatch, waitForPendingWrites,
-  addDoc, orderBy, limit,
+  addDoc, orderBy, limit, deleteField, arrayUnion, arrayRemove,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { FIREBASE, DOMINIO } from './config.js';
 import { PUSH } from './avisos.js';
@@ -396,8 +396,22 @@ export async function enviarMsg(cid, m) {
   llamar('/mensaje', { cid, texto: resumenMsg(m).slice(0, 160), nombre: ME.nombre }).catch(() => {});
   return ref.id;
 }
-export function leerChat(cid) { return updateDoc(doc(db, 'chats', cid), { ['leido.' + ME.uid]: serverTimestamp() }).catch(() => {}); }
-export function silenciarChat(cid, on) { return updateDoc(doc(db, 'chats', cid), { ['silencio.' + ME.uid]: !!on }).catch(e => falla(e)); }
+export function leerChat(cid) { return updateDoc(doc(db, 'chats', cid), { ['leido.' + ME.uid]: serverTimestamp(), ['nl.' + ME.uid]: deleteField() }).catch(() => {}); }
+// Ajustes personales de un chat (solo para mí): silencio (true o hasta cuándo, en ms), fijo (anclado arriba), archivado,
+// borrado (vaciado hasta esa hora), nl (marcado como no leído), fav / oc (mensajes destacados / borrados para mí).
+export function ajusteChat(cid, campo, v) { return updateDoc(doc(db, 'chats', cid), { [campo + '.' + ME.uid]: v === undefined ? deleteField() : v }).catch(e => falla(e)); }
+export function listaChat(cid, campo, mid, si) { return updateDoc(doc(db, 'chats', cid), { [campo + '.' + ME.uid]: si ? arrayUnion(mid) : arrayRemove(mid) }).catch(e => falla(e)); }
+export function fijarMsg(cid, m) { return updateDoc(doc(db, 'chats', cid), { fijado: m || null }).catch(e => falla(e)); }
+export async function editarMsg(cid, mid, texto) { try { await updateDoc(doc(db, 'chats', cid, 'msgs', mid), { texto: String(texto).slice(0, 4000), editado: serverTimestamp() }); } catch (e) { falla(e); } }
+export async function borrarParaTodos(cid, mid) {
+  try { await updateDoc(doc(db, 'chats', cid, 'msgs', mid), { borrado: true, texto: deleteField(), foto: deleteField(), video: deleteField(), archivo: deleteField(), lista: deleteField(), resp: deleteField() }); } catch (e) { falla(e); }
+}
+export async function leerMsgs(cid, ids) {
+  const out = [];
+  for (const id of ids) { try { const d = await getDoc(doc(db, 'chats', cid, 'msgs', id)); if (d.exists()) out.push({ id, ...d.data() }); } catch (e) {} }
+  return out;
+}
+export function silenciarChat(cid, on) { return updateDoc(doc(db, 'chats', cid), { ['silencio.' + ME.uid]: on === true || typeof on === 'number' ? on : false }).catch(e => falla(e)); }
 export async function borrarMsg(cid, mid) { try { await deleteDoc(doc(db, 'chats', cid, 'msgs', mid)); } catch (e) { falla(e); } }
 // Fotos del chat en calidad original: se guardan en el servicio (Cloudflare) y el mensaje solo lleva su número.
 export const urlFoto = id => PUSH + '/f/' + encodeURIComponent(id);
