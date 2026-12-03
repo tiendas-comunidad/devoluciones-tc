@@ -16,6 +16,8 @@ export function crearChat(cx) {
     lista: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>',
     atras: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>',
     mas: '<svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>',
+    clip: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m20.5 11.5-8.3 8.3a5 5 0 0 1-7.1-7.1l8.6-8.6a3.4 3.4 0 0 1 4.8 4.8l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/></svg>',
+    doc: '<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>',
     nuevo: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
   };
   const horaCorta = t => { const d = new Date(t), h = new Date(); if (d.toDateString() === h.toDateString()) return d.toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' });
@@ -96,35 +98,97 @@ export function crearChat(cx) {
 
   // ---- una conversación ----
   const chatDe = cid => (CH || []).find(c => c.id === cid);
+  const MAXB = 20 * 1024 * 1024, mb = n => n < 1048576 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
+  let RESP = null;   // mensaje al que se responde
+  // Fondo del chat (en este celular): predeterminados o una imagen propia
+  const FONDOS = [['', 'Predeterminado', 'var(--bg)'], ['tema', 'Color de la app', 'color-mix(in srgb,var(--blk) 16%,var(--bg))'],
+    ['puntos', 'Puntos', 'radial-gradient(color-mix(in srgb,var(--blk) 22%,transparent) 1.4px,transparent 1.6px) 0 0/18px 18px,var(--bg)'],
+    ['rayas', 'Rayas', 'repeating-linear-gradient(45deg,color-mix(in srgb,var(--blk) 9%,transparent) 0 10px,transparent 10px 22px),var(--bg)'],
+    ['atardecer', 'Atardecer', 'linear-gradient(160deg,color-mix(in srgb,#E0573F 30%,var(--bg)),color-mix(in srgb,#D99600 26%,var(--bg)))'],
+    ['menta', 'Menta', 'linear-gradient(160deg,color-mix(in srgb,#1FA187 28%,var(--bg)),color-mix(in srgb,#1E88E5 20%,var(--bg)))'],
+    ['lavanda', 'Lavanda', 'linear-gradient(160deg,color-mix(in srgb,#8E6CC9 30%,var(--bg)),color-mix(in srgb,#B42A6E 18%,var(--bg)))'],
+    ['noche', 'Noche', 'linear-gradient(180deg,#141a2b,#0b0f18)']];
+  const lsG = k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
+  const lsS = (k, v) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) { toast('No se pudo guardar en este celular.'); } };
+  function ponFondo() {
+    const box = $('cmsgs'); if (!box) return;
+    const f = lsG('tc:chatfondo'), img = f === 'img' ? lsG('tc:chatfondoimg') : '';
+    box.style.background = img ? `linear-gradient(color-mix(in srgb,var(--bg) 35%,transparent),color-mix(in srgb,var(--bg) 35%,transparent)),url(${img}) center/cover fixed` : (FONDOS.find(x => x[0] === f) || FONDOS[0])[2];
+  }
+  function elegirFondo() {
+    const d = $('dlg'), act = lsG('tc:chatfondo');
+    d.innerHTML = `<div class="dh"><h2>Fondo del chat</h2><p class="sub">Se guarda en este celular para todos tus chats.</p></div><div class="db">
+      <div class="fds">${FONDOS.map(([k, n, css]) => `<button type="button" class="fd" data-f="${k}" aria-pressed="${act === k}"><i style="background:${css}"></i><span>${n}</span></button>`).join('')}
+      <label class="fd" aria-pressed="${act === 'img'}"><i style="${act === 'img' ? `background:url(${lsG('tc:chatfondoimg')}) center/cover` : 'display:grid;place-items:center'}">${act === 'img' ? '' : '🖼️'}</i><span>Mi imagen</span><input type="file" accept="image/*" id="fdi" hidden></label></div>
+      <div class="sep"></div><button class="btn" type="button" id="fdc" style="width:100%">Listo</button></div>`;
+    d.showModal(); $('fdc').onclick = () => d.close();
+    d.querySelector('.fds').onclick = e => { const b = e.target.closest('[data-f]'); if (!b) return; lsS('tc:chatfondo', b.dataset.f); ponFondo(); d.close(); };
+    $('fdi').onchange = async () => {
+      const f = $('fdi').files[0]; if (!f) return;
+      try {
+        const bm = await createImageBitmap(f), k = Math.min(1, 1280 / Math.max(bm.width, bm.height)), c = document.createElement('canvas');
+        c.width = Math.round(bm.width * k); c.height = Math.round(bm.height * k); c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height);
+        lsS('tc:chatfondoimg', c.toDataURL('image/jpeg', 0.78)); lsS('tc:chatfondo', 'img'); ponFondo(); d.close();
+      } catch (err) { toast('No se pudo usar esa imagen.'); }
+    };
+  }
+  // "en línea" / "últ. vez…"
+  function enLinea(p) {
+    const t = ms(p && p.visto); if (!t) return '';
+    if (Date.now() - t < 150000) return 'en línea';
+    const d = new Date(t), h = new Date(), hr = d.toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' });
+    if (d.toDateString() === h.toDateString()) return 'últ. vez hoy a las ' + hr;
+    const ay = new Date(h); ay.setDate(h.getDate() - 1); if (d.toDateString() === ay.toDateString()) return 'últ. vez ayer a las ' + hr;
+    return 'últ. vez el ' + d.toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }) + ' a las ' + hr;
+  }
+  const previa = m => m.texto || (m.foto ? '📷 Foto' : m.video ? '🎥 Video' : m.archivo ? '📎 ' + m.archivo.nombre : m.lista ? '📋 ' + m.lista.titulo : '');
+  function responder(m) {
+    RESP = { id: m.id, de: m.de, deNombre: m.deNombre || persona(m.de).nombre, texto: previa(m).slice(0, 120) };
+    const r = $('crep'); if (!r) return;
+    r.innerHTML = `<div class="cq"><b>${esc(RESP.de === yo().uid ? 'Tú' : RESP.deNombre)}</b><span>${esc(RESP.texto)}</span></div><button type="button" class="lk mo" id="crx" aria-label="Cancelar respuesta">✕</button>`;
+    r.hidden = false; $('crx').onclick = () => { RESP = null; r.hidden = true; };
+    $('ctx').focus();
+  }
   function vConv(cid) {
-    cidAbierto = cid; MSG = null; vistoHasta = 0;
+    cidAbierto = cid; MSG = null; vistoHasta = 0; RESP = null;
     if (paraMsgs) paraMsgs(); paraMsgs = api.watchMsgs(cid, v => { MSG = v; dConv(cid); }, err => { const m = $('cmsgs'); if (m) m.innerHTML = `<div class="aviso err">${esc(err)}</div>`; });
     document.body.classList.add('enconv');
     cx.main.innerHTML = `<section class="conv"><header class="ch"><a class="lk mo" href="#chat" aria-label="Regresar al chat">${ICO.atras}</a><div id="chh" class="chh"></div>
       <button class="lk mo" type="button" id="chmenu" aria-label="Opciones del chat">${ICO.mas}</button></header>
       <div class="cmsgs" id="cmsgs"><div class="cargando"><span class="spin"></span>Cargando…</div></div>
-      <form class="cin" id="cin"><button class="lk mo" type="button" id="cfo" aria-label="Mandar foto">${ICO.foto}</button><button class="lk mo" type="button" id="cli" aria-label="Compartir una lista">${ICO.lista}</button>
+      <div class="crep" id="crep" hidden></div>
+      <form class="cin" id="cin"><button class="lk mo" type="button" id="cad" aria-label="Adjuntar">${ICO.clip}</button><button class="lk mo" type="button" id="cfo" aria-label="Tomar foto">${ICO.foto}</button>
         <textarea id="ctx" rows="1" placeholder="Escribe un mensaje" aria-label="Mensaje"></textarea><button class="btn pri cenv" id="cenv" aria-label="Enviar">${ICO.enviar}</button>
-        <input type="file" id="cff" accept="image/*" hidden></form></section>`;
+        <input type="file" id="cff" accept="image/*" capture="environment" hidden><input type="file" id="cfv" accept="video/*" capture="environment" hidden>
+        <input type="file" id="cfg" accept="image/*,video/*" hidden><input type="file" id="cfa" hidden></form></section>`;
+    ponFondo();
     const ta = $('ctx');
     ta.oninput = () => { ta.style.height = 'auto'; ta.style.height = Math.min(140, ta.scrollHeight) + 'px'; };
     ta.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !/Android|iPhone|iPad/i.test(navigator.userAgent)) { e.preventDefault(); $('cin').requestSubmit(); } };
     $('cin').onsubmit = async e => {
       e.preventDefault(); const t = ta.value.trim(); if (!t) return;
-      ta.value = ''; ta.style.height = 'auto';
-      try { await api.enviarMsg(cid, { texto: t }); } catch (err) { toast(err.message); ta.value = t; }
+      const resp = RESP; ta.value = ''; ta.style.height = 'auto'; RESP = null; $('crep').hidden = true;
+      try { await api.enviarMsg(cid, { texto: t, ...(resp ? { resp } : {}) }); } catch (err) { toast(err.message); ta.value = t; }
     };
+    ['cff', 'cfv', 'cfg', 'cfa'].forEach(k => { $(k).onchange = () => { const f = $(k).files[0]; $(k).value = ''; if (f) previaArchivo(cid, f); }; });
     $('cfo').onclick = () => $('cff').click();
-    $('cff').onchange = () => { const f = $('cff').files[0]; $('cff').value = ''; if (f) previaFoto(cid, f); };
-    $('cli').onclick = () => compartirLista(cid);
+    $('cad').onclick = () => adjuntar(cid);
     $('chmenu').onclick = () => menuChat(cid);
+    const box = $('cmsgs');
     // fotos que ya se borraron (pasan 30 días): se cambia por un aviso
-    $('cmsgs').addEventListener('error', e => { const im = e.target; if (im.tagName !== 'IMG') return; const b = im.closest('.cfoto'); if (b) b.outerHTML = '<div class="fvenc">📷 Foto vencida (se borran a los 30 días)</div>'; }, true);
-    $('cmsgs').onclick = e => {
+    box.addEventListener('error', e => { const im = e.target; if (!/^(IMG|VIDEO)$/.test(im.tagName)) return; const b = im.closest('.cfoto,.cvid'); if (b) b.outerHTML = '<div class="fvenc">📷 Foto vencida (se borran a los 30 días)</div>'; }, true);
+    box.onclick = e => {
       const im = e.target.closest('[data-foto]'); if (im) { verFoto(im.dataset.foto); return; }
-      const mine = e.target.closest('.bm.yo'); if (mine && !e.target.closest('a')) { const b = mine.querySelector('.bbor'); if (b) b.hidden = !b.hidden; }
-      const del = e.target.closest('[data-del]'); if (del) api.borrarMsg(cid, del.dataset.del).catch(err => toast(err.message));
+      const q = e.target.closest('[data-ir]'); if (q) { const t = box.querySelector(`[data-mid="${CSS.escape(q.dataset.ir)}"]`); if (t) { t.scrollIntoView({ block: 'center', behavior: 'smooth' }); t.classList.add('flash'); setTimeout(() => t.classList.remove('flash'), 1400); } return; }
+      if (e.target.closest('a,video,button')) return;
+      const bm = e.target.closest('.bm'); if (bm) accionesMsg(cid, bm.dataset.mid);
     };
+    // deslizar un mensaje hacia la derecha = responder (como WhatsApp)
+    let tx = 0, ty = 0, el = null, dx = 0;
+    box.addEventListener('touchstart', e => { el = e.target.closest('.bm'); tx = e.touches[0].clientX; ty = e.touches[0].clientY; dx = 0; }, { passive: true });
+    box.addEventListener('touchmove', e => { if (!el) return; const x = e.touches[0].clientX - tx, y = e.touches[0].clientY - ty; if (Math.abs(y) > 30 && dx < 10) { el = null; return; } dx = Math.max(0, Math.min(80, x)); el.style.transform = `translateX(${dx}px)`; el.classList.toggle('arr', dx > 55); }, { passive: true });
+    box.addEventListener('touchend', () => { if (!el) return; const m = el; m.style.transform = ''; m.classList.remove('arr'); if (dx > 55) { const x = (MSG || []).find(y => y.id === m.dataset.mid); if (x) responder(x); } el = null; });
+    clearInterval(vConv.t); vConv.t = setInterval(() => { if (cidAbierto === cid) dConv(cid); else clearInterval(vConv.t); }, 30000);
     dConv(cid);
   }
   function dConv(cid) {
@@ -132,8 +196,9 @@ export function crearChat(cx) {
     const c = chatDe(cid), me = yo();
     if (CH && !c) { $('cmsgs').innerHTML = '<div class="vacio"><b>Esta conversación ya no existe.</b><a href="#chat">Regresar al chat</a></div>'; return; }
     if (c) {
-      const sub = c.tipo === 'grupo' ? (c.miembros || []).map(u => u === me.uid ? 'Tú' : persona(u).nombre.split(' ')[0]).join(', ') : (otroDe(c).puesto || (otroDe(c).jefe ? 'Encargado' : ''));
-      const h = `${avChat(c, 38)}<div><b>${esc(nombreChat(c))}</b><small>${esc(sub)}${(c.silencio || {})[me.uid] ? ' · 🔕' : ''}</small></div>`;
+      const sub = c.tipo === 'grupo' ? (c.miembros || []).map(u => u === me.uid ? 'Tú' : persona(u).nombre.split(' ')[0]).join(', ') : (enLinea(otroDe(c)) || otroDe(c).puesto || (otroDe(c).jefe ? 'Encargado' : ''));
+      const on = c.tipo !== 'grupo' && enLinea(otroDe(c)) === 'en línea';
+      const h = `${avChat(c, 38)}<div><b>${esc(nombreChat(c))}</b><small class="${on ? 'onl' : ''}">${esc(sub)}${(c.silencio || {})[me.uid] ? ' · 🔕' : ''}</small></div>`;
       if ($('chh').dataset.h !== h) { $('chh').innerHTML = h; $('chh').dataset.h = h; }
     }
     if (!MSG) return;
@@ -145,42 +210,79 @@ export function crearChat(cx) {
       const mio = m.de === me.uid, grupo = c && c.tipo === 'grupo', nom = !mio && grupo && ant !== m.de;
       ant = m.de;
       let cuerpo = '';
+      if (m.resp) cuerpo += `<div class="cq" data-ir="${esc(m.resp.id)}"><b>${esc(m.resp.de === me.uid ? 'Tú' : m.resp.deNombre || persona(m.resp.de).nombre)}</b><span>${esc(m.resp.texto || '')}</span></div>`;
       if (m.foto) cuerpo += `<button type="button" class="cfoto" data-foto="${esc(m.foto.id)}"><img src="${esc(api.urlFoto(m.foto.id))}" alt="Foto" loading="lazy"${m.foto.w ? ` width="${m.foto.w}" height="${m.foto.h}"` : ''}></button>`;
+      if (m.video) cuerpo += `<div class="cvid"><video src="${esc(api.urlFoto(m.video.id))}" controls playsinline preload="metadata"></video></div>`;
+      if (m.archivo) cuerpo += `<a class="carch" href="${esc(api.urlFoto(m.archivo.id))}" target="_blank" rel="noopener" download="${esc(m.archivo.nombre)}">${ICO.doc}<span><b>${esc(m.archivo.nombre)}</b><small>${mb(m.archivo.bytes || 0)} · Abrir</small></span></a>`;
       if (m.lista) cuerpo += `<a class="clist" href="${cx.linkLista(m.lista.id)}">${ICO.lista}<span><b>${esc(m.lista.titulo)}</b><small>Abrir lista</small></span></a>`;
-      if (m.texto) cuerpo += `<div class="ctxt">${textoHTML(m.texto)}</div>`;
-      html += `<div class="bm${mio ? ' yo' : ''}">${nom ? `<div class="bn2">${esc(m.deNombre || persona(m.de).nombre)}</div>` : ''}<div class="bb">${cuerpo}<span class="bt2">${new Date(t).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' })}</span></div>${mio ? `<button type="button" class="bbor" data-del="${esc(m.id)}" hidden>Borrar mensaje</button>` : ''}</div>`;
+      if (m.texto) cuerpo += `<div class="ctxt">${textoHTML(m.texto)}<span class="bsp"></span></div>`;
+      const solo = !m.texto && (m.foto || m.video);
+      html += `<div class="bm${mio ? ' yo' : ''}" data-mid="${esc(m.id)}">${nom ? `<div class="bn2">${esc(m.deNombre || persona(m.de).nombre)}</div>` : ''}<div class="bb${solo ? ' med' : ''}">${cuerpo}<span class="bt2">${new Date(t).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' })}</span></div><i class="rsw" aria-hidden="true">↩</i></div>`;
     }
     if (box.dataset.h !== html) { box.innerHTML = html || '<div class="vacio chv"><b>Escribe el primer mensaje.</b></div>'; box.dataset.h = html; if (abajo || !vistoHasta) box.scrollTop = box.scrollHeight; }
     if (c && noLeido(c) && !document.hidden) api.leerChat(cid);
     vistoHasta = MSG.length;
   }
-  function alSalirConv() { if (paraMsgs) { paraMsgs(); paraMsgs = null; } cidAbierto = ''; document.body.classList.remove('enconv'); }
+  function accionesMsg(cid, mid) {
+    const m = (MSG || []).find(x => x.id === mid); if (!m) return;
+    const d = $('dlg'), mio = m.de === yo().uid;
+    d.innerHTML = `<div class="dh"><h2>Mensaje</h2><p class="sub">${esc(previa(m).slice(0, 80))}</p></div><div class="db">
+      <button class="btn" type="button" id="mar" style="width:100%">↩ Responder</button>
+      ${m.texto ? '<button class="btn" type="button" id="mac" style="width:100%;margin-top:8px">Copiar texto</button>' : ''}
+      ${mio ? '<button class="btn dan" type="button" id="mab" style="width:100%;margin-top:8px">Borrar mensaje</button>' : ''}
+      <div class="sep"></div><button class="btn" type="button" id="max" style="width:100%">Cerrar</button></div>`;
+    d.showModal(); $('max').onclick = () => d.close();
+    $('mar').onclick = () => { d.close(); responder(m); };
+    if ($('mac')) $('mac').onclick = async () => { d.close(); try { await navigator.clipboard.writeText(m.texto); toast('Copiado.'); } catch (e) { toast('No se pudo copiar.'); } };
+    if ($('mab')) $('mab').onclick = () => { d.close(); api.borrarMsg(cid, mid).catch(err => toast(err.message)); };
+  }
+  function alSalirConv() { if (paraMsgs) { paraMsgs(); paraMsgs = null; } cidAbierto = ''; RESP = null; document.body.classList.remove('enconv'); }
   function menuChat(cid) {
     const c = chatDe(cid), me = yo(), d = $('dlg'); if (!c) return;
     const sil = !!(c.silencio || {})[me.uid];
     d.innerHTML = `<div class="dh"><h2>${esc(nombreChat(c))}</h2></div><div class="db">
-      <button class="btn" type="button" id="msil" style="width:100%">${sil ? 'Activar avisos de este chat' : 'Silenciar este chat'}</button>
+      <button class="btn" type="button" id="mfon" style="width:100%">🎨 Fondo del chat</button>
+      <button class="btn" type="button" id="msil" style="width:100%;margin-top:8px">${sil ? 'Activar avisos de este chat' : 'Silenciar este chat'}</button>
       ${c.tipo === 'grupo' && me.jefe ? '<button class="btn" type="button" id="medi" style="width:100%;margin-top:8px">Editar grupo y miembros</button>' : ''}
       <div class="sep"></div><button class="btn" type="button" id="mcer" style="width:100%">Cerrar</button></div>`;
     d.showModal(); $('mcer').onclick = () => d.close();
+    $('mfon').onclick = () => { d.close(); elegirFondo(); };
     $('msil').onclick = async () => { d.close(); try { await api.silenciarChat(cid, !sil); toast(sil ? 'Avisos activados.' : 'Chat silenciado.'); } catch (e) { toast(e.message); } };
     if ($('medi')) $('medi').onclick = () => { d.close(); editorGrupo(c); };
   }
-  async function previaFoto(cid, file) {
+  // Adjuntar (como WhatsApp): cámara, video, galería, archivo o una lista
+  function adjuntar(cid) {
+    const d = $('dlg'), op = (id, ic, t) => `<button type="button" class="adj" id="${id}"><span>${ic}</span>${t}</button>`;
+    d.innerHTML = `<div class="dh"><h2>Adjuntar</h2></div><div class="db"><div class="adjs">
+      ${op('aj1', '📷', 'Tomar foto')}${op('aj2', '🎥', 'Grabar video')}${op('aj3', '🖼️', 'Galería')}${op('aj4', '📎', 'Archivo')}${op('aj5', '📋', 'Lista')}</div>
+      <p class="nota">Máximo 20 MB por archivo. Fotos, videos y archivos se borran solos a los 30 días.</p>
+      <div class="sep"></div><button class="btn" type="button" id="ajx" style="width:100%">Cancelar</button></div>`;
+    d.showModal(); $('ajx').onclick = () => d.close();
+    const abre = k => () => { d.close(); $(k).click(); };
+    $('aj1').onclick = abre('cff'); $('aj2').onclick = abre('cfv'); $('aj3').onclick = abre('cfg'); $('aj4').onclick = abre('cfa');
+    $('aj5').onclick = () => { d.close(); compartirLista(cid); };
+  }
+  async function previaArchivo(cid, file) {
+    if (file.size > MAXB) { toast(`Pesa ${mb(file.size)}; el máximo es 20 MB.`); return; }
+    const tipo = file.type.startsWith('image/') ? 'foto' : file.type.startsWith('video/') ? 'video' : 'archivo';
     const d = $('dlg'), url = URL.createObjectURL(file);
-    d.innerHTML = `<div class="dh"><h2>Mandar foto</h2><p class="sub">Va en calidad original (${(file.size / 1048576).toFixed(1)} MB). Se borra sola a los 30 días.</p></div><form class="db" id="pff" novalidate>
-      <img class="pfim" src="${url}" alt="">
+    const vista = tipo === 'foto' ? `<img class="pfim" src="${url}" alt="">` : tipo === 'video' ? `<video class="pfim" src="${url}" controls playsinline></video>` : `<div class="carch">${ICO.doc}<span><b>${esc(file.name)}</b><small>${mb(file.size)}</small></span></div>`;
+    d.innerHTML = `<div class="dh"><h2>${tipo === 'foto' ? 'Mandar foto' : tipo === 'video' ? 'Mandar video' : 'Mandar archivo'}</h2><p class="sub">Va en calidad original (${(file.size / 1048576).toFixed(1)} MB). Se borra sola a los 30 días.</p></div><form class="db" id="pff" novalidate>
+      ${vista}
       <label class="f">Comentario (opcional)<input id="pfc" autocomplete="off"></label><p class="err" id="pfe" role="alert"></p>
-      <div class="acc"><button class="btn" type="button" id="pfx">Cancelar</button><button class="btn pri" id="pfok">Enviar foto</button></div></form>`;
+      <div class="acc"><button class="btn" type="button" id="pfx">Cancelar</button><button class="btn pri" id="pfok">Enviar</button></div></form>`;
     d.showModal(); $('pfx').onclick = () => { d.close(); URL.revokeObjectURL(url); };
     $('pff').onsubmit = async e => {
       e.preventDefault(); $('pfok').disabled = true; $('pfok').textContent = 'Subiendo…';
       try {
-        let w = 0, h = 0; try { const b = await createImageBitmap(file); w = b.width; h = b.height; b.close && b.close(); } catch (x) {}
-        const r = await api.subirFoto(file);
-        await api.enviarMsg(cid, { foto: { id: r.id, w, h, bytes: file.size }, texto: $('pfc').value.trim() });
+        const r = await api.subirFoto(file, tipo === 'foto' ? null : { nombre: file.name || (tipo === 'video' ? 'video.mp4' : 'archivo') });
+        const m = { texto: $('pfc').value.trim() }; if (RESP) { m.resp = RESP; RESP = null; $('crep').hidden = true; }
+        if (tipo === 'foto') { let w = 0, h = 0; try { const b = await createImageBitmap(file); w = b.width; h = b.height; b.close && b.close(); } catch (x) {} m.foto = { id: r.id, w, h, bytes: file.size }; }
+        else if (tipo === 'video') m.video = { id: r.id, bytes: file.size, ct: file.type };
+        else m.archivo = { id: r.id, nombre: file.name || 'archivo', bytes: file.size, ct: file.type || '' };
+        await api.enviarMsg(cid, m);
         d.close(); URL.revokeObjectURL(url);
-      } catch (err) { $('pfe').textContent = err.message; $('pfok').disabled = false; $('pfok').textContent = 'Enviar foto'; }
+      } catch (err) { $('pfe').textContent = err.message; $('pfok').disabled = false; $('pfok').textContent = 'Enviar'; }
     };
   }
   function verFoto(id) {
