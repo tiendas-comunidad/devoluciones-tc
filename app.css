@@ -353,3 +353,10 @@ a.li:hover,article.li:hover{box-shadow:0 2px 4px rgba(1,27,81,.06),0 10px 24px r
 .rcol dt{font-size:12.5px;color:var(--mu)}.rcol dd{margin:2px 0 0;font:700 20px/1.1 var(--lab);color:var(--ink)}
 .rcol dd.u{color:var(--S)}.rcol dd.b{color:var(--Bk)}.rcol dd.n{color:var(--N)}
 #rper{margin-top:4px}
+
+/* puesto y botones de cada colaborador */
+.pto{display:inline-block;margin:3px 0 2px;padding:2px 9px;border-radius:99px;background:color-mix(in srgb,var(--blk) 14%,transparent);color:var(--ink);font-size:13px;font-weight:650}
+.pp .pn .pto{display:table}
+.ppb{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.pp .ppb .btn{margin-left:0}
+@media(max-width:560px){.pp{flex-wrap:wrap}.ppb{width:100%;justify-content:stretch}.ppb .btn{flex:1}}
