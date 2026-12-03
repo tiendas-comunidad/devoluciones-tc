@@ -524,10 +524,13 @@ const cifrasDe = (r, id, tipo) => {
     : `<span class="${cl}"><i></i>${lb} <b>${nf(v)}</b></span>`;
   return `<div class="cifras${id ? ' lk3' : ''}">${c('U', 'u', rc ? 'Surtido' : 'Ubicado', r.U)}${c('B', 'b', rc ? 'Solicitado' : 'Bodega', r.B)}${c('N', 'n', rc ? 'No encontrado' : 'No ubicado', r.N)}</div>`;
 };
+let FTJ = 'dev', FTC = '';
 function vFinalizadas() {
   main.innerHTML = `<section class="wrap"><div id="terr2"></div>
     <div class="thead"><div><h1>Finalizadas</h1></div></div>
+    <div class="gtabs" id="ftip" role="tablist" aria-label="Tipo de lista"></div>
     <div id="cons" class="cons"></div><div id="tlist" class="grid"></div></section>`;
+  $('ftip').onclick = e => { const b = e.target.closest('[data-tt]'); if (!b) return; FTJ = b.dataset.tt; dFinalizadas(); };
   $('cons').onclick = e => {
     const c = e.target.closest('[data-pa]'); if (c && CONS && CONS.estado === 'elegir') { CONS.para = c.dataset.pa; dFinalizadas(); return; }
     if (e.target.closest('#cbtn')) { CONS = { estado: 'elegir', para: '', sel: null }; dFinalizadas(); return; }
@@ -601,14 +604,16 @@ function dFinalizadas() {
     if (CONS) CONS = null;
     cb.innerHTML = T.length ? '<p class="sub" style="margin:0">No hay bodegas pendientes por consolidar.</p>' : '';
   }
-  cb.hidden = !cb.innerHTML;
-  const estadoB = l => l.porConsolidar ? '<span class="tg pc">Bodegas por consolidar</span>'
+  cb.hidden = !cb.innerHTML || FTJ !== 'dev';   // consolidar bodegas: solo devoluciones
+  $('ftip').innerHTML = TIPOS.map(([k, t]) => { const n = T.filter(l => tipoL(l) === k).length; return `<button type="button" role="tab" data-tt="${k}" aria-selected="${FTJ === k}">${t}${n ? ` <span class="mtn">${n}</span>` : ''}</button>`; }).join('');
+  const TV = T.filter(l => tipoL(l) === FTJ);
+  const estadoB = l => tipoL(l) !== 'dev' ? '' : l.porConsolidar ? '<span class="tg pc">Bodegas por consolidar</span>'
     : l.consolidadaNombre ? `<span class="tg hc">Bodegas en ${esc(l.consolidadaNombre)}</span>` : '<span class="tg hc">Sin bodegas</span>';
-  box.innerHTML = T.length ? T.map(l => { const r = l.res || {}, puede = sel && l.porConsolidar, on = puede && CONS.sel.has(l.id); return `<article class="li lc2${puede ? ' selc' : ''}${on ? ' on' : ''}">${puede ? '' : `<a class="cov" href="${linkLista(l.id)}" aria-label="Abrir ${esc(titulo(l))}"></a>`}
+  box.innerHTML = TV.length ? TV.map(l => { const r = l.res || {}, puede = sel && l.porConsolidar, on = puede && CONS.sel.has(l.id); return `<article class="li lc2${puede ? ' selc' : ''}${on ? ' on' : ''}">${puede ? '' : `<a class="cov" href="${linkLista(l.id)}" aria-label="Abrir ${esc(titulo(l))}"></a>`}
       ${puede ? `<label class="selk"><input type="checkbox" data-sel="${esc(l.id)}"${on ? ' checked' : ''}> Juntar sus ${nf(r.B)} ${pl(r.B, 'pieza', 'piezas')} de bodega</label>` : ''}
       <div class="lt"><b>${esc(titulo(l))}</b><span class="fe">${esc((l.asignadoNombre || '').split(' ')[0])} · ${hace(ms(l.terminada)) || ''}</span>${l.consolidada ? '' : `<button class="mas" type="button" data-regm="${esc(l.id)}" aria-label="Más opciones" title="Más opciones">⋯</button>`}</div>${tagApoyo(l)}${estadoB(l)}
       ${barra(r)}<div class="ln2"><span class="fal"><b>${nf(r.tot)}</b> ${pl(r.tot, 'pieza', 'piezas')}</span>${tiempo(l, true)}</div>${cifrasDe(r, l.id, l.tipo)}</article>`; }).join('')
-    : '<div class="vacio"><b>Todavía no hay listas finalizadas.</b>Cuando un colaborador termine una lista, aparece aquí con su resultado.</div>';
+    : (T.length ? '<div class="vacio"><b>No hay listas finalizadas de este tipo.</b>Elige otra pestaña arriba.</div>' : '') || '<div class="vacio"><b>Todavía no hay listas finalizadas.</b>Cuando un colaborador termine una lista, aparece aquí con su resultado.</div>';
 }
 async function consolidarYa() {
   const p = (USU || []).find(u => u.uid === CONS.para); if (!p) return;
@@ -626,17 +631,21 @@ async function consolidarYa() {
 
 // ---------- finalizadas (colaborador) ----------
 function vMisTerm() {
-  main.innerHTML = `<section class="wrap">${errBox()}<h1>Finalizadas</h1><div id="mt" class="grid" style="margin-top:18px"></div></section>`;
+  main.innerHTML = `<section class="wrap">${errBox()}<h1>Finalizadas</h1><div class="gtabs" id="mtt" role="tablist" aria-label="Tipo de lista"></div><div id="mt" class="grid" style="margin-top:14px"></div></section>`;
+  $('mtt').onclick = e => { const b = e.target.closest('[data-tt]'); if (!b) return; FTC = b.dataset.tt; dMisTerm(); };
 }
 function dMisTerm() {
   const box = $('mt'); if (!box) return;
   if (!MIST) { box.innerHTML = '<div class="cargando"><span class="spin"></span>Cargando…</div>'; return; }
-  const L = [...MIST].sort((a, b) => (ms(b.terminada) || 0) - (ms(a.terminada) || 0));
+  const L0 = [...MIST].sort((a, b) => (ms(b.terminada) || 0) - (ms(a.terminada) || 0)), cnt = k => L0.filter(l => tipoL(l) === k).length;
+  if (!FTC) FTC = (TIPOS.find(([k]) => cnt(k)) || TIPOS[0])[0];
+  $('mtt').innerHTML = TIPOS.map(([k, t]) => `<button type="button" role="tab" data-tt="${k}" aria-selected="${FTC === k}">${t}${cnt(k) ? ` <span class="mtn">${cnt(k)}</span>` : ''}</button>`).join('');
+  const L = L0.filter(l => tipoL(l) === FTC);
   box.innerHTML = L.length ? L.map(l => `<a class="li" href="${linkLista(l.id)}">
       <div class="lt"><b>${esc(titulo(l))}</b><span class="tg fin">Finalizada</span></div>${tagApoyo(l)}
       <div class="ln">Terminada ${hace(ms(l.terminada)) || ''} · ${nf(l.res?.tot)} ${pl(l.res?.tot, 'pieza', 'piezas')}</div>
       ${barra(l.res)}${cifrasDe(l.res || {}, '', l.tipo)}</a>`).join('')
-    : '<div class="vacio"><b>Todavía no terminas ninguna lista.</b>Cuando termines una, aparece aquí.</div>';
+    : `<div class="vacio"><b>${L0.length ? 'No tienes listas finalizadas de este tipo.' : 'Todavía no terminas ninguna lista.'}</b>Cuando termines una, aparece aquí.</div>`;
 }
 
 // ---------- personas (encargado) ----------
