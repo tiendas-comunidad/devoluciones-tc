@@ -279,6 +279,9 @@ export async function consolidarBodegas(fuentes, persona, avance) {
 }
 
 // ---- Reportes y búsqueda (encargado) ----
+export async function misListasTodas() {   // colaborador: todas sus listas (para sus estadísticas)
+  try { return docsDe(await getDocs(query(collection(db, 'listas'), where('asignado', '==', ME.uid)))); } catch (e) { falla(e); }
+}
 export async function todasListas() {   // todas: activas, finalizadas y archivadas (sin renglones)
   try { return docsDe(await getDocs(collection(db, 'listas'))); } catch (e) { falla(e); }
 }
