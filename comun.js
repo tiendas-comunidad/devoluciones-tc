@@ -183,3 +183,42 @@ export function avatar(p, z = 32) {
   return p && p.foto ? `<img class="av" src="${esc(p.foto)}" alt="" width="${z}" height="${z}" style="width:${z}px;height:${z}px">`
     : `<span class="av ini" style="width:${z}px;height:${z}px;font-size:${Math.round(z * 0.4)}px" aria-hidden="true">${esc(ini.toUpperCase())}</span>`;
 }
+
+// ---- Inventario de la tienda (existencia por bodega) ----
+// Solo estas bodegas se guardan y se muestran (en este orden).
+export const BODEGAS_INV = [['PISO DE VENTA', 'Piso de venta'], ['INVENTARIO EN RIESGO', 'Inventario en riesgo'], ['BODEGA TAPANCO', 'Tapanco'], ['BODEGA ROPA', 'Bodega ropa'], ['RECEPCION', 'Recepción']];
+// Lee el archivo del sistema (texto con tabuladores: bo_cve_n, id_art, …, talla_1…35, ta_1…35, bodega_desc, fec_sust…)
+// y lo deja compacto: un renglón por ID → "id|b:talla=cant,talla=cant|b:…" (b = número de bodega de BODEGAS_INV).
+export function leerInventario(texto) {
+  const L = String(texto).split(/\r?\n/), H = (L[0] || '').split('\t').map(x => x.trim()), ix = k => H.indexOf(k);
+  const iId = ix('id_art'), iBo = ix('bodega_desc'), iF = ix('fec_sust');
+  if (iId < 0 || iBo < 0) throw new Error('Ese archivo no es el inventario: le faltan las columnas id_art y bodega_desc.');
+  const T = [], Q = [];
+  for (let k = 1; k <= 35; k++) { T.push([ix('ta_' + k), ix('eq_' + k)]); Q.push(ix('talla_' + k)); }
+  const nom = BODEGAS_INV.map(b => b[0]), M = new Map(); let fecha = '', filas = 0;
+  for (let n = 1; n < L.length; n++) {
+    const a = L[n].split('\t'); if (a.length < 3) continue;
+    const id = String(a[iId] || '').trim(); if (!/^\d+$/.test(id)) continue;
+    filas++; if (!fecha && iF >= 0) fecha = String(a[iF] || '').trim().slice(0, 16);
+    const b = nom.indexOf(String(a[iBo] || '').trim().toUpperCase()); if (b < 0) continue;
+    const e = M.get(id) || {}; const t = e[b] || (e[b] = {});
+    Q.forEach((qi, k) => { const q = Math.round(+(a[qi] || 0)); if (!q) return; const ta = String(a[T[k][0]] || a[T[k][1]] || '').trim().replace(/[|:,=]/g, ' ') || '?'; t[ta] = (t[ta] || 0) + q; });
+    M.set(id, e);
+  }
+  if (filas < 100) throw new Error('El archivo trae muy pocos renglones; revisa que sea el inventario completo.');
+  const lineas = [];
+  for (const [id, e] of M) { const p = Object.keys(e).sort().map(b => b + ':' + Object.entries(e[b]).map(([t, q]) => t + '=' + q).join(',')).filter(x => !x.endsWith(':')); if (p.length) lineas.push(id + '|' + p.join('|')); }
+  return { fecha, txt: lineas.join('\n'), n: lineas.length, filas };
+}
+// Busca un ID en el texto compacto: [{b, nombre, total, tallas:[[talla, cant]]}] (una entrada por bodega de BODEGAS_INV).
+export function existenciaDe(txt, id) {
+  id = String(id || '').trim(); const p = '\n' + txt, k = p.indexOf('\n' + id + '|');
+  const out = BODEGAS_INV.map(([, n], b) => ({ b, nombre: n, total: 0, tallas: [] }));
+  if (!id || k < 0) return { hay: false, B: out };
+  const fin = p.indexOf('\n', k + 1), lin = p.slice(k + 1, fin < 0 ? undefined : fin);
+  lin.split('|').slice(1).forEach(x => { const [b, r] = [x.slice(0, x.indexOf(':')), x.slice(x.indexOf(':') + 1)]; const o = out[+b]; if (!o) return;
+    r.split(',').filter(Boolean).forEach(z => { const i = z.lastIndexOf('='), q = +z.slice(i + 1); o.tallas.push([z.slice(0, i), q]); o.total += q; }); });
+  const num = t => (/^\d+(\.\d+)?$/.test(t) ? +t : NaN);
+  out.forEach(o => { if (o.tallas.every(([t]) => !isNaN(num(t)))) o.tallas.sort((a, b) => num(a[0]) - num(b[0])); });
+  return { hay: out.some(o => o.total > 0), B: out };
+}
