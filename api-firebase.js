@@ -11,7 +11,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { FIREBASE, DOMINIO } from './config.js';
 import { PUSH } from './avisos.js';
-import { tiempoDe, partir, gruposFotos, resumen, errTxt, consolidar, nombreBodegas, diaClave } from './comun.js';
+import { tiempoDe, partir, gruposFotos, resumen, errTxt, consolidar, nombreBodegas, diaClave, gzB64, unGzB64, cacheGet, cachePut } from './comun.js';
 
 export const demo = false;
 const app = initializeApp(FIREBASE);
@@ -314,6 +314,32 @@ export async function buscarID(q) {
 
 // ---- Avisos con la app cerrada (servicio en Cloudflare, ver worker/worker.js) ----
 export const pushListo = () => !!PUSH && 'PushManager' in window && 'serviceWorker' in navigator;
+// ---- Bases de Generación (DOMMY, ubicaciones del portal, curvas): solo jefe y administradores ----
+// bases/<nombre> {np, v, fecha, por, …meta} y bases/<nombre>/partes/NNN {t, v}: JSON comprimido (gzip + base64) en partes.
+export async function guardarBase(nombre, obj, meta) {
+  const txt = await gzB64(JSON.stringify(obj)), P = partir(txt, 700000), v = Date.now();
+  const fecha = new Date().toLocaleString('es-MX', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  try {
+    const viejas = await getDocs(collection(db, 'bases', nombre, 'partes'));
+    const b = writeBatch(db);
+    P.forEach((t, k) => b.set(doc(db, 'bases', nombre, 'partes', String(k).padStart(3, '0')), { t, v }));
+    b.set(doc(db, 'bases', nombre), { ...(meta || {}), np: P.length, v, fecha, por: ME.nombre });
+    viejas.docs.forEach(d => { if (+d.id >= P.length) b.delete(d.ref); });
+    await b.commit();
+  } catch (e) { falla(e); }
+  await cachePut('base:' + nombre, { v, obj });
+}
+export async function infoBase(nombre) { try { const m = await getDoc(doc(db, 'bases', nombre)); return m.exists() ? m.data() : null; } catch (e) { return null; } }
+export async function leerBase(nombre) {
+  const m = await infoBase(nombre); if (!m) return null;
+  const c = await cacheGet('base:' + nombre); if (c && c.v === m.v) return c.obj;
+  let s; try { s = await getDocs(collection(db, 'bases', nombre, 'partes')); } catch (e) { falla(e); }
+  const P = s.docs.filter(d => +d.id < m.np && d.data().v === m.v).sort((a, b) => (a.id < b.id ? -1 : 1));
+  if (P.length !== m.np) throw new Error('La base se está actualizando; vuelve a intentar en un momento.');
+  const obj = JSON.parse(await unGzB64(P.map(d => d.data().t).join('')));
+  await cachePut('base:' + nombre, { v: m.v, obj });
+  return obj;
+}
 // ---- Inventario de la tienda (existencia por bodega): lo sube el jefe; todos lo leen ----
 export async function guardarInventario(x) {
   const P = partir(x.txt, 400000), b = writeBatch(db);
