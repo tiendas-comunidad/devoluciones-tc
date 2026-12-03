@@ -428,3 +428,4 @@ a.li:hover,.lc2:hover{border-color:var(--bd)}
 .chips.scr{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px 2px}
 .chips.scr::-webkit-scrollbar{display:none}
 .chips.scr .chip{flex:0 0 auto}
+.sub.sal{font-weight:600;color:var(--tx);font-size:16.5px}
