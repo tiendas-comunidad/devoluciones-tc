@@ -49,7 +49,7 @@ export function onAuth(cb) {
   const run = async () => {
     await base();
     const id = ssGet('tcdemo:uid');
-    if (id && DB.jefes[id]) ME = { uid: id, usuario: DB.jefes[id].usuario, nombre: DB.jefes[id].nombre, jefe: true, activo: true, color: DB.jefes[id].color || '', foto: DB.jefes[id].foto || '' };
+    if (id && DB.jefes[id]) ME = { uid: id, usuario: DB.jefes[id].usuario, nombre: DB.jefes[id].nombre, puesto: DB.jefes[id].puesto || '', jefe: true, activo: true, color: DB.jefes[id].color || '', foto: DB.jefes[id].foto || '' };
     else if (id && DB.usuarios[id]) ME = { uid: id, usuario: DB.usuarios[id].usuario, nombre: DB.usuarios[id].nombre, puesto: DB.usuarios[id].puesto || '', jefe: false, activo: DB.usuarios[id].activo, color: DB.usuarios[id].color || '', foto: DB.usuarios[id].foto || '' };
     else ME = null;
     cb(ME);
@@ -69,7 +69,7 @@ export async function login(usuario, clave) {
 export async function logout() { ssSet('tcdemo:uid', null); dispatchEvent(new Event('tcdemo-auth')); }
 export async function guardarPerfil(cambios) {
   await base(); await espera();
-  const x = {}; if ('color' in cambios) x.color = cambios.color || ''; if ('foto' in cambios) x.foto = cambios.foto || '';
+  const x = {}; if ('color' in cambios) x.color = cambios.color || ''; if ('foto' in cambios) x.foto = cambios.foto || ''; if ('puesto' in cambios && ME.jefe) x.puesto = String(cambios.puesto || '').trim();
   Object.assign(DB.jefes[ME.uid] || DB.usuarios[ME.uid], x); Object.assign(ME, x); guardar();
 }
 export async function fotoUsuario(uid, foto) { await base(); await espera(); DB.usuarios[uid].foto = foto || ''; guardar(); }
@@ -94,6 +94,7 @@ export async function crearUsuario({ nombre, nombres, apellidos, puesto, usuario
   DB.usuarios[id] = { nombre: nombre.trim(), nombres: nombres || '', apellidos: apellidos || '', puesto: puesto || '', usuario: u, clave, activo: true };
   guardar(); return id;
 }
+export async function restablecerClave(id, clave) { await base(); await espera(400); DB.usuarios[id].clave = clave; guardar(); }
 export async function editarUsuario(id, { nombres, apellidos, puesto }) { await base(); await espera(); Object.assign(DB.usuarios[id], { nombres: nombres.trim(), apellidos: apellidos.trim(), puesto: (puesto || '').trim(), nombre: (nombres.trim() + ' ' + apellidos.trim()).trim() }); guardar(); }
 export async function activarUsuario(id, activo) { await base(); DB.usuarios[id].activo = activo; guardar(); }
 
