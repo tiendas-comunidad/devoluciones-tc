@@ -49,7 +49,7 @@ export function onAuth(cb) {
   const run = async () => {
     await base();
     const id = ssGet('tcdemo:uid');
-    if (id && DB.jefes[id]) ME = { uid: id, usuario: DB.jefes[id].usuario, nombre: DB.jefes[id].nombre, puesto: DB.jefes[id].puesto || '', jefe: true, activo: true, color: DB.jefes[id].color || '', foto: DB.jefes[id].foto || '' };
+    if (id && DB.jefes[id]) ME = { uid: id, usuario: DB.jefes[id].usuario, nombre: DB.jefes[id].nombre, puesto: DB.jefes[id].puesto || '', nomina: DB.jefes[id].nomina || '', delegado: !!DB.jefes[id].delegado, jefe: true, activo: true, color: DB.jefes[id].color || '', foto: DB.jefes[id].foto || '' };
     else if (id && DB.usuarios[id]) ME = { uid: id, usuario: DB.usuarios[id].usuario, nombre: DB.usuarios[id].nombre, puesto: DB.usuarios[id].puesto || '', nomina: DB.usuarios[id].nomina || '', jefe: false, activo: DB.usuarios[id].activo, color: DB.usuarios[id].color || '', foto: DB.usuarios[id].foto || '' };
     else ME = null;
     cb(ME);
@@ -81,6 +81,13 @@ export async function cambiarClave(actual, nueva) {
   x.clave = nueva; guardar();
 }
 
+export function watchAdmins(cb) { return watch(() => Object.entries(DB.jefes).filter(([, x]) => x.delegado).map(([uid]) => uid), cb); }
+export async function hacerAdmin(u, si) {
+  await base(); await espera();
+  if (si) { const x = DB.usuarios[u.uid]; DB.jefes[u.uid] = { nombre: x.nombre, puesto: x.puesto || '', foto: x.foto || '', nomina: x.nomina || '', usuario: x.usuario, clave: x.clave, delegado: true }; }
+  else delete DB.jefes[u.uid];
+  guardar();
+}
 export function watchUsuarios(cb) {
   return watch(() => Object.entries(DB.usuarios).map(([uid, x]) => ({ uid, nombre: x.nombre, nombres: x.nombres || '', apellidos: x.apellidos || '', puesto: x.puesto || '', nomina: x.nomina || '', usuario: x.usuario, activo: x.activo, foto: x.foto || '' })), cb);
 }
