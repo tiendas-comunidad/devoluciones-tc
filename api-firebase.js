@@ -38,7 +38,7 @@ export function onAuth(cb) {
     let q = null;
     try {
       const j = await getDoc(doc(db, 'jefes', u.uid));
-      if (j.exists()) q = { jefe: true, nombre: j.data().nombre || usuario, activo: true, color: j.data().color || '', foto: j.data().foto || '' };
+      if (j.exists()) q = { jefe: true, nombre: j.data().nombre || usuario, puesto: j.data().puesto || '', activo: true, color: j.data().color || '', foto: j.data().foto || '' };
       else {
         const s = await getDoc(doc(db, 'usuarios', u.uid));
         q = s.exists() ? { jefe: false, nombre: s.data().nombre || usuario, puesto: s.data().puesto || '', activo: s.data().activo !== false, color: s.data().color || '', foto: s.data().foto || '' } : { jefe: false, nombre: usuario, activo: false };
@@ -55,6 +55,7 @@ export const logout = () => signOut(auth);
 // Mi perfil: color y foto ({color} y/o {foto}; foto '' la quita).
 export async function guardarPerfil(cambios) {
   const x = {}; if ('color' in cambios) x.color = cambios.color || ''; if ('foto' in cambios) x.foto = cambios.foto || '';
+  if ('puesto' in cambios && ME.jefe) x.puesto = String(cambios.puesto || '').trim().slice(0, 60);
   try { await updateDoc(doc(db, ME.jefe ? 'jefes' : 'usuarios', ME.uid), x); } catch (e) { falla(e); }
   Object.assign(ME, x);
   try { const k = 'tc:perfil:' + ME.uid, p = JSON.parse(localStorage.getItem(k) || 'null'); if (p) localStorage.setItem(k, JSON.stringify(Object.assign(p, x))); } catch (e) {}
@@ -84,6 +85,13 @@ export async function crearUsuario({ nombre, nombres, apellidos, puesto, usuario
     await signOut(au);
     return c.user.uid;
   } catch (e) { falla(e); } finally { deleteApp(a2).catch(() => {}); }
+}
+// El encargado le pone una contraseña nueva a un colaborador que la olvidó (lo hace el servicio de avisos con permiso de administrador).
+export async function restablecerClave(uid, clave) {
+  const r = await llamar('/clave', { uid, clave });
+  if (!r) throw new Error('No hay conexión con el servicio.');
+  if (r.error === 'falta configurar') throw new Error('Falta un último paso de configuración (la llave de Firebase en Cloudflare).');
+  if (r.error) throw new Error('No se pudo cambiar la contraseña: ' + r.error);
 }
 // El encargado corrige nombre(s), apellidos y puesto de un colaborador (el usuario para entrar no cambia).
 export async function editarUsuario(uid, { nombres, apellidos, puesto }) {
