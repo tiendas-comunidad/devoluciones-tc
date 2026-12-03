@@ -41,7 +41,7 @@ export const limpio = S => {
 // Datos de una lista HTML generada por Devoluciones TC (bloque <script id="d">)
 export function leerListaHTML(text) {
   const m = String(text).match(/<script type="application\/json" id="d">([\s\S]*?)<\/script>/);
-  if (!m) throw new Error('Este archivo no es una lista de Devoluciones TC.');
+  if (!m) throw new Error('Este archivo no es una lista de devolución.');
   const D = JSON.parse(m[1]);
   if (!D || !Array.isArray(D.r) || !Array.isArray(D.c)) throw new Error('La lista no trae renglones.');
   return D;
