@@ -101,6 +101,20 @@ export async function crearUsuario({ nombre, nombres, apellidos, puesto, nomina,
   DB.usuarios[id] = { nombre: nombre.trim(), nombres: nombres || '', apellidos: apellidos || '', puesto: puesto || '', nomina: nomina || '', usuario: u, clave, activo: true };
   guardar(); return id;
 }
+// Olvidé mi contraseña (modo de prueba: en este navegador)
+const sols = () => { if (!DB.sols) DB.sols = {}; return DB.sols; };
+export async function olvide(usuario) {
+  await base(); await espera(300); const u = String(usuario).trim().toLowerCase(), hit = Object.entries(DB.usuarios).find(([, x]) => x.usuario === u);
+  if (!hit) throw new Error('No encontré ese usuario. Revisa que esté bien escrito.');
+  if (!hit[1].activo) throw new Error('Tu usuario está desactivado. Habla con tu jefe.');
+  const id = 's' + uid(), tok = uid() + uid(); sols()[id] = { tok, uid: hit[0], usuario: u, nombre: hit[1].nombre, estado: 'pendiente', creado: Date.now() }; guardar();
+  return { id, tok, nombre: hit[1].nombre };
+}
+export async function estadoOlvide(id, tok) { await base(); const s = sols()[id]; if (!s || s.tok !== tok) return { estado: 'no existe' }; return { estado: s.estado === 'pendiente' && Date.now() - s.creado > 30 * 60000 ? 'vencida' : s.estado, por: s.por || '', nombre: s.nombre }; }
+export async function cambiarOlvide(id, tok, clave) { await base(); await espera(300); const s = sols()[id]; if (!s || s.tok !== tok || s.estado !== 'aprobada') throw new Error('No se pudo cambiar la contraseña.'); DB.usuarios[s.uid].clave = clave; s.estado = 'usada'; guardar(); return { ok: true, usuario: s.usuario }; }
+export async function solicitudes() { await base(); return Object.entries(sols()).filter(([, s]) => s.estado === 'pendiente' && Date.now() - s.creado < 30 * 60000).map(([id, s]) => ({ id, nombre: s.nombre, usuario: s.usuario, creado: s.creado })); }
+export async function responderSol(id, si) { await base(); const s = sols()[id]; if (!s || s.estado !== 'pendiente') throw new Error('Esa solicitud ya no está pendiente.'); s.estado = si ? 'aprobada' : 'rechazada'; s.por = ME.nombre; guardar(); }
+export async function cambiarUsuario(id, usuario) { await base(); await espera(300); const u = String(usuario).trim().toLowerCase(); if ([...Object.values(DB.usuarios), ...Object.values(DB.jefes)].some(x => x.usuario === u)) throw new Error('Ese usuario ya lo tiene otra persona.'); DB.usuarios[id].usuario = u; if (DB.jefes[id]) DB.jefes[id].usuario = u; guardar(); }
 export async function restablecerClave(id, clave) { await base(); await espera(400); DB.usuarios[id].clave = clave; guardar(); }
 export async function editarUsuario(id, { nombres, apellidos, puesto, nomina }) { await base(); await espera(); Object.assign(DB.usuarios[id], { nombres: nombres.trim(), apellidos: apellidos.trim(), puesto: (puesto || '').trim(), nomina: String(nomina || '').trim(), nombre: (nombres.trim() + ' ' + apellidos.trim()).trim() }); guardar(); }
 export async function activarUsuario(id, activo) { await base(); DB.usuarios[id].activo = activo; guardar(); }
