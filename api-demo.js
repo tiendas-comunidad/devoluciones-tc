@@ -232,10 +232,10 @@ export function watchMsgs(cid, cb) { return watch(() => { const c = chats()[cid]
 export async function enviarMsg(cid, m) {
   await base(); const c = chats()[cid]; const id = 'm' + uid(), t = Date.now();
   c.msgs = c.msgs || {}; c.msgs[id] = { de: ME.uid, deNombre: ME.nombre, t, ...(m.texto ? { texto: m.texto } : {}), ...(m.foto ? { foto: m.foto } : {}), ...(m.lista ? { lista: m.lista } : {}), ...(m.video ? { video: m.video } : {}), ...(m.archivo ? { archivo: m.archivo } : {}), ...(m.resp ? { resp: m.resp } : {}) };
-  c.ult = { texto: m.foto ? '📷 Foto' : m.video ? '🎥 Video' : m.archivo ? '📎 ' + m.archivo.nombre : m.lista ? '📋 Lista ' + m.lista.titulo : m.texto, de: ME.uid, deNombre: ME.nombre, t }; c.leido = c.leido || {}; c.leido[ME.uid] = t;
+  c.ult = { texto: m.foto ? '📷 Foto' : m.video ? '🎥 Video' : m.archivo ? '📎 ' + m.archivo.nombre : m.lista ? '📋 Lista ' + m.lista.titulo : m.texto, de: ME.uid, deNombre: ME.nombre, t }; c.leido = c.leido || {}; c.leido[ME.uid] = t; c.n = (c.n || 0) + 1; c.ln = c.ln || {}; c.ln[ME.uid] = c.n;
   guardar(); return id;
 }
-export async function leerChat(cid) { await base(); const c = chats()[cid]; if (!c) return; c.leido = c.leido || {}; c.leido[ME.uid] = Date.now(); if (c.nl) delete c.nl[ME.uid]; guardar(); }
+export async function leerChat(cid) { await base(); const c = chats()[cid]; if (!c) return; c.leido = c.leido || {}; c.leido[ME.uid] = Date.now(); if (c.nl) delete c.nl[ME.uid]; c.ln = c.ln || {}; c.ln[ME.uid] = c.n || 0; guardar(); }
 export async function ajusteChat(cid, campo, v) { await base(); const c = chats()[cid]; c[campo] = c[campo] || {}; if (v === undefined) delete c[campo][ME.uid]; else c[campo][ME.uid] = v; guardar(); }
 export async function listaChat(cid, campo, mid, si) { await base(); const c = chats()[cid]; c[campo] = c[campo] || {}; const L = new Set(c[campo][ME.uid] || []); if (si) L.add(mid); else L.delete(mid); c[campo][ME.uid] = [...L]; guardar(); }
 export async function fijarMsg(cid, m) { await base(); chats()[cid].fijado = m || null; guardar(); }
