@@ -80,28 +80,59 @@ export function crearChat(cx) {
   }
   const noLeidos = () => (CH || []).filter(noLeido).length;
 
-  // ---- lista de conversaciones ----
-  let verArch = false;
+  // ---- lista de conversaciones (como WhatsApp) ----
+  let verArch = false, FIL = 'todos';
+  const cuantos = c => { if (!noLeido(c)) return 0; const k = (c.n || 0) - ms((c.ln || {})[yo().uid]); return k > 0 ? k : -1; };   // -1 = sin número
+  const ICL = {
+    arch: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="17" height="4.5" rx="1.2"/><path d="M5 8.5V19a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19V8.5M12 11.5v5M9.5 14l2.5 2.5 2.5-2.5"/></svg>',
+    pin: '<svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8.5 3h7l-1.2 6.5 3.7 3.7H6l3.7-3.7z"/><path d="M11.2 13.2h1.6V21l-.8 1.2-.8-1.2z"/></svg>',
+    mute: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 16.5V11a6 6 0 0 1 9.6-4.8M18 11v5.5l1.5 2H8"/><path d="M10 20.5a2 2 0 0 0 4 0M3.5 3.5l17 17"/></svg>',
+    nuevo: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v9a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 4v-4A1.5 1.5 0 0 1 4 15.5z"/><path d="M12 7v6M9 10h6"/></svg>',
+    lupa: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
+  };
   function vChats() {
-    cx.main.innerHTML = `<section class="wrap narrow"><div class="thead"><div><h1>Chat</h1></div>
-      <div class="acc"><a class="btn" href="#perfil=chats" aria-label="Ajustes de chat" title="Ajustes de chat">⚙</a><button class="btn" type="button" id="chn">${ICO.nuevo}Nuevo chat</button>${yo().jefe ? `<button class="btn" type="button" id="chg">${ICO.nuevo}Grupo</button>` : ''}</div></div>
-      <div class="srch" style="margin:0 0 12px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="chq" type="search" placeholder="Buscar chat" aria-label="Buscar chat" autocomplete="off"></div>
-      <div id="chl" class="chl"></div></section>`;
-    $('chn').onclick = elegirPersona;
-    if ($('chg')) $('chg').onclick = () => editorGrupo(null);
+    cx.main.innerHTML = `<section class="wrap narrow chats2"><div class="chtop"><h1 id="chtit">Chat</h1><button class="lk mo" type="button" id="chmn" aria-label="Más opciones">${ICO.mas}</button></div>
+      <label class="chsr">${ICL.lupa}<input id="chq" type="search" placeholder="Buscar" aria-label="Buscar chat" autocomplete="off"></label>
+      <div class="chips scr chf" id="chf" role="radiogroup" aria-label="Filtrar chats"></div>
+      <div id="chl" class="chl2"></div>
+      <button class="fab" type="button" id="chn" aria-label="Nuevo chat" title="Nuevo chat">${ICL.nuevo}</button></section>`;
+    $('chn').onclick = () => yo().jefe ? menuPop($('chn'), [{ i: 'msg', t: 'Nuevo chat', f: elegirPersona }, { i: 'grupo', t: 'Nuevo grupo', f: () => editorGrupo(null) }]) : elegirPersona();
+    $('chmn').onclick = () => menuPop($('chmn'), [
+      yo().jefe && { i: 'grupo', t: 'Nuevo grupo', f: () => editorGrupo(null) },
+      { i: 'leido', t: 'Marcar todo como leído', f: () => Promise.all((CH || []).filter(noLeido).map(c => api.leerChat(c.id))).then(() => toast('Todo leído.')) },
+      { i: 'arch', t: 'Archivados', f: () => { verArch = true; dChats(); } },
+      { i: 'ajustes', t: 'Ajustes de chat', f: () => { location.hash = 'perfil=chats'; } },
+    ].filter(Boolean));
     $('chq').oninput = dChats;
-    $('chl').onclick = e => {
-      const m = e.target.closest('[data-cm]'); if (m) { e.stopPropagation(); menuFila(m.dataset.cm); return; }
-      if (e.target.closest('#charc')) { verArch = !verArch; dChats(); return; }
+    $('chf').onclick = e => { const b = e.target.closest('[data-f]'); if (b) { FIL = b.dataset.f; dChats(); } };
+    const box = $('chl');
+    box.onclick = e => {
+      if (lp.hecho) { lp.hecho = false; return; }
+      const m = e.target.closest('[data-cm]'); if (m) { e.stopPropagation(); menuFila(m.dataset.cm, m); return; }
+      if (e.target.closest('#charc')) { verArch = true; dChats(); return; }
+      if (e.target.closest('#charx')) { verArch = false; dChats(); return; }
+      const av = e.target.closest('[data-av]'); if (av) { verPerfil(av.dataset.av, av); return; }
       const r = e.target.closest('[data-ir]'); if (r) location.hash = 'chat=' + encodeURIComponent(r.dataset.ir);
     };
-    $('chl').oncontextmenu = e => { const r = e.target.closest('[data-ir]'); if (r) { e.preventDefault(); menuFila(r.dataset.ir); } };
+    box.oncontextmenu = e => { const r = e.target.closest('[data-ir]'); if (r) { e.preventDefault(); menuFila(r.dataset.ir, { x: e.clientX, y: e.clientY }); } };
+    // mantener presionado un chat = menú (como WhatsApp)
+    const lp = { t: 0, hecho: false };
+    box.addEventListener('touchstart', e => { const r = e.target.closest('[data-ir]'); if (!r || e.target.closest('[data-av],[data-cm]')) return; const x = e.touches[0].clientX, y = e.touches[0].clientY;
+      clearTimeout(lp.t); lp.t = setTimeout(() => { lp.hecho = true; try { navigator.vibrate && navigator.vibrate(25); } catch (z) {} menuFila(r.dataset.ir, { x, y }); }, 480); }, { passive: true });
+    ['touchmove', 'touchend', 'touchcancel'].forEach(k => box.addEventListener(k, () => clearTimeout(lp.t), { passive: true }));
   }
   function filaChat(c) {
-    const u = c.ult || {}, nl = noLeido(c), quien = c.tipo === 'grupo' && u.de ? (u.de === yo().uid ? 'Tú' : String(u.deNombre || '').split(' ')[0]) + ': ' : (u.de === yo().uid ? 'Tú: ' : '');
-    const vacio = ms(mio(c, 'borrado')) >= ms(u.t);
-    return `<div class="chi${nl ? ' nl' : ''}" data-ir="${esc(c.id)}" role="link" tabindex="0">${avChat(c, 50)}<div class="chm"><div class="chr"><b>${esc(nombreChat(c))}</b><span>${u.t && !vacio ? horaCorta(ms(u.t)) : ''}</span></div>
-      <div class="chr"><small>${esc(vacio ? '' : quien + (u.texto || (c.tipo === 'grupo' ? (c.miembros || []).length + ' miembros' : '')))}</small>${silenciado(c) ? '<i class="chs" title="Silenciado">🔕</i>' : ''}${mio(c, 'fijo') ? '<i class="chs" title="Anclado">📌</i>' : ''}${nl ? '<i class="chd" aria-label="Sin leer"></i>' : ''}</div></div>
+    const me = yo(), u = c.ult || {}, n = cuantos(c), grupo = c.tipo === 'grupo';
+    const vacio = ms(mio(c, 'borrado')) >= ms(u.t), mioUlt = u.de === me.uid && !vacio;
+    const leidoTodos = Math.min(...(c.miembros || []).filter(x => x !== me.uid).map(x => ms((c.leido || {})[x]) || 0));
+    const tk = mioUlt && u.t ? (ms(u.t) <= leidoTodos ? '<i class="tk lei" title="Leído">✓✓</i>' : '<i class="tk" title="Enviado">✓</i>') : '';
+    const quien = grupo && u.de && !mioUlt ? String(u.deNombre || '').split(' ')[0] + ': ' : '';
+    const prev = vacio ? '' : (u.texto || (grupo ? (c.miembros || []).length + ' miembros' : ''));
+    const p = grupo ? null : otroDe(c);
+    return `<div class="chi2${n ? ' nl' : ''}" data-ir="${esc(c.id)}" role="link" tabindex="0">
+      <button type="button" class="cav" data-av="${esc(c.id)}" aria-label="Ver foto de ${esc(nombreChat(c))}">${avChat(c, 54)}${p && enLinea(p) === 'en línea' ? '<i class="onl" aria-label="En línea"></i>' : ''}</button>
+      <div class="chm"><div class="chr"><b>${esc(nombreChat(c))}</b><span class="cht">${u.t && !vacio ? horaCorta(ms(u.t)) : ''}</span></div>
+      <div class="chr"><small>${tk}${esc(quien + prev)}</small><span class="chic">${silenciado(c) ? `<i class="ici" title="Silenciado">${ICL.mute}</i>` : ''}${mio(c, 'fijo') ? `<i class="ici" title="Anclado">${ICL.pin}</i>` : ''}${n ? `<i class="cnb${n < 0 ? ' dot' : ''}" aria-label="Sin leer">${n > 0 ? (n > 99 ? '99+' : n) : ''}</i>` : ''}</span></div></div>
       <button type="button" class="chx" data-cm="${esc(c.id)}" aria-label="Opciones de ${esc(nombreChat(c))}">⋯</button></div>`;
   }
   function dChats() {
@@ -109,27 +140,98 @@ export function crearChat(cx) {
     if (!CH || !DIR) { box.innerHTML = '<div class="cargando"><span class="spin"></span>Cargando…</div>'; return; }
     const q = (($('chq') && $('chq').value) || '').trim().toLowerCase();
     const T = c => ms(c.ult && c.ult.t) || ms(c.creado);
-    const L = [...CH].filter(c => (c.tipo === 'grupo' || c.ult) && (!q || nombreChat(c).toLowerCase().includes(q))).sort((a, b) => (!!mio(b, 'fijo') - !!mio(a, 'fijo')) || T(b) - T(a));
-    const A = L.filter(c => !mio(c, 'archivado')), R = L.filter(c => mio(c, 'archivado'));
-    box.innerHTML = (A.length ? A.map(filaChat).join('') : (R.length ? '' : `<div class="vacio"><b>${q ? 'Ningún chat coincide.' : 'Todavía no tienes conversaciones.'}</b>${q ? '' : 'Toca "Nuevo chat" para escribirle a alguien del equipo.'}</div>`))
-      + (R.length ? `<button type="button" class="charc" id="charc">📦 Archivados · ${R.length}<span>${verArch ? 'Ocultar' : 'Ver'}</span></button>${verArch ? R.map(filaChat).join('') : ''}` : '');
+    const base = [...CH].filter(c => (c.tipo === 'grupo' || c.ult) && (!q || nombreChat(c).toLowerCase().includes(q)));
+    const A = base.filter(c => !mio(c, 'archivado')), R = base.filter(c => mio(c, 'archivado'));
+    const F = { todos: ['Todos', () => true], nl: ['No leídos', noLeido], fav: ['Favoritos', c => !!mio(c, 'favorito')], grupos: ['Grupos', c => c.tipo === 'grupo'], personas: ['Personas', c => c.tipo !== 'grupo'] };
+    $('chf').hidden = verArch;
+    $('chf').innerHTML = Object.entries(F).map(([k, [t, f]]) => { const n = k === 'todos' ? 0 : A.filter(f).length; return `<button type="button" class="chip" data-f="${k}" role="radio" aria-checked="${FIL === k}" aria-pressed="${FIL === k}">${t}${n ? ` <span>${n}</span>` : ''}</button>`; }).join('');
+    $('chtit').textContent = verArch ? 'Archivados' : 'Chat';
+    const orden = L => L.sort((a, b) => (!!mio(b, 'fijo') - !!mio(a, 'fijo')) || T(b) - T(a));
+    if (verArch) {
+      box.innerHTML = `<button type="button" class="chback" id="charx">‹ Regresar a chats</button><p class="nota" style="margin:2px 4px 10px">Los chats archivados no se pierden. Ábrelos o sácalos de aquí desde su menú.</p>`
+        + (R.length ? orden(R).map(filaChat).join('') : '<div class="vacio"><b>No tienes chats archivados.</b></div>');
+      return;
+    }
+    const L = orden(A.filter(F[FIL] ? F[FIL][1] : () => true)), nArch = R.filter(noLeido).length;
+    box.innerHTML = (R.length && FIL === 'todos' && !q ? `<button type="button" class="charc2" id="charc"><span class="iar">${ICL.arch}</span><b>Archivados</b><span class="cna">${nArch || R.length}</span></button>` : '')
+      + (L.length ? L.map(filaChat).join('') : `<div class="vacio"><b>${q ? 'Ningún chat coincide.' : FIL !== 'todos' ? 'No hay chats en este filtro.' : 'Todavía no tienes conversaciones.'}</b>${q || FIL !== 'todos' ? '' : 'Toca el botón de abajo para escribirle a alguien del equipo.'}</div>`);
   }
+  // Foto de perfil en ventanita (como WhatsApp, al tocar la foto en la lista de chats)
+  function verPerfil(cid, a) {
+    const c = chatDe(cid); if (!c) return;
+    const grupo = c.tipo === 'grupo', p = grupo ? null : otroDe(c), foto = p && p.foto;
+    const v = document.createElement('div'); v.className = 'pfv'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-label', 'Foto de ' + nombreChat(c));
+    v.innerHTML = `<div class="pfc"><div class="pfi">${foto ? `<img src="${esc(foto)}" alt="">` : `<div class="pfn">${grupo ? ICO.grupo : esc(nombreChat(c).split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase())}</div>`}<b>${esc(nombreChat(c))}</b></div>
+      <div class="pfa"><button type="button" data-x="m" aria-label="Abrir chat">${ICO.enviar}<span>Mensaje</span></button><button type="button" data-x="i" aria-label="Ver info">${'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>'}<span>Info</span></button></div></div>`;
+    const fuera = () => { v.classList.remove('on'); setTimeout(() => v.remove(), 150); removeEventListener('hashchange', fuera); };
+    v.onclick = e => {
+      const b = e.target.closest('[data-x]');
+      if (b) { fuera(); location.hash = 'chat=' + encodeURIComponent(cid); if (b.dataset.x === 'i') setTimeout(() => abrirInfo(cid), 250); return; }
+      if (e.target.closest('.pfi') && foto) { fuera(); verImagen(foto); return; }
+      if (!e.target.closest('.pfc')) fuera();
+    };
+    v.onkeydown = e => { if (e.key === 'Escape') fuera(); };
+    addEventListener('hashchange', fuera);
+    document.body.appendChild(v); requestAnimationFrame(() => v.classList.add('on')); v.querySelector('button').focus({ preventScroll: true });
+  }
+  function verImagen(src) {
+    const v = document.createElement('div'); v.className = 'visor'; v.setAttribute('role', 'dialog');
+    v.innerHTML = `<img src="${esc(src)}" alt="Foto"><div class="vbar"><button class="btn" type="button">Cerrar</button></div>`;
+    v.onclick = e => { if (e.target === v || e.target.closest('button')) v.remove(); };
+    document.body.appendChild(v);
+  }
+  // Menú desplegable (como WhatsApp): sale junto al botón o donde se tocó; "Más ▸" abre un submenú.
+  // items: [{t, f, dan, sub:[...]}]; a: elemento o {x, y}
+  function menuPop(a, items) {
+    cerrarPop();
+    const bg = document.createElement('div'), m = document.createElement('div');
+    bg.className = 'popbg'; m.className = 'pop'; m.setAttribute('role', 'menu');
+    const pinta = (L, atras) => {
+      m.innerHTML = (atras ? '<button type="button" class="poi pat" role="menuitem" data-k="-1"><span>‹</span>Atrás</button>' : '')
+        + L.map((x, k) => `<button type="button" class="poi${x.dan ? ' dan' : ''}" role="menuitem" data-k="${k}">${x.i && II[x.i] ? `<span class="pic">${iic(x.i)}</span>` : ''}${esc(x.t)}${x.sub ? '<i aria-hidden="true">▸</i>' : ''}</button>`).join('');
+      m.onclick = e => {
+        const b = e.target.closest('[data-k]'); if (!b) return;
+        const k = +b.dataset.k; if (k < 0) { pinta(items, false); return; }
+        const x = L[k]; if (x.sub) { pinta(x.sub, true); return; }
+        cerrarPop(); if (x.f) Promise.resolve().then(x.f).catch(err => toast(err.message));
+      };
+      const f = m.querySelector('.poi'); if (f) f.focus({ preventScroll: true });
+    };
+    pinta(items, false);
+    document.body.append(bg, m);
+    const W = innerWidth, H = innerHeight, w = m.offsetWidth, h = m.offsetHeight;
+    let x, y, arriba = false;
+    if (a && a.getBoundingClientRect) { const r = a.getBoundingClientRect(); x = r.right - w; y = r.top; if (y + h > H - 8) { y = Math.max(8, r.bottom - h); arriba = true; } }
+    else { x = a.x - w + 24; y = a.y; if (y + h > H - 8) { y = Math.max(8, a.y - h); arriba = true; } }
+    m.style.left = Math.max(8, Math.min(x, W - w - 8)) + 'px'; m.style.top = Math.max(8, Math.min(y, H - h - 8)) + 'px';
+    m.style.transformOrigin = (arriba ? 'bottom' : 'top') + ' right';
+    requestAnimationFrame(() => m.classList.add('on'));
+    bg.onclick = cerrarPop; bg.oncontextmenu = e => { e.preventDefault(); cerrarPop(); };
+    m.onkeydown = e => {
+      const B = [...m.querySelectorAll('.poi')], i = B.indexOf(document.activeElement);
+      if (e.key === 'Escape') { e.preventDefault(); cerrarPop(); if (a && a.focus) a.focus(); }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); B[(i + 1) % B.length].focus(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); B[(i - 1 + B.length) % B.length].focus(); }
+    };
+    const esc2 = e => { if (e.key === 'Escape' && POP && POP.m === m) { e.preventDefault(); cerrarPop(); if (a && a.focus) a.focus(); } };
+    document.addEventListener('keydown', esc2);
+    POP = { bg, m, esc2 };
+  }
+  let POP = null;
+  function cerrarPop() { if (!POP) return; document.removeEventListener('keydown', POP.esc2); POP.bg.remove(); POP.m.remove(); POP = null; }
+  addEventListener('hashchange', cerrarPop); addEventListener('resize', cerrarPop);
   // Opciones de un chat (en la lista o en la conversación)
-  function menuFila(cid) {
-    const c = chatDe(cid), d = $('dlg'); if (!c) return;
-    const b = (id, t) => `<button class="btn" type="button" id="${id}" style="width:100%;margin-top:8px">${t}</button>`;
-    d.innerHTML = `<div class="dh"><h2>${esc(nombreChat(c))}</h2></div><div class="db" style="padding-top:0">
-      ${b('fa1', mio(c, 'fijo') ? '📌 Desanclar chat' : '📌 Anclar arriba')}${b('fa2', silenciado(c) ? '🔔 Activar avisos' : '🔕 Silenciar…')}
-      ${b('fa3', noLeido(c) ? '✓ Marcar como leído' : '● Marcar como no leído')}${b('fa4', mio(c, 'archivado') ? '📤 Sacar de archivados' : '📦 Archivar chat')}
-      ${b('fa5', '🧹 Vaciar chat (solo para mí)')}
-      <div class="sep"></div><button class="btn" type="button" id="fax" style="width:100%">Cerrar</button></div>`;
-    d.showModal(); $('fax').onclick = () => d.close();
-    const hecho = (p, t) => { d.close(); Promise.resolve(p).then(() => t && toast(t)).catch(e => toast(e.message)); };
-    $('fa1').onclick = () => hecho(api.ajusteChat(cid, 'fijo', mio(c, 'fijo') ? undefined : true), mio(c, 'fijo') ? 'Chat desanclado.' : 'Chat anclado arriba.');
-    $('fa2').onclick = () => { if (silenciado(c)) hecho(api.silenciarChat(cid, false), 'Avisos activados.'); else { d.close(); elegirSilencio(cid); } };
-    $('fa3').onclick = () => hecho(noLeido(c) ? api.leerChat(cid) : api.ajusteChat(cid, 'nl', true));
-    $('fa4').onclick = () => hecho(api.ajusteChat(cid, 'archivado', mio(c, 'archivado') ? undefined : true), mio(c, 'archivado') ? 'Chat fuera de archivados.' : 'Chat archivado.');
-    $('fa5').onclick = () => { d.close(); vaciar(cid); };
+  function menuFila(cid, a) {
+    const c = chatDe(cid); if (!c) return;
+    const ok = t => () => t && toast(t);
+    menuPop(a, [
+      { i: 'pin', t: mio(c, 'fijo') ? 'Desanclar chat' : 'Anclar chat', f: () => api.ajusteChat(cid, 'fijo', mio(c, 'fijo') ? undefined : true).then(ok(mio(c, 'fijo') ? 'Chat desanclado.' : 'Chat anclado arriba.')) },
+      { i: 'bell', t: silenciado(c) ? 'Activar avisos' : 'Silenciar avisos', f: () => silenciado(c) ? api.silenciarChat(cid, false).then(ok('Avisos activados.')) : elegirSilencio(cid) },
+      { i: 'corazon', t: mio(c, 'favorito') ? 'Quitar de favoritos' : 'Agregar a favoritos', f: () => api.ajusteChat(cid, 'favorito', mio(c, 'favorito') ? undefined : true).then(ok(mio(c, 'favorito') ? 'Quitado de favoritos.' : 'Agregado a favoritos.')) },
+      { i: 'leido', t: noLeido(c) ? 'Marcar como leído' : 'Marcar como no leído', f: () => noLeido(c) ? api.leerChat(cid) : api.ajusteChat(cid, 'nl', true) },
+      { i: 'arch', t: mio(c, 'archivado') ? 'Sacar de archivados' : 'Archivar chat', f: () => api.ajusteChat(cid, 'archivado', mio(c, 'archivado') ? undefined : true).then(ok(mio(c, 'archivado') ? 'Chat fuera de archivados.' : 'Chat archivado.')) },
+      { i: 'vaciar', t: 'Vaciar chat', dan: true, f: () => vaciar(cid) },
+    ]);
   }
   function elegirSilencio(cid) {
     const d = $('dlg'), op = [['8', '8 horas', 8 * 3600e3], ['24', '1 día', 86400e3], ['168', '1 semana', 7 * 86400e3], ['s', 'Siempre', 0]];
@@ -270,14 +372,17 @@ export function crearChat(cx) {
     $('cfo').onclick = () => $('cff').click();
     $('cad').onclick = () => adjuntar(cid);
     $('chmenu').onclick = () => menuChat(cid);
+    $('chh').onclick = () => abrirInfo(cid); $('chh').setAttribute('role', 'button'); $('chh').tabIndex = 0;
+    $('chh').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrirInfo(cid); } };
     const box = $('cmsgs');
     // fotos que ya se borraron (pasan 30 días): se cambia por un aviso
     box.addEventListener('error', e => { const im = e.target; if (!/^(IMG|VIDEO)$/.test(im.tagName)) return; const b = im.closest('.cfoto,.cvid'); if (b) b.outerHTML = '<div class="fvenc">📷 Foto vencida (se borran a los 30 días)</div>'; }, true);
     box.onclick = e => {
       const im = e.target.closest('[data-foto]'); if (im) { verFoto(im.dataset.foto); return; }
       const q = e.target.closest('[data-ir]'); if (q) { irA(q.dataset.ir); return; }
+      const pu = e.target.closest('[data-pu]'); if (pu) { const pp = persona(pu.dataset.pu); menuPop(pu, [{ i: 'msg', t: 'Mandar mensaje a ' + pp.nombre.split(' ')[0], f: async () => { location.hash = 'chat=' + await api.abrirDM(pp.uid); } }, pp.foto && { i: 'media', t: 'Ver foto', f: () => verImagen(pp.foto) }].filter(Boolean)); return; }
       if (e.target.closest('a,video,button')) return;
-      const bm = e.target.closest('.bm'); if (bm) accionesMsg(cid, bm.dataset.mid);
+      const bm = e.target.closest('.bm'); if (bm) accionesMsg(cid, bm.dataset.mid, bm.querySelector('.bb') || bm);
     };
     // deslizar un mensaje hacia la derecha = responder (como WhatsApp)
     let tx = 0, ty = 0, el = null, dx = 0;
@@ -301,6 +406,7 @@ export function crearChat(cx) {
       const fj = c.fijado, fh = fj ? `<span class="cfi">📌</span><div><b>${esc(fj.deNombre || 'Mensaje fijado')}</b><span>${esc(fj.texto || '')}</span></div><button type="button" class="lk mo" id="cfx" aria-label="Quitar mensaje fijado">✕</button>` : '';
       const cf = $('cfij'); if (cf.dataset.h !== fh) { cf.innerHTML = fh; cf.dataset.h = fh; cf.hidden = !fj; }
     }
+    if (INFO === cid) pintaInfo(cid);
     if (!MSG) return;
     const box = $('cmsgs'), abajo = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
     const otros = c ? (c.miembros || []).filter(u => u !== me.uid) : [], leidoTodos = otros.length ? Math.min(...otros.map(u => ms((c.leido || {})[u]) || 0)) : 0;
@@ -329,29 +435,26 @@ export function crearChat(cx) {
       const meta = `${favs.has(m.id) ? '⭐ ' : ''}${m.editado && !m.borrado ? 'Editado · ' : ''}${new Date(t).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' })}${tick}`;
       const esp = Math.round(meta.replace(/<[^>]+>/g, '').length * 6.4 + (tick ? 16 : 0) + 14);
       cuerpo = cuerpo.replace('@ESP@', esp);
-      html += `<div class="bm${propio ? ' yo' : ''}" data-mid="${esc(m.id)}">${nom ? `<div class="bn2">${esc(m.deNombre || persona(m.de).nombre)}</div>` : ''}<div class="bb${solo ? ' med' : ''}">${cuerpo}<span class="bt2">${meta}</span></div><i class="rsw" aria-hidden="true">↩</i></div>`;
+      html += `<div class="bm${propio ? ' yo' : ''}" data-mid="${esc(m.id)}">${nom ? `<button type="button" class="bn2" data-pu="${esc(m.de)}">${esc(m.deNombre || persona(m.de).nombre)}</button>` : ''}<div class="bb${solo ? ' med' : ''}">${cuerpo}<span class="bt2">${meta}</span></div><i class="rsw" aria-hidden="true">↩</i></div>`;
     }
     if (box.dataset.h !== html) { box.innerHTML = html || `<div class="vacio chv"><b>${BUS ? 'Ningún mensaje coincide.' : 'Escribe el primer mensaje.'}</b></div>`; box.dataset.h = html; if (abajo || !vistoHasta) box.scrollTop = box.scrollHeight; }
     if (c && noLeido(c) && !document.hidden) api.leerChat(cid);
     vistoHasta = MSG.length;
   }
-  function accionesMsg(cid, mid) {
+  function accionesMsg(cid, mid, a) {
     const m = (MSG || []).find(x => x.id === mid), c = chatDe(cid); if (!m || !c) return;
-    const d = $('dlg'), propio = m.de === yo().uid, fav = (mio(c, 'fav') || []).includes(mid), edita = propio && m.texto && !m.borrado && Date.now() - ms(m.t) < 15 * 60000;
-    const b = (id, t, cl = '') => `<button class="btn ${cl}" type="button" id="${id}" style="width:100%;margin-top:8px">${t}</button>`;
-    d.innerHTML = `<div class="dh"><h2>Mensaje</h2><p class="sub">${esc((m.borrado ? 'Mensaje eliminado' : previa(m)).slice(0, 80))}</p></div><div class="db" style="padding-top:0">
-      ${m.borrado ? '' : b('mar', '↩ Responder') + (m.texto ? b('mac', '📋 Copiar texto') : '') + b('maf', fav ? '☆ Quitar de destacados' : '⭐ Destacar') + b('map', c.fijado && c.fijado.id === mid ? '📌 Dejar de fijar' : '📌 Fijar en el chat') + (edita ? b('mae', '✏️ Editar') : '')}
-      ${b('mam', '🗑️ Borrar para mí')}${propio && !m.borrado ? b('mat', '🗑️ Borrar para todos', 'dan') : ''}
-      <div class="sep"></div><button class="btn" type="button" id="max" style="width:100%">Cerrar</button></div>`;
-    d.showModal(); $('max').onclick = () => d.close();
-    const hecho = (p, t) => { d.close(); Promise.resolve(p).then(() => t && toast(t)).catch(e => toast(e.message)); };
-    if ($('mar')) $('mar').onclick = () => { d.close(); responder(m); };
-    if ($('mac')) $('mac').onclick = async () => { d.close(); try { await navigator.clipboard.writeText(m.texto); toast('Copiado.'); } catch (e) { toast('No se pudo copiar.'); } };
-    if ($('maf')) $('maf').onclick = () => hecho(api.listaChat(cid, 'fav', mid, !fav), fav ? 'Quitado de destacados.' : 'Mensaje destacado ⭐');
-    if ($('map')) $('map').onclick = () => hecho(api.fijarMsg(cid, c.fijado && c.fijado.id === mid ? null : { id: mid, texto: previa(m).slice(0, 120), deNombre: m.deNombre || persona(m.de).nombre }), 'Listo.');
-    if ($('mae')) $('mae').onclick = () => { d.close(); editar(cid, m); };
-    $('mam').onclick = () => hecho(api.listaChat(cid, 'oc', mid, true), 'Mensaje borrado para ti.');
-    if ($('mat')) $('mat').onclick = () => hecho(api.borrarParaTodos(cid, mid), 'Mensaje borrado para todos.');
+    const propio = m.de === yo().uid, fav = (mio(c, 'fav') || []).includes(mid), fijo = c.fijado && c.fijado.id === mid;
+    const edita = propio && m.texto && !m.borrado && Date.now() - ms(m.t) < 15 * 60000;
+    const L = m.borrado ? [] : [
+      { i: 'resp', t: 'Responder', f: () => responder(m) },
+      m.texto && { i: 'copiar', t: 'Copiar', f: async () => { try { await navigator.clipboard.writeText(m.texto); toast('Copiado.'); } catch (e) { toast('No se pudo copiar.'); } } },
+      { i: 'star', t: fav ? 'Quitar de destacados' : 'Destacar', f: () => api.listaChat(cid, 'fav', mid, !fav).then(() => toast(fav ? 'Quitado de destacados.' : 'Mensaje destacado ⭐')) },
+      { i: 'pin', t: fijo ? 'Dejar de fijar' : 'Fijar en el chat', f: () => api.fijarMsg(cid, fijo ? null : { id: mid, texto: previa(m).slice(0, 120), deNombre: m.deNombre || persona(m.de).nombre }) },
+      edita && { i: 'lapiz', t: 'Editar', f: () => editar(cid, m) },
+    ];
+    L.push({ i: 'borrar', t: 'Borrar para mí', dan: true, f: () => api.listaChat(cid, 'oc', mid, true).then(() => toast('Mensaje borrado para ti.')) });
+    if (propio && !m.borrado) L.push({ i: 'borrar', t: 'Borrar para todos', dan: true, f: () => api.borrarParaTodos(cid, mid).then(() => toast('Mensaje borrado para todos.')) });
+    menuPop(a, L.filter(Boolean));
   }
   function editar(cid, m) {
     const d = $('dlg');
@@ -362,29 +465,127 @@ export function crearChat(cx) {
     $('edf').onsubmit = async e => { e.preventDefault(); const t = $('edt').value.trim(); if (!t) { $('ede').textContent = 'El mensaje no puede quedar vacío.'; return; }
       try { await api.editarMsg(cid, m.id, t); d.close(); } catch (err) { $('ede').textContent = err.message; } };
   }
-  function alSalirConv() { if (paraMsgs) { paraMsgs(); paraMsgs = null; } cidAbierto = ''; RESP = null; document.body.classList.remove('enconv'); }
+  function alSalirConv() { cerrarInfo(true); cerrarPop(); if (paraMsgs) { paraMsgs(); paraMsgs = null; } cidAbierto = ''; RESP = null; document.body.classList.remove('enconv'); }
+  // Info del chat (como WhatsApp): se abre tocando el nombre arriba. Foto grande, multimedia y ajustes en renglones.
+  const II = {
+    star: '<path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/>',
+    bell: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2H4.5z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
+    nota: '<path d="M9 18V5.5l11-2V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
+    fondo: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.8"/><path d="m4 17.5 5-4.5 4 3.5 3-2.5 4.5 4"/>',
+    pin: '<path d="M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5z"/><path d="M12 13v7.5"/>',
+    arch: '<rect x="3.5" y="4" width="17" height="4.5" rx="1.2"/><path d="M5 8.5V19a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19V8.5M10 12.5h4"/>',
+    grupo: '<circle cx="9" cy="8" r="3.4"/><path d="M2.8 19.5c0-3.4 2.8-6 6.2-6s6.2 2.6 6.2 6"/><circle cx="17.3" cy="9" r="2.5"/><path d="M16.4 13.6c2.8.2 4.8 2.5 4.8 5.6"/>',
+    vaciar: '<circle cx="12" cy="12" r="8.5"/><path d="M8 12h8"/>',
+    msg: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v9a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 4v-4A1.5 1.5 0 0 1 4 15.5z"/>',
+    mute: '<path d="M6 16.5V11a6 6 0 0 1 9.6-4.8M18 11v5.5l1.5 2H8"/><path d="M10 20.5a2 2 0 0 0 4 0M3.5 3.5l17 17"/>',
+    lupa: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+    media: '<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><circle cx="9" cy="9" r="1.8"/><path d="m4 17 5-5 4 4 2.5-2.5L20 18"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
+    resp: '<path d="M9.5 6 4 11.5 9.5 17"/><path d="M4.5 11.5H14a6 6 0 0 1 6 6V19"/>',
+    copiar: '<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
+    lapiz: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
+    borrar: '<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/>',
+    corazon: '<path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/>',
+    leido: '<path d="m3 12.5 4 4L15 8.5M11 16.5 19 8.5"/>',
+    mas2: '<circle cx="12" cy="12" r="9"/><path d="M8 12h.01M12 12h.01M16 12h.01"/>',
+    ajustes: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.4M12 18.8v2.4M21.2 12h-2.4M5.2 12H2.8M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7M18.5 18.5l-1.7-1.7M7.2 7.2 5.5 5.5"/>',
+  };
+  const iic = k => `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${II[k]}</svg>`;
+  let INFO = '', INFOG = false;
+  function abrirInfo(cid) {
+    if (INFO) return; INFO = cid; INFOG = false;
+    const v = document.createElement('section'); v.className = 'cinfo'; v.id = 'cinfo'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-label', 'Info del chat');
+    document.body.appendChild(v);
+    try { history.pushState({ cinfo: 1 }, ''); } catch (e) {}
+    pintaInfo(cid);
+    requestAnimationFrame(() => v.classList.add('on'));
+  }
+  function cerrarInfo(desdeAtras) {
+    if (!INFO) return; INFO = ''; const v = $('cinfo'); if (v) v.remove();
+    if (!desdeAtras) { try { if (history.state && history.state.cinfo) history.back(); } catch (e) {} }
+  }
+  addEventListener('popstate', () => { if (INFO) cerrarInfo(true); });
+  function pintaInfo(cid) {
+    const v = $('cinfo'), c = chatDe(cid); if (!v || INFO !== cid) return;
+    if (!c) { cerrarInfo(); return; }
+    const me = yo(), grupo = c.tipo === 'grupo', o = grupo ? null : otroDe(c);
+    const L = visibles(c).filter(m => !m.borrado), med = L.filter(m => m.foto || m.video || m.archivo || m.lista || /https?:\/\//.test(m.texto || ''));
+    const fotos = L.filter(m => m.foto).slice(-8).reverse(), nfav = (mio(c, 'fav') || []).length, h = hastaSil(c);
+    const silTxt = !silenciado(c) ? 'Desactivado' : h ? 'Hasta ' + new Date(h).toLocaleString('es-MX', { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : 'Siempre';
+    const sn = pref('sonido:' + cid), sonTxt = sn ? (SONIDOS.find(x => x[0] === sn) || [, 'Personalizado'])[1] : 'Igual que los demás';
+    const fila = (id, ic, t, sub, der = '', cl = '') => `<button type="button" class="irow${cl}" id="${id}"><span class="iic">${iic(ic)}</span><span class="itx"><b>${t}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${der}</button>`;
+    const sw = on => `<span class="isw${on ? ' on' : ''}" aria-hidden="true"><i></i></span>`;
+    const sub = grupo ? `Grupo · ${(c.miembros || []).length} miembros` : (enLinea(o) || o.puesto || (o.jefe ? 'Encargado' : ''));
+    const fotoG = !grupo && o.foto, big = INFOG && fotoG;
+    const act = (id, ic, t) => `<button type="button" class="iac" id="${id}"><span>${iic(ic)}</span>${t}</button>`;
+    v.innerHTML = `<header class="ih${big ? ' sobre' : ''}"><button type="button" class="lk mo" id="ix" aria-label="Regresar">${ICO.atras}</button><button type="button" class="lk mo" id="ixm" aria-label="Más opciones">${ICO.mas}</button></header>
+      <div class="itop${big ? ' big' : ''}">${big ? `<img class="ihero" src="${esc(o.foto)}" alt="" id="iav">` : `<button type="button" class="iavb" id="iav" aria-label="${fotoG ? 'Ver foto en grande' : 'Foto'}">${avChat(c, 120)}</button>`}
+        <div class="inm"><h2>${esc(nombreChat(c))}</h2>${sub ? `<p>${esc(sub)}</p>` : ''}</div>
+        <div class="iacts">${act('ia1', 'msg', 'Mensaje')}${act('ia2', silenciado(c) ? 'bell' : 'mute', silenciado(c) ? 'Activar' : 'Silenciar')}${act('ia3', 'lupa', 'Buscar')}${act('ia4', 'media', 'Multimedia')}</div></div>
+      <div class="isec"><button type="button" class="imed" id="imed"><span>Fotos, videos y archivos</span><b>${med.length || ''}<i aria-hidden="true">›</i></b></button>
+        ${fotos.length ? `<div class="istrip">${fotos.map(m => `<button type="button" data-foto="${esc(m.foto.id)}"><img src="${esc(api.urlFoto(m.foto.id))}" alt="Foto" loading="lazy"></button>`).join('')}</div>` : ''}</div>
+      <div class="isec">
+        ${fila('i1', 'star', 'Mensajes destacados', '', nfav ? `<span class="ival">${nfav}</span>` : '')}
+        ${fila('i2', 'bell', 'Silenciar avisos', silTxt)}
+        ${fila('i3', 'nota', 'Sonido de este chat', sonTxt)}
+        ${fila('i4', 'fondo', 'Fondo del chat', 'Para todos tus chats en este celular')}
+      </div>
+      <div class="isec">
+        ${fila('i5', 'pin', 'Anclar chat', 'Aparece hasta arriba de tus chats', sw(!!mio(c, 'fijo')))}
+        ${fila('i6', 'arch', 'Archivar chat', 'Se guarda en Archivados', sw(!!mio(c, 'archivado')))}
+        ${fila('i9', 'star', 'Agregar a favoritos', 'Sale en el filtro Favoritos', sw(!!mio(c, 'favorito')))}
+      </div>
+      ${grupo ? `<div class="isec"><div class="iq">${(c.miembros || []).length} miembros</div>
+        ${me.jefe ? fila('i7', 'grupo', 'Editar grupo y miembros', '') : ''}
+        ${(c.miembros || []).map(persona).sort((a, b) => (a.uid === me.uid) - (b.uid === me.uid) || a.nombre.localeCompare(b.nombre)).map(p => `<div class="imem">${avatar(p, 40)}<span><b>${esc(p.uid === me.uid ? 'Tú' : p.nombre)}</b><small>${esc(p.puesto || (p.jefe ? 'Encargado' : ''))}</small></span></div>`).join('')}</div>` : ''}
+      <div class="isec">${fila('i8', 'vaciar', 'Vaciar chat', '', '', ' dan')}</div>`;
+    $('ix').onclick = () => cerrarInfo();
+    $('iav').onclick = () => { if (!fotoG) return; if (big) verImagen(o.foto); else { INFOG = true; pintaInfo(cid); } };
+    $('ia1').onclick = () => cerrarInfo();
+    $('ia2').onclick = () => silenciado(c) ? api.silenciarChat(cid, false).then(() => toast('Avisos activados.')).catch(e => toast(e.message)) : elegirSilencio(cid);
+    $('ia3').onclick = () => { cerrarInfo(); setTimeout(() => { $('cbus').hidden = false; $('cbq').focus(); }, 60); };
+    $('ia4').onclick = () => multimedia(cid);
+    $('ixm').onclick = () => menuPop($('ixm'), [
+      { i: 'pin', t: mio(c, 'fijo') ? 'Desanclar chat' : 'Anclar chat', f: () => api.ajusteChat(cid, 'fijo', mio(c, 'fijo') ? undefined : true) },
+      { i: 'corazon', t: mio(c, 'favorito') ? 'Quitar de favoritos' : 'Agregar a favoritos', f: () => api.ajusteChat(cid, 'favorito', mio(c, 'favorito') ? undefined : true) },
+      { i: 'arch', t: mio(c, 'archivado') ? 'Sacar de archivados' : 'Archivar chat', f: () => api.ajusteChat(cid, 'archivado', mio(c, 'archivado') ? undefined : true) },
+      { i: 'nota', t: 'Sonido de este chat', f: () => sonidoChat(cid) },
+      { i: 'fondo', t: 'Fondo del chat', f: elegirFondo },
+      grupo && me.jefe && { i: 'grupo', t: 'Editar grupo y miembros', f: () => editorGrupo(c) },
+      { i: 'vaciar', t: 'Vaciar chat', dan: true, f: () => vaciar(cid) },
+    ].filter(Boolean));
+    // al deslizar hacia arriba, la foto grande vuelve a ser chica (como Telegram)
+    v.onscroll = () => { if (INFOG && v.scrollTop > 140) { INFOG = false; const y = v.scrollTop; pintaInfo(cid); v.scrollTop = Math.max(0, y - 200); } };
+    $('imed').onclick = () => multimedia(cid);
+    v.querySelectorAll('[data-foto]').forEach(b => b.onclick = () => verFoto(b.dataset.foto));
+    $('i1').onclick = () => destacados(cid);
+    $('i2').onclick = () => silenciado(c) ? api.silenciarChat(cid, false).then(() => toast('Avisos activados.')).catch(e => toast(e.message)) : elegirSilencio(cid);
+    $('i3').onclick = () => sonidoChat(cid);
+    $('i4').onclick = elegirFondo;
+    $('i5').onclick = () => api.ajusteChat(cid, 'fijo', mio(c, 'fijo') ? undefined : true).catch(e => toast(e.message));
+    $('i6').onclick = () => api.ajusteChat(cid, 'archivado', mio(c, 'archivado') ? undefined : true).catch(e => toast(e.message));
+    $('i9').onclick = () => api.ajusteChat(cid, 'favorito', mio(c, 'favorito') ? undefined : true).catch(e => toast(e.message));
+    if ($('i7')) $('i7').onclick = () => editorGrupo(c);
+    $('i8').onclick = () => vaciar(cid);
+  }
   function menuChat(cid) {
-    const c = chatDe(cid), me = yo(), d = $('dlg'); if (!c) return;
-    const b = (id, t, cl = '') => `<button class="btn ${cl}" type="button" id="${id}" style="width:100%;margin-top:8px">${t}</button>`;
-    const h = hastaSil(c);
-    d.innerHTML = `<div class="dh"><h2>${esc(nombreChat(c))}</h2>${silenciado(c) ? `<p class="sub">🔕 Silenciado${h ? ' hasta ' + new Date(h).toLocaleString('es-MX', { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : ''}</p>` : ''}</div><div class="db" style="padding-top:0">
-      ${b('m1', '🔍 Buscar en el chat')}${b('m2', '⭐ Mensajes destacados')}${b('m3', '🖼️ Fotos, videos y archivos')}
-      ${b('m4', silenciado(c) ? '🔔 Activar avisos' : '🔕 Silenciar…')}${b('m5', '🎵 Sonido de este chat')}${b('m6', '🎨 Fondo del chat')}
-      ${b('m7', mio(c, 'fijo') ? '📌 Desanclar chat' : '📌 Anclar chat arriba')}${b('m8', mio(c, 'archivado') ? '📤 Sacar de archivados' : '📦 Archivar chat')}
-      ${c.tipo === 'grupo' && me.jefe ? b('m9', '👥 Editar grupo y miembros') : ''}${b('m10', '🧹 Vaciar chat (solo para mí)', 'dan')}
-      <div class="sep"></div><button class="btn" type="button" id="mcer" style="width:100%">Cerrar</button></div>`;
-    d.showModal(); $('mcer').onclick = () => d.close();
-    const cierra = f => () => { d.close(); f(); };
-    $('m1').onclick = cierra(() => { $('cbus').hidden = false; $('cbq').focus(); });
-    $('m2').onclick = cierra(() => destacados(cid));
-    $('m3').onclick = cierra(() => multimedia(cid));
-    $('m4').onclick = cierra(() => { if (silenciado(c)) api.silenciarChat(cid, false).then(() => toast('Avisos activados.')).catch(e => toast(e.message)); else elegirSilencio(cid); });
-    $('m5').onclick = cierra(() => sonidoChat(cid));
-    $('m6').onclick = cierra(elegirFondo);
-    $('m7').onclick = cierra(() => api.ajusteChat(cid, 'fijo', mio(c, 'fijo') ? undefined : true).catch(e => toast(e.message)));
-    $('m8').onclick = cierra(() => api.ajusteChat(cid, 'archivado', mio(c, 'archivado') ? undefined : true).then(() => toast(mio(c, 'archivado') ? 'Chat fuera de archivados.' : 'Chat archivado.')).catch(e => toast(e.message)));
-    if ($('m9')) $('m9').onclick = cierra(() => editorGrupo(c));
-    $('m10').onclick = cierra(() => vaciar(cid));
+    const c = chatDe(cid), me = yo(); if (!c) return;
+    const mas = [
+      { i: 'nota', t: 'Sonido de este chat', f: () => sonidoChat(cid) },
+      { i: 'pin', t: mio(c, 'fijo') ? 'Desanclar chat' : 'Anclar chat', f: () => api.ajusteChat(cid, 'fijo', mio(c, 'fijo') ? undefined : true).then(() => toast(mio(c, 'fijo') ? 'Chat desanclado.' : 'Chat anclado arriba.')) },
+      { i: 'arch', t: mio(c, 'archivado') ? 'Sacar de archivados' : 'Archivar chat', f: () => api.ajusteChat(cid, 'archivado', mio(c, 'archivado') ? undefined : true).then(() => toast(mio(c, 'archivado') ? 'Chat fuera de archivados.' : 'Chat archivado.')) },
+      c.tipo === 'grupo' && me.jefe && { i: 'grupo', t: 'Editar grupo y miembros', f: () => editorGrupo(c) },
+      { i: 'vaciar', t: 'Vaciar chat', dan: true, f: () => vaciar(cid) },
+    ].filter(Boolean);
+    menuPop($('chmenu'), [
+      { i: 'info', t: c.tipo === 'grupo' ? 'Info del grupo' : 'Ver contacto', f: () => abrirInfo(cid) },
+      { i: 'lupa', t: 'Buscar', f: () => { $('cbus').hidden = false; $('cbq').focus(); } },
+      { i: 'media', t: 'Fotos, videos y archivos', f: () => multimedia(cid) },
+      { i: 'star', t: 'Mensajes destacados', f: () => destacados(cid) },
+      { i: 'bell', t: silenciado(c) ? 'Activar avisos' : 'Silenciar avisos', f: () => silenciado(c) ? api.silenciarChat(cid, false).then(() => toast('Avisos activados.')) : elegirSilencio(cid) },
+      { i: 'fondo', t: 'Fondo del chat', f: elegirFondo },
+      { i: 'mas2', t: 'Más', sub: mas },
+    ]);
   }
   function sonidoChat(cid) {
     const d = $('dlg'), act = pref('sonido:' + cid);
@@ -392,7 +593,7 @@ export function crearChat(cx) {
       <div class="sons"><button type="button" class="son" data-v="" aria-pressed="${!act}">Igual que los demás chats</button>${SONIDOS.map(([k, n]) => `<button type="button" class="son" data-v="${k}" aria-pressed="${act === k}">${n}</button>`).join('')}</div>
       <div class="sep"></div><button class="btn" type="button" id="snx" style="width:100%">Listo</button></div>`;
     d.showModal(); $('snx').onclick = () => d.close();
-    d.querySelector('.sons').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; setPref('sonido:' + cid, b.dataset.v); tono(b.dataset.v || pref('sonido', 'clasico')); d.querySelectorAll('.son').forEach(x => x.setAttribute('aria-pressed', x === b)); };
+    d.querySelector('.sons').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; setPref('sonido:' + cid, b.dataset.v); pintaInfo(cid); tono(b.dataset.v || pref('sonido', 'clasico')); d.querySelectorAll('.son').forEach(x => x.setAttribute('aria-pressed', x === b)); };
   }
   async function destacados(cid) {
     const c = chatDe(cid), ids = mio(c, 'fav') || [], d = $('dlg');
