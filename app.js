@@ -99,7 +99,13 @@ api.onAuth(me => {
       stop.push(api.watchMisListas((v, e) => { if (v) { LISTAS = v; revisarNuevas(); } else ERR = e; pintar(); }));
       stop.push(api.watchMisTerminadas((v, e) => { if (v) MIST = v; else ERR = e; pintar(); }));
     }
-    if (me.jefe || me.activo) chat.alEntrar(stop, pintar);
+    if (me.jefe || me.activo) {
+      chat.alEntrar(stop, pintar);
+      // "en línea" en el chat: se avisa cada 90 s mientras la app está abierta
+      const lat = () => { if (!document.hidden) api.latido(); };
+      lat(); const iv = setInterval(lat, 90000); document.addEventListener('visibilitychange', lat);
+      stop.push(() => { clearInterval(iv); document.removeEventListener('visibilitychange', lat); });
+    }
   }
   pintar();
 });
