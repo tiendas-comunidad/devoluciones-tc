@@ -49,8 +49,8 @@ export function onAuth(cb) {
   const run = async () => {
     await base();
     const id = ssGet('tcdemo:uid');
-    if (id && DB.jefes[id]) ME = { uid: id, usuario: DB.jefes[id].usuario, nombre: DB.jefes[id].nombre, puesto: DB.jefes[id].puesto || '', nombres: DB.jefes[id].nombres || '', apellidos: DB.jefes[id].apellidos || '', nomina: DB.jefes[id].nomina || '', delegado: !!DB.jefes[id].delegado, jefe: true, activo: true, color: DB.jefes[id].color || '', foto: DB.jefes[id].foto || '' };
-    else if (id && DB.usuarios[id]) ME = { uid: id, usuario: DB.usuarios[id].usuario, nombre: DB.usuarios[id].nombre, puesto: DB.usuarios[id].puesto || '', nomina: DB.usuarios[id].nomina || '', jefe: false, activo: DB.usuarios[id].activo, color: DB.usuarios[id].color || '', foto: DB.usuarios[id].foto || '' };
+    if (id && DB.jefes[id]) ME = { uid: id, usuario: DB.jefes[id].usuario, nombre: DB.jefes[id].nombre, puesto: DB.jefes[id].puesto || '', nombres: DB.jefes[id].nombres || '', apellidos: DB.jefes[id].apellidos || '', nomina: DB.jefes[id].nomina || '', delegado: !!DB.jefes[id].delegado, jefe: true, activo: true, color: DB.jefes[id].color || '', foto: DB.jefes[id].foto || '', apodo: DB.jefes[id].apodo || '' };
+    else if (id && DB.usuarios[id]) ME = { uid: id, usuario: DB.usuarios[id].usuario, nombre: DB.usuarios[id].nombre, puesto: DB.usuarios[id].puesto || '', nomina: DB.usuarios[id].nomina || '', jefe: false, activo: DB.usuarios[id].activo, color: DB.usuarios[id].color || '', foto: DB.usuarios[id].foto || '', apodo: DB.usuarios[id].apodo || '' };
     else ME = null;
     cb(ME);
   };
@@ -69,7 +69,7 @@ export async function login(usuario, clave) {
 export async function logout() { ssSet('tcdemo:uid', null); dispatchEvent(new Event('tcdemo-auth')); }
 export async function guardarPerfil(cambios) {
   await base(); await espera();
-  const x = {}; if ('color' in cambios) x.color = cambios.color || ''; if ('foto' in cambios) x.foto = cambios.foto || ''; if (ME.jefe) for (const k of ['puesto', 'nombres', 'apellidos', 'nomina']) if (k in cambios) x[k] = String(cambios[k] || '').trim(); if (ME.jefe && ('nombres' in x || 'apellidos' in x)) x.nombre = ((x.nombres ?? ME.nombres ?? '') + ' ' + (x.apellidos ?? ME.apellidos ?? '')).trim() || ME.nombre; if (ME.delegado && DB.usuarios[ME.uid]) { const y = { ...x }; delete y.color; Object.assign(DB.usuarios[ME.uid], y); }
+  const x = {}; if ('color' in cambios) x.color = cambios.color || ''; if ('foto' in cambios) x.foto = cambios.foto || ''; if ('apodo' in cambios) x.apodo = String(cambios.apodo || '').trim().slice(0, 30); if (ME.jefe) for (const k of ['puesto', 'nombres', 'apellidos', 'nomina']) if (k in cambios) x[k] = String(cambios[k] || '').trim(); if (ME.jefe && ('nombres' in x || 'apellidos' in x)) x.nombre = ((x.nombres ?? ME.nombres ?? '') + ' ' + (x.apellidos ?? ME.apellidos ?? '')).trim() || ME.nombre; if (ME.delegado && DB.usuarios[ME.uid]) { const y = { ...x }; delete y.color; Object.assign(DB.usuarios[ME.uid], y); }
   Object.assign(DB.jefes[ME.uid] || DB.usuarios[ME.uid], x); Object.assign(ME, x); guardar();
 }
 export async function fotoUsuario(uid, foto) { await base(); await espera(); DB.usuarios[uid].foto = foto || ''; guardar(); }
@@ -106,6 +106,11 @@ const BASES = {};
 export async function guardarBase(nombre, obj, meta) { await espera(200); BASES[nombre] = { obj: JSON.parse(JSON.stringify(obj)), meta: { ...(meta || {}), v: Date.now(), fecha: new Date().toLocaleString('es-MX'), por: ME.nombre } }; }
 export async function infoBase(nombre) { return BASES[nombre] ? BASES[nombre].meta : null; }
 export async function leerBase(nombre) { return BASES[nombre] ? BASES[nombre].obj : null; }
+// Fotos en la nube (modo de prueba: en memoria)
+const FOTOSN = {};
+export async function infoFotosNube() { const n = Object.keys(FOTOSN).length; return n ? { n, fecha: new Date().toLocaleString('es-MX'), por: ME.nombre } : null; }
+export async function subirFotosNube(lista, avance) { let k = 0; const nuevos = lista.filter(x => x.id && x.b && !FOTOSN[x.id]); nuevos.forEach(x => { FOTOSN[x.id] = x.b; }); if (avance) avance(nuevos.length, nuevos.length); return { subidas: nuevos.length, ya: lista.length - nuevos.length, total: Object.keys(FOTOSN).length }; }
+export async function fotosArt(ids) { const o = {}; ids.forEach(i => { if (FOTOSN[i]) o[i] = FOTOSN[i]; }); return o; }
 // Inventario (modo de prueba: en este navegador)
 export async function guardarInventario(x) { await base(); await espera(300); DB.inventario = { fecha: x.fecha || '', n: x.n, txt: x.txt, por: ME.nombre }; guardar(); }
 export async function infoInventario() { await base(); return DB.inventario ? { fecha: DB.inventario.fecha, n: DB.inventario.n, por: DB.inventario.por } : null; }
@@ -123,7 +128,7 @@ export async function estadoOlvide(id, tok) { await base(); const s = sols()[id]
 export async function cambiarOlvide(id, tok, clave) { await base(); await espera(300); const s = sols()[id]; if (!s || s.tok !== tok || s.estado !== 'aprobada') throw new Error('No se pudo cambiar la contraseña.'); DB.usuarios[s.uid].clave = clave; s.estado = 'usada'; guardar(); return { ok: true, usuario: s.usuario }; }
 export async function solicitudes() { await base(); return Object.entries(sols()).filter(([, s]) => s.estado === 'pendiente' && Date.now() - s.creado < 30 * 60000).map(([id, s]) => ({ id, nombre: s.nombre, usuario: s.usuario, creado: s.creado })); }
 export async function responderSol(id, si) { await base(); const s = sols()[id]; if (!s || s.estado !== 'pendiente') throw new Error('Esa solicitud ya no está pendiente.'); s.estado = si ? 'aprobada' : 'rechazada'; s.por = ME.nombre; guardar(); }
-export async function cambiarUsuario(id, usuario) { await base(); await espera(300); const u = String(usuario).trim().toLowerCase(); if ([...Object.values(DB.usuarios), ...Object.values(DB.jefes)].some(x => x.usuario === u)) throw new Error('Ese usuario ya lo tiene otra persona.'); DB.usuarios[id].usuario = u; if (DB.jefes[id]) DB.jefes[id].usuario = u; guardar(); }
+export async function cambiarUsuario(id, usuario) { await base(); await espera(300); const u = String(usuario).trim().toLowerCase(); if ([...Object.values(DB.usuarios), ...Object.values(DB.jefes)].some(x => x.usuario === u)) throw new Error('Ese usuario ya lo tiene otra persona.'); if (DB.usuarios[id]) DB.usuarios[id].usuario = u; if (ME && ME.uid === id) ME.usuario = u; if (DB.jefes[id]) DB.jefes[id].usuario = u; guardar(); }
 export async function restablecerClave(id, clave) { await base(); await espera(400); DB.usuarios[id].clave = clave; guardar(); }
 export async function editarUsuario(id, { nombres, apellidos, puesto, nomina }) { await base(); await espera(); Object.assign(DB.usuarios[id], { nombres: nombres.trim(), apellidos: apellidos.trim(), puesto: (puesto || '').trim(), nomina: String(nomina || '').trim(), nombre: (nombres.trim() + ' ' + apellidos.trim()).trim() }); guardar(); }
 export async function activarUsuario(id, activo) { await base(); DB.usuarios[id].activo = activo; guardar(); }
