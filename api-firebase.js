@@ -39,7 +39,7 @@ export function onAuth(cb) {
     let q = null;
     try {
       const j = await getDoc(doc(db, 'jefes', u.uid));
-      if (j.exists()) q = { jefe: true, delegado: !!j.data().delegado, nomina: j.data().nomina || '', nombre: j.data().nombre || usuario, puesto: j.data().puesto || '', activo: true, color: j.data().color || '', foto: j.data().foto || '' };
+      if (j.exists()) q = { jefe: true, delegado: !!j.data().delegado, nomina: j.data().nomina || '', nombres: j.data().nombres || '', apellidos: j.data().apellidos || '', nombre: j.data().nombre || usuario, puesto: j.data().puesto || '', activo: true, color: j.data().color || '', foto: j.data().foto || '' };
       else {
         const s = await getDoc(doc(db, 'usuarios', u.uid));
         q = s.exists() ? { jefe: false, nomina: s.data().nomina || '', nombre: s.data().nombre || usuario, puesto: s.data().puesto || '', activo: s.data().activo !== false, color: s.data().color || '', foto: s.data().foto || '' } : { jefe: false, nombre: usuario, activo: false };
@@ -56,10 +56,16 @@ export const logout = () => signOut(auth);
 // Mi perfil: color y foto ({color} y/o {foto}; foto '' la quita).
 export async function guardarPerfil(cambios) {
   const x = {}; if ('color' in cambios) x.color = cambios.color || ''; if ('foto' in cambios) x.foto = cambios.foto || '';
-  if ('puesto' in cambios && ME.jefe) x.puesto = String(cambios.puesto || '').trim().slice(0, 60);
-  try { await updateDoc(doc(db, ME.jefe ? 'jefes' : 'usuarios', ME.uid), x); } catch (e) { falla(e); }
+  if (ME.jefe) for (const k of ['puesto', 'nombres', 'apellidos', 'nomina']) if (k in cambios) x[k] = String(cambios[k] || '').trim().slice(0, 60);
+  if (ME.jefe && ('nombres' in x || 'apellidos' in x)) x.nombre = ((x.nombres ?? ME.nombres ?? '') + ' ' + (x.apellidos ?? ME.apellidos ?? '')).trim().slice(0, 120) || ME.nombre;
+  try {
+    await updateDoc(doc(db, ME.jefe ? 'jefes' : 'usuarios', ME.uid), x);
+    // Un administrador también es colaborador: se mantienen iguales sus dos fichas.
+    if (ME.delegado) { const y = { ...x }; delete y.color; await updateDoc(doc(db, 'usuarios', ME.uid), y).catch(() => {}); }
+  } catch (e) { falla(e); }
   Object.assign(ME, x);
-  if ('foto' in x || 'puesto' in x) setDoc(doc(db, 'directorio', ME.uid), ME.jefe ? { nombre: ME.nombre, puesto: ME.puesto || '', foto: ME.foto || '', jefe: true, activo: true } : { foto: ME.foto || '' }, { merge: true }).catch(() => {});
+  try { const k = 'tc:perfil:' + ME.uid, p = JSON.parse(localStorage.getItem(k) || 'null'); if (p) localStorage.setItem(k, JSON.stringify({ ...p, ...x })); } catch (e) {}
+  if ('foto' in x || 'puesto' in x || 'nombre' in x) setDoc(doc(db, 'directorio', ME.uid), ME.jefe ? { nombre: ME.nombre, puesto: ME.puesto || '', foto: ME.foto || '', jefe: true, activo: true } : { foto: ME.foto || '' }, { merge: true }).catch(() => {});
   try { const k = 'tc:perfil:' + ME.uid, p = JSON.parse(localStorage.getItem(k) || 'null'); if (p) localStorage.setItem(k, JSON.stringify(Object.assign(p, x))); } catch (e) {}
 }
 export async function fotoUsuario(uid, foto) {   // el encargado pone o quita la foto de un colaborador
