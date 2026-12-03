@@ -149,7 +149,7 @@ export async function crearLista(D, persona, avance, extra) {
     for (let k = 0; k < fotos.length; k++) { await setDoc(doc(ref, 'fotos', String(k).padStart(3, '0')), { f: fotos[k] }); paso(); }
     await setDoc(ref, {
       titulo: D.t || 'DEVOLUCIÓN', mov: D.b || '', key: D.key || '', fecha: D.d || '', ids: resto.r.length, idx: resto.r.map(r => String(r[0] ?? '').trim()),
-      res: resumen(resto, {}), nfotos: Object.keys(im || {}).length, np: partes.length, nf: fotos.length,
+      res: resumen(resto, {}), nfotos: Object.keys(im || {}).length, np: partes.length, nf: fotos.length, ...(D.modo === 'rec' ? { tipo: 'rec', tienda: D.tienda || '' } : {}),
       asignado: persona.uid, asignadoNombre: persona.nombre, estado: 'activa',
       creada: serverTimestamp(), creadaPor: ME.nombre, ult: null, ultPor: '', ...(extra || {}),
     });
@@ -201,10 +201,10 @@ export async function cargarFotos(id, nf) {
 // Marcas de una lista, en vivo: cb({renglón: {U,B,N}}, info)
 export function watchMarcas(id, cb, err) {
   return onSnapshot(sub(id, 'marcas'), s => {
-    const M = {}, EV = {};
+    const M = {}, EV = {}, SOL = {}, DEF = {};
     const T = [];
-    s.forEach(d => { const x = d.data(); if (x.ev && x.ev.id) EV[d.id] = x.ev; if (x.m && Object.keys(x.m).length) { M[d.id] = x.m; const t = x.t && x.t.toMillis ? x.t.toMillis() : 0; if (t) T.push(t); } });
-    cb(M, { cache: s.metadata.fromCache, pend: s.metadata.hasPendingWrites, tiempos: T, ev: EV });
+    s.forEach(d => { const x = d.data(); if (x.ev && x.ev.id) EV[d.id] = x.ev; if (x.sol && x.sol.b) SOL[d.id] = x.sol; if (x.def && x.def.t) DEF[d.id] = x.def; if (x.m && Object.keys(x.m).length) { M[d.id] = x.m; const t = x.t && x.t.toMillis ? x.t.toMillis() : 0; if (t) T.push(t); } });
+    cb(M, { cache: s.metadata.fromCache, pend: s.metadata.hasPendingWrites, tiempos: T, ev: EV, sol: SOL, def: DEF });
   }, e => err && err(errTxt(e)));
 }
 // Guarda cambios de marcas {renglón: {U,B,N}} y el resumen de avance (sin señal se guardan en el teléfono y se suben solos).
@@ -234,11 +234,11 @@ export function watchTerminadas(cb) {
   return onSnapshot(query(collection(db, 'listas'), where('estado', '==', 'finalizada')), s => cb(docsDe(s)), e => cb(null, errTxt(e)));
 }
 // Terminar: solo si ya no faltan piezas (la base de datos también lo revisa)
-export async function terminarLista(id, res) {
+export async function terminarLista(id, res, tipo) {
   if (!res || res.pend > 0) throw new Error('Todavía faltan piezas por marcar.');
   try {
     await waitForPendingWrites(db);
-    await updateDoc(lista(id), { estado: 'finalizada', terminada: serverTimestamp(), terminadaPor: ME.nombre, porConsolidar: (res.B || 0) > 0, res, ult: serverTimestamp(), ultPor: ME.nombre });
+    await updateDoc(lista(id), { estado: 'finalizada', terminada: serverTimestamp(), terminadaPor: ME.nombre, porConsolidar: tipo !== 'rec' && (res.B || 0) > 0, res, ult: serverTimestamp(), ultPor: ME.nombre });
   } catch (e) { falla(e); }
 }
 export async function regresarActiva(id) {   // encargado: la regresa al celular para corregir (solo si sus bodegas no se han consolidado)
@@ -250,6 +250,20 @@ async function leerMarcas(id, EV) {
   return M;
 }
 // Foto de evidencia de una pieza (al marcarla en Bodega). ev = {id, t, pn} o null para quitarla.
+// Recolección: solicitud a una bodega (sol = {b, q, t, pn}) o defecto con foto (def = {id, t, pn, nota}); null lo quita.
+export async function extraMarca(lid, i, campo, v) {
+  if (!['sol', 'def'].includes(campo)) return;
+  try { await setDoc(doc(db, 'listas', lid, 'marcas', String(i)), { [campo]: v || null, por: ME.uid }, { merge: true }); } catch (e) { falla(e); }
+}
+// Avisos para el jefe y los administradores (solicitudes a bodega y defectos): quedan en la app y llegan como notificación.
+export async function avisoJefes(x) {
+  try { await addDoc(collection(db, 'avisosbod'), { ...x, de: ME.uid, deNombre: ME.nombre, t: serverTimestamp(), visto: false }); } catch (e) { falla(e); }
+  llamar('/aviso-jefes', { titulo: x.titulo || 'Aviso', cuerpo: x.cuerpo || '', tag: 'ab-' + Date.now(), url: './#avisosbod' }).catch(() => {});
+}
+export function watchAvisosBod(cb) {
+  return onSnapshot(query(collection(db, 'avisosbod'), where('visto', '==', false)), s => cb(docsDe(s)), () => cb([]));
+}
+export async function vistoAvisoBod(id) { try { await updateDoc(doc(db, 'avisosbod', id), { visto: true, vistoPor: ME.nombre }); } catch (e) { falla(e); } }
 export async function evidencia(lid, i, ev) {
   try { await setDoc(doc(db, 'listas', lid, 'marcas', String(i)), { ev: ev || null, por: ME.uid }, { merge: true }); } catch (e) { falla(e); }
 }
