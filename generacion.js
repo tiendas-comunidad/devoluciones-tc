@@ -1,8 +1,9 @@
 // Generación de listas (lo que hacía el artefacto Devoluciones TC, ahora dentro de la app; solo jefe y administradores).
 // Bases (en la nube, para todos los administradores): DOMMY, ubicaciones del portal (respaldo) y curvas por talla.
-// Fotos: paquete .dat que se carga en cada aparato (como en el artefacto; se guarda en este navegador).
+// Fotos: paquetes .dat del portal; se suben una vez a la nube de la app (colección fotosart).
+// «Actualizar con los archivos de la tarea diaria» (#gall) recibe de golpe base_ubp.json, base_curvas.json, el inventario .txt y los .dat.
 // Flujo: archivo de la devolución (IDs + piezas) → cruce por ID o sustituto → ubicación (portal o deducida) → lista.
-import { esc, nf, pl } from './comun.js';
+import { esc, nf, pl, leerInventario } from './comun.js';
 
 const norm = v => String(v ?? '').trim().toLowerCase();
 const XLSX_URL = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
@@ -132,64 +133,40 @@ export async function mapaCurvas(J) {
   return M;
 }
 
-// ---------- Paquete de fotos (en este aparato, IndexedDB; mismo formato PSF1 que el artefacto) ----------
-function idb() { return new Promise((res, rej) => { const r = indexedDB.open('tc-generacion', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
-export async function kvGet(k) { try { const d = await idb(); return await new Promise(res => { const r = d.transaction('kv').objectStore('kv').get(k); r.onsuccess = () => res(r.result || null); r.onerror = () => res(null); }); } catch (e) { return null; } }
-export async function kvPut(k, v) { const d = await idb(); await new Promise((res, rej) => { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = res; t.onerror = () => rej(t.error); }); }
-async function kvDel(k) { try { const d = await idb(); await new Promise(res => { const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').delete(k); t.oncomplete = res; t.onerror = res; }); } catch (e) {} }
-let FOTOS = null, EXTRA = null;
-const FOTOS_INIT = Promise.all([kvGet('fotos'), kvGet('fotos_extra')]).then(([a, b]) => { FOTOS = a; EXTRA = b; });
-async function fotosSumar(v) {
-  const lote = { f: v.f, n: v.n, b: v.data.size }, old = EXTRA;
-  if (!old) { v.lotes = [lote]; await kvPut('fotos_extra', v); EXTRA = await kvGet('fotos_extra') || v; return true; }
-  const L = old.lotes || [{ f: old.f, n: old.n, b: old.data.size }];
-  if (L.some(x => x.f === lote.f && x.n === lote.n && x.b === lote.b)) return false;
-  const off = old.data.size, idx = Object.assign({}, old.idx);
-  for (const id in v.idx) { const p = v.idx[id]; idx[id] = [p[0] + off, p[1]]; }
-  const nv = { f: v.f, n: Object.keys(idx).length, sin: v.sin, idx, data: new Blob([old.data, v.data], { type: 'application/octet-stream' }), lotes: [...L, lote] };
-  await kvPut('fotos_extra', nv); EXTRA = await kvGet('fotos_extra') || nv; return true;
-}
+// ---------- Fotos en la nube ----------
+// Los paquetes .dat (formato PSF1 del portal: "PSF1" + largo del encabezado + encabezado JSON + fotos JPEG seguidas)
+// se leen aquí y cada foto se sube una sola vez a la nube de la app; desde ahí las usan todos los administradores.
 async function cabecera(f) {
   const pre = new Uint8Array(await f.slice(0, 8).arrayBuffer());
   if (new TextDecoder().decode(pre.slice(0, 4)) !== 'PSF1') return null;
   const hl = new DataView(pre.buffer).getUint32(4, true);
   return { h: JSON.parse(await f.slice(8, 8 + hl).text()), hl };
 }
-async function fotosLoad(f) {
-  const c = await cabecera(f); if (!c) throw new Error(f.name + ' no es un paquete de fotos');
-  const v = { f: c.h.f, n: c.h.n, sin: c.h.sin, idx: c.h.idx, data: f.slice(8 + c.hl) };
-  if (c.h.inc) return (await fotosSumar(v)) ? 'nuevas' : 'repetido';
-  await kvPut('fotos', v); FOTOS = await kvGet('fotos') || v;
-  if (EXTRA && Object.keys(EXTRA.idx).every(id => v.idx[id])) { await kvDel('fotos_extra'); EXTRA = null; }
-  return 'completo';
-}
-export async function cargarFotos(files) {
-  await FOTOS_INIT;
-  const fs = [...files]; const err = []; let rep = 0;
-  const rk = async f => { try { const c = await cabecera(f); if (!c) return [2, '']; const d = String(c.h.f || '').split('/'); return [c.h.inc ? 1 : 0, (d[2] || '') + (d[1] || '') + (d[0] || '')]; } catch (e) { return [2, '']; } };
-  const ks = await Promise.all(fs.map(rk)), ord = fs.map((f, k) => [f, ks[k]]).sort((a, b) => a[1][0] - b[1][0] || a[1][1].localeCompare(b[1][1])).map(x => x[0]);
-  for (const f of ord) { try { if (await fotosLoad(f) === 'repetido') rep++; } catch (e) { err.push(e.message || String(e)); } }
-  try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
-  return { rep, err };
-}
-export async function infoFotos() {
-  await FOTOS_INIT;
-  const mb = x => (x.data.size / 1048576).toFixed(x.data.size < 10485760 ? 1 : 0);
-  const nv = x => { const L = x.lotes || [{ f: x.f }]; return `${nf(x.n)} ${x.n === 1 ? 'foto nueva' : 'fotos nuevas'} ` + (L.length > 1 ? `de ${L.length} archivos (del ${L[0].f} al ${L[L.length - 1].f})` : `del ${L[0].f}`); };
-  const ex = EXTRA ? ` + ${nv(EXTRA)} (${mb(EXTRA)} MB)` : '';
-  return FOTOS ? `${nf(FOTOS.n)} fotos del ${FOTOS.f} (${mb(FOTOS)} MB)${ex}. Están en este aparato.`
-    : (EXTRA ? `${nv(EXTRA)}. Falta cargar el paquete completo en este aparato.` : 'Aún no se carga en este aparato. Sin el paquete, las listas abren las fotos por internet.');
-}
-async function fotosPara(rows) {
-  await FOTOS_INIT;
-  const im = {}; if (!FOTOS && !EXTRA) return im;
-  const b64 = blob => new Promise(res => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => res(''); r.readAsDataURL(blob); });
-  const pick = c => EXTRA && EXTRA.idx[c] ? [EXTRA, EXTRA.idx[c]] : (FOTOS && FOTOS.idx[c] ? [FOTOS, FOTOS.idx[c]] : null);
-  for (const r of rows) {
-    const id = String(r['ID'] ?? '').trim().toLowerCase(), base = id.length > 4 && /[a-z]/i.test(id.slice(-2)) ? id.slice(0, -2) : id;
-    const cand = [id, base, ...String(r.__sid || '').split(',').map(x => x.trim().toLowerCase())].filter(Boolean);
-    for (const c of cand) { if (im[c]) break; const p = pick(c); if (p) { im[c] = await b64(p[0].data.slice(p[1][0], p[1][0] + p[1][1], 'image/jpeg')); break; } }
+const aB64 = blob => new Promise(res => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => res(''); r.readAsDataURL(blob); });
+// files: paquetes .dat. Primero los de fotos nuevas (del más nuevo al más viejo) y al final el completo: gana la foto más reciente.
+export async function subirPaquetes(api, files, avance) {
+  const P = [];
+  for (const f of files) { const c = await cabecera(f).catch(() => null); if (!c) throw new Error(f.name + ' no es un paquete de fotos'); const d = String(c.h.f || '').split('/'); P.push({ f, c, k: (d[2] || '') + (d[1] || '') + (d[0] || '') }); }
+  P.sort((a, b) => (b.c.h.inc ? 1 : 0) - (a.c.h.inc ? 1 : 0) || b.k.localeCompare(a.k));
+  const vistos = new Set(), lista = [];
+  for (const { f, c } of P) {
+    const body = f.slice(8 + c.hl);
+    for (const [id, [o, n]] of Object.entries(c.h.idx || {})) { const k = String(id).trim().toLowerCase(); if (vistos.has(k)) continue; vistos.add(k); lista.push({ id: k, blob: body.slice(o, o + n, 'image/jpeg'), f: c.h.f || '' }); }
   }
+  const out = { subidas: 0, ya: 0, total: 0 };
+  for (let k = 0; k < lista.length; k += 900) {   // por tandas: se convierten a texto y se suben
+    const t = await Promise.all(lista.slice(k, k + 900).map(async x => ({ id: x.id, f: x.f, b: await aB64(x.blob) })));
+    const r = await api.subirFotosNube(t);
+    out.subidas += r.subidas; out.ya += r.ya; out.total = r.total;
+    if (avance) avance(Math.min(k + 900, lista.length), lista.length);
+  }
+  return out;
+}
+async function fotosPara(api, rows) {
+  const cand = rows.map(r => { const id = String(r['ID'] ?? '').trim().toLowerCase(), base = id.length > 4 && /[a-z]/i.test(id.slice(-2)) ? id.slice(0, -2) : id;
+    return [id, base, ...String(r.__sid || '').split(',').map(x => x.trim().toLowerCase())].filter(Boolean); });
+  const F = await api.fotosArt(cand.flat()), im = {};
+  cand.forEach(C => { for (const c of C) { if (im[c]) break; if (F[c]) { im[c] = F[c]; break; } } });
   return im;
 }
 
@@ -237,7 +214,10 @@ export function crearGeneracion(cx) {
       </div></section>`;
   }
   function htmlBases() {
-    return `<section class="gcard" id="gbases"><div class="gh"><span class="gn">⚙</span><div><h2>Bases</h2><p class="sub">Solo jefe y administradores. Se guardan en la nube; las fotos, en cada aparato.</p></div></div>
+    return `<section class="gcard" id="gbases"><div class="gh"><span class="gn">⚙</span><div><h2>Bases</h2><p class="sub">Solo jefe y administradores. Todo se guarda en la nube de la app y lo usan todos.</p></div></div>
+      <div class="gb"><div class="gbt"><b>🔄 Actualización diaria</b><span id="gas">—</span></div>
+        <label class="btn" style="width:100%"><input type="file" id="gall" multiple accept=".json,.txt,.tsv,.dat" hidden>${cx.ic('sub', 18)}Actualizar con los archivos de la tarea diaria</label>
+        <p class="nota">Elige juntos base_ubp.json, base_curvas.json, el inventario (.txt) y los paquetes de fotos (.dat); cada uno se guarda donde va.</p></div>
       <div class="gb"><div class="gbt"><b>📚 DOMMY</b><span id="gdi">Revisando…</span></div>
         <label class="btn" style="width:100%"><input type="file" id="gdf" accept=".xlsx,.xls,.ods,.csv" hidden>${cx.ic('sub', 18)}Cargar DOMMY</label>
         <label class="tog" style="margin-top:10px"><input type="checkbox" id="gmerge" checked><span><b>Combinar con el DOMMY actual</b><small>Actualiza los IDs repetidos, agrega los nuevos y conserva los que ya no vienen. Si lo quitas, se reemplaza completo.</small></span></label>
@@ -245,9 +225,9 @@ export function crearGeneracion(cx) {
         <p class="err" id="gde" role="alert"></p></div>
       <div class="gb"><div class="gbt"><b>📍 Ubicaciones del portal</b><span id="gui">—</span></div><button class="btn" type="button" id="gudl">${cx.ic('baja', 18)}Descargar respaldo (Excel)</button></div>
       <div class="gb"><div class="gbt"><b>📏 Curvas por talla</b><span id="gci">—</span></div></div>
-      <div class="gb"><div class="gbt"><b>📷 Paquete de fotos</b><span id="gfi">—</span></div>
-        <label class="btn" style="width:100%"><input type="file" id="gff" multiple hidden>${cx.ic('sub', 18)}Cargar paquete de fotos (.dat)</label>
-        <p class="nota">Está en tu carpeta Descargas (fotos_….dat). Puedes elegir varios a la vez: el paquete completo y los de fotos nuevas.</p></div>
+      <div class="gb"><div class="gbt"><b>📷 Fotos en la nube</b><span id="gfi">—</span></div>
+        <label class="btn" style="width:100%"><input type="file" id="gff" multiple hidden>${cx.ic('sub', 18)}Subir paquete de fotos (.dat)</label>
+        <p class="nota">Los paquetes están en tu carpeta Descargas (fotos_….dat). Puedes elegir varios a la vez. Cada foto se sube una sola vez y queda para todos; la tarea diaria sube sola las nuevas.</p></div>
     </section>`;
   }
 
@@ -260,7 +240,7 @@ export function crearGeneracion(cx) {
     const nl = [...UBP.values()].reduce((s, a) => s + a.length, 0);
     if ($('gui')) $('gui').textContent = UBP.size ? `Actualizadas el ${UBPJ.f}. ${nf(UBP.size)} IDs (${nf(nl)} ubicaciones) tienen en el portal varias ubicaciones o una distinta a la del DOMMY; en esos se usa la del portal.` : 'Todavía no hay respaldo del portal.';
     if ($('gci')) $('gci').textContent = CURV.size ? `Actualizadas el ${CURV_F}. ${nf(CURV.size)} IDs tienen curva; cada lista la muestra con el botón Curva.` : 'Todavía no hay curvas.';
-    if ($('gfi')) $('gfi').textContent = await infoFotos();
+    if ($('gfi')) { const m = await api.infoFotosNube(); $('gfi').textContent = m ? `${nf(m.n)} fotos · última subida ${m.fecha}${m.por ? ' por ' + m.por.split(' ')[0] : ''}` : 'Todavía no hay fotos en la nube. Sin fotos, las listas las abren por internet.'; }
     if ($('gest')) $('gest').innerHTML = DB ? `DOMMY: <b>${esc(DB.name)}</b> (${nf(DB.rows.length)} IDs)${UBP.size ? ` · portal ${esc(UBPJ.f)}` : ''}${CURV.size ? ` · curvas ${esc(CURV_F)}` : ''}` : '<span class="err" style="display:inline">Primero carga el DOMMY en Bases (abajo).</span>';
   }
   const llenar = (sel, opts, v) => { sel.innerHTML = opts.map(o => `<option>${esc(o)}</option>`).join(''); if (v && opts.includes(v)) sel.value = v; };
@@ -362,7 +342,7 @@ export function crearGeneracion(cx) {
   }
   async function htmlLista() {
     const tpl = await (await fetch('plantilla_lista.html', { cache: 'no-cache' })).text();
-    const D = datos(await fotosPara(OUT));
+    const D = datos(await fotosPara(api, OUT));
     await descargar('devolucion_' + base() + '.html', new Blob([tpl.replace('__DATA__', () => JSON.stringify(D).replace(/</g, '\\u003c'))], { type: 'text/html' }));
   }
 
@@ -393,7 +373,7 @@ export function crearGeneracion(cx) {
     $('gxl').onclick = () => ocupado($('gxl'), excel);
     $('gjpg').onclick = () => ocupado($('gjpg'), jpg);
     $('ghtml').onclick = () => ocupado($('ghtml'), htmlLista);
-    $('gsend').onclick = () => ocupado($('gsend'), async () => { const D = datos(await fotosPara(OUT)); cx.agregar(D, Q.name); toast('Lista lista para asignar: elige a quién se la mandas.'); });
+    $('gsend').onclick = () => ocupado($('gsend'), async () => { const D = datos(await fotosPara(api, OUT)); cx.agregar(D, Q.name); toast('Lista lista para asignar: elige a quién se la mandas.'); });
     // bases
     $('gdf').onchange = async () => {
       const f = $('gdf').files[0]; $('gdf').value = ''; if (!f) return;
@@ -427,11 +407,38 @@ export function crearGeneracion(cx) {
       const wb = X.utils.book_new(); X.utils.book_append_sheet(wb, X.utils.json_to_sheet(rows), 'Ubicaciones portal');
       await descargar('respaldo_ubicaciones_portal_' + String(UBPJ.f).replace(/\//g, '-') + '.xlsx', new Blob([X.write(wb, { type: 'array', bookType: 'xlsx' })]));
     };
+    $('gall').onchange = async () => {
+      const fs = [...$('gall').files]; $('gall').value = ''; if (!fs.length) return;
+      const st = t => { $('gas').textContent = t; window.__tcImport = { fin: false, t }; };
+      const hecho = [], err = [], dats = [];
+      for (const f of fs) {
+        const n = f.name.toLowerCase();
+        try {
+          if (n.endsWith('.dat')) { dats.push(f); continue; }
+          if (n.endsWith('.json')) {
+            st('Leyendo ' + f.name + '…'); const o = JSON.parse(await f.text());
+            if (o && o.V && o.T) { await api.guardarBase('ubp', o, { f: o.f || '' }); hecho.push(`ubicaciones del portal ${o.f || ''}`); }
+            else if (o && o.t && o.d) { await api.guardarBase('curvas', o, { f: o.f || '', n: o.n || 0 }); hecho.push(`curvas ${o.f || ''} (${nf(o.n || 0)} IDs)`); }
+            else throw new Error('no es base de ubicaciones ni de curvas');
+            continue;
+          }
+          st('Leyendo inventario…'); const x = leerInventario(new TextDecoder('utf-8').decode(await f.arrayBuffer()));
+          await api.guardarInventario(x); hecho.push(`inventario corte ${x.fecha} (${nf(x.n)} IDs)`);
+        } catch (e) { err.push(f.name + ': ' + e.message); }
+      }
+      if (dats.length) try { const r = await subirPaquetes(api, dats, (a, t) => st(`Subiendo fotos… ${nf(a)} de ${nf(t)}`)); hecho.push(`fotos: ${nf(r.subidas)} nuevas`); } catch (e) { err.push('fotos: ' + e.message); }
+      const res = (hecho.length ? 'Actualizado: ' + hecho.join(' · ') : '') + (err.length ? (hecho.length ? '. ' : '') + 'Errores: ' + err.join(' · ') : '');
+      $('gas').textContent = res; window.__tcImport = { fin: true, t: res, ok: !err.length };
+      toast(err.length ? 'Hubo errores al actualizar.' : 'Bases actualizadas.');
+      CARGA = null; pintaBases();
+    };
     $('gff').onchange = async () => {
       const fs = [...$('gff').files]; $('gff').value = ''; if (!fs.length) return;
       $('gfi').textContent = fs.length > 1 ? `Leyendo ${fs.length} archivos…` : 'Leyendo el paquete…';
-      const r = await cargarFotos(fs);
-      $('gfi').textContent = await infoFotos() + (r.rep ? ` ${r.rep} ya estaba(n) cargado(s).` : '') + (r.err.length ? ' No se pudo: ' + r.err.join('; ') : '');
+      try { const r = await subirPaquetes(api, fs, (a, t) => { $('gfi').textContent = `Subiendo fotos… ${nf(a)} de ${nf(t)}`; });
+        toast(`Fotos: ${nf(r.subidas)} nuevas en la nube${r.ya ? `, ${nf(r.ya)} ya estaban` : ''}.`); }
+      catch (e) { toast('No se pudo: ' + e.message); }
+      CARGA = null; pintaBases();
     };
   }
   return { montar, cargarBases };
