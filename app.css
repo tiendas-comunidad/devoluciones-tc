@@ -675,3 +675,6 @@ button.bn2{border:0;background:none;padding:0;cursor:pointer;font:inherit;font-s
 .olcard .spin{flex:0 0 auto;margin-top:2px}
 .olcard b{display:block;font-size:17px}.olcard p{margin:4px 0 0;color:var(--mu);font-size:14.5px}
 .solb{width:100%;text-align:left;font:inherit;cursor:pointer}
+/* Inventario de bodegas (Asignar) */
+.invc{margin-top:18px;padding:16px;border-radius:14px;background:var(--card);border:1px solid var(--bd2)}
+.invt{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.invt b{font-size:17px}.invt span{color:var(--mu);font-size:14px}
