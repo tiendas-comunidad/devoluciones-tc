@@ -670,3 +670,8 @@ button.bn2{border:0;background:none;padding:0;cursor:pointer;font:inherit;font-s
 .poi{padding:0 22px}
 .chips.scr.chf{margin:14px -16px 10px;padding:2px 16px 4px}
 .chsr{margin:0}
+/* Olvidé mi contraseña */
+.olcard{display:flex;gap:14px;align-items:flex-start;margin-top:20px;padding:16px;border-radius:14px;background:var(--card);border:1px solid var(--bd2)}
+.olcard .spin{flex:0 0 auto;margin-top:2px}
+.olcard b{display:block;font-size:17px}.olcard p{margin:4px 0 0;color:var(--mu);font-size:14.5px}
+.solb{width:100%;text-align:left;font:inherit;cursor:pointer}
