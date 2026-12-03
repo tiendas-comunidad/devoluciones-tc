@@ -196,7 +196,7 @@ api.onAuth(async me => {
     D = r.D; meta = r.meta;
     $('d').textContent = JSON.stringify(D);
     $('aw').textContent = me.jefe ? `Asignada a ${meta.asignadoNombre || '—'}` : '';
-    document.title = (meta.mov || meta.titulo || 'Lista') + ' · Devoluciones TC';
+    document.title = (meta.mov || meta.titulo || 'Lista') + ' · Tiendas Comunidad';
   } catch (e) { falla(e.message); return; }
   await primeras;
   listo = true; last = M0;
