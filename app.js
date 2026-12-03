@@ -6,7 +6,7 @@ import { esc, nf, pl, hace, fechaCorta, ms, leerListaHTML, validarLista, TEMAS, 
 const $ = id => document.getElementById(id);
 const main = $('main');
 const dq = DEMO ? '&demo=1' : '';
-let ME, LISTAS = null, USU = null, TERM = null, MIST = null, ERR = '', stop = [], vista = '', instalar = null;
+let ADM = [], ME, LISTAS = null, USU = null, TERM = null, MIST = null, ERR = '', stop = [], vista = '', instalar = null;
 let CONS = null;   // consolidación en curso o recién hecha: {para, estado, av, msg, res}
 const RECIB = [];            // listas recibidas, esperando a quién mandarlas
 const vistos = new Set();
@@ -90,6 +90,7 @@ api.onAuth(me => {
     if (me.jefe) {
       stop.push(api.watchListas((v, e) => { if (v) LISTAS = v; else ERR = e; pintar(); }));
       stop.push(api.watchUsuarios((v, e) => { if (v) USU = v; else ERR = e; pintar(); }));
+      stop.push(api.watchAdmins(v => { ADM = v || []; pintar(); }));
       stop.push(api.watchTerminadas((v, e) => { if (v) TERM = v; else ERR = e; pintar(); }));
     } else if (me.activo) {
       stop.push(api.watchMisListas((v, e) => { if (v) { LISTAS = v; revisarNuevas(); } else ERR = e; pintar(); }));
@@ -158,7 +159,7 @@ function top() {
     `<div class="who">${ME.jefe ? `<a class="lk mo" href="#buscar" title="Buscar un ID en todas las listas" aria-label="Buscar un ID en todas las listas">${nic('buscar')}</a>` : ''}${modoBtn('modo')}<a class="me" href="#perfil" title="Mi perfil" aria-label="Mi perfil">${avatar(ME, 36)}</a></div></div>`;
   const nav = `<a class="sbl" href="#" aria-label="Inicio"><img src="logo.svg" alt=""><span class="bn"><span>TIENDAS</span><span>COMUNIDAD</span></span></a>` +
     `<div class="nis">${its.map(([h, l, ll, k, n]) => `<a class="nit" href="#${h === 'tablero' ? '' : h}"${act(h) ? ' aria-current="page"' : ''}><span class="nic">${nic(k)}${n ? (typeof n === 'string' ? n : `<span class="dot">${n}</span>`) : ''}</span><span class="nl">${l}</span><span class="nll">${ll}</span></a>`).join('')}</div>` +
-    `<div class="sbf"><a class="sbme${act('perfil') ? ' on' : ''}" href="#perfil">${avatar(ME, 36)}<span><b>${esc(ME.nombre)}</b><small>${esc(ME.puesto || (ME.jefe ? 'Encargado' : 'Colaborador'))} · Mi perfil</small></span></a>` +
+    `<div class="sbf"><a class="sbme${act('perfil') ? ' on' : ''}" href="#perfil">${avatar(ME, 36)}<span><b>${esc(ME.nombre)}</b><small>${esc(ME.puesto || (ME.delegado ? 'Administrador' : ME.jefe ? 'Jefe Operativo' : 'Colaborador'))} · Mi perfil</small></span></a>` +
     `<div class="sbb">${modoBtn('modo2')}<button class="lk sbs" type="button" id="salir2">${nic('salir')}Salir</button></div></div>`;
   if (t.dataset.h !== html) { t.innerHTML = html; t.dataset.h = html; $('modo').onclick = () => cambiarModo(oscuro() ? 'claro' : 'oscuro'); }
   if (nv.dataset.h !== nav) { nv.innerHTML = nav; nv.dataset.h = nav; $('modo2').onclick = () => cambiarModo(oscuro() ? 'claro' : 'oscuro'); $('salir2').onclick = salir; }
@@ -493,9 +494,10 @@ function vPersonas() {
     const f = e.target.closest('[data-foto]');
     if (f) { const uid = f.dataset.foto, u = (USU || []).find(x => x.uid === uid); elegirFoto(async url => { await api.fotoUsuario(uid, url); toast(`Foto de ${u ? u.nombre : 'colaborador'} guardada.`); }, u && u.foto ? async () => { await api.fotoUsuario(uid, ''); toast('Foto quitada.'); } : null, u ? u.nombre : ''); return; }
     const ed = e.target.closest('[data-ed]'); if (ed) { editarColab((USU || []).find(x => x.uid === ed.dataset.ed)); return; }
+    const ad = e.target.closest('[data-adm]'); if (ad) { permisoAdmin((USU || []).find(x => x.uid === ad.dataset.adm)); return; }
     const b = e.target.closest('[data-on]'); if (!b) return;
     b.disabled = true;
-    try { await api.activarUsuario(b.dataset.on, b.dataset.v === '1'); } catch (err) { toast(err.message); b.disabled = false; }
+    try { if (b.dataset.v !== '1' && ADM.includes(b.dataset.on) && !ME.delegado) await api.hacerAdmin({ uid: b.dataset.on }, false); await api.activarUsuario(b.dataset.on, b.dataset.v === '1'); } catch (err) { toast(err.message); b.disabled = false; }
   };
 }
 // Usuario = iniciales de nombre(s) + primer apellido + nómina. Michael Adan / Meza Alejandro / 124179 → MAM124179
@@ -503,6 +505,24 @@ const limpio = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g,
 const sugerir = (nom, ape, nomina) => (limpio(nom).map(w => w[0]).join('') + (limpio(ape)[0] || '').slice(0, 1) + String(nomina || '').replace(/\D/g, '')).replace(/[^A-Z0-9]/g, '');
 const verUsu = u => u && u.nomina ? String(u.usuario || '').toUpperCase() : (u && u.usuario) || '';
 const puestosSug = () => [...new Set(['Auxiliar de devoluciones', 'Auxiliar de bodega', 'Almacenista', 'Supervisor', ...(USU || []).map(u => u.puesto).filter(Boolean)])];
+// Dar o quitar permisos de administrador (lo mismo que el jefe, menos dar o quitar este permiso).
+function permisoAdmin(u) {
+  if (!u) return;
+  const si = !ADM.includes(u.uid), d = $('dlg');
+  d.innerHTML = `<div class="dh"><h2>${si ? 'Hacer administrador' : 'Quitar administrador'}</h2><p class="sub">${esc(u.nombre)}</p></div><div class="db">
+    ${si ? `<p>Va a poder hacer todo lo que tú haces: asignar y reasignar listas, ver Gestión, Finalizadas, Reportes y tiempos, consolidar, agregar y editar colaboradores y restablecer contraseñas.</p>
+    <p class="nota">Lo único que no puede es dar o quitar permisos de administrador. Ya no verá la pantalla de colaborador; le aparece la vista de jefe la próxima vez que abra la app.</p>`
+    : `<p>Vuelve a ser colaborador normal: solo verá las listas que le mandes.</p><p class="nota">El cambio se aplica la próxima vez que abra la app.</p>`}
+    <p class="err" id="ade" role="alert"></p>
+    <div class="acc"><button class="btn" type="button" id="adc">Cancelar</button><button class="btn ${si ? 'pri' : 'dan'}" type="button" id="ado">${si ? 'Hacer administrador' : 'Quitar permisos'}</button></div></div>`;
+  d.showModal();
+  $('adc').onclick = () => d.close();
+  $('ado').onclick = async () => {
+    $('ado').disabled = true;
+    try { await api.hacerAdmin(u, si); d.close(); toast(si ? `${u.nombre} ya es administrador.` : `${u.nombre} ya no es administrador.`); }
+    catch (err) { $('ade').textContent = err.message; $('ado').disabled = false; }
+  };
+}
 // Editar nombre(s), apellidos y puesto de un colaborador (el usuario para entrar no se cambia)
 function editarColab(u) {
   if (!u) return;
@@ -546,8 +566,8 @@ function dPersonas() {
   if (!USU) { $('pl').innerHTML = '<div class="cargando"><span class="spin"></span>Cargando…</div>'; return; }
   const n = uid => (LISTAS || []).filter(l => l.asignado === uid).length;
   const P = [...USU].sort((a, b) => (b.activo - a.activo) || a.nombre.localeCompare(b.nombre));
-  $('pl').innerHTML = P.length ? P.map(u => `<div class="pp${u.activo ? '' : ' off'}"><button class="avb" type="button" data-foto="${esc(u.uid)}" title="Cambiar foto de ${esc(u.nombre)}" aria-label="Cambiar foto de ${esc(u.nombre)}">${avatar(u, 44)}<span class="cam" aria-hidden="true">+</span></button><div class="pn"><b>${esc(u.nombre)}</b>${u.puesto ? `<span class="pto">${esc(u.puesto)}</span>` : ''}<small>${u.nomina ? `Nómina ${esc(u.nomina)} · ` : ''}Usuario: ${esc(verUsu(u))} · ${n(u.uid)} ${pl(n(u.uid), 'lista activa', 'listas activas')}${u.activo ? '' : ' · desactivado'}</small></div>
-      <div class="ppb"><button class="btn sm" type="button" data-ed="${esc(u.uid)}">Editar</button><button class="btn sm${u.activo ? ' dan' : ''}" type="button" data-on="${esc(u.uid)}" data-v="${u.activo ? 0 : 1}">${u.activo ? 'Desactivar' : 'Activar'}</button></div></div>`).join('')
+  $('pl').innerHTML = P.length ? P.map(u => `<div class="pp${u.activo ? '' : ' off'}"><button class="avb" type="button" data-foto="${esc(u.uid)}" title="Cambiar foto de ${esc(u.nombre)}" aria-label="Cambiar foto de ${esc(u.nombre)}">${avatar(u, 44)}<span class="cam" aria-hidden="true">+</span></button><div class="pn"><b>${esc(u.nombre)}</b>${u.puesto ? `<span class="pto">${esc(u.puesto)}</span>` : ''}${ADM.includes(u.uid) ? '<span class="adm">Administrador</span>' : ''}<small>${u.nomina ? `Nómina ${esc(u.nomina)} · ` : ''}Usuario: ${esc(verUsu(u))} · ${n(u.uid)} ${pl(n(u.uid), 'lista activa', 'listas activas')}${u.activo ? '' : ' · desactivado'}</small></div>
+      <div class="ppb"><button class="btn sm" type="button" data-ed="${esc(u.uid)}">Editar</button>${ME.delegado || !u.activo ? '' : `<button class="btn sm" type="button" data-adm="${esc(u.uid)}">${ADM.includes(u.uid) ? 'Quitar admin' : 'Hacer admin'}</button>`}<button class="btn sm${u.activo ? ' dan' : ''}" type="button" data-on="${esc(u.uid)}" data-v="${u.activo ? 0 : 1}">${u.activo ? 'Desactivar' : 'Activar'}</button></div></div>`).join('')
     : '<div class="vacio"><b>Todavía no hay colaboradores.</b>Agrega a quienes van a llenar listas.</div>';
 }
 
@@ -776,7 +796,7 @@ function vPerfil() {
     const op = (grupo, val, items) => `<div class="temas seg2" role="radiogroup" data-g="${grupo}">${items.map(([k, n]) => `<button type="button" role="radio" class="tema" data-v="${k}" aria-checked="${val === k}">${n}</button>`).join('')}</div>`;
     main.innerHTML = `<section class="wrap narrow"><h1>Mi perfil</h1>
       <div class="perf"><button class="avb big" type="button" id="pf" aria-label="Cambiar mi foto">${avatar(ME, 96)}<span class="cam" aria-hidden="true">+</span></button>
-        <div><b>${esc(ME.nombre)}</b>${ME.puesto || ME.jefe ? `<span class="pto">${esc(ME.puesto || 'Encargado')}</span>` : ''}<small>${ME.nomina ? `Nómina ${esc(ME.nomina)} · ` : ''}Usuario: ${esc(verUsu(ME))}</small>
+        <div><b>${esc(ME.nombre)}</b>${ME.puesto || ME.jefe ? `<span class="pto">${esc(ME.puesto || (ME.delegado ? 'Administrador' : 'Jefe Operativo'))}</span>` : ''}<small>${ME.nomina ? `Nómina ${esc(ME.nomina)} · ` : ''}Usuario: ${esc(verUsu(ME))}</small>
         <button class="btn sm" type="button" id="pf2">${ME.foto ? 'Cambiar foto' : 'Agregar foto'}</button></div></div>
 
       ${ME.jefe ? `<div class="pset"><h2>Mi puesto</h2><form class="pue" id="fpu"><input id="ipu" value="${esc(ME.puesto || '')}" placeholder="Jefe Operativo" autocomplete="off" aria-label="Mi puesto"><button class="btn" id="bpu">Guardar</button></form></div>` : ''}
