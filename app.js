@@ -799,7 +799,13 @@ function vPerfil() {
         <div><b>${esc(ME.nombre)}</b>${ME.puesto || ME.jefe ? `<span class="pto">${esc(ME.puesto || (ME.delegado ? 'Administrador' : 'Jefe Operativo'))}</span>` : ''}<small>${ME.nomina ? `Nómina ${esc(ME.nomina)} · ` : ''}Usuario: ${esc(verUsu(ME))}</small>
         <button class="btn sm" type="button" id="pf2">${ME.foto ? 'Cambiar foto' : 'Agregar foto'}</button></div></div>
 
-      ${ME.jefe ? `<div class="pset"><h2>Mi puesto</h2><form class="pue" id="fpu"><input id="ipu" value="${esc(ME.puesto || '')}" placeholder="Jefe Operativo" autocomplete="off" aria-label="Mi puesto"><button class="btn" id="bpu">Guardar</button></form></div>` : ''}
+      ${ME.jefe ? (() => { const p = String(ME.nombre || '').trim().split(/\s+/), nom = ME.nombres || (ME.apellidos ? '' : p.slice(0, Math.max(1, p.length - 2)).join(' ')), ape = ME.apellidos || (ME.nombres ? '' : p.slice(Math.max(1, p.length - 2)).join(' '));
+        return `<div class="pset"><h2>Mis datos</h2><form id="fpu" novalidate><div class="row">
+        <label class="f">Nombre(s)<input id="inm" value="${esc(nom)}" autocomplete="off"></label>
+        <label class="f">Apellidos<input id="iap" value="${esc(ape)}" autocomplete="off"></label>
+        <label class="f">Puesto<input id="ipu" value="${esc(ME.puesto || '')}" placeholder="Jefe Operativo" autocomplete="off"></label>
+        <label class="f">Nómina<input id="ino" value="${esc(ME.nomina || '')}" inputmode="numeric" autocomplete="off" placeholder="124179"></label></div>
+        <p class="nota">El usuario para entrar no cambia aquí.</p><p class="err" id="ipe" role="alert"></p><p><button class="btn pri" id="bpu">Guardar mis datos</button></p></form></div>`; })() : ''}
 
       <div class="pset"><h2>Color de la app</h2><p class="sub">Los colores de Ubicado, Bodega y No ubicado no cambian.</p>
       <div class="sws" role="radiogroup" aria-label="Color de la app">${TEMAS.map(([k, n, c]) => `<button type="button" role="radio" class="sw" data-t="${k}" aria-checked="${k === sel}" title="${n}" aria-label="${n}"><i style="background:${c}"></i><span>${n}</span></button>`).join('')}
@@ -823,7 +829,13 @@ function vPerfil() {
     const foto = () => elegirFoto(async url => { await api.guardarPerfil({ foto: url }); toast('Foto guardada.'); pinta(); top(); },
       ME.foto ? async () => { await api.guardarPerfil({ foto: '' }); toast('Foto quitada.'); pinta(); top(); } : null);
     $('pf').onclick = foto; $('pf2').onclick = foto; $('psal').onclick = salir;
-    if ($('fpu')) $('fpu').onsubmit = async e => { e.preventDefault(); try { await api.guardarPerfil({ puesto: $('ipu').value }); toast('Puesto guardado.'); pinta(); top(); } catch (err) { toast(err.message); } };
+    if ($('fpu')) $('fpu').onsubmit = async e => {
+      e.preventDefault();
+      const nombres = $('inm').value.trim(), apellidos = $('iap').value.trim(), nomina = $('ino').value.trim();
+      if (!nombres || !apellidos) { $('ipe').textContent = 'Llena nombre(s) y apellidos.'; return; }
+      if (nomina && !/^\d{3,10}$/.test(nomina)) { $('ipe').textContent = 'La nómina solo lleva números.'; return; }
+      try { await api.guardarPerfil({ nombres, apellidos, puesto: $('ipu').value, nomina }); toast('Datos guardados.'); pinta(); top(); } catch (err) { $('ipe').textContent = err.message; }
+    };
     $('pnot').onclick = async () => {
       if (!('Notification' in window)) return;
       if (Notification.permission === 'default') await Notification.requestPermission();
