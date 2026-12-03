@@ -149,7 +149,7 @@ export async function crearLista(D, persona, avance, extra) {
     for (let k = 0; k < fotos.length; k++) { await setDoc(doc(ref, 'fotos', String(k).padStart(3, '0')), { f: fotos[k] }); paso(); }
     await setDoc(ref, {
       titulo: D.t || 'DEVOLUCIÓN', mov: D.b || '', key: D.key || '', fecha: D.d || '', ids: resto.r.length, idx: resto.r.map(r => String(r[0] ?? '').trim()),
-      res: resumen(resto, {}), nfotos: Object.keys(im || {}).length, np: partes.length, nf: fotos.length, ...(D.modo === 'rec' ? { tipo: 'rec', tienda: D.tienda || '' } : {}),
+      res: resumen(resto, {}), nfotos: Object.keys(im || {}).length, np: partes.length, nf: fotos.length, ...(D.modo === 'rec' ? { tipo: 'rec', tienda: D.tienda || '', cat: D.cat || '' } : {}),
       asignado: persona.uid, asignadoNombre: persona.nombre, estado: 'activa',
       creada: serverTimestamp(), creadaPor: ME.nombre, ult: null, ultPor: '', ...(extra || {}),
     });
