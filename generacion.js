@@ -3,7 +3,7 @@
 // Fotos: paquetes .dat del portal; se suben una vez a la nube de la app (colección fotosart).
 // «Actualizar con los archivos de la tarea diaria» (#gall) recibe de golpe base_ubp.json, base_curvas.json, el inventario .txt y los .dat.
 // Flujo: archivo de la devolución (IDs + piezas) → cruce por ID o sustituto → ubicación (portal o deducida) → lista.
-import { esc, nf, pl, leerInventario } from './comun.js';
+import { esc, nf, pl, leerInventario, existenciaDe, BODEGAS_INV } from './comun.js';
 
 const norm = v => String(v ?? '').trim().toLowerCase();
 const XLSX_URL = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
@@ -442,5 +442,100 @@ export function crearGeneracion(cx) {
       CARGA = null; pintaBases();
     };
   }
-  return { montar, cargarBases };
+
+  // ================= Recolección Boutique =================
+  // Archivos de pedido de surtido (uno por folio; el nombre trae la tienda: CELAYA.2056251.xls). Varias tiendas a la vez:
+  // una lista por tienda, juntando sus folios. Cada renglón de la lista = ID + talla, con el folio de donde viene.
+  let REC = null;   // { tiendas: Map(tienda -> {folios:Set, filas: Map(clave -> fila)}) }
+  const fts = v => { const x = String(v ?? '').trim(); return /^\d+(\.\d+)?$/.test(x) ? String(parseFloat(x)) : x; };
+  const sinCodigo = m => String(m || '').trim().replace(/\s+[A-Z]\d{1,2}$/, '');
+  async function leerPedido(f) {
+    const X = await cargarXLSX();
+    const wb = X.read(await f.arrayBuffer(), { type: 'array' });
+    const ws = wb.Sheets[wb.SheetNames[0]];
+    const rows = X.utils.sheet_to_json(ws, { defval: '', raw: false });
+    if (!rows.length || !('id_art' in rows[0])) throw new Error(f.name + ' no es un pedido de surtido (le falta la columna id_art).');
+    const nom = f.name.replace(/\.[^.]+$/, ''), partes = nom.split(/[.\s_-]+/);
+    const tienda = (partes[0] && !/^\d+$/.test(partes[0]) ? partes[0] : wb.SheetNames[0]).toUpperCase();
+    return rows.map(r => ({ ...r, __tienda: tienda, __folio: String(r.an_pedido || partes.find(x => /^\d{4,}$/.test(x)) || '').trim() }));
+  }
+  function armarRec(todas) {
+    const T = new Map();
+    for (const r of todas) {
+      const id = String(r.id_art ?? '').trim(); if (!id) continue;
+      const t = T.get(r.__tienda) || { folios: new Set(), filas: new Map(), vistos: new Set() }; T.set(r.__tienda, t);
+      t.folios.add(r.__folio);
+      const vk = r.__folio + '|' + id; if (t.vistos.has(vk)) continue; t.vistos.add(vk);   // el mismo ID puede venir repetido por bodega
+      for (let k = 1; k <= 35; k++) {
+        const q = parseFloat(String(r['an_di' + k] ?? '').replace(/[^\d.]/g, '')) || 0; if (q <= 0) continue;
+        const talla = String(r['adec_ta' + k] ?? '').trim(), eq = String(r['equiv_ta' + k] ?? '').trim();
+        const clave = id + '|' + talla;
+        const x = t.filas.get(clave) || { id, talla, eq: eq || talla, q: 0, folios: new Map(), p: r };
+        x.q += q; x.folios.set(r.__folio, (x.folios.get(r.__folio) || 0) + q); t.filas.set(clave, x);
+      }
+    }
+    return T;
+  }
+  async function listaRec(tienda, t) {
+    await cargarBases();
+    const inv = await api.inventario().catch(() => null);
+    const idx = new Map(); if (DB) DB.rows.forEach(r => { const k = norm(r[DB.idCol]); if (k && !idx.has(k)) idx.set(k, r); });
+    const h = n => DB && DB.headers.find(x => norm(x) === n);
+    const hMP = h('marca price'), hMPr = h('marca proveedor'), hMo = h('modelo'), hCo = h('color'), hSc = h('subcategoria');
+    const filas = [...t.filas.values()].map(x => {
+      const m = idx.get(norm(x.id)), p = x.p;
+      const ex = inv ? existenciaDe(inv.txt, x.id) : null;
+      const deTalla = o => { if (!o) return 0; const y = o.tallas.find(([tt]) => fts(tt) === fts(x.talla)); return y ? y[1] : (o.tallas.length === 1 && !x.talla ? o.tallas[0][1] : 0); };
+      const piso = ex ? deTalla(ex.B[0]) : '', otras = ex ? ex.B.slice(1).map(o => [o.nombre, deTalla(o)]).filter(([, q]) => q > 0) : [];
+      return {
+        ID: x.id, TALLA: x.eq, PIEZAS: x.q, TIENDA: tienda,
+        PEDIDO: [...x.folios].map(([f, q]) => x.folios.size > 1 ? `${f} (${q})` : f).join(' · '),
+        // Del folio solo salen ID, talla y piezas; lo demás, del DOMMY. Solo si el ID no está en el DOMMY se usa lo que trae el folio.
+        MARCA: m ? ((hMP && String(m[hMP]).trim()) || (hMPr && String(m[hMPr]).trim()) || '') : (sinCodigo(p.as_marca_prov) || String(p.as_marca || '').trim()),
+        MODELO: m ? ((hMo && String(m[hMo]).trim()) || '') : String(p.as_modelo_prov || p.as_modelo || '').trim(),
+        COLOR: m ? ((hCo && String(m[hCo]).trim()) || '') : String(p.as_color || '').trim(),
+        SUBCATEGORIA: m ? ((hSc && String(m[hSc]).trim()) || '') : '',
+        'PISO DE VENTA': inv ? String(piso) + ' pz' : 'sin inventario',
+        'OTRAS BODEGAS': otras.map(([n, q]) => `${n} ${q}`).join(' · ') || (inv ? 'ninguna' : ''),
+        __m: m, __l: m && MOTOR ? MOTOR.resolveLoc(m) : [], __piso: +piso || 0, __talla: x.talla,
+      };
+    });
+    const coll = new Intl.Collator('es', { numeric: true, sensitivity: 'base' }), lk = r => (r.__l && r.__l[0]) || ['', '', '', ''];
+    filas.sort((a, b) => (b.__piso > 0) - (a.__piso > 0) || [0, 1, 2, 3].reduce((c, j) => c || coll.compare(String(lk(a)[j] || ''), String(lk(b)[j] || '')), 0) || coll.compare(a.ID, b.ID));
+    const C = ['ID', 'TALLA', 'PIEZAS', 'TIENDA', 'PEDIDO', 'MARCA', 'MODELO', 'COLOR', 'SUBCATEGORIA', 'PISO DE VENTA', 'OTRAS BODEGAS'];
+    const im = await fotosPara(api, filas.map(r => ({ ID: r.ID })));
+    const folios = [...t.folios].filter(Boolean);
+    const b = `${tienda} · ${folios.length > 2 ? folios.length + ' folios' : 'Folio ' + folios.join(', ')}`;
+    return { t: 'RECOLECCIÓN BOUTIQUE', modo: 'rec', tienda, folios, key: 'Recolección ' + b, b, arch: tienda, c: C,
+      r: filas.map(r => C.map(c => String(r[c] ?? ''))), f: filas.map(r => r.__m ? 1 : 0), s: filas.map(() => ''), u: filas.map(() => ''),
+      l: filas.map(r => r.__l || []), cv: filas.map(r => curvaPara({ ID: r.ID })), cvf: CURV_F, ta: filas.map(r => r.__talla), im, d: new Date().toISOString() };
+  }
+  function montarRec(el) {
+    el.innerHTML = `<section class="gcard"><div class="gh"><span class="gn">1</span><div><h2>Folios de surtido</h2><p class="sub">Sube uno o varios archivos de pedido (por ejemplo CELAYA.2056251.xls). Se arma una lista por tienda, juntando sus folios.</p></div></div>
+      <label class="drop" id="rqd"><input type="file" id="rqf" accept=".xls,.xlsx,.csv" multiple hidden>${cx.ic('sub', 26)}<b>Subir folios</b><span>Excel · puedes elegir varios · o arrástralos aquí</span></label>
+      <p class="err" id="rqe" role="alert"></p><div id="rqr"></div></section>`;
+    const pintar = () => {
+      const box = $('rqr'); if (!REC) { box.innerHTML = ''; return; }
+      box.innerHTML = [...REC].map(([tienda, t]) => { const F = [...t.filas.values()], pz = F.reduce((a, x) => a + x.q, 0), ids = new Set(F.map(x => x.id)).size;
+        return `<div class="rc"><div class="lt"><b>${esc(tienda)}</b><span class="fe">${t.folios.size} ${pl(t.folios.size, 'folio', 'folios')}</span></div>
+          <div class="ln">${nf(ids)} ${pl(ids, 'ID', 'IDs')} · ${nf(pz)} ${pl(pz, 'pieza', 'piezas')} · Folios: ${esc([...t.folios].join(', '))}</div>
+          <button class="btn pri" type="button" data-rt="${esc(tienda)}" style="width:100%">${cx.ic('sub', 18)}Preparar lista de ${esc(tienda)} para asignar</button></div>`; }).join('');
+    };
+    const tomar = async files => {
+      $('rqe').textContent = ''; const todas = [];
+      for (const f of files) { try { todas.push(...await leerPedido(f)); } catch (e) { $('rqe').textContent += e.message + ' '; } }
+      if (!todas.length) return;
+      REC = armarRec(todas); pintar();
+    };
+    $('rqf').onchange = () => { const fs = [...$('rqf').files]; $('rqf').value = ''; if (fs.length) tomar(fs); };
+    const qd = $('rqd'); qd.ondragover = e => { e.preventDefault(); qd.classList.add('sobre'); }; qd.ondragleave = () => qd.classList.remove('sobre');
+    qd.ondrop = e => { e.preventDefault(); qd.classList.remove('sobre'); if (e.dataTransfer.files.length) tomar([...e.dataTransfer.files]); };
+    $('rqr').onclick = async e => {
+      const b = e.target.closest('[data-rt]'); if (!b || !REC) return;
+      const t0 = b.innerHTML; b.disabled = true; b.textContent = 'Preparando…';
+      try { const D = await listaRec(b.dataset.rt, REC.get(b.dataset.rt)); cx.agregar(D, 'Recolección Boutique'); REC.delete(b.dataset.rt); pintar(); toast('Lista lista para asignar: elige a quién se la mandas.'); }
+      catch (err) { $('rqe').textContent = err.message; b.disabled = false; b.innerHTML = t0; }
+    };
+  }
+  return { montar, cargarBases, montarRec };
 }
