@@ -39,10 +39,10 @@ export function onAuth(cb) {
     let q = null;
     try {
       const j = await getDoc(doc(db, 'jefes', u.uid));
-      if (j.exists()) q = { jefe: true, nombre: j.data().nombre || usuario, puesto: j.data().puesto || '', activo: true, color: j.data().color || '', foto: j.data().foto || '' };
+      if (j.exists()) q = { jefe: true, delegado: !!j.data().delegado, nomina: j.data().nomina || '', nombre: j.data().nombre || usuario, puesto: j.data().puesto || '', activo: true, color: j.data().color || '', foto: j.data().foto || '' };
       else {
         const s = await getDoc(doc(db, 'usuarios', u.uid));
-        q = s.exists() ? { jefe: false, nombre: s.data().nombre || usuario, puesto: s.data().puesto || '', activo: s.data().activo !== false, color: s.data().color || '', foto: s.data().foto || '' } : { jefe: false, nombre: usuario, activo: false };
+        q = s.exists() ? { jefe: false, nomina: s.data().nomina || '', nombre: s.data().nombre || usuario, puesto: s.data().puesto || '', activo: s.data().activo !== false, color: s.data().color || '', foto: s.data().foto || '' } : { jefe: false, nombre: usuario, activo: false };
       }
       try { localStorage.setItem(k, JSON.stringify(q)); } catch (e) {}
     } catch (e) { if (!p) q = { jefe: false, nombre: usuario, activo: true }; }
@@ -99,6 +99,16 @@ export async function restablecerClave(uid, clave) {
 export async function editarUsuario(uid, { nombres, apellidos, puesto, nomina }) {
   const x = { nombres: nombres.trim(), apellidos: apellidos.trim(), puesto: (puesto || '').trim(), nomina: String(nomina || '').trim(), nombre: (nombres.trim() + ' ' + apellidos.trim()).trim() };
   try { await updateDoc(doc(db, 'usuarios', uid), x); } catch (e) { falla(e); }
+}
+// Administradores: un colaborador con permisos de encargado (documento /jefes/<uid> marcado como delegado).
+export function watchAdmins(cb) {
+  return onSnapshot(collection(db, 'jefes'), s => cb(s.docs.filter(d => d.data().delegado).map(d => d.id)), () => cb([]));
+}
+export async function hacerAdmin(u, si) {
+  try {
+    if (si) await setDoc(doc(db, 'jefes', u.uid), { nombre: u.nombre || '', puesto: u.puesto || '', foto: u.foto || '', nomina: u.nomina || '', delegado: true, por: ME.uid, desde: serverTimestamp() });
+    else await deleteDoc(doc(db, 'jefes', u.uid));
+  } catch (e) { falla(e); }
 }
 export async function activarUsuario(uid, activo) {
   try { await updateDoc(doc(db, 'usuarios', uid), { activo }); } catch (e) { falla(e); }
