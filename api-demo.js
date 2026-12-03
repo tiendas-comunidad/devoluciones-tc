@@ -143,19 +143,20 @@ export async function cargarLista(id) {
 }
 export async function cargarFotos(id) { await base(); return { ...((DB.listas[id] || {}).im || {}) }; }
 export function watchMarcas(id, cb) {
-  return watch(() => { const l = DB.listas[id], M = {}; if (l) for (const [i, x] of Object.entries(l.marcas)) if (Object.keys(x.m).length) M[i] = x.m; return M; }, M => { const l = DB.listas[id]; cb(M, { tiempos: l ? Object.values(l.marcas).filter(x => Object.keys(x.m).length && x.t).map(x => x.t) : [] }); });
+  return watch(() => { const l = DB.listas[id], M = {}, EV = {}; if (l) for (const [i, x] of Object.entries(l.marcas)) { if (x.ev) EV[i] = x.ev; if (x.m && Object.keys(x.m).length) M[i] = x.m; } return { M, EV }; }, ({ M, EV }) => { const l = DB.listas[id]; cb(M, { ev: EV, tiempos: l ? Object.values(l.marcas).filter(x => x.m && Object.keys(x.m).length && x.t).map(x => x.t) : [] }); });
 }
 export async function marcar(id, cambios, res, tm) {
   await base();
   const l = DB.listas[id]; if (!l) throw new Error('Esta lista ya no existe.');
-  for (const [i, m] of Object.entries(cambios)) l.marcas[i] = { m, t: Date.now(), pn: ME.nombre };
+  for (const [i, m] of Object.entries(cambios)) l.marcas[i] = { ...(l.marcas[i] || {}), m, t: Date.now(), pn: ME.nombre };
   if (res) Object.assign(l, { res, ult: Date.now(), ultPor: ME.nombre, ...(tm ? { t0: tm.t0, t1: tm.t1, act: tm.act } : {}) });
   guardar();
 }
 export const sincronizado = () => espera(250);
+export async function evidencia(lid, i, ev) { await base(); const l = DB.listas[lid]; l.marcas[i] = { m: {}, ...(l.marcas[i] || {}), ev: ev || null }; guardar(); }
 export async function rellenarTiempo(id) {
   await base(); const l = DB.listas[id]; if (!l) return;
-  const tm = tiempoDe(Object.values(l.marcas).filter(x => Object.keys(x.m).length).map(x => x.t)); if (tm) { Object.assign(l, tm); guardar(); }
+  const tm = tiempoDe(Object.values(l.marcas).filter(x => x.m && Object.keys(x.m).length).map(x => x.t)); if (tm) { Object.assign(l, tm); guardar(); }
 }
 
 // ---- Terminar listas y bodegas pendientes ----
@@ -172,7 +173,7 @@ export async function regresarActiva(id) { await base(); Object.assign(DB.listas
 export async function consolidarBodegas(fuentes, persona, avance) {
   await base();
   if (avance) avance('Leyendo listas…', 0.3); await espera(300);
-  const F = fuentes.map(l => { const x = DB.listas[l.id], M = {}; for (const [k, v] of Object.entries(x.marcas)) M[k] = v.m; return { meta: { id: l.id, ...meta(x) }, D: x.D, M, im: x.im || {} }; });
+  const F = fuentes.map(l => { const x = DB.listas[l.id], M = {}, EV = {}; for (const [k, v] of Object.entries(x.marcas)) { M[k] = v.m; if (v.ev) EV[k] = v.ev; } return { meta: { id: l.id, ...meta(x) }, D: x.D, M, im: x.im || {}, EV }; });
   const dia = diaClave(), n = Object.values(DB.listas).filter(l => l.tipo === 'bodegas' && l.dia === dia).length + 1;
   const nombre = nombreBodegas(n), r = consolidar(F, nombre);
   if (!r.ids) throw new Error('Las listas finalizadas no tienen piezas en Bodega.');
@@ -230,8 +231,8 @@ export async function borrarChat(cid) { await base(); delete chats()[cid]; guard
 export function watchMsgs(cid, cb) { return watch(() => { const c = chats()[cid]; return c ? Object.entries(c.msgs || {}).map(([id, m]) => ({ id, ...m })).sort((a, b) => a.t - b.t) : []; }, cb); }
 export async function enviarMsg(cid, m) {
   await base(); const c = chats()[cid]; const id = 'm' + uid(), t = Date.now();
-  c.msgs = c.msgs || {}; c.msgs[id] = { de: ME.uid, deNombre: ME.nombre, t, ...(m.texto ? { texto: m.texto } : {}), ...(m.foto ? { foto: m.foto } : {}), ...(m.lista ? { lista: m.lista } : {}) };
-  c.ult = { texto: m.foto ? '📷 Foto' : m.lista ? '📋 Lista ' + m.lista.titulo : m.texto, de: ME.uid, deNombre: ME.nombre, t }; c.leido = c.leido || {}; c.leido[ME.uid] = t;
+  c.msgs = c.msgs || {}; c.msgs[id] = { de: ME.uid, deNombre: ME.nombre, t, ...(m.texto ? { texto: m.texto } : {}), ...(m.foto ? { foto: m.foto } : {}), ...(m.lista ? { lista: m.lista } : {}), ...(m.video ? { video: m.video } : {}), ...(m.archivo ? { archivo: m.archivo } : {}), ...(m.resp ? { resp: m.resp } : {}) };
+  c.ult = { texto: m.foto ? '📷 Foto' : m.video ? '🎥 Video' : m.archivo ? '📎 ' + m.archivo.nombre : m.lista ? '📋 Lista ' + m.lista.titulo : m.texto, de: ME.uid, deNombre: ME.nombre, t }; c.leido = c.leido || {}; c.leido[ME.uid] = t;
   guardar(); return id;
 }
 export async function leerChat(cid) { await base(); const c = chats()[cid]; if (!c) return; c.leido = c.leido || {}; c.leido[ME.uid] = Date.now(); guardar(); }
@@ -242,4 +243,5 @@ export async function subirFoto(blob) {
   const url = await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(blob); });
   return { id: url, bytes: blob.size };
 }
+export function latido() {}
 export async function espacioFotos() { return { bytes: 0, n: 0 }; }
