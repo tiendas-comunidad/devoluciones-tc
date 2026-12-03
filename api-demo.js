@@ -101,6 +101,10 @@ export async function crearUsuario({ nombre, nombres, apellidos, puesto, nomina,
   DB.usuarios[id] = { nombre: nombre.trim(), nombres: nombres || '', apellidos: apellidos || '', puesto: puesto || '', nomina: nomina || '', usuario: u, clave, activo: true };
   guardar(); return id;
 }
+// Inventario (modo de prueba: en este navegador)
+export async function guardarInventario(x) { await base(); await espera(300); DB.inventario = { fecha: x.fecha || '', n: x.n, txt: x.txt, por: ME.nombre }; guardar(); }
+export async function infoInventario() { await base(); return DB.inventario ? { fecha: DB.inventario.fecha, n: DB.inventario.n, por: DB.inventario.por } : null; }
+export async function inventario() { await base(); await espera(200); return DB.inventario || null; }
 // Olvidé mi contraseña (modo de prueba: en este navegador)
 const sols = () => { if (!DB.sols) DB.sols = {}; return DB.sols; };
 export async function olvide(usuario) {
