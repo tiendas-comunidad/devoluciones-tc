@@ -101,6 +101,11 @@ export async function crearUsuario({ nombre, nombres, apellidos, puesto, nomina,
   DB.usuarios[id] = { nombre: nombre.trim(), nombres: nombres || '', apellidos: apellidos || '', puesto: puesto || '', nomina: nomina || '', usuario: u, clave, activo: true };
   guardar(); return id;
 }
+// Bases de Generación (modo de prueba: en memoria de esta pestaña)
+const BASES = {};
+export async function guardarBase(nombre, obj, meta) { await espera(200); BASES[nombre] = { obj: JSON.parse(JSON.stringify(obj)), meta: { ...(meta || {}), v: Date.now(), fecha: new Date().toLocaleString('es-MX'), por: ME.nombre } }; }
+export async function infoBase(nombre) { return BASES[nombre] ? BASES[nombre].meta : null; }
+export async function leerBase(nombre) { return BASES[nombre] ? BASES[nombre].obj : null; }
 // Inventario (modo de prueba: en este navegador)
 export async function guardarInventario(x) { await base(); await espera(300); DB.inventario = { fecha: x.fecha || '', n: x.n, txt: x.txt, por: ME.nombre }; guardar(); }
 export async function infoInventario() { await base(); return DB.inventario ? { fecha: DB.inventario.fecha, n: DB.inventario.n, por: DB.inventario.por } : null; }
