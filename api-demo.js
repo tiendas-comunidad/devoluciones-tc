@@ -110,6 +110,9 @@ export async function leerBase(nombre) { return BASES[nombre] ? BASES[nombre].ob
 const FOTOSN = {};
 export async function infoFotosNube() { const n = Object.keys(FOTOSN).length; return n ? { n, fecha: new Date().toLocaleString('es-MX'), por: ME.nombre } : null; }
 export async function subirFotosNube(lista, avance) { let k = 0; const nuevos = lista.filter(x => x.id && x.b && !FOTOSN[x.id]); nuevos.forEach(x => { FOTOSN[x.id] = x.b; }); if (avance) avance(nuevos.length, nuevos.length); return { subidas: nuevos.length, ya: lista.length - nuevos.length, total: Object.keys(FOTOSN).length }; }
+let GENCFG = {};
+export async function cfgGen() { return { ...GENCFG }; }
+export async function guardarCfgGen(x) { GENCFG = { ...GENCFG, ...x }; }
 export async function fotosArt(ids) { const o = {}; ids.forEach(i => { if (FOTOSN[i]) o[i] = FOTOSN[i]; }); return o; }
 // Inventario (modo de prueba: en este navegador)
 export async function guardarInventario(x) { await base(); await espera(300); DB.inventario = { fecha: x.fecha || '', n: x.n, txt: x.txt, por: ME.nombre }; guardar(); }
