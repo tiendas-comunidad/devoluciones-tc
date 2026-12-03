@@ -956,12 +956,13 @@ const PI = {
   pantalla: '<path d="M4 19 9 5l5 14M5.8 14h6.4"/><path d="M15 19l3-8 3 8M15.9 16.6h4.2"/>',
   idioma: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9S9.5 5.6 12 3z"/>',
   avisos: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2H4.5z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
+  chat: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v9a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 4v-4A1.5 1.5 0 0 1 4 15.5z"/>',
   stats: '<path d="M4 20V10M10 20V4M16 20v-8M21.5 20h-19"/>',
   clave: '<circle cx="8" cy="14" r="4"/><path d="m11 11 8.5-8.5M16.5 5.5l2.5 2.5M14.5 7.5l2 2"/>',
 };
 const pic = k => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PI[k]}</svg>`;
 const mrow = (href, k, t, d, extra = '') => `<a class="mrow" href="${href}"><span class="mi">${pic(k)}</span><span class="mt"><b>${t}</b><small>${d}</small></span>${extra}<span class="chev" aria-hidden="true">›</span></a>`;
-const SECP = { estadisticas: ['Mis estadísticas', ''], datos: ['Mis datos', ''], config: ['Configuración', ''], seguridad: ['Seguridad', ''], apariencia: ['Apariencia', 'config'], pantalla: ['Pantalla', 'config'], idioma: ['Idioma · Language', 'config'], avisos: ['Avisos', 'config'] };
+const SECP = { estadisticas: ['Mis estadísticas', ''], datos: ['Mis datos', ''], config: ['Configuración', ''], seguridad: ['Seguridad', ''], apariencia: ['Apariencia', 'config'], pantalla: ['Pantalla', 'config'], idioma: ['Idioma · Language', 'config'], chats: ['Chats', 'config'], avisos: ['Avisos', 'config'] };
 function vPerfil(sec) {
   if (!SECP[sec]) sec = '';
   const pinta = () => {
@@ -991,6 +992,7 @@ function vPerfil(sec) {
         ${mrow('#perfil=apariencia', 'apariencia', 'Apariencia', 'Color de la app y modo claro u oscuro', `<span class="mval"><i class="pt" style="background:var(--blk)"></i>${modoTxt}</span>`)}
         ${mrow('#perfil=pantalla', 'pantalla', 'Pantalla', 'Tamaño de letra, vista de listas y vibración')}
         ${mrow('#perfil=idioma', 'idioma', 'Idioma · Language', 'Idioma de la app', `<span class="mval">${idi}</span>`)}
+        ${mrow('#perfil=chats', 'chat', 'Chats', 'Sonido, vibración, letra y fondo')}
         ${mrow('#perfil=avisos', 'avisos', 'Avisos', ME.jefe ? 'Listas sin avance' : 'Listas nuevas', `<span class="mval">${notTxt}</span>`)}</nav>
       <p class="nota">Apariencia, pantalla e idioma se guardan en este celular o computadora (el color también en tu cuenta).</p>`;
     else if (sec === 'apariencia') cuerpo = `<div class="pset"><div class="q" style="margin-top:4px">Modo</div>${op('modo', window.tcModo ? window.tcModo() : '', [['claro', SOL + 'Claro'], ['oscuro', LUNA + 'Oscuro'], ['', '<span class="au" aria-hidden="true">A</span>Automático']])}<div class="q">Color de la app</div><p class="sub">Los colores de Ubicado, Bodega y No ubicado no cambian.</p>
@@ -1006,6 +1008,7 @@ function vPerfil(sec) {
       <p class="sub"><span>${ME.jefe ? 'Te avisa cuando una lista se queda sin avance.' : 'Te avisa cuando te llega una lista nueva.'}</span> <span>${api.pushListo() ? 'Te llegan aunque tengas la app cerrada. En iPhone, primero agrega la app a la pantalla de inicio.' : 'Funcionan mientras la app esté abierta, aunque estés en otra app.'}</span></p>
       <div class="bts"><button class="btn" type="button" id="pnot">${!('Notification' in window) ? 'Este navegador no permite avisos' : Notification.permission === 'granted' ? '✓ Avisos activados' : Notification.permission === 'denied' ? 'Avisos bloqueados (actívalos en el navegador)' : 'Activar avisos en este aparato'}</button></div>
       ${ME.jefe ? `<div class="q">Avisarme si una lista lleva sin avance</div>${op('sinav', String(minSinAvance()), [['10', '10 min'], ['20', '20 min'], ['30', '30 min'], ['60', '1 hora']])}` : ''}</div>`;
+    else if (sec === 'chats') cuerpo = chat.ajustesHTML();
     else if (sec === 'estadisticas') cuerpo = '<div id="estb"><div class="cargando"><span class="spin"></span>Cargando…</div></div>';
     else if (sec === 'seguridad') cuerpo = `<nav class="menu" aria-label="Seguridad">
         ${mrow('#clave', 'clave', 'Cambiar contraseña', 'Escribe tu contraseña actual y una nueva')}</nav>
@@ -1013,6 +1016,7 @@ function vPerfil(sec) {
       <p class="nota">${ME.jefe ? 'Si alguien de tu equipo olvida su contraseña, ve a Equipo → Editar.' : '¿Olvidaste tu contraseña? Pídele a tu jefe que te ponga una nueva.'}</p></div>`;
     const [tit, padre] = SECP[sec] || ['Mi perfil', ''];
     main.innerHTML = `<section class="wrap narrow">${sec ? `<a class="atras" href="#perfil${padre ? '=' + padre : ''}">‹ ${padre ? 'Configuración' : 'Mi perfil'}</a>` : ''}<h1>${sec ? tit : 'Mi perfil'}</h1>${cuerpo}</section>`;
+    if (sec === 'chats') chat.ajustesBind(main);
     if (sec === 'estadisticas') estadisticas($('estb'), () => api.misListasTodas(), 'tus');
     const foto = () => elegirFoto(async url => { await api.guardarPerfil({ foto: url }); toast('Foto guardada.'); pinta(); top(); },
       ME.foto ? async () => { await api.guardarPerfil({ foto: '' }); toast('Foto quitada.'); pinta(); top(); } : null);
