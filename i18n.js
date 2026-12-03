@@ -132,7 +132,7 @@
     'Por seguridad, sal y vuelve a entrar, y repite el cambio.': 'For security, sign out, sign in again and repeat the change.', 'Algo salió mal.': 'Something went wrong.',
     'Tienes listas recibidas sin mandar. ¿Salir de todos modos?': "You have received lists you haven't sent. Sign out anyway?",
     'Por consolidar': 'To consolidate',
-    'Mi puesto': 'My position', 'Puesto guardado.': 'Position saved.', 'Jefe Operativo': 'Operations Manager', '¿Olvidó su contraseña?': 'Forgot their password?',
+    'Mi puesto': 'My position', 'Mis datos': 'My details', 'Guardar mis datos': 'Save my details', 'El usuario para entrar no cambia aquí.': 'Your sign-in username does not change here.', 'Puesto guardado.': 'Position saved.', 'Jefe Operativo': 'Operations Manager', '¿Olvidó su contraseña?': 'Forgot their password?',
     'Escribe una contraseña nueva y dásela. Después la puede cambiar en Mi perfil.': 'Type a new password and give it to them. They can change it later in My profile.',
     'Contraseña nueva (mínimo 6)': 'New password (min. 6)', 'Restablecer': 'Reset', 'Si alguien olvida su contraseña, toca Editar en su nombre y ponle una nueva.': 'If someone forgets their password, tap Edit on their name and set a new one.',
     'No hay conexión con el servicio.': "Can't reach the service.", 'Falta un último paso de configuración (la llave de Firebase en Cloudflare).': 'One last setup step is missing (the Firebase key in Cloudflare).',
