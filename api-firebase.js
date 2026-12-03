@@ -340,28 +340,50 @@ export async function leerBase(nombre) {
   await cachePut('base:' + nombre, { v: m.v, obj });
   return obj;
 }
-// ---- Fotos de los artículos en la nube (para Generación): fotosart/<id> {b: base64 JPEG, f: fecha del paquete} ----
-// bases/fotos_idx {ids: "id,id,…", n, fecha, por}: qué IDs ya tienen foto (para no volver a subirlas).
+// ---- Fotos de los artículos en la nube (para Generación) ----
+// Se guardan en grupos de 8 (fotosg/<g> {f: {id: base64 JPEG}}) para gastar pocas escrituras del plan gratis.
+// bases/fotos_idx {m: "id:g,id:g,…", ng, n, fecha, por} dice en qué grupo está cada foto.
+// (Las primeras 1,383 se guardaron una por documento: fotosart/<id>; su lista está en "ids".)
+const POR_GRUPO = 8;
+let FIDX = null;
+const idxMapa = d => { const M = new Map(); if (d && d.m) d.m.split(',').forEach(x => { const k = x.lastIndexOf(':'); if (k > 0) M.set(x.slice(0, k), x.slice(k + 1)); }); if (d && d.ids) d.ids.split(',').forEach(i => { if (i && !M.has(i)) M.set(i, ''); }); return M; };
 export async function infoFotosNube() { try { const m = await getDoc(doc(db, 'bases', 'fotos_idx')); return m.exists() ? m.data() : null; } catch (e) { return null; } }
 export async function subirFotosNube(lista, avance) {
-  const I = (await infoFotosNube()) || {}, S = new Set(I.ids ? I.ids.split(',') : []);
-  const nuevos = lista.filter(x => x.id && x.b && !S.has(x.id)), fecha = new Date().toLocaleString('es-MX', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-  for (let k = 0; k < nuevos.length; k += 300) {
-    const b = writeBatch(db);
-    nuevos.slice(k, k + 300).forEach(x => { b.set(doc(db, 'fotosart', x.id), { b: x.b, f: x.f || '' }); S.add(x.id); });
-    b.set(doc(db, 'bases', 'fotos_idx'), { ids: [...S].join(','), n: S.size, fecha, por: ME.nombre });
+  const I = (await infoFotosNube()) || {}, M = idxMapa(I), legado = I.ids || '';
+  let ng = I.ng || 0;
+  const nuevos = lista.filter(x => x.id && x.b && !M.has(x.id)), fecha = new Date().toLocaleString('es-MX', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const LOTE = POR_GRUPO * 50;
+  for (let k = 0; k < nuevos.length; k += LOTE) {
+    const b = writeBatch(db), parte = nuevos.slice(k, k + LOTE);
+    for (let j = 0; j < parte.length; j += POR_GRUPO) {
+      const g = (ng++).toString(36), f = {};
+      parte.slice(j, j + POR_GRUPO).forEach(x => { f[x.id] = x.b; M.set(x.id, g); });
+      b.set(doc(db, 'fotosg', g), { f });
+    }
+    const m = [...M].filter(([, g]) => g).map(([i, g]) => i + ':' + g).join(',');
+    b.set(doc(db, 'bases', 'fotos_idx'), { m, ids: legado, ng, n: M.size, fecha, por: ME.nombre });
     try { await b.commit(); } catch (e) { falla(e); }
-    if (avance) avance(Math.min(k + 300, nuevos.length), nuevos.length);
+    if (avance) avance(Math.min(k + LOTE, nuevos.length), nuevos.length);
   }
-  return { subidas: nuevos.length, ya: lista.length - nuevos.length, total: S.size };
+  FIDX = null;
+  return { subidas: nuevos.length, ya: lista.length - nuevos.length, total: M.size };
 }
 export async function fotosArt(ids) {
-  const out = {}, U = [...new Set(ids.map(x => String(x).trim()).filter(Boolean))];
-  for (let k = 0; k < U.length; k += 30) {
-    try { const s = await getDocs(query(collection(db, 'fotosart'), where(documentId(), 'in', U.slice(k, k + 30)))); s.forEach(d => { out[d.id] = d.data().b; }); } catch (e) {}
+  const out = {};
+  if (!FIDX || Date.now() - FIDX.t > 120000) { const d = await infoFotosNube(); FIDX = { t: Date.now(), M: idxMapa(d) }; }
+  const U = [...new Set(ids.map(x => String(x).trim()).filter(x => FIDX.M.has(x)))];
+  const G = [...new Set(U.map(i => FIDX.M.get(i)).filter(Boolean))], L = U.filter(i => !FIDX.M.get(i)), want = new Set(U);
+  for (let k = 0; k < G.length; k += 30) {
+    try { const s = await getDocs(query(collection(db, 'fotosg'), where(documentId(), 'in', G.slice(k, k + 30)))); s.forEach(d => { const f = d.data().f || {}; for (const i in f) if (want.has(i)) out[i] = f[i]; }); } catch (e) {}
+  }
+  for (let k = 0; k < L.length; k += 30) {
+    try { const s = await getDocs(query(collection(db, 'fotosart'), where(documentId(), 'in', L.slice(k, k + 30)))); s.forEach(d => { out[d.id] = d.data().b; }); } catch (e) {}
   }
   return out;
 }
+// Ajustes de Generación compartidos por todos los administradores (p. ej. columnas del DOMMY que lleva la lista).
+export async function cfgGen() { try { const d = await getDoc(doc(db, 'bases', 'gen_cfg')); return d.exists() ? d.data() : {}; } catch (e) { return {}; } }
+export async function guardarCfgGen(x) { try { await setDoc(doc(db, 'bases', 'gen_cfg'), { ...x, por: ME.nombre }, { merge: true }); } catch (e) { falla(e); } }
 // ---- Inventario de la tienda (existencia por bodega): lo sube el jefe; todos lo leen ----
 export async function guardarInventario(x) {
   const P = partir(x.txt, 400000), b = writeBatch(db);
