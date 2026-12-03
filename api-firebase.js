@@ -314,6 +314,25 @@ export async function buscarID(q) {
 
 // ---- Avisos con la app cerrada (servicio en Cloudflare, ver worker/worker.js) ----
 export const pushListo = () => !!PUSH && 'PushManager' in window && 'serviceWorker' in navigator;
+// ---- Olvidé mi contraseña: el colaborador pide, el jefe autoriza y el colaborador pone una nueva ----
+const ERRSOL = { 'no existe': 'No encontré ese usuario. Revisa que esté bien escrito.', demasiadas: 'Ya lo pediste varias veces. Espera una hora o habla con tu jefe.', desactivado: 'Tu usuario está desactivado. Habla con tu jefe.', 'es jefe': 'Este usuario es de jefe; no se puede restablecer así.', 'falta configurar': 'El servicio todavía no está listo. Habla con tu jefe.', 'usuario no válido': 'Escribe tu usuario como lo usas para entrar.' };
+async function publico(ruta, cuerpo) {
+  if (!PUSH) throw new Error('No hay conexión con el servicio.');
+  let r; try { r = await fetch(PUSH + ruta, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo || {}) }); } catch (e) { throw new Error('No hay internet. Revisa la señal.'); }
+  return r.json().catch(() => ({}));
+}
+export async function olvide(usuario) { const j = await publico('/olvide', { usuario }); if (j.id) return j; throw new Error(ERRSOL[j.error] || 'No se pudo mandar la solicitud.'); }
+export const estadoOlvide = (id, tok) => publico('/olvide/estado', { id, tok });
+export async function cambiarOlvide(id, tok, clave) { const j = await publico('/olvide/cambiar', { id, tok, clave }); if (!j.ok) throw new Error(j.estado === 'vencida' ? 'La autorización ya venció. Pide otra.' : 'No se pudo cambiar la contraseña.'); return j; }
+export async function solicitudes() { const r = await llamar('/solicitudes', {}).catch(() => null); return (r && r.sols) || []; }
+export async function responderSol(id, si) { const r = await llamar('/solicitudes/responder', { id, si, por: ME.nombre }); if (!r || !r.ok) throw new Error('Esa solicitud ya no está pendiente.'); }
+// Cambiar el usuario para entrar de un colaborador (lo hace el servicio con permiso de administrador).
+export async function cambiarUsuario(uid, usuario) {
+  const r = await llamar('/usuario', { uid, usuario });
+  if (!r) throw new Error('No hay conexión con el servicio.');
+  if (r.error) throw new Error(r.error === 'ya existe' ? 'Ese usuario ya lo tiene otra persona.' : r.error === 'falta configurar' ? 'Falta un último paso de configuración (la llave de Firebase en Cloudflare).' : 'No se pudo cambiar el usuario: ' + r.error);
+  try { await updateDoc(doc(db, 'usuarios', uid), { usuario: r.usuario }); } catch (e) { falla(e); }
+}
 async function llamar(ruta, cuerpo) {
   if (!PUSH || !auth.currentUser) return null;
   const t = await auth.currentUser.getIdToken();
