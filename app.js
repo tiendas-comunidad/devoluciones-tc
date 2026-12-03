@@ -278,7 +278,7 @@ async function notificar(t, cuerpo, hash, tag) {
   try {
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
     const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
-    const op = { body: cuerpo, icon: 'icono.svg', badge: 'icono.svg', tag: tag || t, data: { url: location.pathname + location.search + (hash || '') } };
+    const op = { body: cuerpo, icon: 'icono.svg', badge: 'badge.svg', tag: tag || t, data: { url: location.pathname + location.search + (hash || '') } };
     const T = window.tcT || (x => x); t = T(t); op.body = T(cuerpo);
     if (reg) await reg.showNotification(t, op); else new Notification(t, op);
   } catch (e) {}
