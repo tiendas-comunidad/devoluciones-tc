@@ -199,9 +199,33 @@ function vInactivo() {
   main.innerHTML = `<section class="wrap narrow"><h1>Usuario desactivado</h1><p class="sub">Tu usuario no tiene listas activas. Habla con el encargado.</p></section>`;
 }
 
+// Saludo del día: cambia cada día (mismo saludo todo el día para cada persona) y según la hora.
+const SALUDOS = {
+  es: {
+    madrugada: ['Buena madrugada', 'Qué temprano empiezas', 'Arriba desde temprano', 'Madrugador como siempre', 'El día apenas empieza', 'Tú sí que madrugas'],
+    manana: ['Buen día', 'Buenos días', 'Excelente día', 'Bonito día', 'Feliz día', 'Muy buen día', 'Que tengas un gran día', 'Arrancamos con todo', 'Hoy va a ser un buen día', 'Buenos días, a darle', 'Qué gusto verte', 'Listos para hoy', 'Un día más para lucirse', 'Que hoy salga todo bien', 'Excelente mañana'],
+    tarde: ['Buenas tardes', 'Excelente tarde', 'Bonita tarde', 'Que tengas una gran tarde', 'Seguimos con todo', 'Ya vamos a medio día, tú puedes', 'Feliz tarde', 'Buena tarde', 'Qué gusto verte', 'Vamos por la recta final', 'Ánimo, va muy bien el día', 'Muy buenas tardes'],
+    noche: ['Buenas noches', 'Excelente noche', 'Bonita noche', 'Ya casi terminamos', 'Gracias por el esfuerzo de hoy', 'Buen cierre de día', 'Último empujón del día', 'Feliz noche', 'Qué gusto verte', 'Cerramos el día con todo'],
+  },
+  en: {
+    madrugada: ['Early start today', 'Up early as always', 'The day is just beginning', 'Good early morning'],
+    manana: ['Good morning', 'Have a great day', 'Lovely day', 'Happy day', "Let's get going", 'Today is going to be a good day', 'Great to see you', 'Ready for today'],
+    tarde: ['Good afternoon', 'Have a great afternoon', 'Keep it up', 'Happy afternoon', 'Great to see you', 'Home stretch, you got this'],
+    noche: ['Good evening', 'Have a nice evening', 'Almost done', 'Thanks for your effort today', 'Last push of the day'],
+  },
+};
+function saludo(nombre) {
+  const d = new Date(), h = d.getHours(), en = window.tcIdioma && window.tcIdioma() === 'en';
+  const t = h < 6 ? 'madrugada' : h < 12 ? 'manana' : h < 19 ? 'tarde' : 'noche';
+  const L = SALUDOS[en ? 'en' : 'es'][t], semilla = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}-${t}-${ME ? ME.uid : ''}`;
+  let x = 0; for (const c of semilla) x = (x * 31 + c.charCodeAt(0)) >>> 0;
+  const e = { madrugada: '🌙', manana: '☀️', tarde: '🌤️', noche: '🌙' }[t];
+  return `${L[x % L.length]}, ${nombre} ${e}`;
+}
+
 // ---------- mis listas (cada persona) ----------
 function vMias() {
-  main.innerHTML = `<section class="wrap">${errBox()}<h1>Mis listas</h1><p class="sub">Hola, ${esc(ME.nombre.split(' ')[0])}.</p>
+  main.innerHTML = `<section class="wrap">${errBox()}<h1>Mis listas</h1><p class="sub sal" translate="no">${esc(saludo(ME.nombre.split(' ')[0]))}</p>
     <div class="srch">${ic('buscar', 18)}<input id="bq" type="search" placeholder="Buscar por nombre o movimiento" aria-label="Buscar lista" autocomplete="off"></div>
     <div id="mias" class="grid"></div><div id="inst"></div></section>`;
   $('bq').oninput = dMias;
@@ -228,7 +252,7 @@ function dMias() {
 // ---------- tablero (encargado) ----------
 function vTablero() {
   main.innerHTML = `<section class="wrap"><div id="terr"></div>
-    <div class="thead"><div><h1>Gestión</h1></div></div>
+    <div class="thead"><div><h1>Gestión</h1><p class="sub sal">${esc(saludo(ME.nombre.split(' ')[0]))}</p></div></div>
     <div id="stats" class="stats"></div><div id="tlink"></div><div id="grupos" class="grupos"></div>
     <p class="mas"><a href="#archivadas">Ver listas archivadas</a></p></section>`;
   $('grupos').onclick = e => { const b = e.target.closest('[data-mas]'); if (b) menuLista(b.dataset.mas); };
