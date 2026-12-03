@@ -407,3 +407,24 @@ button.mrow:first-child{border-top:0}
 .desact{margin-top:6px}.desact summary{cursor:pointer;font-weight:700;color:var(--mu);font-size:13.5px;letter-spacing:.03em;text-transform:uppercase;padding:8px 2px;list-style-position:inside}
 .desact .menu{margin-top:6px}
 .perf .adm{margin-left:0}
+/* Tarjetas compactas (Gestión y Finalizadas): toda la tarjeta abre la lista */
+.li.lc2{position:relative;padding:12px 14px}
+.lc2 .cov{position:absolute;inset:0;z-index:1;border-radius:14px}
+.lc2 .mas,.lc2 .cifras a,.lc2 .selk,.lc2 .tg{position:relative;z-index:2}
+.lc2 .lt{align-items:center}
+.lc2 .lt b{font-size:22px}
+.lc2 .lt .fe{font-size:13.5px}
+.lc2 .mas{flex:0 0 auto;width:38px;height:34px;margin:-4px -6px -4px 2px;border:0;border-radius:10px;background:none;color:var(--mu);font-size:22px;line-height:1;font-weight:700}
+.lc2 .mas:hover{background:var(--hd);color:var(--tx)}
+.lc2 .barra{height:10px;margin-top:10px}
+.ln2{display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;margin-top:8px;font-size:14.5px}
+.ln2 .fal b{font:700 20px/1 var(--lab);color:var(--ink);margin:0 2px}
+.ln2 .tm{margin-left:auto;color:var(--mu);font-size:13.5px;white-space:nowrap}
+.ln2 .tm b{color:var(--tx)}
+.lc2 .cifras{margin-top:6px;font-size:13.5px}
+.lc2 .cifras b{font-size:15px}
+.lc2 .stl{margin:-12px -14px 10px;padding:6px 14px}
+a.li:hover,.lc2:hover{border-color:var(--bd)}
+.chips.scr{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px 2px}
+.chips.scr::-webkit-scrollbar{display:none}
+.chips.scr .chip{flex:0 0 auto}
