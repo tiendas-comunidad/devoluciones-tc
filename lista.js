@@ -9,7 +9,7 @@ const lid = new URLSearchParams(location.search).get('id');
 const inicio = './index.html' + (DEMO ? '?demo=1' : '');
 $('aback').href = inicio;
 
-let ME = null, D = null, SY = null, last = {}, listo = false, pend = 0, soloVer = false, estado0 = '', EVM = {};
+let ME = null, D = null, SY = null, last = {}, listo = false, pend = 0, soloVer = false, estado0 = '', EVM = {}, SOLM = {}, DEFM = {}, META = null;
 const st = document.createElement('style');
 st.textContent = `.escfab{position:fixed;right:16px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:40;display:flex;align-items:center;gap:8px;min-height:54px;padding:0 20px 0 16px;border:0;border-radius:18px;background:var(--blk);color:#fff;font:700 16px var(--txt,system-ui);box-shadow:0 8px 22px rgba(1,27,81,.35)}
 .escfab:active{transform:scale(.97)}
@@ -41,6 +41,17 @@ body.ro .bt button,body.ro .dact .big,body.ro .dact .pm button,body.ro td.bx but
 .exr .ext i{font-style:normal;font-size:13px;padding:3px 8px;border-radius:8px;background:var(--hd);border:1px solid var(--bd)}
 .exr .ext i b{margin-left:4px}
 .exc .exx{width:100%;min-height:48px;margin-top:6px;border-radius:12px;border:1.5px solid var(--bd);background:var(--card);color:var(--tx);font-weight:700;font-size:16px}
+.recb{display:flex;flex-direction:column;gap:8px}
+.rsol,.rsel,.rdef{border-radius:14px;padding:10px 12px;border:1.5px solid var(--B);background:var(--Bt)}
+.rdef{border-color:var(--N);background:var(--Nt)}
+.rsol b,.rsel b,.rdef b{font-size:15px}.rsol small,.rsel small,.rdef small{display:block;color:var(--mu);font-size:13px;margin-top:2px}
+.rsol button,.rdef button{margin-top:8px;border:1.5px solid var(--bd);background:var(--card);color:var(--tx);border-radius:9px;padding:6px 10px;font-weight:700;font-size:13px}
+.rdef img{display:block;width:100%;max-height:45vh;object-fit:contain;margin-top:8px;border-radius:10px;background:#000}
+.rchips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.rchips button{min-height:44px;padding:0 14px;border-radius:12px;border:1.5px solid var(--Bk);background:var(--card);color:var(--tx);font-weight:700;font-size:14.5px}
+.rchips button b{margin-left:4px;color:var(--Bk)}.rchips button.z{border-color:var(--bd);color:var(--mu);font-weight:600}
+body.rec .bt button{white-space:normal;line-height:1.1;font-size:14px}body.rec .bt button span{white-space:normal}
+.rdb{display:flex;align-items:center;justify-content:center;width:100%;min-height:46px;border-radius:12px;border:1.5px dashed var(--N);background:var(--card);color:var(--N);font-weight:700;font-size:15px}
 .ronote{max-width:1400px;margin:8px auto 0;padding:10px 14px;border-radius:10px;background:var(--hd);border:1px solid var(--bd);font-size:14px;font-weight:600;color:var(--tx)}`;
 document.head.appendChild(st);
 const fecha = t => { const d = new Date(t && t.toMillis ? t.toMillis() : t); return isNaN(d) ? '' : d.toLocaleString('es-MX', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); };
@@ -101,7 +112,7 @@ const evDe = i => EVM[i] || EVM[String(i)] || (D && D.ev && (D.ev[i] || D.ev[Str
 const evMin = () => { try { return localStorage.getItem('tc:evmin') === '1'; } catch (e) { return false; } };
 let subiendoEv = -1, errEv = '';
 function pintaEv() {
-  const box = $('blocks'); if (!box || !D || $('v2').hidden) return;
+  const box = $('blocks'); if (!box || !D || $('v2').hidden || D.modo === 'rec') return;
   const h = location.hash.slice(1), i = /^\d+$/.test(h) ? +h : -1; if (i < 0) return;
   const old = box.querySelector('.evid,.evt'); if (old) old.remove();
   const ev = evDe(i), enBodega = Number((last[i] || last[String(i)] || {}).B) > 0, puede = !soloVer && !(D.ev && D.ev[i]);
@@ -126,6 +137,70 @@ function pintaEv() {
     if (b.dataset.ev === 'min') { try { localStorage.setItem('tc:evmin', evMin() ? '' : '1'); } catch (x) {} pintaEv(); return; }
     if (b.dataset.ev === 'quitar') { try { await api.evidencia(lid, i, null); } catch (x) { aviso(x.message); } return; }
     if (b.dataset.ev === 'tomar') tomarEv(i);
+  };
+}
+
+// ---------- Recolección Boutique: solicitar en bodega y reportar defecto ----------
+const REC = () => D && D.modo === 'rec';
+const colIx = n => (D.c || []).findIndex(c => String(c).trim().toLowerCase() === n);
+const celda = (i, n) => { const k = colIx(n); return k >= 0 ? String((D.r[i] || [])[k] ?? '').trim() : ''; };
+const datoPieza = i => { const id = celda(i, 'id'), q = celda(i, 'piezas');
+  return { id, txt: `${D.tienda || celda(i, 'tienda')} · Folio ${celda(i, 'pedido')}\nID ${id} · ${[celda(i, 'marca'), celda(i, 'modelo'), celda(i, 'color')].filter(Boolean).join(' · ')}${celda(i, 'subcategoria') ? ' · ' + celda(i, 'subcategoria') : ''}\nTalla ${celda(i, 'talla')} · ${q} ${q === '1' ? 'pieza' : 'piezas'}` }; };
+const hora = t => t ? new Date(t).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' }) : '';
+let recOcup = -1, recErr = '';
+async function bodegasCon(i) {   // bodegas (no piso) con existencia de esa talla, según el inventario
+  try { const inv = await api.inventario(); if (!inv) return []; const x = existenciaDe(inv.txt, celda(i, 'id')), t = String((D.ta || [])[i] ?? '').trim();
+    const ft = v => /^\d+(\.\d+)?$/.test(String(v).trim()) ? String(parseFloat(v)) : String(v).trim();
+    return x.B.slice(1).map(o => { const y = o.tallas.find(([tt]) => ft(tt) === ft(t)); return [o.nombre, y ? y[1] : (!t && o.tallas.length === 1 ? o.tallas[0][1] : 0)]; }); } catch (e) { return []; }
+}
+async function pintaRec() {
+  const box = $('blocks'); if (!box || !D || !REC() || $('v2').hidden) return;
+  const h = location.hash.slice(1), i = /^\d+$/.test(h) ? +h : -1; if (i < 0) return;
+  const el = document.createElement('section'); el.className = 'recb';
+  const sol = SOLM[i] || SOLM[String(i)], def = DEFM[i] || DEFM[String(i)], enB = Number((last[i] || last[String(i)] || {}).B) > 0;
+  let html = '';
+  if (sol) html += `<div class="rsol">📦 <b>Solicitado a ${esc(sol.b)}</b><small>${esc(sol.q || '')} pz · ${esc(sol.pn || '')} · ${hora(sol.t)} — Cuando lo confirmen en persona o lo entregue el área, márcalo como Surtido.</small>${soloVer ? '' : '<button type="button" data-r="cambiar">Cambiar</button>'}</div>`;
+  else if (enB && !soloVer) {
+    const B = await bodegasCon(i), con = B.filter(([, q]) => q > 0), resto = B.filter(([, q]) => !q);
+    html += `<div class="rsel"><b>📦 ¿A qué bodega lo solicitas?</b>${con.length ? '' : '<small>Según el inventario ninguna bodega tiene esta talla; puedes solicitarlo igual.</small>'}
+      <div class="rchips">${con.map(([n, q]) => `<button type="button" data-b="${esc(n)}">${esc(n)} <b>${q} pz</b></button>`).join('')}${resto.map(([n]) => `<button type="button" data-b="${esc(n)}" class="z">${esc(n)}</button>`).join('')}</div></div>`;
+  }
+  if (def) html += `<div class="rdef">⚠ <b>Defecto reportado</b><small>${esc(def.pn || '')} · ${hora(def.t)}${def.nota ? ' · ' + esc(def.nota) : ''}</small>${def.id ? `<img src="${esc(api.urlFoto(def.id))}" alt="Foto del defecto">` : ''}${soloVer ? '' : '<button type="button" data-r="qdef">Quitar</button>'}</div>`;
+  else if (!soloVer) html += `<button type="button" class="rdb" data-r="def"${recOcup === i ? ' disabled' : ''}>${recOcup === i ? 'Subiendo foto…' : '⚠ Reportar defecto (con foto)'}</button>`;
+  if (recErr) html += `<div class="evv" style="color:var(--N)">${esc(recErr)}</div>`;
+  box.querySelectorAll('.recb').forEach(x => x.remove());
+  if (!html) return;
+  el.innerHTML = html;
+  const hero = box.querySelector('.hero'); if (hero) hero.after(el); else box.prepend(el);
+  el.onclick = async e => {
+    const b = e.target.closest('[data-b],[data-r]'); if (!b) return; recErr = '';
+    const dp = datoPieza(i);
+    if (b.dataset.b) {
+      const q = Number((last[i] || last[String(i)] || {}).B) || 1; b.disabled = true;
+      try { await api.extraMarca(lid, i, 'sol', { b: b.dataset.b, q, t: Date.now(), pn: ME ? ME.nombre : '' });
+        await api.avisoJefes({ tipo: 'sol', lid, i, titulo: `🏬 Solicitud a ${b.dataset.b}`, cuerpo: `${dp.txt}\nSolicita: ${q} pz · ${ME ? ME.nombre : ''}` }); }
+      catch (x) { recErr = x.message; pintaRec(); }
+      return;
+    }
+    if (b.dataset.r === 'cambiar') { try { await api.extraMarca(lid, i, 'sol', null); } catch (x) { recErr = x.message; pintaRec(); } return; }
+    if (b.dataset.r === 'qdef') { try { await api.extraMarca(lid, i, 'def', null); } catch (x) { recErr = x.message; pintaRec(); } return; }
+    if (b.dataset.r === 'def') {
+      const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.setAttribute('capture', 'environment');
+      inp.onchange = async () => {
+        const f = inp.files[0]; if (!f) return;
+        const nota = (prompt('¿Qué defecto tiene? (opcional)') || '').trim().slice(0, 140);
+        recOcup = i; pintaRec();
+        try {
+          const bm = await createImageBitmap(f), k = Math.min(1, 1600 / Math.max(bm.width, bm.height)), c = document.createElement('canvas');
+          c.width = Math.round(bm.width * k); c.height = Math.round(bm.height * k); c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height);
+          const r = await api.subirFoto(await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.82)), { dias: 30 });
+          await api.extraMarca(lid, i, 'def', { id: r.id, t: Date.now(), pn: ME ? ME.nombre : '', nota });
+          await api.avisoJefes({ tipo: 'def', lid, i, foto: r.id, titulo: '⚠ Pieza con defecto', cuerpo: `${dp.txt}${nota ? '\nDefecto: ' + nota : ''}\nReporta: ${ME ? ME.nombre : ''}` });
+        } catch (x) { recErr = 'No se pudo reportar: ' + x.message; }
+        recOcup = -1; pintaRec();
+      };
+      inp.click();
+    }
   };
 }
 // ---------- Existencia en bodegas (del inventario que sube el jefe) ----------
@@ -187,6 +262,7 @@ api.onAuth(async me => {
   api.watchMarcas(lid, (M, info) => {
     const M2 = limpio(M);
     if (info && info.ev && canon(info.ev) !== canon(EVM)) { EVM = info.ev; if (listo) pintaEv(); }
+    if (info && (canon(info.sol || {}) !== canon(SOLM) || canon(info.def || {}) !== canon(DEFM))) { SOLM = info.sol || {}; DEFM = info.def || {}; if (listo) pintaRec(); }
     if (!listo) { M0 = M2; T0 = (info && info.tiempos) || []; avisar(); return; }
     // cambios que vienen de otro teléfono o del tablero
     if (canon(M2) !== canon(last)) { last = M2; if (SY.remoto) SY.remoto(clon(M2)); botonTerminar(); }
@@ -196,7 +272,7 @@ api.onAuth(async me => {
     D = r.D; meta = r.meta;
     $('d').textContent = JSON.stringify(D);
     $('aw').textContent = me.jefe ? `Asignada a ${meta.asignadoNombre || '—'}` : '';
-    document.title = (meta.mov || meta.titulo || 'Lista') + ' · Tiendas Comunidad';
+    document.title = (meta.mov || meta.titulo || 'Lista') + ' · Tiendas Comunidad'; META = meta;
   } catch (e) { falla(e.message); return; }
   await primeras;
   listo = true; last = M0;
@@ -218,7 +294,7 @@ api.onAuth(async me => {
     const terminarYa = async () => {
       const r = resumen(D, last); if (r.pend > 0) return;
       term.disabled = true; term.textContent = 'Terminando…'; estado0 = 'finalizada';
-      try { await api.terminarLista(lid, r); if (api.finPush) api.finPush(lid); location.replace(inicio + '#finalizadas'); }
+      try { await api.terminarLista(lid, r, meta.tipo); if (api.finPush) api.finPush(lid); location.replace(inicio + '#finalizadas'); }
       catch (e) { estado0 = 'activa'; confirmar = false; botonTerminar(); aviso('No se pudo terminar: ' + e.message); }
     };
     term.onclick = () => {
@@ -235,13 +311,14 @@ api.onAuth(async me => {
       b.before(t); t.onclick = () => terminarYa(); setTimeout(() => t.focus(), 50);
     }))).observe(document.body, { childList: true });
   }
+  document.body.classList.toggle('rec', D.modo === 'rec');
   window.__IMGS = {};
   try { window.__runLista(SY); } catch (e) { falla('Error al mostrar la lista: ' + e.message); return; }
   // Foto de evidencia (opcional) al marcar Bodega: se ve dentro del ID y pasa a la lista consolidada de bodegas.
-  const esEv = n => n.nodeType === 1 && (n.classList.contains('evid') || n.classList.contains('evt') || n.classList.contains('exb'));
-  new MutationObserver(ms => { if (ms.every(m => [...m.addedNodes, ...m.removedNodes].every(esEv))) return; pintaEv(); pintaExi(); }).observe($('blocks'), { childList: true });
-  addEventListener('hashchange', () => setTimeout(() => { pintaEv(); pintaExi(); }, 0));
-  pintaExi();
+  const esEv = n => n.nodeType === 1 && (n.classList.contains('evid') || n.classList.contains('evt') || n.classList.contains('exb') || n.classList.contains('recb'));
+  new MutationObserver(ms => { if (ms.every(m => [...m.addedNodes, ...m.removedNodes].every(esEv))) return; pintaEv(); pintaExi(); pintaRec(); }).observe($('blocks'), { childList: true });
+  addEventListener('hashchange', () => setTimeout(() => { pintaEv(); pintaExi(); pintaRec(); }, 0));
+  pintaExi(); pintaRec();
   // Botón de escanear: lee el código de barras y busca esa pieza en la lista.
   const buscarEn = txt => { const q = $('q'); if (!q) return; q.value = txt; q.dispatchEvent(new Event('input')); window.scrollTo({ top: Math.max(0, q.getBoundingClientRect().top + scrollY - 70), behavior: 'smooth' }); };
   const ids = (D.r || []).map(r => String(r[0] ?? '').trim());
