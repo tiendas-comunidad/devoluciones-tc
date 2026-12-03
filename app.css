@@ -678,3 +678,26 @@ button.bn2{border:0;background:none;padding:0;cursor:pointer;font:inherit;font-s
 /* Inventario de bodegas (Asignar) */
 .invc{margin-top:18px;padding:16px;border-radius:14px;background:var(--card);border:1px solid var(--bd2)}
 .invt{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.invt b{font-size:17px}.invt span{color:var(--mu);font-size:14px}
+/* Generación */
+.gcard{background:var(--card);border:1px solid var(--bd2);border-radius:16px;padding:16px;margin:16px 0}
+.gh{display:flex;gap:12px;align-items:flex-start;margin-bottom:10px}.gh h2{font-size:20px}.gh .sub{margin-top:2px;font-size:14px}
+.gn{flex:0 0 auto;width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:color-mix(in srgb,var(--blk) 14%,transparent);color:var(--ac);font-weight:800}
+.gcard .drop{margin-top:10px}
+.gcard .row{margin-top:12px}
+.gcard select{display:block;width:100%;margin-top:6px;min-height:46px;padding:0 10px;border-radius:12px;border:1.5px solid var(--bd);background:var(--card);color:var(--tx);font-size:16px}
+.gcols{margin-top:4px}.gcols summary{cursor:pointer;font-weight:650;padding:8px 0}
+.gcols .chips{max-height:240px;overflow:auto;padding:2px}
+.gcols .chip{min-height:36px;font-size:13.5px;padding:0 12px}
+#gk{margin-top:16px}
+#gk .gok b{color:var(--S)}#gk .gsu b{color:var(--Bk)}#gk .gnf b{color:var(--N)}
+.gacts{flex-wrap:wrap}.gacts .btn{flex:1 1 140px}.gacts .btn.pri{flex-basis:100%}
+.gtw{overflow:auto;max-height:440px;border:1px solid var(--bd2);border-radius:12px;margin-top:12px}
+.gt{border-collapse:collapse;width:100%;font-size:13px}
+.gt th{position:sticky;top:0;background:var(--card);font-size:11px;color:var(--mu);text-transform:uppercase;letter-spacing:.03em;text-align:left;padding:8px 10px;border-bottom:1px solid var(--bd);white-space:nowrap}
+.gt td{padding:7px 10px;border-bottom:1px solid var(--bd2);white-space:nowrap}
+.gt td:first-child{font-weight:700}
+.gt tr.sub td{background:var(--Bt)}.gt tr.nf td{background:var(--Nt)}
+.gsw{display:inline-block;width:11px;height:11px;border-radius:3px;margin:0 5px -1px 0}.gsw.sub{background:var(--Bt);border:1px solid var(--B)}.gsw.nf{background:var(--Nt);border:1px solid var(--N)}
+.gb{border-top:1px solid var(--bd2);padding:14px 0 4px}.gb:first-of-type{border-top:0}
+.gbt{display:flex;flex-direction:column;gap:2px;margin-bottom:10px}.gbt b{font-size:16px}.gbt span{color:var(--mu);font-size:14px}
+.gmas{margin:10px 0}.gmas summary{cursor:pointer;color:var(--ac);font-weight:650;padding:8px 0}
