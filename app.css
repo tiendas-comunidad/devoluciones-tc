@@ -668,3 +668,5 @@ button.bn2{border:0;background:none;padding:0;cursor:pointer;font:inherit;font-s
 .pic{flex:0 0 auto;display:grid;place-items:center;color:var(--mu);margin:0 4px 0 -4px}
 .poi.dan .pic{color:var(--N)}
 .poi{padding:0 22px}
+.chips.scr.chf{margin:14px -16px 10px;padding:2px 16px 4px}
+.chsr{margin:0}
