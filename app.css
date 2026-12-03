@@ -745,3 +745,4 @@ button.bn2{border:0;background:none;padding:0;cursor:pointer;font:inherit;font-s
 .dvr input{width:74px;min-height:44px;padding:0 10px;border-radius:10px;border:1.5px solid var(--bd);background:var(--card);color:var(--tx);font-size:17px;text-align:right}
 .dvr small{width:56px;color:var(--mu);font-size:13px;text-align:right}
 .rqh b{flex:none}
+#ftip,#mtt{margin-top:10px}#ftip .mtn,#mtt .mtn{background:var(--hd)}#ftip [aria-selected="true"] .mtn,#mtt [aria-selected="true"] .mtn{background:var(--blk);color:#fff}
