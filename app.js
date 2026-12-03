@@ -355,11 +355,14 @@ function saludo(nombre) {
 }
 
 // ---------- mis listas (cada persona) ----------
+let MT = (() => { try { return localStorage.getItem('tc:mias:tab') || ''; } catch (e) { return ''; } })();
 function vMias() {
   main.innerHTML = `<section class="wrap">${errBox()}<h1>Mis listas</h1><p class="sub sal" translate="no">${esc(saludo(llamame()))}</p>
     <div class="srch">${ic('buscar', 18)}<input id="bq" type="search" placeholder="Buscar por nombre o movimiento" aria-label="Buscar lista" autocomplete="off"></div>
+    <div class="gtabs mtabs" id="mtabs" role="tablist" aria-label="Tipo de lista"></div>
     <div id="mias"></div><div id="inst"></div></section>`;
   $('bq').oninput = dMias;
+  $('mtabs').onclick = e => { const b = e.target.closest('[data-mt]'); if (!b) return; MT = b.dataset.mt; try { localStorage.setItem('tc:mias:tab', MT); } catch (x) {} dMias(); };
   $('mias').onclick = e => { const a = e.target.closest('[data-lid]'); if (a) marcarVista(a.dataset.lid); };
 }
 function dMias() {
@@ -373,13 +376,26 @@ function dMias() {
       ${NV.has(l.id) ? '<span class="tg nv">Nueva</span>' : ''}<div class="lt"><b>${esc(titulo(l))}</b><span class="fe">${esc(fechaCorta(l.fecha))}</span></div>${tagApoyo(l)}
       <div class="ln">${nf(l.ids)} ${pl(l.ids, 'ID', 'IDs')} · ${nf(l.res?.tot)} ${pl(l.res?.tot, 'pieza', 'piezas')}${l.nfotos ? ' · con fotos' : ''}</div>
       ${barra(l.res)}<div class="est">${falta(l.res)}</div></a>`;
+  // Secciones por tipo de lista: Devolución (Calzado / Ropa), Recolección Boutique y Recolección Pedidos
+  const tipoDe = l => l.tipo === 'rec' ? 'bou' : l.tipo === 'ped' ? 'ped' : 'dev';
+  const TT = [['dev', 'Devolución'], ['bou', 'Recolección Boutique'], ['ped', 'Recolección Pedidos']];
+  const cuenta = k => LISTAS.filter(l => tipoDe(l) === k).length, nuevasDe = k => LISTAS.filter(l => tipoDe(l) === k && NV.has(l.id)).length;
+  if (!TT.some(([k]) => k === MT)) MT = (TT.find(([k]) => cuenta(k)) || TT[0])[0];   // la primera vez: la sección que tenga listas
+  $('mtabs').innerHTML = TT.map(([k, t]) => `<button type="button" role="tab" data-mt="${k}" aria-selected="${MT === k}">${t}${cuenta(k) ? ` <span class="mtn${nuevasDe(k) ? ' nv' : ''}">${cuenta(k)}</span>` : ''}</button>`).join('');
+  const LT = L.filter(l => tipoDe(l) === MT);
+  const sub = (t, X) => X.length ? `<div class="mcat"><div class="q2">${esc(t)}</div><div class="grid">${X.map(carta).join('')}</div></div>` : '';
+  const vacioT = { dev: 'No tienes listas de devolución por ahora.', bou: 'No tienes listas de recolección de Boutique por ahora.', ped: 'No tienes listas de recolección de pedidos por ahora.' }[MT];
+  if (MT !== 'bou') {
+    box.innerHTML = LT.length ? (MT === 'dev' ? sub('Calzado', LT.filter(l => l.cat !== 'Ropa')) + sub('Ropa', LT.filter(l => l.cat === 'Ropa')) : `<div class="grid">${LT.map(carta).join('')}</div>`)
+      : `<div class="vacio"><b>${q ? 'Ninguna lista coincide.' : vacioT}</b>${q ? 'Prueba con otro nombre o movimiento.' : 'Cuando el encargado te mande una, aparece aquí sola.'}</div>`;
+  }
   // Recolección: agrupadas por tienda y separadas por categoría
-  const RC = ['Calzado', 'Ropa', 'Joyería y accesorios'], rec = L.filter(l => l.tipo === 'rec'), otras = L.filter(l => l.tipo !== 'rec');
+  const RC = ['Calzado', 'Ropa', 'Joyería y accesorios'], rec = LT, otras = [];
   const tiendas = [...new Set(rec.map(l => l.tienda || '—'))].sort();
   const htmlRec = tiendas.map(t => `<section class="mrec"><h2>🏬 ${esc(t)}</h2>` + RC.concat([...new Set(rec.map(l => l.cat))].filter(c => !RC.includes(c)))
     .map(c => { const X = rec.filter(l => (l.tienda || '—') === t && (l.cat || '') === (c || '')); return X.length ? `<div class="mcat"><div class="q2">${esc(c || 'Otras')}</div><div class="grid">${X.map(carta).join('')}</div></div>` : ''; }).join('') + '</section>').join('');
-  box.innerHTML = L.length ? (otras.length ? `<div class="grid">${otras.map(carta).join('')}</div>` : '') + htmlRec
-    : `<div class="vacio"><b>${q ? 'Ninguna lista coincide.' : 'No tienes listas por ahora.'}</b>${q ? 'Prueba con otro nombre o movimiento.' : 'Cuando el encargado te mande una, aparece aquí sola.'}</div>`;
+  if (MT === 'bou') box.innerHTML = rec.length ? htmlRec
+    : `<div class="vacio"><b>${q ? 'Ninguna lista coincide.' : vacioT}</b>${q ? 'Prueba con otro nombre o movimiento.' : 'Cuando el encargado te mande una, aparece aquí sola.'}</div>`;
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) && !navigator.standalone;
   $('inst').innerHTML = instalar ? `<p class="mas"><button class="btn" id="ins" type="button">Instalar en el celular</button></p>`
     : (ios ? '<p class="nota mas">Para tenerla como app en el iPhone: botón Compartir → Agregar a inicio.</p>' : '');
@@ -979,22 +995,30 @@ function pintaBusqueda(q, R) {
 }
 
 // ---------- Reportes (encargado) ----------
-let REP = { per: 'hoy', L: null };
+let REP = { per: 'hoy', L: null, tipo: 'dev' };
 const iniPer = p => { const d = new Date(); d.setHours(0, 0, 0, 0); if (p === 'semana') d.setDate(d.getDate() - 6); if (p === 'mes') d.setDate(1); return p === 'todo' ? 0 : d.getTime(); };
 const PERS = [['hoy', 'Hoy'], ['semana', 'Últimos 7 días'], ['mes', 'Este mes'], ['todo', 'Todo']];
+// Tipos de lista (para separar Mis listas, Estadísticas y Reportes)
+const TIPOS = [['dev', 'Devolución'], ['bou', 'Recolección Boutique'], ['ped', 'Recolección Pedidos']];
+const tipoL = l => l.tipo === 'rec' ? 'bou' : l.tipo === 'ped' ? 'ped' : 'dev';
+const tipoC = k => k === 'bou' ? 'rec' : k === 'ped' ? 'ped' : '';   // para los nombres Surtido / Solicitado / No encontrado
+const ETQ = k => k === 'dev' ? ['Ubicado', 'Bodega', 'No ubicado'] : ['Surtido', 'Solicitado', 'No encontrado'];
+const tabsTipo = (id, sel) => `<div class="gtabs" id="${id}" role="tablist" aria-label="Tipo de lista">${TIPOS.map(([k, t]) => `<button type="button" role="tab" data-tt="${k}" aria-selected="${sel === k}">${t}</button>`).join('')}</div>`;
 function vReportes() {
   main.innerHTML = `<section class="wrap"><div class="thead"><div><h1>Reportes</h1></div>
     <div class="acc"><button class="btn" type="button" id="rxl">${ic('baja', 18)}Excel</button></div></div>
-    <div class="chips scr" id="rper" role="radiogroup" aria-label="Periodo">${PERS.map(([k, n]) => `<button class="chip" type="button" data-p="${k}" aria-pressed="${REP.per === k}">${n}</button>`).join('')}</div>
+    ${tabsTipo('rtip', REP.tipo)}
+    <div class="chips scr" id="rper" role="radiogroup" aria-label="Periodo" style="margin-top:10px">${PERS.map(([k, n]) => `<button class="chip" type="button" data-p="${k}" aria-pressed="${REP.per === k}">${n}</button>`).join('')}</div>
     <div id="rbody" style="margin-top:16px"><div class="cargando"><span class="spin"></span>Cargando…</div></div></section>`;
   $('rper').onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; REP.per = b.dataset.p; $('rper').querySelectorAll('[data-p]').forEach(x => x.setAttribute('aria-pressed', x === b)); pintaRep(); };
   const cargar = async () => { $('rbody').innerHTML = '<div class="cargando"><span class="spin"></span>Cargando…</div>'; try { REP.L = await api.todasListas(); pintaRep(); } catch (e) { $('rbody').innerHTML = `<div class="aviso err">${esc(e.message)}</div>`; } };
+  $('rtip').onclick = e => { const b = e.target.closest('[data-tt]'); if (!b) return; REP.tipo = b.dataset.tt; $('rtip').querySelectorAll('[data-tt]').forEach(x => x.setAttribute('aria-selected', x === b)); pintaRep(); };
   $('rxl').onclick = excel;
   cargar();
 }
 function datosRep() {
   const desde = iniPer(REP.per);
-  const T = (REP.L || []).filter(l => ms(l.terminada) && ms(l.terminada) >= desde).sort((a, b) => ms(b.terminada) - ms(a.terminada));
+  const T = (REP.L || []).filter(l => tipoL(l) === REP.tipo && ms(l.terminada) && ms(l.terminada) >= desde).sort((a, b) => ms(b.terminada) - ms(a.terminada));
   const P = new Map();
   T.forEach(l => {
     const k = l.asignado || '?', p = P.get(k) || { uid: k, nombre: l.asignadoNombre || '—', n: 0, pz: 0, U: 0, B: 0, N: 0, act: 0, tot: 0, conT: 0 };
@@ -1006,7 +1030,7 @@ function datosRep() {
   const sum = k => per.reduce((s, p) => s + (p[k] || 0), 0);
   const act = sum('act'), pzT = sum('pzT'), conT = sum('conT');
   return { T, per, tot: { n: T.length, pz: sum('pz'), U: sum('U'), B: sum('B'), N: sum('N'), pzh: act > 60000 ? pzT / (act / 3600000) : 0, prom: conT ? sum('tot') / conT : 0 },
-    act: (REP.L || []).filter(l => l.estado === 'activa') };
+    act: (REP.L || []).filter(l => l.estado === 'activa' && tipoL(l) === REP.tipo) };
 }
 function pintaRep() {
   const box = $('rbody'); if (!box || !REP.L) return;
@@ -1018,13 +1042,13 @@ function pintaRep() {
       <div><b>${nf(tot.pz)}</b><span>piezas revisadas</span></div>
       <div><b>${n1(tot.pzh)}</b><span>piezas por hora (promedio)</span></div>
       <div><b>${tot.prom ? dur(tot.prom) : '—'}</b><span>tiempo promedio por lista</span></div></div>
-    ${tot.pz ? `<div class="rres">${barra({ tot: tot.pz, U: tot.U, B: tot.B, N: tot.N })}${cifrasDe(tot)}</div>` : ''}
+    ${tot.pz ? `<div class="rres">${barra({ tot: tot.pz, U: tot.U, B: tot.B, N: tot.N })}${cifrasDe(tot, '', tipoC(REP.tipo))}</div>` : ''}
     <h2 class="h2s" style="margin-top:22px">Por colaborador</h2>
     ${per.length ? `<div class="rtab">${per.map(p => `<article class="rcol">
       <header>${avatar(usu(p.uid) || { nombre: p.nombre }, 40)}<div><b>${esc(p.nombre)}</b><small>${nf(p.n)} ${pl(p.n, 'lista', 'listas')} · ${nf(p.pz)} piezas</small></div></header>
       <div class="rbar"><i style="width:${Math.round(p.pz / mx * 100)}%"></i></div>
       <dl><div><dt>Piezas/hora</dt><dd>${n1(p.pzh)}</dd></div><div><dt>Promedio por lista</dt><dd>${p.prom ? dur(p.prom) : '—'}</dd></div><div><dt>Tiempo activo</dt><dd>${p.act ? dur(p.act) : '—'}</dd></div>
-      <div><dt>Ubicado</dt><dd class="u">${nf(p.U)}</dd></div><div><dt>Bodega</dt><dd class="b">${nf(p.B)}</dd></div><div><dt>No ubicado</dt><dd class="n">${nf(p.N)}</dd></div></dl></article>`).join('')}</div>`
+      <div><dt>${ETQ(REP.tipo)[0]}</dt><dd class="u">${nf(p.U)}</dd></div><div><dt>${ETQ(REP.tipo)[1]}</dt><dd class="b">${nf(p.B)}</dd></div><div><dt>${ETQ(REP.tipo)[2]}</dt><dd class="n">${nf(p.N)}</dd></div></dl></article>`).join('')}</div>`
     : `<div class="vacio"><b>No hay listas terminadas en este periodo.</b>Elige otro periodo arriba.</div>`}
     ${act.length ? `<p class="nota mas">En curso ahora: ${act.length} ${pl(act.length, 'lista activa', 'listas activas')} con ${nf(act.reduce((s, l) => s + (l.res?.pend || 0), 0))} piezas por revisar (se cuentan cuando las terminen).</p>` : ''}
     ${T.length ? `<h2 class="h2s" style="margin-top:22px">Listas del periodo</h2><div class="pl">${T.map(l => `<a class="pp lk2" href="${linkLista(l.id)}"><div class="pn"><b>${esc(titulo(l))}</b><small>${esc(l.asignadoNombre || '')} · ${hora(ms(l.terminada))} · ${nf(l.res?.tot)} pz${ms(l.t0) ? ' · ' + dur(ms(l.t1) - ms(l.t0)) : ''}</small></div><span class="btn sm">Ver</span></a>`).join('')}</div>` : ''}`;
@@ -1069,7 +1093,7 @@ function elegirFoto(guardar, quitar, quien) {
 }
 // ---------- Estadísticas de un colaborador (las ve él en Mi perfil y el jefe desde Equipo) ----------
 // Solo sus propios números: piezas por día/semana/mes, tiempos y récords. No se compara con nadie más.
-const EST = { per: 'semana' };
+const EST = { per: 'semana', tipo: 'dev' };
 const PERS_E = [['hoy', 'Hoy'], ['semana', 'Últimos 7 días'], ['mes', 'Este mes'], ['todo', 'Todo']];
 function vEstColab(uid) {
   const u = (USU || []).find(x => x.uid === uid);
@@ -1086,7 +1110,7 @@ async function estadisticas(box, cargar, quien) {
   const n1 = x => (Math.round(x * 10) / 10).toLocaleString('es-MX');
   const pinta = () => {
     const desde = iniPer(EST.per);
-    const T = L.filter(l => ms(l.terminada) && l.res && ms(l.terminada) >= desde);
+    const T = L.filter(l => tipoL(l) === EST.tipo && ms(l.terminada) && l.res && ms(l.terminada) >= desde);
     const pz = T.reduce((s, l) => s + (l.res.tot || 0), 0), U = T.reduce((s, l) => s + (l.res.U || 0), 0), B = T.reduce((s, l) => s + (l.res.B || 0), 0), N = T.reduce((s, l) => s + (l.res.N || 0), 0);
     const CT = T.filter(l => ms(l.t0) && ms(l.t1) > ms(l.t0) && l.act > 0).map(l => ({ l, d: ms(l.t1) - ms(l.t0), r: l.act > 120000 ? (l.res.tot || 0) / (l.act / 3600000) : 0 }));
     const act = CT.reduce((s, x) => s + x.l.act, 0), pzT = CT.reduce((s, x) => s + (x.l.res.tot || 0), 0);
@@ -1118,18 +1142,19 @@ async function estadisticas(box, cargar, quien) {
       rit && rec('🚀', 'Mejor ritmo', `${n1(rit.r)} pz/h`, `${esc(titulo(rit.l))}`),
       mdia && DIA.size > 1 && rec('🏆', 'Mejor día', `${nf(mdia.v)} pz`, new Date(mdia.t).toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' })),
     ].filter(Boolean).join('');
-    box.innerHTML = `<div class="chips scr" id="eper" role="radiogroup" aria-label="Periodo">${PERS_E.map(([k, n]) => `<button class="chip" type="button" data-p="${k}" aria-pressed="${EST.per === k}">${n}</button>`).join('')}</div>
+    box.innerHTML = tabsTipo('etip', EST.tipo) + `<div class="chips scr" id="eper" role="radiogroup" aria-label="Periodo" style="margin-top:10px">${PERS_E.map(([k, n]) => `<button class="chip" type="button" data-p="${k}" aria-pressed="${EST.per === k}">${n}</button>`).join('')}</div>
       ${T.length ? `<div class="stats st4" style="margin-top:14px">
         <div><b>${nf(pz)}</b><span>piezas procesadas</span></div>
         <div><b>${nf(T.length)}</b><span>${pl(T.length, 'lista terminada', 'listas terminadas')}</span></div>
         <div><b>${pzh ? n1(pzh) : '—'}</b><span>piezas por hora</span></div>
         <div><b>${prom ? dur(prom) : '—'}</b><span>tiempo promedio por lista</span></div></div>
-      <div class="rres" style="margin:0 0 16px">${barra({ tot: pz, U, B, N })}${cifrasDe({ U, B, N })}</div>
+      <div class="rres" style="margin:0 0 16px">${barra({ tot: pz, U, B, N })}${cifrasDe({ U, B, N }, '', tipoC(EST.tipo))}</div>
       ${graf}
       ${recs ? `<div class="pset"><div class="q" style="margin-top:0">Récords ${EST.per === 'todo' ? '' : 'del periodo'}</div><div class="recs">${recs}</div></div>` : ''}
       <p class="nota">Los tiempos van de la primera a la última pieza marcada de cada lista. "Piezas por hora" usa solo el tiempo activo (sin pausas).</p>`
       : `<div class="vacio" style="margin-top:14px"><b>Sin listas terminadas en este periodo.</b>${quien === 'tus' ? 'Cuando termines una lista, aquí verás tus números.' : 'Elige otro periodo arriba.'}</div>`}`;
     $('eper').onclick = e => { const b = e.target.closest('[data-p]'); if (b) { EST.per = b.dataset.p; pinta(); } };
+    $('etip').onclick = e => { const b = e.target.closest('[data-tt]'); if (b) { EST.tipo = b.dataset.tt; pinta(); } };
     box.querySelectorAll('.eb').forEach(b => b.onclick = () => toast(b.dataset.tip));
   };
   pinta();
