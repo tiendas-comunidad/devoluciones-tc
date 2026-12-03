@@ -385,7 +385,7 @@ export async function enviarMsg(cid, m) {
   b.set(ref, x);
   b.update(doc(db, 'chats', cid), { ult: { texto: resumenMsg(m).slice(0, 120), de: ME.uid, deNombre: ME.nombre, t: serverTimestamp() }, ['leido.' + ME.uid]: serverTimestamp() });
   await b.commit().catch(e => falla(e));
-  llamar('/mensaje', { cid, texto: resumenMsg(m).slice(0, 160) }).catch(() => {});
+  llamar('/mensaje', { cid, texto: resumenMsg(m).slice(0, 160), nombre: ME.nombre }).catch(() => {});
   return ref.id;
 }
 export function leerChat(cid) { return updateDoc(doc(db, 'chats', cid), { ['leido.' + ME.uid]: serverTimestamp() }).catch(() => {}); }
