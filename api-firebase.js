@@ -7,6 +7,7 @@ import {
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, getDocs, getDocsFromCache,
   setDoc, updateDoc, deleteDoc, collection, query, where, onSnapshot, serverTimestamp, writeBatch, waitForPendingWrites,
+  addDoc, orderBy, limit,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { FIREBASE, DOMINIO } from './config.js';
 import { PUSH } from './avisos.js';
@@ -58,6 +59,7 @@ export async function guardarPerfil(cambios) {
   if ('puesto' in cambios && ME.jefe) x.puesto = String(cambios.puesto || '').trim().slice(0, 60);
   try { await updateDoc(doc(db, ME.jefe ? 'jefes' : 'usuarios', ME.uid), x); } catch (e) { falla(e); }
   Object.assign(ME, x);
+  if ('foto' in x || 'puesto' in x) setDoc(doc(db, 'directorio', ME.uid), ME.jefe ? { nombre: ME.nombre, puesto: ME.puesto || '', foto: ME.foto || '', jefe: true, activo: true } : { foto: ME.foto || '' }, { merge: true }).catch(() => {});
   try { const k = 'tc:perfil:' + ME.uid, p = JSON.parse(localStorage.getItem(k) || 'null'); if (p) localStorage.setItem(k, JSON.stringify(Object.assign(p, x))); } catch (e) {}
 }
 export async function fotoUsuario(uid, foto) {   // el encargado pone o quita la foto de un colaborador
@@ -75,13 +77,13 @@ export async function cambiarClave(actual, nueva) {
 export function watchUsuarios(cb) {
   return onSnapshot(collection(db, 'usuarios'), s => cb(s.docs.map(d => ({ uid: d.id, ...d.data() }))), e => cb(null, errTxt(e)));
 }
-export async function crearUsuario({ nombre, nombres, apellidos, puesto, usuario, clave }) {
+export async function crearUsuario({ nombre, nombres, apellidos, puesto, nomina, usuario, clave }) {
   // Se crea con una segunda conexión para no cerrar la sesión del encargado.
   const a2 = initializeApp(FIREBASE, 'alta-' + Date.now());
   try {
     const au = initializeAuth(a2, { persistence: inMemoryPersistence });
     const c = await createUserWithEmailAndPassword(au, correo(usuario), clave);
-    await setDoc(doc(db, 'usuarios', c.user.uid), { nombre: nombre.trim(), nombres: (nombres || '').trim(), apellidos: (apellidos || '').trim(), puesto: (puesto || '').trim(), usuario: usuario.trim().toLowerCase(), activo: true, creado: serverTimestamp() });
+    await setDoc(doc(db, 'usuarios', c.user.uid), { nombre: nombre.trim(), nombres: (nombres || '').trim(), apellidos: (apellidos || '').trim(), puesto: (puesto || '').trim(), nomina: String(nomina || '').trim(), usuario: usuario.trim().toLowerCase(), activo: true, creado: serverTimestamp() });
     await signOut(au);
     return c.user.uid;
   } catch (e) { falla(e); } finally { deleteApp(a2).catch(() => {}); }
@@ -94,8 +96,8 @@ export async function restablecerClave(uid, clave) {
   if (r.error) throw new Error('No se pudo cambiar la contraseña: ' + r.error);
 }
 // El encargado corrige nombre(s), apellidos y puesto de un colaborador (el usuario para entrar no cambia).
-export async function editarUsuario(uid, { nombres, apellidos, puesto }) {
-  const x = { nombres: nombres.trim(), apellidos: apellidos.trim(), puesto: (puesto || '').trim(), nombre: (nombres.trim() + ' ' + apellidos.trim()).trim() };
+export async function editarUsuario(uid, { nombres, apellidos, puesto, nomina }) {
+  const x = { nombres: nombres.trim(), apellidos: apellidos.trim(), puesto: (puesto || '').trim(), nomina: String(nomina || '').trim(), nombre: (nombres.trim() + ' ' + apellidos.trim()).trim() };
   try { await updateDoc(doc(db, 'usuarios', uid), x); } catch (e) { falla(e); }
 }
 export async function activarUsuario(uid, activo) {
@@ -309,3 +311,75 @@ export function actividad(lista, titulo, quien, pend) {
   ultAct[lista] = now; llamar(pend > 0 ? '/actividad' : '/fin', { lista, titulo, quien, ult: now, pend }).catch(() => {});
 }
 export function finPush(lista) { llamar('/fin', { lista }).catch(() => {}); }
+
+// ---- Chat ----
+// directorio/<uid>: {nombre, puesto, foto, jefe, activo} → para que todos vean con quién pueden chatear.
+// chats/<cid>: {tipo: 'dm'|'grupo', nombre, miembros[], ult: {texto, de, deNombre, t}, leido: {uid: t}, silencio: {uid: true}}
+// chats/<cid>/msgs/<mid>: {de, deNombre, t, texto?, foto?: {id, w, h, bytes}, lista?: {id, titulo}}
+export function watchDirectorio(cb) {
+  return onSnapshot(collection(db, 'directorio'), s => cb(s.docs.map(d => ({ uid: d.id, ...d.data() }))), e => cb(null, errTxt(e)));
+}
+// El encargado mantiene el directorio al día (solo escribe lo que cambió).
+export async function sincronizarDirectorio(gente, actual) {
+  const A = new Map((actual || []).map(x => [x.uid, x]));
+  const b = writeBatch(db); let n = 0;
+  for (const p of gente) {
+    const x = { nombre: p.nombre || '', puesto: p.puesto || '', foto: p.foto || '', jefe: !!p.jefe, activo: p.activo !== false };
+    const y = A.get(p.uid);
+    if (y && ['nombre', 'puesto', 'foto', 'jefe', 'activo'].every(k => (y[k] ?? '') === (x[k] ?? ''))) continue;
+    b.set(doc(db, 'directorio', p.uid), x, { merge: true }); n++;
+  }
+  if (n) await b.commit().catch(() => {});
+}
+export function watchChats(cb) {
+  return onSnapshot(query(collection(db, 'chats'), where('miembros', 'array-contains', ME.uid)),
+    s => cb(s.docs.map(d => ({ id: d.id, ...d.data() }))), e => cb(null, errTxt(e)));
+}
+export async function abrirDM(otro) {
+  const cid = [ME.uid, otro].sort().join('_'), ref = doc(db, 'chats', cid);
+  let ok = false; try { ok = (await getDoc(ref)).exists(); } catch (e) {}
+  if (!ok) await setDoc(ref, { tipo: 'dm', miembros: [ME.uid, otro].sort(), creado: serverTimestamp(), ult: null, leido: {}, silencio: {} }).catch(e => falla(e));
+  return cid;
+}
+export async function crearGrupo(nombre, miembros) {
+  try {
+    const r = await addDoc(collection(db, 'chats'), { tipo: 'grupo', nombre: nombre.trim(), miembros: [...new Set([ME.uid, ...miembros])], admin: ME.uid, creado: serverTimestamp(),
+      ult: { texto: 'Grupo creado', de: ME.uid, deNombre: ME.nombre, t: serverTimestamp() }, leido: {}, silencio: {} });
+    return r.id;
+  } catch (e) { falla(e); }
+}
+export async function editarGrupo(cid, { nombre, miembros }) {
+  try { await updateDoc(doc(db, 'chats', cid), { nombre: nombre.trim(), miembros: [...new Set([ME.uid, ...miembros])] }); } catch (e) { falla(e); }
+}
+export async function borrarChat(cid) { try { await deleteDoc(doc(db, 'chats', cid)); } catch (e) { falla(e); } }
+export function watchMsgs(cid, cb, err) {
+  return onSnapshot(query(collection(db, 'chats', cid, 'msgs'), orderBy('t', 'desc'), limit(120)),
+    s => cb(s.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) })).reverse()), e => err && err(errTxt(e)));
+}
+const resumenMsg = m => m.foto ? '📷 Foto' + (m.texto ? ': ' + m.texto : '') : m.lista ? '📋 Lista ' + m.lista.titulo : (m.texto || '');
+export async function enviarMsg(cid, m) {
+  const x = { de: ME.uid, deNombre: ME.nombre, t: serverTimestamp() };
+  if (m.texto) x.texto = String(m.texto).slice(0, 4000);
+  if (m.foto) x.foto = m.foto;
+  if (m.lista) x.lista = m.lista;
+  const b = writeBatch(db), ref = doc(collection(db, 'chats', cid, 'msgs'));
+  b.set(ref, x);
+  b.update(doc(db, 'chats', cid), { ult: { texto: resumenMsg(m).slice(0, 120), de: ME.uid, deNombre: ME.nombre, t: serverTimestamp() }, ['leido.' + ME.uid]: serverTimestamp() });
+  await b.commit().catch(e => falla(e));
+  llamar('/mensaje', { cid, texto: resumenMsg(m).slice(0, 160) }).catch(() => {});
+  return ref.id;
+}
+export function leerChat(cid) { return updateDoc(doc(db, 'chats', cid), { ['leido.' + ME.uid]: serverTimestamp() }).catch(() => {}); }
+export function silenciarChat(cid, on) { return updateDoc(doc(db, 'chats', cid), { ['silencio.' + ME.uid]: !!on }).catch(e => falla(e)); }
+export async function borrarMsg(cid, mid) { try { await deleteDoc(doc(db, 'chats', cid, 'msgs', mid)); } catch (e) { falla(e); } }
+// Fotos del chat en calidad original: se guardan en el servicio (Cloudflare) y el mensaje solo lleva su número.
+export const urlFoto = id => PUSH + '/f/' + encodeURIComponent(id);
+export async function subirFoto(blob, avance) {
+  if (!PUSH || !auth.currentUser) throw new Error('No hay conexión con el servicio de fotos.');
+  const t = await auth.currentUser.getIdToken();
+  const r = await fetch(PUSH + '/foto', { method: 'POST', headers: { Authorization: 'Bearer ' + t, 'Content-Type': blob.type || 'image/jpeg' }, body: blob });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.id) throw new Error(j.error === 'muy grande' ? 'La foto pesa demasiado (máximo 20 MB).' : 'No se pudo subir la foto.');
+  return j;
+}
+export async function espacioFotos() { return llamar('/espacio', {}); }
