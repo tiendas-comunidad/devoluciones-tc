@@ -9,7 +9,7 @@ const lid = new URLSearchParams(location.search).get('id');
 const inicio = './index.html' + (DEMO ? '?demo=1' : '');
 $('aback').href = inicio;
 
-let ME = null, D = null, SY = null, last = {}, listo = false, pend = 0, soloVer = false, estado0 = '';
+let ME = null, D = null, SY = null, last = {}, listo = false, pend = 0, soloVer = false, estado0 = '', EVM = {};
 const st = document.createElement('style');
 st.textContent = `.escfab{position:fixed;right:16px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:40;display:flex;align-items:center;gap:8px;min-height:54px;padding:0 20px 0 16px;border:0;border-radius:18px;background:var(--blk);color:#fff;font:700 16px var(--txt,system-ui);box-shadow:0 8px 22px rgba(1,27,81,.35)}
 .escfab:active{transform:scale(.97)}
@@ -20,6 +20,14 @@ body.ro .bt button,body.ro .dact .big,body.ro .dact .pm button,body.ro td.bx but
 
 .finc .fin1{display:block;width:100%;margin-top:14px;min-height:52px;border-radius:12px;border:0;background:var(--S);color:#fff;font-weight:700;font-size:17px}
 .finc .fin2{background:transparent!important;color:var(--ac)!important;border:0!important;box-shadow:none!important;text-decoration:underline;margin-top:6px}
+.evid{background:var(--card);border:1.5px solid var(--B);border-radius:14px;overflow:hidden}
+.evh{display:flex;align-items:center;gap:8px;padding:9px 12px;background:var(--Bt)}
+.evh b{flex:1;font-size:14.5px}.evh small{color:var(--mu);font-size:12px;font-weight:500;display:block}
+.evh button,.evb button{border:1.5px solid var(--bd);background:var(--card);color:var(--tx);border-radius:9px;padding:6px 10px;font-weight:700;font-size:13px}
+.evi{display:block;width:100%;max-height:60vh;object-fit:contain;background:#000}
+.evb{display:flex;gap:8px;padding:8px 12px;flex-wrap:wrap}
+.evv{padding:14px 12px;color:var(--mu);font-size:14px}
+.evt{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:50px;border-radius:12px;border:1.5px dashed var(--B);background:var(--Bt);color:var(--tx);font-weight:700;font-size:15.5px}
 .ronote{max-width:1400px;margin:8px auto 0;padding:10px 14px;border-radius:10px;background:var(--hd);border:1px solid var(--bd);font-size:14px;font-weight:600;color:var(--tx)}`;
 document.head.appendChild(st);
 const fecha = t => { const d = new Date(t && t.toMillis ? t.toMillis() : t); return isNaN(d) ? '' : d.toLocaleString('es-MX', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); };
@@ -74,6 +82,59 @@ function guardar(S) {
 addEventListener('offline', () => estado('off'));
 addEventListener('online', () => { estado(pend ? 'sync' : 'ok'); if (pend) api.sincronizado().then(() => { pend = 0; estado('ok'); }); });
 
+// ---------- Foto de evidencia de Bodega ----------
+const DIAS_EV = 3;
+const evDe = i => EVM[i] || EVM[String(i)] || (D && D.ev && (D.ev[i] || D.ev[String(i)])) || null;
+const evMin = () => { try { return localStorage.getItem('tc:evmin') === '1'; } catch (e) { return false; } };
+let subiendoEv = -1, errEv = '';
+function pintaEv() {
+  const box = $('blocks'); if (!box || !D || $('v2').hidden) return;
+  const h = location.hash.slice(1), i = /^\d+$/.test(h) ? +h : -1; if (i < 0) return;
+  const old = box.querySelector('.evid,.evt'); if (old) old.remove();
+  const ev = evDe(i), enBodega = Number((last[i] || last[String(i)] || {}).B) > 0, puede = !soloVer && !(D.ev && D.ev[i]);
+  let el = null;
+  if (ev && ev.id) {
+    el = document.createElement('section'); el.className = 'evid';
+    const min = evMin(), hace = ev.t ? Math.max(0, Math.round((Date.now() - ev.t) / 3600000)) : null;
+    el.innerHTML = `<div class="evh">📷<b>Foto de evidencia<small>${esc(ev.pn || '')}${hace !== null ? ` · hace ${hace < 1 ? 'menos de 1 h' : hace + ' h'}` : ''} · se borra a los ${DIAS_EV} días</small></b><button type="button" data-ev="min">${min ? 'Mostrar' : 'Minimizar'}</button></div>` +
+      (min ? '' : `<img class="evi" alt="Foto de evidencia" src="${esc(api.urlFoto(ev.id))}">`) +
+      (puede && !min ? `<div class="evb"><button type="button" data-ev="tomar">Cambiar foto</button><button type="button" data-ev="quitar">Quitar</button></div>` : '');
+    const im = el.querySelector('img'); if (im) im.onerror = () => { im.outerHTML = `<div class="evv">La foto de evidencia ya venció (se borran a los ${DIAS_EV} días).</div>`; };
+  } else if (enBodega && puede) {
+    el = document.createElement('button'); el.type = 'button'; el.className = 'evt'; el.dataset.ev = 'tomar';
+    el.textContent = subiendoEv === i ? 'Subiendo foto…' : '📷 Tomar foto de evidencia (opcional)';
+    el.disabled = subiendoEv === i;
+  }
+  if (errEv && el) { const p = document.createElement('div'); p.className = 'evv'; p.style.color = 'var(--N)'; p.textContent = errEv; el.appendChild(p); }
+  if (!el) return;
+  const hero = box.querySelector('.hero'); if (hero) hero.after(el); else box.prepend(el);
+  el.onclick = async e => {
+    const b = e.target.closest('[data-ev]'); if (!b) return;
+    if (b.dataset.ev === 'min') { try { localStorage.setItem('tc:evmin', evMin() ? '' : '1'); } catch (x) {} pintaEv(); return; }
+    if (b.dataset.ev === 'quitar') { try { await api.evidencia(lid, i, null); } catch (x) { aviso(x.message); } return; }
+    if (b.dataset.ev === 'tomar') tomarEv(i);
+  };
+}
+// Abre la cámara (la foto no se guarda en la galería del celular), la achica y la sube; dura 3 días.
+function tomarEv(i) {
+  const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.setAttribute('capture', 'environment');
+  inp.onchange = async () => {
+    const f = inp.files[0]; if (!f) return;
+    if (navigator.onLine === false) { errEv = 'Sin internet: conéctate para subir la foto.'; pintaEv(); return; }
+    subiendoEv = i; errEv = ''; pintaEv();
+    try {
+      const bm = await createImageBitmap(f), k = Math.min(1, 1600 / Math.max(bm.width, bm.height));
+      const c = document.createElement('canvas'); c.width = Math.round(bm.width * k); c.height = Math.round(bm.height * k);
+      c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height);
+      const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.82));
+      const r = await api.subirFoto(blob, { dias: DIAS_EV });
+      await api.evidencia(lid, i, { id: r.id, t: Date.now(), pn: ME ? ME.nombre : '' });
+    } catch (e) { errEv = 'No se pudo subir la foto: ' + e.message; }
+    subiendoEv = -1; pintaEv();
+  };
+  inp.click();
+}
+
 api.onAuth(async me => {
   if (!me) { location.replace('./index.html?next=' + encodeURIComponent('lista.html?id=' + (lid || '')) + (DEMO ? '&demo=1' : '')); return; }
   if (ME) return;
@@ -87,6 +148,7 @@ api.onAuth(async me => {
   let meta = null;
   api.watchMarcas(lid, (M, info) => {
     const M2 = limpio(M);
+    if (info && info.ev && canon(info.ev) !== canon(EVM)) { EVM = info.ev; if (listo) pintaEv(); }
     if (!listo) { M0 = M2; T0 = (info && info.tiempos) || []; avisar(); return; }
     // cambios que vienen de otro teléfono o del tablero
     if (canon(M2) !== canon(last)) { last = M2; if (SY.remoto) SY.remoto(clon(M2)); botonTerminar(); }
@@ -137,6 +199,10 @@ api.onAuth(async me => {
   }
   window.__IMGS = {};
   try { window.__runLista(SY); } catch (e) { falla('Error al mostrar la lista: ' + e.message); return; }
+  // Foto de evidencia (opcional) al marcar Bodega: se ve dentro del ID y pasa a la lista consolidada de bodegas.
+  const esEv = n => n.nodeType === 1 && (n.classList.contains('evid') || n.classList.contains('evt'));
+  new MutationObserver(ms => { if (ms.every(m => [...m.addedNodes, ...m.removedNodes].every(esEv))) return; pintaEv(); }).observe($('blocks'), { childList: true });
+  addEventListener('hashchange', () => setTimeout(pintaEv, 0));
   // Botón de escanear: lee el código de barras y busca esa pieza en la lista.
   const buscarEn = txt => { const q = $('q'); if (!q) return; q.value = txt; q.dispatchEvent(new Event('input')); window.scrollTo({ top: Math.max(0, q.getBoundingClientRect().top + scrollY - 70), behavior: 'smooth' }); };
   const ids = (D.r || []).map(r => String(r[0] ?? '').trim());
