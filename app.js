@@ -118,6 +118,8 @@ function render() {
   if (r === 'perfil') { const sp = location.hash.split('=')[1] || ''; return ver('perfil:' + sp, () => vPerfil(sp)); }
   if (ME.jefe) {
     if (r === 'personas') return ver('personas', vPersonas, dPersonas);
+    if (r === 'agregar') return ver('agregar', vAgregar);
+    if (r === 'persona') { const uid = location.hash.split('=')[1] || ''; return ver('persona:' + uid, () => vPersona(uid), () => dPersona(uid)); }
     if (r === 'recibir') return ver('recibir', vRecibir, dRecibir);
     if (r === 'archivadas') return ver('archivadas', vArchivadas);
     if (r === 'reportes') return ver('reportes', vReportes);
@@ -151,7 +153,7 @@ function top() {
   const t = $('top'), nv = $('nav'); t.hidden = false; nv.hidden = false; document.body.classList.add('connav');
   const r = ruta() || 'tablero';
   const nT = (TERM || []).filter(l => l.porConsolidar).length, nS = ME.jefe ? sinAvance().length : 0, nN = ME.jefe ? 0 : nuevas().length;
-  const act = h => r === h || (h === 'finalizadas' && r === 'terminadas') || (h === 'tablero' && r === 'archivadas') || (h === 'perfil' && r === 'clave');
+  const act = h => r === h || (h === 'finalizadas' && r === 'terminadas') || (h === 'tablero' && r === 'archivadas') || (h === 'perfil' && r === 'clave') || (h === 'personas' && ['agregar', 'persona', 'est'].includes(r));
   const its = ME.jefe
     ? [['tablero', 'Gestión', 'Gestión', 'gestion', nS ? `<span class="dot am" title="Listas sin avance">${nS}</span>` : 0], ['finalizadas', 'Finalizadas', 'Finalizadas', 'fin', nT], ['recibir', 'Asignar', 'Asignar devolución', 'asignar'], ['personas', 'Equipo', 'Colaboradores', 'equipo'], ['reportes', 'Reportes', 'Reportes', 'reportes'], ['buscar', 'Buscar', 'Buscar ID', 'buscar']]
     : [['tablero', 'Mis listas', 'Mis listas', 'listas', nN], ['finalizadas', 'Finalizadas', 'Finalizadas', 'fin'], ['perfil', 'Mi perfil', 'Mi perfil', 'perfil']];
@@ -458,9 +460,32 @@ function dMisTerm() {
 }
 
 // ---------- personas (encargado) ----------
+// Equipo: lista corta (toca a una persona para ver su ficha). Agregar va en su propia pantalla.
 function vPersonas() {
-  main.innerHTML = `<section class="wrap narrow"><div id="perr"></div><h1>Colaboradores</h1><p class="sub">Cada colaborador entra con su usuario y solo ve las listas que le mandas.</p>
-    <form class="alta" id="fa" novalidate><h2>Agregar colaborador</h2>
+  main.innerHTML = `<section class="wrap narrow"><div id="perr"></div>
+    <div class="thead"><div><h1>Equipo</h1><p class="sub">Toca a una persona para ver su ficha.</p></div>
+    <div class="acc"><a class="btn pri" href="#agregar">+ Agregar</a></div></div>
+    <div class="srch" style="margin:0 0 14px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="pq" type="search" placeholder="Buscar por nombre, nómina o puesto" aria-label="Buscar colaborador" autocomplete="off"></div>
+    <div id="pl"></div></section>`;
+  $('pq').oninput = dPersonas;
+}
+function dPersonas() {
+  $('perr').innerHTML = errBox();
+  if (!USU) { $('pl').innerHTML = '<div class="cargando"><span class="spin"></span>Cargando…</div>'; return; }
+  const n = uid => (LISTAS || []).filter(l => l.asignado === uid).length;
+  const q = (($('pq') && $('pq').value) || '').trim().toLowerCase();
+  const P = [...USU].filter(u => !q || [u.nombre, u.nomina, u.puesto, u.usuario].some(x => String(x || '').toLowerCase().includes(q))).sort((a, b) => a.nombre.localeCompare(b.nombre));
+  const fila = u => { const k = n(u.uid); return `<a class="mrow prow${u.activo ? '' : ' off'}" href="#persona=${esc(u.uid)}">${avatar(u, 44)}<span class="mt"><b>${esc(u.nombre)}</b><small>${esc(u.puesto || 'Colaborador')}${u.nomina ? ' · ' + esc(u.nomina) : ''}</small>${ADM.includes(u.uid) ? '<span class="adm">Administrador</span>' : ''}</span>${u.activo ? (k ? `<span class="mval"><span class="cnt">${k}</span>${pl(k, 'lista', 'listas')}</span>` : '') : '<span class="mval">Desactivado</span>'}<span class="chev" aria-hidden="true">›</span></a>`; };
+  const A = P.filter(u => u.activo), I = P.filter(u => !u.activo);
+  $('pl').innerHTML = !USU.length ? '<div class="vacio"><b>Todavía no hay colaboradores.</b>Toca + Agregar para dar de alta a quienes van a llenar listas.</div>'
+    : !P.length ? '<div class="vacio"><b>Nadie coincide.</b>Prueba con otro nombre o nómina.</div>'
+    : (A.length ? `<div class="q2">Activos · ${A.length}</div><nav class="menu">${A.map(fila).join('')}</nav>` : '')
+      + (I.length ? `<details class="desact"${q ? ' open' : ''}><summary>Desactivados · ${I.length}</summary><nav class="menu">${I.map(fila).join('')}</nav></details>` : '');
+}
+// Agregar colaborador (pantalla propia)
+function vAgregar() {
+  main.innerHTML = `<section class="wrap narrow"><a class="atras" href="#personas">‹ Equipo</a><h1>Agregar colaborador</h1>
+    <form class="alta" id="fa" novalidate>
       <div class="row"><label class="f">Nombre(s)<input id="an" autocomplete="off" placeholder="Juan Carlos"></label>
       <label class="f">Apellidos<input id="aa" autocomplete="off" placeholder="Pérez López"></label>
       <label class="f">Puesto<input id="ap" autocomplete="off" list="puestos" placeholder="Auxiliar de devoluciones"></label>
@@ -468,9 +493,8 @@ function vPersonas() {
       <label class="f">Usuario<input id="au" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="JCP124179"></label>
       <label class="f">Contraseña<input id="ac" autocomplete="new-password" placeholder="Mínimo 6 caracteres"></label></div>
       <datalist id="puestos">${puestosSug().map(p => `<option value="${esc(p)}">`).join('')}</datalist>
-      <p class="err" id="ae" role="alert"></p><p><button class="btn pri" id="ab">Agregar colaborador</button></p></form>
-    <div id="pl" class="pl"></div>
-    <p class="nota mas">Si alguien olvida su contraseña, toca Editar en su nombre y ponle una nueva.</p></section>`;
+      <p class="nota" style="margin-top:0">El usuario se arma solo: iniciales + nómina. Dale el usuario y la contraseña a la persona para que entre.</p>
+      <p class="err" id="ae" role="alert"></p><p><button class="btn pri big" id="ab">Agregar colaborador</button></p></form></section>`;
   const sug = () => { if (!$('au').dataset.toc) $('au').value = sugerir($('an').value, $('aa').value, $('anm').value); };
   $('an').oninput = sug; $('aa').oninput = sug; $('anm').oninput = sug;
   $('au').oninput = () => { $('au').dataset.toc = '1'; };
@@ -487,18 +511,41 @@ function vPersonas() {
     try {
       await api.crearUsuario({ nombre, nombres, apellidos, puesto, nomina, usuario, clave });
       toast(`Listo: ${nombre} entra con el usuario «${usuario.toUpperCase()}».`);
-      $('fa').reset(); delete $('au').dataset.toc;
-    } catch (err) { $('ae').textContent = err.message; }
-    $('ab').disabled = false; $('ab').textContent = 'Agregar colaborador';
+      location.hash = 'personas';
+    } catch (err) { $('ae').textContent = err.message; $('ab').disabled = false; $('ab').textContent = 'Agregar colaborador'; }
   };
-  $('pl').onclick = async e => {
-    const f = e.target.closest('[data-foto]');
-    if (f) { const uid = f.dataset.foto, u = (USU || []).find(x => x.uid === uid); elegirFoto(async url => { await api.fotoUsuario(uid, url); toast(`Foto de ${u ? u.nombre : 'colaborador'} guardada.`); }, u && u.foto ? async () => { await api.fotoUsuario(uid, ''); toast('Foto quitada.'); } : null, u ? u.nombre : ''); return; }
-    const ed = e.target.closest('[data-ed]'); if (ed) { editarColab((USU || []).find(x => x.uid === ed.dataset.ed)); return; }
-    const ad = e.target.closest('[data-adm]'); if (ad) { permisoAdmin((USU || []).find(x => x.uid === ad.dataset.adm)); return; }
-    const b = e.target.closest('[data-on]'); if (!b) return;
+}
+// Ficha de una persona: datos arriba y acciones en renglones (como Mi perfil)
+function vPersona(uid) {
+  main.innerHTML = `<section class="wrap narrow"><a class="atras" href="#personas">‹ Equipo</a><div id="pfi"></div></section>`;
+}
+function dPersona(uid) {
+  const box = $('pfi'); if (!box) return;
+  if (!USU) { box.innerHTML = '<div class="cargando"><span class="spin"></span>Cargando…</div>'; return; }
+  const u = USU.find(x => x.uid === uid);
+  if (!u) { box.innerHTML = '<div class="vacio"><b>No encontré a esta persona.</b><a href="#personas">Regresar a Equipo</a></div>'; return; }
+  const k = (LISTAS || []).filter(l => l.asignado === uid).length, adm = ADM.includes(uid);
+  const html = `<div class="perf"><button class="avb big" type="button" id="xf" aria-label="Cambiar foto de ${esc(u.nombre)}">${avatar(u, 80)}<span class="cam" aria-hidden="true">+</span></button>
+      <div><b>${esc(u.nombre)}</b>${u.puesto ? `<span class="pto">${esc(u.puesto)}</span>` : ''}${adm ? '<span class="adm">Administrador</span>' : ''}<small>${u.nomina ? `Nómina ${esc(u.nomina)} · ` : ''}Usuario: ${esc(verUsu(u))}${u.activo ? '' : ' · desactivado'}</small></div></div>
+    <nav class="menu" aria-label="Acciones">
+      ${mrow('#est=' + esc(uid), 'stats', 'Estadísticas', 'Piezas, tiempos y récords', k ? `<span class="mval">${k} ${pl(k, 'lista activa', 'listas activas')}</span>` : '')}
+      <button class="mrow" type="button" id="xed"><span class="mi">${pic('datos')}</span><span class="mt"><b>Editar datos</b><small>Nombre, apellidos, puesto y nómina</small></span><span class="chev" aria-hidden="true">›</span></button>
+      <button class="mrow" type="button" id="xcl"><span class="mi">${pic('clave')}</span><span class="mt"><b>Restablecer contraseña</b><small>Si la olvidó, ponle una nueva</small></span><span class="chev" aria-hidden="true">›</span></button>
+      ${ME.delegado || !u.activo ? '' : `<button class="mrow" type="button" id="xad"><span class="mi">${pic('seguridad')}</span><span class="mt"><b>${adm ? 'Quitar permisos de administrador' : 'Hacer administrador'}</b><small>${adm ? 'Vuelve a ser colaborador normal' : 'Podrá gestionar todo cuando tú no estés'}</small></span><span class="chev" aria-hidden="true">›</span></button>`}
+    </nav>
+    <button class="btn ${u.activo ? 'dan' : 'pri'} salirb" type="button" id="xon">${u.activo ? 'Desactivar' : 'Activar de nuevo'}</button>
+    <p class="nota">${u.activo ? 'Desactivar le quita el acceso; sus listas y estadísticas se guardan.' : 'Al activarla puede volver a entrar con su usuario.'}</p>`;
+  if (box.dataset.h === html) return; box.dataset.h = html; box.innerHTML = html;
+  $('xf').onclick = () => elegirFoto(async url => { await api.fotoUsuario(uid, url); toast(`Foto de ${u.nombre} guardada.`); }, u.foto ? async () => { await api.fotoUsuario(uid, ''); toast('Foto quitada.'); } : null, u.nombre);
+  $('xed').onclick = () => editarColab(u);
+  $('xcl').onclick = () => claveColab(u);
+  if ($('xad')) $('xad').onclick = () => permisoAdmin(u);
+  $('xon').onclick = async () => {
+    const b = $('xon');
+    if (u.activo && b.dataset.ok !== '1') { b.dataset.ok = '1'; b.textContent = `Sí, desactivar a ${u.nombre.split(' ')[0]}`; setTimeout(() => { if (b.isConnected) { b.dataset.ok = ''; b.textContent = 'Desactivar'; } }, 5000); return; }
     b.disabled = true;
-    try { if (b.dataset.v !== '1' && ADM.includes(b.dataset.on) && !ME.delegado) await api.hacerAdmin({ uid: b.dataset.on }, false); await api.activarUsuario(b.dataset.on, b.dataset.v === '1'); } catch (err) { toast(err.message); b.disabled = false; }
+    try { if (u.activo && adm && !ME.delegado) await api.hacerAdmin({ uid }, false); await api.activarUsuario(uid, !u.activo); toast(u.activo ? `${u.nombre} quedó desactivado.` : `${u.nombre} está activo otra vez.`); }
+    catch (err) { toast(err.message); b.disabled = false; }
   };
 }
 // Usuario = iniciales de nombre(s) + primer apellido + nómina. Michael Adan / Meza Alejandro / 124179 → MAM124179
@@ -524,6 +571,24 @@ function permisoAdmin(u) {
     catch (err) { $('ade').textContent = err.message; $('ado').disabled = false; }
   };
 }
+// Restablecer la contraseña de un colaborador que la olvidó
+function claveColab(u) {
+  const d = $('dlg');
+  d.innerHTML = `<div class="dh"><h2>Restablecer contraseña</h2><p class="sub">${esc(u.nombre)} · Usuario: ${esc(verUsu(u))}</p></div><div class="db">
+    <p class="nota" style="margin-top:0">Escribe una contraseña nueva y dásela. Después la puede cambiar en Mi perfil.</p>
+    <label class="f">Contraseña nueva<input id="ecl" type="text" autocomplete="off" placeholder="Mínimo 6 caracteres"></label>
+    <p class="err" id="ece" role="alert"></p>
+    <div class="acc"><button class="btn" type="button" id="ecc">Cancelar</button><button class="btn pri" type="button" id="ecb">Restablecer</button></div></div>`;
+  d.showModal();
+  $('ecc').onclick = () => d.close();
+  $('ecb').onclick = async () => {
+    const c = $('ecl').value.trim();
+    if (c.length < 6) { $('ece').textContent = 'La contraseña debe tener al menos 6 caracteres.'; return; }
+    $('ecb').disabled = true; $('ece').textContent = '';
+    try { await api.restablecerClave(u.uid, c); d.close(); toast(`Listo: ${u.nombre} ya puede entrar con la contraseña nueva.`); }
+    catch (err) { $('ece').textContent = err.message; $('ecb').disabled = false; }
+  };
+}
 // Editar nombre(s), apellidos y puesto de un colaborador (el usuario para entrar no se cambia)
 function editarColab(u) {
   if (!u) return;
@@ -538,20 +603,9 @@ function editarColab(u) {
     <p class="nota">El usuario para entrar no cambia. Las listas que ya tiene conservan el nombre anterior.</p>
     <p class="err" id="ee" role="alert"></p>
     <div class="acc"><button class="btn" type="button" id="ecan">Cancelar</button><button class="btn pri" id="eok">Guardar</button></div>
-    <div class="sep"></div>
-    <div class="q">¿Olvidó su contraseña?</div>
-    <p class="nota">Escribe una contraseña nueva y dásela. Después la puede cambiar en Mi perfil.</p>
-    <div class="pue"><input id="ecl" type="text" autocomplete="off" placeholder="Contraseña nueva (mínimo 6)" aria-label="Contraseña nueva"><button class="btn" type="button" id="ecb">Restablecer</button></div>
-    <p class="err" id="ece" role="alert"></p></form>`;
+</form>`;
   d.showModal();
   $('ecan').onclick = () => d.close();
-  $('ecb').onclick = async () => {
-    const c = $('ecl').value.trim();
-    if (c.length < 6) { $('ece').textContent = 'La contraseña debe tener al menos 6 caracteres.'; return; }
-    $('ecb').disabled = true; $('ece').textContent = '';
-    try { await api.restablecerClave(u.uid, c); d.close(); toast(`Listo: ${u.nombre} ya puede entrar con la contraseña nueva.`); }
-    catch (err) { $('ece').textContent = err.message; $('ecb').disabled = false; }
-  };
   $('fe').onsubmit = async e => {
     e.preventDefault();
     const nombres = $('en').value.trim(), apellidos = $('ea').value.trim(), puesto = $('ep').value.trim(), nomina = $('enm').value.trim();
@@ -562,16 +616,6 @@ function editarColab(u) {
     try { await api.editarUsuario(u.uid, { nombres, apellidos, puesto, nomina }); d.close(); toast('Datos guardados.'); } catch (err) { $('ee').textContent = err.message; $('eok').disabled = false; }
   };
 }
-function dPersonas() {
-  $('perr').innerHTML = errBox();
-  if (!USU) { $('pl').innerHTML = '<div class="cargando"><span class="spin"></span>Cargando…</div>'; return; }
-  const n = uid => (LISTAS || []).filter(l => l.asignado === uid).length;
-  const P = [...USU].sort((a, b) => (b.activo - a.activo) || a.nombre.localeCompare(b.nombre));
-  $('pl').innerHTML = P.length ? P.map(u => `<div class="pp${u.activo ? '' : ' off'}"><button class="avb" type="button" data-foto="${esc(u.uid)}" title="Cambiar foto de ${esc(u.nombre)}" aria-label="Cambiar foto de ${esc(u.nombre)}">${avatar(u, 44)}<span class="cam" aria-hidden="true">+</span></button><div class="pn"><b>${esc(u.nombre)}</b>${u.puesto ? `<span class="pto">${esc(u.puesto)}</span>` : ''}${ADM.includes(u.uid) ? '<span class="adm">Administrador</span>' : ''}<small>${u.nomina ? `Nómina ${esc(u.nomina)} · ` : ''}Usuario: ${esc(verUsu(u))} · ${n(u.uid)} ${pl(n(u.uid), 'lista activa', 'listas activas')}${u.activo ? '' : ' · desactivado'}</small></div>
-      <div class="ppb"><a class="btn sm" href="#est=${esc(u.uid)}">Estadísticas</a><button class="btn sm" type="button" data-ed="${esc(u.uid)}">Editar</button>${ME.delegado || !u.activo ? '' : `<button class="btn sm" type="button" data-adm="${esc(u.uid)}">${ADM.includes(u.uid) ? 'Quitar admin' : 'Hacer admin'}</button>`}<button class="btn sm${u.activo ? ' dan' : ''}" type="button" data-on="${esc(u.uid)}" data-v="${u.activo ? 0 : 1}">${u.activo ? 'Desactivar' : 'Activar'}</button></div></div>`).join('')
-    : '<div class="vacio"><b>Todavía no hay colaboradores.</b>Agrega a quienes van a llenar listas.</div>';
-}
-
 // ---------- recibir listas (encargado) ----------
 function vRecibir() {
   main.innerHTML = `<section class="wrap narrow"><h1>Asignar devolución</h1>
@@ -797,7 +841,7 @@ const EST = { per: 'semana' };
 const PERS_E = [['hoy', 'Hoy'], ['semana', 'Últimos 7 días'], ['mes', 'Este mes'], ['todo', 'Todo']];
 function vEstColab(uid) {
   const u = (USU || []).find(x => x.uid === uid);
-  main.innerHTML = `<section class="wrap narrow"><a class="atras" href="#personas">‹ Colaboradores</a><h1>Estadísticas</h1>
+  main.innerHTML = `<section class="wrap narrow"><a class="atras" href="#persona=${esc(uid)}">‹ ${esc(u ? u.nombre.split(' ')[0] : 'Equipo')}</a><h1>Estadísticas</h1>
     <div class="perf">${avatar(u || { nombre: '?' }, 56)}<div><b>${esc(u ? u.nombre : 'Colaborador')}</b>${u && u.puesto ? `<span class="pto">${esc(u.puesto)}</span>` : ''}</div></div>
     <div id="estb"><div class="cargando"><span class="spin"></span>Cargando…</div></div></section>`;
   estadisticas($('estb'), async () => (await api.todasListas()).filter(l => l.asignado === uid), 'sus');
