@@ -7,7 +7,7 @@ import {
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, getDocs, getDocsFromCache,
   setDoc, updateDoc, deleteDoc, collection, query, where, onSnapshot, serverTimestamp, writeBatch, waitForPendingWrites,
-  addDoc, orderBy, limit, deleteField, arrayUnion, arrayRemove,
+  addDoc, orderBy, limit, deleteField, arrayUnion, arrayRemove, increment,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { FIREBASE, DOMINIO } from './config.js';
 import { PUSH } from './avisos.js';
@@ -357,8 +357,9 @@ export async function sincronizarDirectorio(gente, actual) {
 }
 export function watchChats(cb) {
   return onSnapshot(query(collection(db, 'chats'), where('miembros', 'array-contains', ME.uid)),
-    s => cb(s.docs.map(d => ({ id: d.id, ...d.data() }))), e => cb(null, errTxt(e)));
+    s => cb(s.docs.map(d => { const x = { id: d.id, ...d.data() }; CHN[d.id] = x.n || 0; return x; })), e => cb(null, errTxt(e)));
 }
+const CHN = {};   // cuántos mensajes lleva cada chat (para contar los no leídos)
 export async function abrirDM(otro) {
   const cid = [ME.uid, otro].sort().join('_'), ref = doc(db, 'chats', cid);
   let ok = false; try { ok = (await getDoc(ref)).exists(); } catch (e) {}
@@ -391,12 +392,12 @@ export async function enviarMsg(cid, m) {
   if (m.resp) x.resp = m.resp;
   const b = writeBatch(db), ref = doc(collection(db, 'chats', cid, 'msgs'));
   b.set(ref, x);
-  b.update(doc(db, 'chats', cid), { ult: { texto: resumenMsg(m).slice(0, 120), de: ME.uid, deNombre: ME.nombre, t: serverTimestamp() }, ['leido.' + ME.uid]: serverTimestamp() });
+  b.update(doc(db, 'chats', cid), { ult: { texto: resumenMsg(m).slice(0, 120), de: ME.uid, deNombre: ME.nombre, t: serverTimestamp() }, ['leido.' + ME.uid]: serverTimestamp(), n: increment(1), ['ln.' + ME.uid]: (CHN[cid] || 0) + 1 });
   await b.commit().catch(e => falla(e));
   llamar('/mensaje', { cid, texto: resumenMsg(m).slice(0, 160), nombre: ME.nombre }).catch(() => {});
   return ref.id;
 }
-export function leerChat(cid) { return updateDoc(doc(db, 'chats', cid), { ['leido.' + ME.uid]: serverTimestamp(), ['nl.' + ME.uid]: deleteField() }).catch(() => {}); }
+export function leerChat(cid) { return updateDoc(doc(db, 'chats', cid), { ['leido.' + ME.uid]: serverTimestamp(), ['nl.' + ME.uid]: deleteField(), ['ln.' + ME.uid]: CHN[cid] || 0 }).catch(() => {}); }
 // Ajustes personales de un chat (solo para mí): silencio (true o hasta cuándo, en ms), fijo (anclado arriba), archivado,
 // borrado (vaciado hasta esa hora), nl (marcado como no leído), fav / oc (mensajes destacados / borrados para mí).
 export function ajusteChat(cid, campo, v) { return updateDoc(doc(db, 'chats', cid), { [campo + '.' + ME.uid]: v === undefined ? deleteField() : v }).catch(e => falla(e)); }
