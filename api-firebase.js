@@ -7,7 +7,7 @@ import {
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, getDocs, getDocsFromCache,
   setDoc, updateDoc, deleteDoc, collection, query, where, onSnapshot, serverTimestamp, writeBatch, waitForPendingWrites,
-  addDoc, orderBy, limit, deleteField, arrayUnion, arrayRemove, increment,
+  addDoc, orderBy, limit, deleteField, arrayUnion, arrayRemove, increment, documentId,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { FIREBASE, DOMINIO } from './config.js';
 import { PUSH } from './avisos.js';
@@ -39,10 +39,10 @@ export function onAuth(cb) {
     let q = null;
     try {
       const j = await getDoc(doc(db, 'jefes', u.uid));
-      if (j.exists()) q = { jefe: true, delegado: !!j.data().delegado, nomina: j.data().nomina || '', nombres: j.data().nombres || '', apellidos: j.data().apellidos || '', nombre: j.data().nombre || usuario, puesto: j.data().puesto || '', activo: true, color: j.data().color || '', foto: j.data().foto || '' };
+      if (j.exists()) q = { jefe: true, delegado: !!j.data().delegado, nomina: j.data().nomina || '', nombres: j.data().nombres || '', apellidos: j.data().apellidos || '', nombre: j.data().nombre || usuario, puesto: j.data().puesto || '', activo: true, color: j.data().color || '', foto: j.data().foto || '', apodo: j.data().apodo || '' };
       else {
         const s = await getDoc(doc(db, 'usuarios', u.uid));
-        q = s.exists() ? { jefe: false, nomina: s.data().nomina || '', nombre: s.data().nombre || usuario, puesto: s.data().puesto || '', activo: s.data().activo !== false, color: s.data().color || '', foto: s.data().foto || '' } : { jefe: false, nombre: usuario, activo: false };
+        q = s.exists() ? { jefe: false, nomina: s.data().nomina || '', nombre: s.data().nombre || usuario, puesto: s.data().puesto || '', activo: s.data().activo !== false, color: s.data().color || '', foto: s.data().foto || '', apodo: s.data().apodo || '' } : { jefe: false, nombre: usuario, activo: false };
       }
       try { localStorage.setItem(k, JSON.stringify(q)); } catch (e) {}
     } catch (e) { if (!p) q = { jefe: false, nombre: usuario, activo: true }; }
@@ -55,7 +55,7 @@ export async function login(usuario, clave) {
 export const logout = () => signOut(auth);
 // Mi perfil: color y foto ({color} y/o {foto}; foto '' la quita).
 export async function guardarPerfil(cambios) {
-  const x = {}; if ('color' in cambios) x.color = cambios.color || ''; if ('foto' in cambios) x.foto = cambios.foto || '';
+  const x = {}; if ('color' in cambios) x.color = cambios.color || ''; if ('foto' in cambios) x.foto = cambios.foto || ''; if ('apodo' in cambios) x.apodo = String(cambios.apodo || '').trim().slice(0, 30);
   if (ME.jefe) for (const k of ['puesto', 'nombres', 'apellidos', 'nomina']) if (k in cambios) x[k] = String(cambios[k] || '').trim().slice(0, 60);
   if (ME.jefe && ('nombres' in x || 'apellidos' in x)) x.nombre = ((x.nombres ?? ME.nombres ?? '') + ' ' + (x.apellidos ?? ME.apellidos ?? '')).trim().slice(0, 120) || ME.nombre;
   try {
@@ -340,6 +340,28 @@ export async function leerBase(nombre) {
   await cachePut('base:' + nombre, { v: m.v, obj });
   return obj;
 }
+// ---- Fotos de los artículos en la nube (para Generación): fotosart/<id> {b: base64 JPEG, f: fecha del paquete} ----
+// bases/fotos_idx {ids: "id,id,…", n, fecha, por}: qué IDs ya tienen foto (para no volver a subirlas).
+export async function infoFotosNube() { try { const m = await getDoc(doc(db, 'bases', 'fotos_idx')); return m.exists() ? m.data() : null; } catch (e) { return null; } }
+export async function subirFotosNube(lista, avance) {
+  const I = (await infoFotosNube()) || {}, S = new Set(I.ids ? I.ids.split(',') : []);
+  const nuevos = lista.filter(x => x.id && x.b && !S.has(x.id)), fecha = new Date().toLocaleString('es-MX', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  for (let k = 0; k < nuevos.length; k += 300) {
+    const b = writeBatch(db);
+    nuevos.slice(k, k + 300).forEach(x => { b.set(doc(db, 'fotosart', x.id), { b: x.b, f: x.f || '' }); S.add(x.id); });
+    b.set(doc(db, 'bases', 'fotos_idx'), { ids: [...S].join(','), n: S.size, fecha, por: ME.nombre });
+    try { await b.commit(); } catch (e) { falla(e); }
+    if (avance) avance(Math.min(k + 300, nuevos.length), nuevos.length);
+  }
+  return { subidas: nuevos.length, ya: lista.length - nuevos.length, total: S.size };
+}
+export async function fotosArt(ids) {
+  const out = {}, U = [...new Set(ids.map(x => String(x).trim()).filter(Boolean))];
+  for (let k = 0; k < U.length; k += 30) {
+    try { const s = await getDocs(query(collection(db, 'fotosart'), where(documentId(), 'in', U.slice(k, k + 30)))); s.forEach(d => { out[d.id] = d.data().b; }); } catch (e) {}
+  }
+  return out;
+}
 // ---- Inventario de la tienda (existencia por bodega): lo sube el jefe; todos lo leen ----
 export async function guardarInventario(x) {
   const P = partir(x.txt, 400000), b = writeBatch(db);
@@ -373,7 +395,8 @@ export async function cambiarUsuario(uid, usuario) {
   const r = await llamar('/usuario', { uid, usuario });
   if (!r) throw new Error('No hay conexión con el servicio.');
   if (r.error) throw new Error(r.error === 'ya existe' ? 'Ese usuario ya lo tiene otra persona.' : r.error === 'falta configurar' ? 'Falta un último paso de configuración (la llave de Firebase en Cloudflare).' : 'No se pudo cambiar el usuario: ' + r.error);
-  try { await updateDoc(doc(db, 'usuarios', uid), { usuario: r.usuario }); } catch (e) { falla(e); }
+  try { await updateDoc(doc(db, 'usuarios', uid), { usuario: r.usuario }); } catch (e) { if (!/not-found|No document/i.test(String(e && (e.code || e.message)))) falla(e); }
+  if (ME && uid === ME.uid) { ME.usuario = r.usuario; }
 }
 async function llamar(ruta, cuerpo) {
   if (!PUSH || !auth.currentUser) return null;
