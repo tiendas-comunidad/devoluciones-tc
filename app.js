@@ -779,17 +779,36 @@ function editarColab(u) {
 }
 // ---------- recibir listas (encargado) ----------
 function vRecibir() {
+  // Pestañas: Devolución (Calzado / Ropa), Recolección Boutique y Recolección Pedidos. Las Bases sirven para todas.
+  const prox = t => `<div class="vacio gprox"><b>Próximamente</b>${t}</div>`;
   main.innerHTML = `<section class="wrap narrow"><h1>Generación</h1>
-    <p class="sub">Crea las listas de devolución aquí mismo y mándalas a tu equipo.</p>
-    <div id="genA"></div>
-    <div id="rl"></div>
+    <div class="gtabs" role="tablist" aria-label="Tipo de lista">
+      <button type="button" role="tab" data-gt="dev">Devolución</button><button type="button" role="tab" data-gt="bou">Recolección Boutique</button><button type="button" role="tab" data-gt="ped">Recolección Pedidos</button></div>
+    <div class="gpan" id="gp-dev" role="tabpanel">
+      <div class="gtabs sub2" role="tablist" aria-label="Devolución"><button type="button" role="tab" data-gs="cal">Calzado</button><button type="button" role="tab" data-gs="ropa">Ropa</button></div>
+      <div class="gpan" id="gs-cal" role="tabpanel">
+        <p class="sub">Crea las listas de devolución de calzado y mándalas a tu equipo.</p>
+        <div id="genA"></div>
+        <div id="rl"></div>
+        <details class="gmas"><summary>Más: subir una lista HTML ya hecha</summary>
+        <p class="sub" id="rmsg" style="margin-top:8px">Si tienes el HTML de una lista que ya descargaste, súbelo aquí.</p>
+        <label class="drop" id="drop"><input type="file" id="rf" accept=".html,.htm,text/html" multiple hidden>${ic('sub', 26)}<b>Subir lista (HTML)</b><span>o arrástrala aquí</span></label></details></div>
+      <div class="gpan" id="gs-ropa" role="tabpanel" hidden>${prox('Aquí vas a generar las listas de devolución de ropa.')}</div></div>
+    <div class="gpan" id="gp-bou" role="tabpanel" hidden>${prox('Aquí vas a generar las listas de recolección de Boutique.')}</div>
+    <div class="gpan" id="gp-ped" role="tabpanel" hidden>${prox('Aquí vas a generar las listas de recolección de pedidos.')}</div>
+    <details class="gbx" id="gbx"><summary><span>⚙ Bases</span><small>DOMMY, ubicaciones, curvas, fotos e inventario · sirven para todas las pestañas</small></summary>
     <div id="genB"></div>
-    <details class="gmas"><summary>Más: subir una lista HTML ya hecha</summary>
-    <p class="sub" id="rmsg" style="margin-top:8px">Si tienes el HTML de una lista que ya descargaste, súbelo aquí.</p>
-    <label class="drop" id="drop"><input type="file" id="rf" accept=".html,.htm,text/html" multiple hidden>${ic('sub', 26)}<b>Subir lista (HTML)</b><span>o arrástrala aquí</span></label></details>
     <div class="invc"><div class="invt"><b>🏬 Existencia en bodegas</b><span id="invf">Revisando…</span></div>
       <p class="nota" style="margin:6px 0 10px">Sube el archivo de inventario del sistema (.txt). En cada pieza de las listas sale el botón <b>Existencia en bodegas</b> con Piso de venta, Inventario en riesgo, Tapanco, Bodega ropa y Recepción.</p>
-      <label class="btn" style="width:100%"><input type="file" id="invi" accept=".txt,.tsv,.csv,text/plain" hidden>${ic('sub', 18)}Cargar inventario</label><p class="err" id="inve" role="alert"></p></div></section>`;
+      <label class="btn" style="width:100%"><input type="file" id="invi" accept=".txt,.tsv,.csv,text/plain" hidden>${ic('sub', 18)}Cargar inventario</label><p class="err" id="inve" role="alert"></p></div></details></section>`;
+  const lsT = (k, v) => { try { if (v === undefined) return localStorage.getItem(k) || ''; localStorage.setItem(k, v); } catch (e) { return ''; } };
+  const tab = (attr, pref, k) => { main.querySelectorAll(`[data-${attr}]`).forEach(b => { const on = b.dataset[attr === 'gt' ? 'gt' : 'gs'] === k; b.setAttribute('aria-selected', on); $(pref + b.dataset[attr === 'gt' ? 'gt' : 'gs']).hidden = !on; }); };
+  const ponT = k => { tab('gt', 'gp-', k); lsT('tc:gen:tab', k); }, ponS = k => { tab('gs', 'gs-', k); lsT('tc:gen:sub', k); };
+  main.querySelector('.gtabs:not(.sub2)').onclick = e => { const b = e.target.closest('[data-gt]'); if (b) ponT(b.dataset.gt); };
+  main.querySelector('.gtabs.sub2').onclick = e => { const b = e.target.closest('[data-gs]'); if (b) ponS(b.dataset.gs); };
+  ponT(['dev', 'bou', 'ped'].includes(lsT('tc:gen:tab')) ? lsT('tc:gen:tab') : 'dev'); ponS(lsT('tc:gen:sub') === 'ropa' ? 'ropa' : 'cal');
+  // Las bases se abren solas si todavía falta el DOMMY
+  api.infoBase('dommy').then(m => { if (!m && $('gbx')) $('gbx').open = true; }).catch(() => {});
   const pintaInv = async () => { const m = await api.infoInventario(); if ($('invf')) $('invf').textContent = m ? `Corte ${m.fecha || '—'} · ${nf(m.n)} IDs${m.por ? ' · subió ' + m.por.split(' ')[0] : ''}` : 'Todavía no se carga ninguno'; };
   pintaInv();
   $('invi').onchange = async () => {
@@ -801,7 +820,7 @@ function vRecibir() {
     pintaInv();
   };
   GEN.montar($('genA'), $('genB'));
-  $('genB').appendChild(document.querySelector('.invc'));
+  $('genB').appendChild(main.querySelector('.invc'));
   const f = $('rf'), d = $('drop');
   f.onchange = () => { leerArchivos(f.files); f.value = ''; };
   d.ondragover = e => { e.preventDefault(); d.classList.add('sobre'); };
