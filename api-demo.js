@@ -50,7 +50,7 @@ export function onAuth(cb) {
     await base();
     const id = ssGet('tcdemo:uid');
     if (id && DB.jefes[id]) ME = { uid: id, usuario: DB.jefes[id].usuario, nombre: DB.jefes[id].nombre, puesto: DB.jefes[id].puesto || '', jefe: true, activo: true, color: DB.jefes[id].color || '', foto: DB.jefes[id].foto || '' };
-    else if (id && DB.usuarios[id]) ME = { uid: id, usuario: DB.usuarios[id].usuario, nombre: DB.usuarios[id].nombre, puesto: DB.usuarios[id].puesto || '', jefe: false, activo: DB.usuarios[id].activo, color: DB.usuarios[id].color || '', foto: DB.usuarios[id].foto || '' };
+    else if (id && DB.usuarios[id]) ME = { uid: id, usuario: DB.usuarios[id].usuario, nombre: DB.usuarios[id].nombre, puesto: DB.usuarios[id].puesto || '', nomina: DB.usuarios[id].nomina || '', jefe: false, activo: DB.usuarios[id].activo, color: DB.usuarios[id].color || '', foto: DB.usuarios[id].foto || '' };
     else ME = null;
     cb(ME);
   };
@@ -82,20 +82,20 @@ export async function cambiarClave(actual, nueva) {
 }
 
 export function watchUsuarios(cb) {
-  return watch(() => Object.entries(DB.usuarios).map(([uid, x]) => ({ uid, nombre: x.nombre, nombres: x.nombres || '', apellidos: x.apellidos || '', puesto: x.puesto || '', usuario: x.usuario, activo: x.activo, foto: x.foto || '' })), cb);
+  return watch(() => Object.entries(DB.usuarios).map(([uid, x]) => ({ uid, nombre: x.nombre, nombres: x.nombres || '', apellidos: x.apellidos || '', puesto: x.puesto || '', nomina: x.nomina || '', usuario: x.usuario, activo: x.activo, foto: x.foto || '' })), cb);
 }
-export async function crearUsuario({ nombre, nombres, apellidos, puesto, usuario, clave }) {
+export async function crearUsuario({ nombre, nombres, apellidos, puesto, nomina, usuario, clave }) {
   await base(); await espera(400);
   const u = String(usuario).trim().toLowerCase();
   if (!/^[a-z0-9._-]+$/.test(u)) throw new Error('Ese nombre de usuario no es válido. Usa letras, números o punto, sin espacios.');
   if ([...Object.values(DB.usuarios), ...Object.values(DB.jefes)].some(x => x.usuario === u)) throw new Error('Ese usuario ya existe. Elige otro nombre de usuario.');
   if (String(clave).length < 6) throw new Error('La contraseña debe tener al menos 6 caracteres.');
   const id = 'u' + uid();
-  DB.usuarios[id] = { nombre: nombre.trim(), nombres: nombres || '', apellidos: apellidos || '', puesto: puesto || '', usuario: u, clave, activo: true };
+  DB.usuarios[id] = { nombre: nombre.trim(), nombres: nombres || '', apellidos: apellidos || '', puesto: puesto || '', nomina: nomina || '', usuario: u, clave, activo: true };
   guardar(); return id;
 }
 export async function restablecerClave(id, clave) { await base(); await espera(400); DB.usuarios[id].clave = clave; guardar(); }
-export async function editarUsuario(id, { nombres, apellidos, puesto }) { await base(); await espera(); Object.assign(DB.usuarios[id], { nombres: nombres.trim(), apellidos: apellidos.trim(), puesto: (puesto || '').trim(), nombre: (nombres.trim() + ' ' + apellidos.trim()).trim() }); guardar(); }
+export async function editarUsuario(id, { nombres, apellidos, puesto, nomina }) { await base(); await espera(); Object.assign(DB.usuarios[id], { nombres: nombres.trim(), apellidos: apellidos.trim(), puesto: (puesto || '').trim(), nomina: String(nomina || '').trim(), nombre: (nombres.trim() + ' ' + apellidos.trim()).trim() }); guardar(); }
 export async function activarUsuario(id, activo) { await base(); DB.usuarios[id].activo = activo; guardar(); }
 
 export function watchListas(cb) {
@@ -197,3 +197,41 @@ export async function activarPush() { return null; }
 export async function avisarPush() { return null; }
 export function actividad() {}
 export function finPush() {}
+
+// ---- Chat (modo de prueba: en este navegador) ----
+const chats = () => { if (!DB.chats) DB.chats = {}; return DB.chats; };
+export function watchDirectorio(cb) {
+  return watch(() => [...Object.entries(DB.jefes).map(([uid, x]) => ({ uid, nombre: x.nombre, puesto: x.puesto || '', foto: x.foto || '', jefe: true, activo: true })),
+    ...Object.entries(DB.usuarios).map(([uid, x]) => ({ uid, nombre: x.nombre, puesto: x.puesto || '', foto: x.foto || '', jefe: false, activo: x.activo }))], cb);
+}
+export async function sincronizarDirectorio() {}
+const sinMsgs = c => { const { msgs, ...r } = c; return r; };
+export function watchChats(cb) { return watch(() => Object.entries(chats()).filter(([, c]) => c.miembros.includes(ME.uid)).map(([id, c]) => ({ id, ...sinMsgs(c) })), cb); }
+export async function abrirDM(otro) {
+  await base(); const cid = [ME.uid, otro].sort().join('_');
+  if (!chats()[cid]) { chats()[cid] = { tipo: 'dm', miembros: [ME.uid, otro].sort(), creado: Date.now(), ult: null, leido: {}, silencio: {}, msgs: {} }; guardar(); }
+  return cid;
+}
+export async function crearGrupo(nombre, miembros) {
+  await base(); await espera(); const cid = 'g' + uid();
+  chats()[cid] = { tipo: 'grupo', nombre: nombre.trim(), miembros: [...new Set([ME.uid, ...miembros])], admin: ME.uid, creado: Date.now(), ult: { texto: 'Grupo creado', de: ME.uid, deNombre: ME.nombre, t: Date.now() }, leido: {}, silencio: {}, msgs: {} };
+  guardar(); return cid;
+}
+export async function editarGrupo(cid, { nombre, miembros }) { await base(); Object.assign(chats()[cid], { nombre: nombre.trim(), miembros: [...new Set([ME.uid, ...miembros])] }); guardar(); }
+export async function borrarChat(cid) { await base(); delete chats()[cid]; guardar(); }
+export function watchMsgs(cid, cb) { return watch(() => { const c = chats()[cid]; return c ? Object.entries(c.msgs || {}).map(([id, m]) => ({ id, ...m })).sort((a, b) => a.t - b.t) : []; }, cb); }
+export async function enviarMsg(cid, m) {
+  await base(); const c = chats()[cid]; const id = 'm' + uid(), t = Date.now();
+  c.msgs = c.msgs || {}; c.msgs[id] = { de: ME.uid, deNombre: ME.nombre, t, ...(m.texto ? { texto: m.texto } : {}), ...(m.foto ? { foto: m.foto } : {}), ...(m.lista ? { lista: m.lista } : {}) };
+  c.ult = { texto: m.foto ? '📷 Foto' : m.lista ? '📋 Lista ' + m.lista.titulo : m.texto, de: ME.uid, deNombre: ME.nombre, t }; c.leido = c.leido || {}; c.leido[ME.uid] = t;
+  guardar(); return id;
+}
+export async function leerChat(cid) { await base(); const c = chats()[cid]; if (!c) return; c.leido = c.leido || {}; c.leido[ME.uid] = Date.now(); guardar(); }
+export async function silenciarChat(cid, on) { await base(); const c = chats()[cid]; c.silencio = c.silencio || {}; c.silencio[ME.uid] = !!on; guardar(); }
+export async function borrarMsg(cid, mid) { await base(); delete chats()[cid].msgs[mid]; guardar(); }
+export const urlFoto = id => id;   // en prueba la foto va dentro del mensaje (data URL)
+export async function subirFoto(blob) {
+  const url = await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(blob); });
+  return { id: url, bytes: blob.size };
+}
+export async function espacioFotos() { return { bytes: 0, n: 0 }; }
