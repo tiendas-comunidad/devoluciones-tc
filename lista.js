@@ -65,7 +65,9 @@ function guardar(S) {
   try { if (navigator.vibrate && (!window.tcVibrar || window.tcVibrar())) navigator.vibrate(18); } catch (e) {}   // se siente que quedó marcada
   botonTerminar();
   estado('sync');
-  api.marcar(lid, cambios, resumen(D, now), tic()).catch(e => { estado('err', e.message); aviso('No se guardó la última marca: ' + e.message); });
+  const rs = resumen(D, now);
+  if (ME && !ME.jefe && api.actividad) api.actividad(lid, document.title.replace(/ · .*$/, ''), ME.nombre, rs.pend);
+  api.marcar(lid, cambios, rs, tic()).catch(e => { estado('err', e.message); aviso('No se guardó la última marca: ' + e.message); });
   api.sincronizado().then(() => { if (--pend <= 0) { pend = 0; estado(navigator.onLine === false ? 'off' : 'ok'); } });
 }
 
@@ -116,7 +118,7 @@ api.onAuth(async me => {
     const terminarYa = async () => {
       const r = resumen(D, last); if (r.pend > 0) return;
       term.disabled = true; term.textContent = 'Terminando…'; estado0 = 'finalizada';
-      try { await api.terminarLista(lid, r); location.replace(inicio + '#finalizadas'); }
+      try { await api.terminarLista(lid, r); if (api.finPush) api.finPush(lid); location.replace(inicio + '#finalizadas'); }
       catch (e) { estado0 = 'activa'; confirmar = false; botonTerminar(); aviso('No se pudo terminar: ' + e.message); }
     };
     term.onclick = () => {
