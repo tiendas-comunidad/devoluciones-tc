@@ -158,7 +158,7 @@ function top() {
     `<div class="who">${ME.jefe ? `<a class="lk mo" href="#buscar" title="Buscar un ID en todas las listas" aria-label="Buscar un ID en todas las listas">${nic('buscar')}</a>` : ''}${modoBtn('modo')}<a class="me" href="#perfil" title="Mi perfil" aria-label="Mi perfil">${avatar(ME, 36)}</a></div></div>`;
   const nav = `<a class="sbl" href="#" aria-label="Inicio"><img src="logo.svg" alt=""><span class="bn"><span>TIENDAS</span><span>COMUNIDAD</span></span></a>` +
     `<div class="nis">${its.map(([h, l, ll, k, n]) => `<a class="nit" href="#${h === 'tablero' ? '' : h}"${act(h) ? ' aria-current="page"' : ''}><span class="nic">${nic(k)}${n ? (typeof n === 'string' ? n : `<span class="dot">${n}</span>`) : ''}</span><span class="nl">${l}</span><span class="nll">${ll}</span></a>`).join('')}</div>` +
-    `<div class="sbf"><a class="sbme${act('perfil') ? ' on' : ''}" href="#perfil">${avatar(ME, 36)}<span><b>${esc(ME.nombre)}</b><small>${ME.jefe ? 'Encargado' : 'Colaborador'} · Mi perfil</small></span></a>` +
+    `<div class="sbf"><a class="sbme${act('perfil') ? ' on' : ''}" href="#perfil">${avatar(ME, 36)}<span><b>${esc(ME.nombre)}</b><small>${esc(ME.puesto || (ME.jefe ? 'Encargado' : 'Colaborador'))} · Mi perfil</small></span></a>` +
     `<div class="sbb">${modoBtn('modo2')}<button class="lk sbs" type="button" id="salir2">${nic('salir')}Salir</button></div></div>`;
   if (t.dataset.h !== html) { t.innerHTML = html; t.dataset.h = html; $('modo').onclick = () => cambiarModo(oscuro() ? 'claro' : 'oscuro'); }
   if (nv.dataset.h !== nav) { nv.innerHTML = nav; nv.dataset.h = nav; $('modo2').onclick = () => cambiarModo(oscuro() ? 'claro' : 'oscuro'); $('salir2').onclick = salir; }
@@ -467,7 +467,7 @@ function vPersonas() {
       <datalist id="puestos">${puestosSug().map(p => `<option value="${esc(p)}">`).join('')}</datalist>
       <p class="err" id="ae" role="alert"></p><p><button class="btn pri" id="ab">Agregar colaborador</button></p></form>
     <div id="pl" class="pl"></div>
-    <p class="nota mas">Si alguien olvida su contraseña, créale un usuario nuevo, pásale sus listas y desactiva el anterior.</p></section>`;
+    <p class="nota mas">Si alguien olvida su contraseña, toca Editar en su nombre y ponle una nueva.</p></section>`;
   const sug = () => { if (!$('au').dataset.toc) $('au').value = sugerir($('an').value.trim().split(/\s+/)[0] + ' ' + $('aa').value); };
   $('an').oninput = sug; $('aa').oninput = sug;
   $('au').oninput = () => { $('au').dataset.toc = '1'; };
@@ -509,9 +509,21 @@ function editarColab(u) {
     <datalist id="puestos2">${puestosSug().map(x => `<option value="${esc(x)}">`).join('')}</datalist>
     <p class="nota">El usuario para entrar no cambia. Las listas que ya tiene conservan el nombre anterior.</p>
     <p class="err" id="ee" role="alert"></p>
-    <div class="acc"><button class="btn" type="button" id="ecan">Cancelar</button><button class="btn pri" id="eok">Guardar</button></div></form>`;
+    <div class="acc"><button class="btn" type="button" id="ecan">Cancelar</button><button class="btn pri" id="eok">Guardar</button></div>
+    <div class="sep"></div>
+    <div class="q">¿Olvidó su contraseña?</div>
+    <p class="nota">Escribe una contraseña nueva y dásela. Después la puede cambiar en Mi perfil.</p>
+    <div class="pue"><input id="ecl" type="text" autocomplete="off" placeholder="Contraseña nueva (mínimo 6)" aria-label="Contraseña nueva"><button class="btn" type="button" id="ecb">Restablecer</button></div>
+    <p class="err" id="ece" role="alert"></p></form>`;
   d.showModal();
   $('ecan').onclick = () => d.close();
+  $('ecb').onclick = async () => {
+    const c = $('ecl').value.trim();
+    if (c.length < 6) { $('ece').textContent = 'La contraseña debe tener al menos 6 caracteres.'; return; }
+    $('ecb').disabled = true; $('ece').textContent = '';
+    try { await api.restablecerClave(u.uid, c); d.close(); toast(`Listo: ${u.nombre} ya puede entrar con la contraseña nueva.`); }
+    catch (err) { $('ece').textContent = err.message; $('ecb').disabled = false; }
+  };
   $('fe').onsubmit = async e => {
     e.preventDefault();
     const nombres = $('en').value.trim(), apellidos = $('ea').value.trim(), puesto = $('ep').value.trim();
@@ -755,8 +767,10 @@ function vPerfil() {
     const op = (grupo, val, items) => `<div class="temas seg2" role="radiogroup" data-g="${grupo}">${items.map(([k, n]) => `<button type="button" role="radio" class="tema" data-v="${k}" aria-checked="${val === k}">${n}</button>`).join('')}</div>`;
     main.innerHTML = `<section class="wrap narrow"><h1>Mi perfil</h1>
       <div class="perf"><button class="avb big" type="button" id="pf" aria-label="Cambiar mi foto">${avatar(ME, 96)}<span class="cam" aria-hidden="true">+</span></button>
-        <div><b>${esc(ME.nombre)}</b>${ME.jefe ? '<span class="pto">Encargado</span>' : ME.puesto ? `<span class="pto">${esc(ME.puesto)}</span>` : ''}<small>Usuario: ${esc(ME.usuario)}</small>
+        <div><b>${esc(ME.nombre)}</b>${ME.puesto || ME.jefe ? `<span class="pto">${esc(ME.puesto || 'Encargado')}</span>` : ''}<small>Usuario: ${esc(ME.usuario)}</small>
         <button class="btn sm" type="button" id="pf2">${ME.foto ? 'Cambiar foto' : 'Agregar foto'}</button></div></div>
+
+      ${ME.jefe ? `<div class="pset"><h2>Mi puesto</h2><form class="pue" id="fpu"><input id="ipu" value="${esc(ME.puesto || '')}" placeholder="Jefe Operativo" autocomplete="off" aria-label="Mi puesto"><button class="btn" id="bpu">Guardar</button></form></div>` : ''}
 
       <div class="pset"><h2>Color de la app</h2><p class="sub">Los colores de Ubicado, Bodega y No ubicado no cambian.</p>
       <div class="sws" role="radiogroup" aria-label="Color de la app">${TEMAS.map(([k, n, c]) => `<button type="button" role="radio" class="sw" data-t="${k}" aria-checked="${k === sel}" title="${n}" aria-label="${n}"><i style="background:${c}"></i><span>${n}</span></button>`).join('')}
@@ -780,6 +794,7 @@ function vPerfil() {
     const foto = () => elegirFoto(async url => { await api.guardarPerfil({ foto: url }); toast('Foto guardada.'); pinta(); top(); },
       ME.foto ? async () => { await api.guardarPerfil({ foto: '' }); toast('Foto quitada.'); pinta(); top(); } : null);
     $('pf').onclick = foto; $('pf2').onclick = foto; $('psal').onclick = salir;
+    if ($('fpu')) $('fpu').onsubmit = async e => { e.preventDefault(); try { await api.guardarPerfil({ puesto: $('ipu').value }); toast('Puesto guardado.'); pinta(); top(); } catch (err) { toast(err.message); } };
     $('pnot').onclick = async () => {
       if (!('Notification' in window)) return;
       if (Notification.permission === 'default') await Notification.requestPermission();
