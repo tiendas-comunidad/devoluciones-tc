@@ -41,7 +41,7 @@ export function onAuth(cb) {
       if (j.exists()) q = { jefe: true, nombre: j.data().nombre || usuario, activo: true, color: j.data().color || '', foto: j.data().foto || '' };
       else {
         const s = await getDoc(doc(db, 'usuarios', u.uid));
-        q = s.exists() ? { jefe: false, nombre: s.data().nombre || usuario, activo: s.data().activo !== false, color: s.data().color || '', foto: s.data().foto || '' } : { jefe: false, nombre: usuario, activo: false };
+        q = s.exists() ? { jefe: false, nombre: s.data().nombre || usuario, puesto: s.data().puesto || '', activo: s.data().activo !== false, color: s.data().color || '', foto: s.data().foto || '' } : { jefe: false, nombre: usuario, activo: false };
       }
       try { localStorage.setItem(k, JSON.stringify(q)); } catch (e) {}
     } catch (e) { if (!p) q = { jefe: false, nombre: usuario, activo: true }; }
@@ -74,16 +74,21 @@ export async function cambiarClave(actual, nueva) {
 export function watchUsuarios(cb) {
   return onSnapshot(collection(db, 'usuarios'), s => cb(s.docs.map(d => ({ uid: d.id, ...d.data() }))), e => cb(null, errTxt(e)));
 }
-export async function crearUsuario({ nombre, usuario, clave }) {
+export async function crearUsuario({ nombre, nombres, apellidos, puesto, usuario, clave }) {
   // Se crea con una segunda conexión para no cerrar la sesión del encargado.
   const a2 = initializeApp(FIREBASE, 'alta-' + Date.now());
   try {
     const au = initializeAuth(a2, { persistence: inMemoryPersistence });
     const c = await createUserWithEmailAndPassword(au, correo(usuario), clave);
-    await setDoc(doc(db, 'usuarios', c.user.uid), { nombre: nombre.trim(), usuario: usuario.trim().toLowerCase(), activo: true, creado: serverTimestamp() });
+    await setDoc(doc(db, 'usuarios', c.user.uid), { nombre: nombre.trim(), nombres: (nombres || '').trim(), apellidos: (apellidos || '').trim(), puesto: (puesto || '').trim(), usuario: usuario.trim().toLowerCase(), activo: true, creado: serverTimestamp() });
     await signOut(au);
     return c.user.uid;
   } catch (e) { falla(e); } finally { deleteApp(a2).catch(() => {}); }
+}
+// El encargado corrige nombre(s), apellidos y puesto de un colaborador (el usuario para entrar no cambia).
+export async function editarUsuario(uid, { nombres, apellidos, puesto }) {
+  const x = { nombres: nombres.trim(), apellidos: apellidos.trim(), puesto: (puesto || '').trim(), nombre: (nombres.trim() + ' ' + apellidos.trim()).trim() };
+  try { await updateDoc(doc(db, 'usuarios', uid), x); } catch (e) { falla(e); }
 }
 export async function activarUsuario(uid, activo) {
   try { await updateDoc(doc(db, 'usuarios', uid), { activo }); } catch (e) { falla(e); }
