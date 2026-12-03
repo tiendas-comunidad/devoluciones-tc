@@ -601,10 +601,11 @@ const pas=i=>P0(i)[0],ca=i=>P0(i)[1],tr=i=>P0(i)[2],ni=i=>P0(i)[3];
 const marca=i=>g(i,cMa),color=i=>g(i,cCo),modelo=i=>g(i,cMo);
 const qty=i=>cQ>=0?(parseFloat(R[i][cQ])||0):1;
 const rd=x=>Math.round(x*100)/100,pl=(n,a,b)=>n===1?a:b;
-const ST=[{k:'U',l:'Ubicado',h:'Ubic.',e:'✅'},{k:'B',l:'Bodega',h:'Bodega',e:'📦'},{k:'N',l:'No ubicado',h:'No ubic.',e:'❌'}];
-const SC={U:'var(--S)',B:'var(--B)',N:'var(--N)'},SI={U:'var(--S)',B:'var(--Bk)',N:'var(--N)'},NAME={U:'UBICADO',B:'BODEGA',N:'NO UBICADO'};
+const REC=D.modo==='rec';   // Recolección Boutique: Surtido / Solicitado a bodega / No encontrado
+const ST=REC?[{k:'U',l:'Surtido',h:'Surt.',e:'✅'},{k:'B',l:'Solicitado',h:'Solic.',e:'📦'},{k:'N',l:'No encontrado',h:'No enc.',e:'❌'}]:[{k:'U',l:'Ubicado',h:'Ubic.',e:'✅'},{k:'B',l:'Bodega',h:'Bodega',e:'📦'},{k:'N',l:'No ubicado',h:'No ubic.',e:'❌'}];
+const SC={U:'var(--S)',B:'var(--B)',N:'var(--N)'},SI={U:'var(--S)',B:'var(--Bk)',N:'var(--N)'},NAME=REC?{U:'SURTIDO',B:'SOLICITADO A BODEGA',N:'NO ENCONTRADO'}:{U:'UBICADO',B:'BODEGA',N:'NO UBICADO'};
 const STL=k=>ST.find(t=>t.k===k);
-const ORD=['B','U','N'];   // orden de los botones, como en la versión anterior
+const ORD=REC?['U','B','N']:['B','U','N'];   // orden de los botones, como en la versión anterior
 const ALL=R.map((_,i)=>i),TOT=rd(ALL.reduce((s,i)=>s+qty(i),0));
 // ---- curva por talla del portal (la lista la trae en D.cv: 'tallas~cantidades' por renglón) ----
 const CV=Array.isArray(D.cv)&&D.cv.length===R.length?D.cv:[],CVF=D.cvf||'',OPENCV=new Set();
@@ -630,7 +631,7 @@ const dom=i=>ST.map(t=>t.k).reduce((a,b)=>cnt(i,b)>cnt(i,a)?b:a);
 const marked=k=>ALL.filter(i=>cnt(i,k)>0);
 // nivel de bodega = nivel de la ubicación principal; solo se muestra cuando el ID está marcado como Bodega
 const nivelDe=i=>String(ni(i)||'').replace(/^\s*nivel\s*/i,'').trim();
-const blOf=i=>cnt(i,'B')>0?nivelDe(i):'';
+const blOf=i=>!REC&&cnt(i,'B')>0?nivelDe(i):'';
 const blLab=(i,l,extra)=>blOf(i)?`<span class="blw">${l}${extra||''}<small>Nivel ${esc(blOf(i))}</small></span>`:`<span>${l}${extra||''}</span>`;
 
 // ---- encabezado ----
@@ -662,7 +663,7 @@ function card(i){
   const a=asg(i),r=rem(i),q=qty(i),L=locs(i);
   const ds=[[marca(i)&&`<b>${esc(marca(i))}</b>`,modelo(i)&&esc(modelo(i))].filter(Boolean).join(' '),color(i)&&esc(color(i))].filter(Boolean).join(', ');
   const st=g(i,cSt)?` <span class="stt">${esc(g(i,cSt))}</span>`:'',sc=g(i,cSc)?`<span class="sc">${esc(g(i,cSc))}</span>`:'';
-  const ex=[['Tienda',g(i,cTi)],['Pedido',g(i,cPe)]].filter(x=>x[1]).map(x=>`<span><small>${x[0]}</small>${esc(x[1])}</span>`).join('');
+  const ex=[['Tienda',g(i,cTi)],[REC?'Folio':'Pedido',g(i,cPe)],...(REC?[['Piso de venta',g(i,ix('piso de venta'))],['Otras bodegas',g(i,ix('otras bodegas'))]]:[])].filter(x=>x[1]).map(x=>`<span><small>${x[0]}</small>${esc(x[1])}</span>`).join('');
   return `<div class="cd${a?' s'+dom(i):''}${F[i]?'':' nf'}" data-i="${i}">`+(L.length?strip(L[0],L.length-1):`<div class="st none">Sin ubicación${F[i]?' registrada':''}</div>`)+
     `<div class="cm"><div class="r1"><span class="id">${esc(R[i][0])}</span>${g(i,cTl)?`<span class="tl">T ${esc(ft(g(i,cTl)))}</span>`:''}${sc}<span class="qy${q>1?' m':''}">${q}<small>${pl(q,'pieza','piezas')}</small></span></div>`+
     (ds||st?`<div class="r2">${ds}${st}</div>`:'')+(ex?`<div class="r3">${ex}</div>`:'')+
@@ -674,7 +675,7 @@ function card(i){
 const COLS=[
   ['Sub_Cat',i=>g(i,cSc),'l'],['Pa',pas,'l w'],['Ca',ca],['Tr',tr],['Niv',ni],['Cant',i=>String(qty(i))],
   ['Id_Art',i=>R[i][0],'idc'],['Tall',i=>ft(g(i,cTl))],['Color',color,'l w'],['Marca',marca,'l w'],['Modelo',modelo,'l'],['Stat',i=>g(i,cSt),'l w'],
-  ['Tienda',i=>g(i,cTi),'l w'],['Pedido',i=>g(i,cPe)],...EXTRA.map(c=>[C[c],i=>g(i,c),'l w'])
+  ['Tienda',i=>g(i,cTi),'l w'],[REC?'Folio':'Pedido',i=>g(i,cPe)],...EXTRA.map(c=>[C[c],i=>g(i,c),'l w'])
 ].filter(c=>ALL.some(i=>String(c[1](i)||'').trim()));
 const NC=COLS.length+ST.length;
 function row(i){
@@ -707,7 +708,7 @@ function showFin(){
   const f=(k)=>sumK(k),cols=['var(--S)','var(--B)','var(--N)','var(--ac)'];
   const w=document.createElement('div');w.className='fin';w.setAttribute('role','dialog');w.setAttribute('aria-modal','true');w.setAttribute('aria-label','Lista completa');
   w.innerHTML=`<div class="finc"><div class="burst">${Array.from({length:14},(_,j)=>`<i style="--a:${j*360/14}deg;--c:${cols[j%4]}"></i>`).join('')}</div>`+
-    `<div class="fo">${CHK}</div><h3>¡Lista completa!</h3><p>${TOT} ${pl(TOT,'pieza revisada','piezas revisadas')}<br>Ubicado ${f('U')} · Bodega ${f('B')} · No ubicado ${f('N')}</p><button type="button">Ver resumen</button></div>`;
+    `<div class="fo">${CHK}</div><h3>¡Lista completa!</h3><p>${TOT} ${pl(TOT,'pieza revisada','piezas revisadas')}<br>${STL('U').l} ${f('U')} · ${STL('B').l} ${f('B')} · ${STL('N').l} ${f('N')}</p><button type="button">Ver resumen</button></div>`;
   document.body.appendChild(w);
   const close=()=>{w.remove()};w.addEventListener('click',e=>{if(e.target===w||e.target.closest('button'))close()});
   w.querySelector('button').focus();
@@ -906,7 +907,7 @@ function show(i){
     `<div class="htl">${g(i,cTl)?`<div class="ht t"><small>Talla</small><b>${esc(ft(g(i,cTl)))}</b></div>`:''}<div class="ht q${q>1?' m':''}"><small>${pl(q,'Pieza','Piezas')}</small><b>${q}</b></div></div></div>`+
     subsH+`<button type="button" class="imgb" data-img="${esc([own,sbase(own),...mains].filter((x,k,a)=>x&&a.indexOf(x)===k).join(','))}">${ic('img',20)}<span>Mostrar imagen</span></button><div class="imgw" hidden></div></section>`;
   // el resto de los datos de la base (Sub_Cat, Catálogo…): va justo después de la ubicación principal
-  const mt=[['Tienda',g(i,cTi)],['Pedido',g(i,cPe)],['Sub_Cat',g(i,cSc)],['Catálogo',g(i,cCat)],...EXTRA.map(c=>[C[c],g(i,c)])].filter(x=>x[1]);
+  const mt=[['Tienda',g(i,cTi)],[REC?'Folio':'Pedido',g(i,cPe)],['Sub_Cat',g(i,cSc)],['Catálogo',g(i,cCat)],...EXTRA.map(c=>[C[c],g(i,c)])].filter(x=>x[1]);
   const meta=mt.length?`<section class="dmeta">${mt.map(x=>`<div><small>${esc(x[0])}</small><b>${esc(x[1])}</b></div>`).join('')}</section>`:'';
   // ubicación principal, datos y otras ubicaciones
   const cvv=cvOf(i),cvD=cvv?`<section class="dcv"><h4><span>Curva por talla</span><small>Portal${CVF?' · '+esc(CVF):''}</small></h4>${cvTable(i,cvv)}${cvMe(i,cvv)>=0?'<small class="cvd">Subrayada: talla de la pieza</small>':''}</section>`:'';
