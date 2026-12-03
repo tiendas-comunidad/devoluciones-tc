@@ -49,7 +49,7 @@ export function onAuth(cb) {
   const run = async () => {
     await base();
     const id = ssGet('tcdemo:uid');
-    if (id && DB.jefes[id]) ME = { uid: id, usuario: DB.jefes[id].usuario, nombre: DB.jefes[id].nombre, puesto: DB.jefes[id].puesto || '', nomina: DB.jefes[id].nomina || '', delegado: !!DB.jefes[id].delegado, jefe: true, activo: true, color: DB.jefes[id].color || '', foto: DB.jefes[id].foto || '' };
+    if (id && DB.jefes[id]) ME = { uid: id, usuario: DB.jefes[id].usuario, nombre: DB.jefes[id].nombre, puesto: DB.jefes[id].puesto || '', nombres: DB.jefes[id].nombres || '', apellidos: DB.jefes[id].apellidos || '', nomina: DB.jefes[id].nomina || '', delegado: !!DB.jefes[id].delegado, jefe: true, activo: true, color: DB.jefes[id].color || '', foto: DB.jefes[id].foto || '' };
     else if (id && DB.usuarios[id]) ME = { uid: id, usuario: DB.usuarios[id].usuario, nombre: DB.usuarios[id].nombre, puesto: DB.usuarios[id].puesto || '', nomina: DB.usuarios[id].nomina || '', jefe: false, activo: DB.usuarios[id].activo, color: DB.usuarios[id].color || '', foto: DB.usuarios[id].foto || '' };
     else ME = null;
     cb(ME);
@@ -69,7 +69,7 @@ export async function login(usuario, clave) {
 export async function logout() { ssSet('tcdemo:uid', null); dispatchEvent(new Event('tcdemo-auth')); }
 export async function guardarPerfil(cambios) {
   await base(); await espera();
-  const x = {}; if ('color' in cambios) x.color = cambios.color || ''; if ('foto' in cambios) x.foto = cambios.foto || ''; if ('puesto' in cambios && ME.jefe) x.puesto = String(cambios.puesto || '').trim();
+  const x = {}; if ('color' in cambios) x.color = cambios.color || ''; if ('foto' in cambios) x.foto = cambios.foto || ''; if (ME.jefe) for (const k of ['puesto', 'nombres', 'apellidos', 'nomina']) if (k in cambios) x[k] = String(cambios[k] || '').trim(); if (ME.jefe && ('nombres' in x || 'apellidos' in x)) x.nombre = ((x.nombres ?? ME.nombres ?? '') + ' ' + (x.apellidos ?? ME.apellidos ?? '')).trim() || ME.nombre; if (ME.delegado && DB.usuarios[ME.uid]) { const y = { ...x }; delete y.color; Object.assign(DB.usuarios[ME.uid], y); }
   Object.assign(DB.jefes[ME.uid] || DB.usuarios[ME.uid], x); Object.assign(ME, x); guardar();
 }
 export async function fotoUsuario(uid, foto) { await base(); await espera(); DB.usuarios[uid].foto = foto || ''; guardar(); }
