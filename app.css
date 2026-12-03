@@ -396,3 +396,14 @@ h1+.menu,h1+.pset,h1+.perf{margin-top:16px}
 .rec b{display:block;font:700 22px/1.1 var(--lab);color:var(--ink);margin:2px 0}
 .rec span{display:block;font-size:13px;color:var(--mu);overflow-wrap:anywhere}
 #estb>.chips{margin-top:14px}
+/* Equipo: lista y ficha */
+button.mrow{width:100%;border:0;border-top:1px solid var(--bd2);background:none;font:inherit;text-align:left;cursor:pointer}
+button.mrow:first-child{border-top:0}
+.prow .av{flex:0 0 auto}
+.prow .mt .adm{margin:4px 0 0}
+.prow.off{opacity:.6}
+.mval .cnt{display:inline-grid;place-items:center;min-width:24px;height:24px;padding:0 7px;border-radius:12px;background:color-mix(in srgb,var(--blk) 14%,transparent);color:var(--ink);font-weight:700;font-size:13px;margin-right:4px}
+.q2{font-weight:700;color:var(--mu);font-size:13.5px;letter-spacing:.03em;text-transform:uppercase;margin:4px 2px 8px}
+.desact{margin-top:6px}.desact summary{cursor:pointer;font-weight:700;color:var(--mu);font-size:13.5px;letter-spacing:.03em;text-transform:uppercase;padding:8px 2px;list-style-position:inside}
+.desact .menu{margin-top:6px}
+.perf .adm{margin-left:0}
