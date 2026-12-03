@@ -314,6 +314,22 @@ export async function buscarID(q) {
 
 // ---- Avisos con la app cerrada (servicio en Cloudflare, ver worker/worker.js) ----
 export const pushListo = () => !!PUSH && 'PushManager' in window && 'serviceWorker' in navigator;
+// ---- Inventario de la tienda (existencia por bodega): lo sube el jefe; todos lo leen ----
+export async function guardarInventario(x) {
+  const P = partir(x.txt, 400000), b = writeBatch(db);
+  P.forEach((t, k) => b.set(doc(db, 'inventario', 'actual', 'partes', String(k).padStart(3, '0')), { t }));
+  b.set(doc(db, 'inventario', 'actual'), { fecha: x.fecha || '', n: x.n, np: P.length, subido: serverTimestamp(), por: ME.nombre });
+  try { await b.commit(); } catch (e) { falla(e); }
+}
+export async function infoInventario() { try { const m = await getDoc(doc(db, 'inventario', 'actual')); return m.exists() ? m.data() : null; } catch (e) { return null; } }
+let INVC = null;
+export async function inventario() {
+  const m = await infoInventario(); if (!m) return null;
+  if (INVC && INVC.fecha === m.fecha && INVC.np === m.np) return INVC;
+  let s; try { s = await getDocs(collection(db, 'inventario', 'actual', 'partes')); } catch (e) { falla(e); }
+  const txt = s.docs.filter(d => +d.id < m.np).sort((a, b) => (a.id < b.id ? -1 : 1)).map(d => d.data().t).join('');
+  return (INVC = { fecha: m.fecha, np: m.np, n: m.n, txt });
+}
 // ---- Olvidé mi contraseña: el colaborador pide, el jefe autoriza y el colaborador pone una nueva ----
 const ERRSOL = { 'no existe': 'No encontré ese usuario. Revisa que esté bien escrito.', demasiadas: 'Ya lo pediste varias veces. Espera una hora o habla con tu jefe.', desactivado: 'Tu usuario está desactivado. Habla con tu jefe.', 'es jefe': 'Este usuario es de jefe; no se puede restablecer así.', 'falta configurar': 'El servicio todavía no está listo. Habla con tu jefe.', 'usuario no válido': 'Escribe tu usuario como lo usas para entrar.' };
 async function publico(ruta, cuerpo) {
