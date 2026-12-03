@@ -235,8 +235,14 @@ export async function enviarMsg(cid, m) {
   c.ult = { texto: m.foto ? '📷 Foto' : m.video ? '🎥 Video' : m.archivo ? '📎 ' + m.archivo.nombre : m.lista ? '📋 Lista ' + m.lista.titulo : m.texto, de: ME.uid, deNombre: ME.nombre, t }; c.leido = c.leido || {}; c.leido[ME.uid] = t;
   guardar(); return id;
 }
-export async function leerChat(cid) { await base(); const c = chats()[cid]; if (!c) return; c.leido = c.leido || {}; c.leido[ME.uid] = Date.now(); guardar(); }
-export async function silenciarChat(cid, on) { await base(); const c = chats()[cid]; c.silencio = c.silencio || {}; c.silencio[ME.uid] = !!on; guardar(); }
+export async function leerChat(cid) { await base(); const c = chats()[cid]; if (!c) return; c.leido = c.leido || {}; c.leido[ME.uid] = Date.now(); if (c.nl) delete c.nl[ME.uid]; guardar(); }
+export async function ajusteChat(cid, campo, v) { await base(); const c = chats()[cid]; c[campo] = c[campo] || {}; if (v === undefined) delete c[campo][ME.uid]; else c[campo][ME.uid] = v; guardar(); }
+export async function listaChat(cid, campo, mid, si) { await base(); const c = chats()[cid]; c[campo] = c[campo] || {}; const L = new Set(c[campo][ME.uid] || []); if (si) L.add(mid); else L.delete(mid); c[campo][ME.uid] = [...L]; guardar(); }
+export async function fijarMsg(cid, m) { await base(); chats()[cid].fijado = m || null; guardar(); }
+export async function editarMsg(cid, mid, texto) { await base(); Object.assign(chats()[cid].msgs[mid], { texto, editado: Date.now() }); guardar(); }
+export async function borrarParaTodos(cid, mid) { await base(); const m = chats()[cid].msgs[mid]; ['texto', 'foto', 'video', 'archivo', 'lista', 'resp'].forEach(k => delete m[k]); m.borrado = true; guardar(); }
+export async function leerMsgs(cid, ids) { await base(); const c = chats()[cid]; return ids.map(id => c.msgs[id] && { id, ...c.msgs[id] }).filter(Boolean); }
+export async function silenciarChat(cid, on) { await base(); const c = chats()[cid]; c.silencio = c.silencio || {}; c.silencio[ME.uid] = on === true || typeof on === 'number' ? on : false; guardar(); }
 export async function borrarMsg(cid, mid) { await base(); delete chats()[cid].msgs[mid]; guardar(); }
 export const urlFoto = id => id;   // en prueba la foto va dentro del mensaje (data URL)
 export async function subirFoto(blob) {
