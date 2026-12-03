@@ -118,6 +118,8 @@ export function crearChat(cx) {
     $('cff').onchange = () => { const f = $('cff').files[0]; $('cff').value = ''; if (f) previaFoto(cid, f); };
     $('cli').onclick = () => compartirLista(cid);
     $('chmenu').onclick = () => menuChat(cid);
+    // fotos que ya se borraron (pasan 30 días): se cambia por un aviso
+    $('cmsgs').addEventListener('error', e => { const im = e.target; if (im.tagName !== 'IMG') return; const b = im.closest('.cfoto'); if (b) b.outerHTML = '<div class="fvenc">📷 Foto vencida (se borran a los 30 días)</div>'; }, true);
     $('cmsgs').onclick = e => {
       const im = e.target.closest('[data-foto]'); if (im) { verFoto(im.dataset.foto); return; }
       const mine = e.target.closest('.bm.yo'); if (mine && !e.target.closest('a')) { const b = mine.querySelector('.bbor'); if (b) b.hidden = !b.hidden; }
@@ -166,7 +168,7 @@ export function crearChat(cx) {
   }
   async function previaFoto(cid, file) {
     const d = $('dlg'), url = URL.createObjectURL(file);
-    d.innerHTML = `<div class="dh"><h2>Mandar foto</h2><p class="sub">Va en calidad original (${(file.size / 1048576).toFixed(1)} MB).</p></div><form class="db" id="pff" novalidate>
+    d.innerHTML = `<div class="dh"><h2>Mandar foto</h2><p class="sub">Va en calidad original (${(file.size / 1048576).toFixed(1)} MB). Se borra sola a los 30 días.</p></div><form class="db" id="pff" novalidate>
       <img class="pfim" src="${url}" alt="">
       <label class="f">Comentario (opcional)<input id="pfc" autocomplete="off"></label><p class="err" id="pfe" role="alert"></p>
       <div class="acc"><button class="btn" type="button" id="pfx">Cancelar</button><button class="btn pri" id="pfok">Enviar foto</button></div></form>`;
