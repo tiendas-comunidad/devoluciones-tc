@@ -459,23 +459,28 @@ function dMisTerm() {
 function vPersonas() {
   main.innerHTML = `<section class="wrap narrow"><div id="perr"></div><h1>Colaboradores</h1><p class="sub">Cada colaborador entra con su usuario y solo ve las listas que le mandas.</p>
     <form class="alta" id="fa" novalidate><h2>Agregar colaborador</h2>
-      <div class="row"><label class="f">Nombre<input id="an" autocomplete="off" placeholder="Juan Pérez"></label>
-      <label class="f">Usuario<input id="au" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="juan"></label>
+      <div class="row"><label class="f">Nombre(s)<input id="an" autocomplete="off" placeholder="Juan Carlos"></label>
+      <label class="f">Apellidos<input id="aa" autocomplete="off" placeholder="Pérez López"></label>
+      <label class="f">Puesto<input id="ap" autocomplete="off" list="puestos" placeholder="Auxiliar de devoluciones"></label>
+      <label class="f">Usuario<input id="au" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="juan.perez"></label>
       <label class="f">Contraseña<input id="ac" autocomplete="new-password" placeholder="Mínimo 6 caracteres"></label></div>
+      <datalist id="puestos">${puestosSug().map(p => `<option value="${esc(p)}">`).join('')}</datalist>
       <p class="err" id="ae" role="alert"></p><p><button class="btn pri" id="ab">Agregar colaborador</button></p></form>
     <div id="pl" class="pl"></div>
     <p class="nota mas">Si alguien olvida su contraseña, créale un usuario nuevo, pásale sus listas y desactiva el anterior.</p></section>`;
-  $('an').oninput = () => { if (!$('au').dataset.toc) $('au').value = sugerir($('an').value); };
+  const sug = () => { if (!$('au').dataset.toc) $('au').value = sugerir($('an').value.trim().split(/\s+/)[0] + ' ' + $('aa').value); };
+  $('an').oninput = sug; $('aa').oninput = sug;
   $('au').oninput = () => { $('au').dataset.toc = '1'; };
   $('fa').onsubmit = async e => {
     e.preventDefault();
-    const nombre = $('an').value.trim(), usuario = $('au').value.trim().toLowerCase(), clave = $('ac').value;
-    if (!nombre || !usuario || !clave) { $('ae').textContent = 'Llena nombre, usuario y contraseña.'; return; }
+    const nombres = $('an').value.trim(), apellidos = $('aa').value.trim(), puesto = $('ap').value.trim(), nombre = (nombres + ' ' + apellidos).trim();
+    const usuario = $('au').value.trim().toLowerCase(), clave = $('ac').value;
+    if (!nombres || !apellidos || !usuario || !clave) { $('ae').textContent = 'Llena nombre(s), apellidos, usuario y contraseña.'; return; }
     if (!/^[a-z0-9._-]+$/.test(usuario)) { $('ae').textContent = 'El usuario solo lleva letras sin acento, números o punto, sin espacios.'; return; }
     if (clave.length < 6) { $('ae').textContent = 'La contraseña debe tener al menos 6 caracteres.'; return; }
     $('ab').disabled = true; $('ab').textContent = 'Agregando…'; $('ae').textContent = '';
     try {
-      await api.crearUsuario({ nombre, usuario, clave });
+      await api.crearUsuario({ nombre, nombres, apellidos, puesto, usuario, clave });
       toast(`Listo: ${nombre} entra con el usuario «${usuario}».`);
       $('fa').reset(); delete $('au').dataset.toc;
     } catch (err) { $('ae').textContent = err.message; }
@@ -484,19 +489,44 @@ function vPersonas() {
   $('pl').onclick = async e => {
     const f = e.target.closest('[data-foto]');
     if (f) { const uid = f.dataset.foto, u = (USU || []).find(x => x.uid === uid); elegirFoto(async url => { await api.fotoUsuario(uid, url); toast(`Foto de ${u ? u.nombre : 'colaborador'} guardada.`); }, u && u.foto ? async () => { await api.fotoUsuario(uid, ''); toast('Foto quitada.'); } : null, u ? u.nombre : ''); return; }
+    const ed = e.target.closest('[data-ed]'); if (ed) { editarColab((USU || []).find(x => x.uid === ed.dataset.ed)); return; }
     const b = e.target.closest('[data-on]'); if (!b) return;
     b.disabled = true;
     try { await api.activarUsuario(b.dataset.on, b.dataset.v === '1'); } catch (err) { toast(err.message); b.disabled = false; }
   };
 }
 const sugerir = n => n.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim().split(/\s+/).slice(0, 2).join('.').replace(/[^a-z0-9.]/g, '');
+const puestosSug = () => [...new Set(['Auxiliar de devoluciones', 'Auxiliar de bodega', 'Almacenista', 'Supervisor', ...(USU || []).map(u => u.puesto).filter(Boolean)])];
+// Editar nombre(s), apellidos y puesto de un colaborador (el usuario para entrar no se cambia)
+function editarColab(u) {
+  if (!u) return;
+  const p = String(u.nombre || '').trim().split(/\s+/), nom = u.nombres || p[0] || '', ape = u.apellidos || p.slice(1).join(' ');
+  const d = $('dlg');
+  d.innerHTML = `<div class="dh"><h2>Editar colaborador</h2><p class="sub">Usuario: ${esc(u.usuario)}</p></div><form class="db" id="fe" novalidate>
+    <label class="f">Nombre(s)<input id="en" value="${esc(nom)}" autocomplete="off"></label>
+    <label class="f">Apellidos<input id="ea" value="${esc(ape)}" autocomplete="off"></label>
+    <label class="f">Puesto<input id="ep" value="${esc(u.puesto || '')}" list="puestos2" autocomplete="off" placeholder="Auxiliar de devoluciones"></label>
+    <datalist id="puestos2">${puestosSug().map(x => `<option value="${esc(x)}">`).join('')}</datalist>
+    <p class="nota">El usuario para entrar no cambia. Las listas que ya tiene conservan el nombre anterior.</p>
+    <p class="err" id="ee" role="alert"></p>
+    <div class="acc"><button class="btn" type="button" id="ecan">Cancelar</button><button class="btn pri" id="eok">Guardar</button></div></form>`;
+  d.showModal();
+  $('ecan').onclick = () => d.close();
+  $('fe').onsubmit = async e => {
+    e.preventDefault();
+    const nombres = $('en').value.trim(), apellidos = $('ea').value.trim(), puesto = $('ep').value.trim();
+    if (!nombres || !apellidos) { $('ee').textContent = 'Llena nombre(s) y apellidos.'; return; }
+    $('eok').disabled = true;
+    try { await api.editarUsuario(u.uid, { nombres, apellidos, puesto }); d.close(); toast('Datos guardados.'); } catch (err) { $('ee').textContent = err.message; $('eok').disabled = false; }
+  };
+}
 function dPersonas() {
   $('perr').innerHTML = errBox();
   if (!USU) { $('pl').innerHTML = '<div class="cargando"><span class="spin"></span>Cargando…</div>'; return; }
   const n = uid => (LISTAS || []).filter(l => l.asignado === uid).length;
   const P = [...USU].sort((a, b) => (b.activo - a.activo) || a.nombre.localeCompare(b.nombre));
-  $('pl').innerHTML = P.length ? P.map(u => `<div class="pp${u.activo ? '' : ' off'}"><button class="avb" type="button" data-foto="${esc(u.uid)}" title="Cambiar foto de ${esc(u.nombre)}" aria-label="Cambiar foto de ${esc(u.nombre)}">${avatar(u, 44)}<span class="cam" aria-hidden="true">+</span></button><div class="pn"><b>${esc(u.nombre)}</b><small>Usuario: ${esc(u.usuario)} · ${n(u.uid)} ${pl(n(u.uid), 'lista activa', 'listas activas')}${u.activo ? '' : ' · desactivado'}</small></div>
-      <button class="btn sm${u.activo ? ' dan' : ''}" type="button" data-on="${esc(u.uid)}" data-v="${u.activo ? 0 : 1}">${u.activo ? 'Desactivar' : 'Activar'}</button></div>`).join('')
+  $('pl').innerHTML = P.length ? P.map(u => `<div class="pp${u.activo ? '' : ' off'}"><button class="avb" type="button" data-foto="${esc(u.uid)}" title="Cambiar foto de ${esc(u.nombre)}" aria-label="Cambiar foto de ${esc(u.nombre)}">${avatar(u, 44)}<span class="cam" aria-hidden="true">+</span></button><div class="pn"><b>${esc(u.nombre)}</b>${u.puesto ? `<span class="pto">${esc(u.puesto)}</span>` : ''}<small>Usuario: ${esc(u.usuario)} · ${n(u.uid)} ${pl(n(u.uid), 'lista activa', 'listas activas')}${u.activo ? '' : ' · desactivado'}</small></div>
+      <div class="ppb"><button class="btn sm" type="button" data-ed="${esc(u.uid)}">Editar</button><button class="btn sm${u.activo ? ' dan' : ''}" type="button" data-on="${esc(u.uid)}" data-v="${u.activo ? 0 : 1}">${u.activo ? 'Desactivar' : 'Activar'}</button></div></div>`).join('')
     : '<div class="vacio"><b>Todavía no hay colaboradores.</b>Agrega a quienes van a llenar listas.</div>';
 }
 
@@ -725,7 +755,7 @@ function vPerfil() {
     const op = (grupo, val, items) => `<div class="temas seg2" role="radiogroup" data-g="${grupo}">${items.map(([k, n]) => `<button type="button" role="radio" class="tema" data-v="${k}" aria-checked="${val === k}">${n}</button>`).join('')}</div>`;
     main.innerHTML = `<section class="wrap narrow"><h1>Mi perfil</h1>
       <div class="perf"><button class="avb big" type="button" id="pf" aria-label="Cambiar mi foto">${avatar(ME, 96)}<span class="cam" aria-hidden="true">+</span></button>
-        <div><b>${esc(ME.nombre)}</b><small>Usuario: ${esc(ME.usuario)}${ME.jefe ? ' · Encargado' : ''}</small>
+        <div><b>${esc(ME.nombre)}</b>${ME.jefe ? '<span class="pto">Encargado</span>' : ME.puesto ? `<span class="pto">${esc(ME.puesto)}</span>` : ''}<small>Usuario: ${esc(ME.usuario)}</small>
         <button class="btn sm" type="button" id="pf2">${ME.foto ? 'Cambiar foto' : 'Agregar foto'}</button></div></div>
 
       <div class="pset"><h2>Color de la app</h2><p class="sub">Los colores de Ubicado, Bodega y No ubicado no cambian.</p>
