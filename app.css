@@ -364,3 +364,20 @@ a.li:hover,article.li:hover{box-shadow:0 2px 4px rgba(1,27,81,.06),0 10px 24px r
 .pue{display:flex;gap:8px;margin-top:10px}.pue input{flex:1;min-width:0;min-height:46px;padding:0 12px;border-radius:12px;border:1.5px solid var(--bd);background:var(--card);font-size:16px;color:var(--tx)}
 .adm{display:inline-block;margin:3px 0 2px 6px;padding:2px 9px;border-radius:99px;background:#1f7a3f;color:#fff;font-size:12.5px;font-weight:700}
 .pn .adm{margin-left:0;margin-right:6px}.pn .adm+small{display:block}
+/* Mi perfil por secciones */
+.atras{display:inline-flex;align-items:center;min-height:40px;margin:6px 0 2px;color:var(--ac);font-weight:700;text-decoration:none;font-size:16px}
+.menu{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--bd2);border-radius:16px;overflow:hidden;margin:0 0 16px}
+.mrow{display:flex;align-items:center;gap:14px;padding:14px 16px;min-height:68px;color:var(--tx);text-decoration:none;border-top:1px solid var(--bd2)}
+.mrow:first-child{border-top:0}
+.mrow:hover{background:color-mix(in srgb,var(--blk) 6%,transparent)}
+.mrow .mi{flex:0 0 auto;width:42px;height:42px;border-radius:12px;display:grid;place-items:center;background:color-mix(in srgb,var(--blk) 13%,transparent);color:var(--ac)}
+.mrow .mt{flex:1;min-width:0}.mrow .mt b{display:block;font-size:17px}.mrow .mt small{display:block;color:var(--mu);font-size:13.5px;margin-top:1px}
+.mrow .mval{flex:0 0 auto;color:var(--mu);font-size:14px;display:flex;align-items:center;gap:6px}
+.mrow .mval .pt{width:14px;height:14px;border-radius:50%;display:inline-block}
+.mrow .chev{flex:0 0 auto;font-size:26px;line-height:1;color:var(--mu);margin-left:2px}
+.salirb{width:100%;margin-top:6px}
+.dl{margin:0;display:grid;gap:12px}.dl div{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid var(--bd2);padding-bottom:10px}
+.dl div:last-child{border-bottom:0;padding-bottom:0}.dl dt{color:var(--mu)}.dl dd{margin:0;font-weight:650;text-align:right}
+@media (max-width:420px){.mrow .mval{display:none}}
+h1+.menu,h1+.pset,h1+.perf{margin-top:16px}
+.pset .bts .btn{white-space:normal;text-align:center;height:auto;min-height:48px;line-height:1.25;padding-top:8px;padding-bottom:8px}
