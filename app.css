@@ -701,3 +701,22 @@ button.bn2{border:0;background:none;padding:0;cursor:pointer;font:inherit;font-s
 .gb{border-top:1px solid var(--bd2);padding:14px 0 4px}.gb:first-of-type{border-top:0}
 .gbt{display:flex;flex-direction:column;gap:2px;margin-bottom:10px}.gbt b{font-size:16px}.gbt span{color:var(--mu);font-size:14px}
 .gmas{margin:10px 0}.gmas summary{cursor:pointer;color:var(--ac);font-weight:650;padding:8px 0}
+/* Generación: pestañas */
+.gtabs{display:flex;gap:6px;margin:14px 0 4px;padding:4px;border-radius:14px;background:var(--hd);border:1px solid var(--bd2);overflow-x:auto;scrollbar-width:none}
+.gtabs::-webkit-scrollbar{display:none}
+.gtabs button{flex:1 0 auto;min-height:44px;padding:0 14px;border:0;border-radius:11px;background:transparent;color:var(--mu);font:650 15px var(--txt,system-ui);white-space:nowrap;cursor:pointer}
+.gtabs button[aria-selected="true"]{background:var(--card);color:var(--tx);box-shadow:0 1px 4px rgba(0,0,0,.12)}
+.gtabs.sub2{display:inline-flex;margin:10px 0 2px;background:transparent;border:0;padding:0;gap:8px}
+.gtabs.sub2 button{flex:0 0 auto;min-height:38px;border:1.5px solid var(--bd);border-radius:999px;font-size:14.5px}
+.gtabs.sub2 button[aria-selected="true"]{background:var(--blk);border-color:var(--blk);color:#fff;box-shadow:none}
+.gprox{margin-top:16px}
+.gbx{margin:22px 0 8px;border:1px solid var(--bd2);border-radius:16px;background:var(--card);padding:0 14px}
+.gbx>summary{cursor:pointer;list-style:none;display:flex;flex-direction:column;gap:2px;padding:14px 0;font-weight:700;font-size:16px}
+.gbx>summary::-webkit-details-marker{display:none}
+.gbx>summary small{font-weight:500;font-size:13px;color:var(--mu)}
+.gbx>summary span::after{content:' ▸';color:var(--mu)}.gbx[open]>summary span::after{content:' ▾'}
+.gbx .gcard{border:0;padding:0;margin:4px 0 12px}
+.gbx .invc{margin:0 0 14px}
+.gbx #gbases>.gh{display:none}
+.gtabs:not(.sub2) button{flex:1 1 0;min-width:0;white-space:normal;line-height:1.15;padding:6px 8px;font-size:14.5px}
+.gb label.btn,.gb .btn{white-space:normal;height:auto;min-height:46px;padding:10px 14px;text-align:center;line-height:1.2}
