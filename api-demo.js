@@ -155,7 +155,7 @@ export async function crearLista(D, persona, avance, extra) {
   const id = 'l' + uid();
   DB.listas[id] = {
     titulo: D.t || 'DEVOLUCIÓN', mov: D.b || '', key: D.key || '', fecha: D.d || '', ids: resto.r.length, idx: resto.r.map(r => String(r[0] ?? '').trim()),
-    res: resumen(resto, {}), nfotos: Object.keys(im || {}).length, np: 1, nf: 1,
+    res: resumen(resto, {}), nfotos: Object.keys(im || {}).length, np: 1, nf: 1, ...(D.modo === 'rec' ? { tipo: 'rec', tienda: D.tienda || '' } : {}),
     asignado: persona.uid, asignadoNombre: persona.nombre, estado: 'activa', creada: Date.now(), creadaPor: ME.nombre,
     ult: null, ultPor: '', D: resto, im: {}, marcas: {}, ...(extra || {}),
   };
@@ -174,7 +174,7 @@ export async function cargarLista(id) {
 }
 export async function cargarFotos(id) { await base(); return { ...((DB.listas[id] || {}).im || {}) }; }
 export function watchMarcas(id, cb) {
-  return watch(() => { const l = DB.listas[id], M = {}, EV = {}; if (l) for (const [i, x] of Object.entries(l.marcas)) { if (x.ev) EV[i] = x.ev; if (x.m && Object.keys(x.m).length) M[i] = x.m; } return { M, EV }; }, ({ M, EV }) => { const l = DB.listas[id]; cb(M, { ev: EV, tiempos: l ? Object.values(l.marcas).filter(x => x.m && Object.keys(x.m).length && x.t).map(x => x.t) : [] }); });
+  return watch(() => { const l = DB.listas[id], M = {}, EV = {}; const SOL = {}, DEF = {}; if (l) for (const [i, x] of Object.entries(l.marcas)) { if (x.ev) EV[i] = x.ev; if (x.sol) SOL[i] = x.sol; if (x.def) DEF[i] = x.def; if (x.m && Object.keys(x.m).length) M[i] = x.m; } return { M, EV, SOL, DEF }; }, ({ M, EV, SOL, DEF }) => { const l = DB.listas[id]; cb(M, { ev: EV, sol: SOL, def: DEF, tiempos: l ? Object.values(l.marcas).filter(x => x.m && Object.keys(x.m).length && x.t).map(x => x.t) : [] }); });
 }
 export async function marcar(id, cambios, res, tm) {
   await base();
@@ -184,6 +184,11 @@ export async function marcar(id, cambios, res, tm) {
   guardar();
 }
 export const sincronizado = () => espera(250);
+export async function extraMarca(lid, i, campo, v) { await base(); const l = DB.listas[lid]; l.marcas[i] = { m: {}, ...(l.marcas[i] || {}), [campo]: v || null }; guardar(); }
+const avb = () => { if (!DB.avisosbod) DB.avisosbod = {}; return DB.avisosbod; };
+export async function avisoJefes(x) { await base(); avb()['a' + uid()] = { ...x, de: ME.uid, deNombre: ME.nombre, t: Date.now(), visto: false }; guardar(); }
+export function watchAvisosBod(cb) { return watch(() => Object.entries(avb()).filter(([, a]) => !a.visto).map(([id, a]) => ({ id, ...a })), cb); }
+export async function vistoAvisoBod(id) { await base(); if (avb()[id]) avb()[id].visto = true; guardar(); }
 export async function evidencia(lid, i, ev) { await base(); const l = DB.listas[lid]; l.marcas[i] = { m: {}, ...(l.marcas[i] || {}), ev: ev || null }; guardar(); }
 export async function rellenarTiempo(id) {
   await base(); const l = DB.listas[id]; if (!l) return;
@@ -194,10 +199,10 @@ export async function rellenarTiempo(id) {
 const conEstado = (...E) => Object.entries(DB.listas).filter(([, l]) => E.includes(l.estado)).map(([id, l]) => ({ id, ...meta(l) }));
 export function watchMisTerminadas(cb) { return watch(() => conEstado('finalizada').filter(l => l.asignado === ME.uid), cb); }
 export function watchTerminadas(cb) { return watch(() => conEstado('finalizada'), cb); }
-export async function terminarLista(id, res) {
+export async function terminarLista(id, res, tipo) {
   await base(); await espera(300);
   if (!res || res.pend > 0) throw new Error('Todavía faltan piezas por marcar.');
-  Object.assign(DB.listas[id], { estado: 'finalizada', terminada: Date.now(), terminadaPor: ME.nombre, porConsolidar: (res.B || 0) > 0, res, ult: Date.now(), ultPor: ME.nombre });
+  Object.assign(DB.listas[id], { estado: 'finalizada', terminada: Date.now(), terminadaPor: ME.nombre, porConsolidar: tipo !== 'rec' && (res.B || 0) > 0, res, ult: Date.now(), ultPor: ME.nombre });
   guardar();
 }
 export async function regresarActiva(id) { await base(); Object.assign(DB.listas[id], { estado: 'activa', porConsolidar: false }); guardar(); }
