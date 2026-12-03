@@ -122,6 +122,7 @@ function render() {
     if (r === 'archivadas') return ver('archivadas', vArchivadas);
     if (r === 'reportes') return ver('reportes', vReportes);
     if (r === 'buscar') return ver('buscar', vBuscar);
+    if (r === 'est') { const uid = location.hash.split('=')[1] || ''; return ver('est:' + uid, () => vEstColab(uid)); }
     if (r === 'finalizadas' || r === 'terminadas') return ver('finalizadas', vFinalizadas, dFinalizadas);
     return ver('tablero', vTablero, dTablero);
   }
@@ -567,7 +568,7 @@ function dPersonas() {
   const n = uid => (LISTAS || []).filter(l => l.asignado === uid).length;
   const P = [...USU].sort((a, b) => (b.activo - a.activo) || a.nombre.localeCompare(b.nombre));
   $('pl').innerHTML = P.length ? P.map(u => `<div class="pp${u.activo ? '' : ' off'}"><button class="avb" type="button" data-foto="${esc(u.uid)}" title="Cambiar foto de ${esc(u.nombre)}" aria-label="Cambiar foto de ${esc(u.nombre)}">${avatar(u, 44)}<span class="cam" aria-hidden="true">+</span></button><div class="pn"><b>${esc(u.nombre)}</b>${u.puesto ? `<span class="pto">${esc(u.puesto)}</span>` : ''}${ADM.includes(u.uid) ? '<span class="adm">Administrador</span>' : ''}<small>${u.nomina ? `Nómina ${esc(u.nomina)} · ` : ''}Usuario: ${esc(verUsu(u))} · ${n(u.uid)} ${pl(n(u.uid), 'lista activa', 'listas activas')}${u.activo ? '' : ' · desactivado'}</small></div>
-      <div class="ppb"><button class="btn sm" type="button" data-ed="${esc(u.uid)}">Editar</button>${ME.delegado || !u.activo ? '' : `<button class="btn sm" type="button" data-adm="${esc(u.uid)}">${ADM.includes(u.uid) ? 'Quitar admin' : 'Hacer admin'}</button>`}<button class="btn sm${u.activo ? ' dan' : ''}" type="button" data-on="${esc(u.uid)}" data-v="${u.activo ? 0 : 1}">${u.activo ? 'Desactivar' : 'Activar'}</button></div></div>`).join('')
+      <div class="ppb"><a class="btn sm" href="#est=${esc(u.uid)}">Estadísticas</a><button class="btn sm" type="button" data-ed="${esc(u.uid)}">Editar</button>${ME.delegado || !u.activo ? '' : `<button class="btn sm" type="button" data-adm="${esc(u.uid)}">${ADM.includes(u.uid) ? 'Quitar admin' : 'Hacer admin'}</button>`}<button class="btn sm${u.activo ? ' dan' : ''}" type="button" data-on="${esc(u.uid)}" data-v="${u.activo ? 0 : 1}">${u.activo ? 'Desactivar' : 'Activar'}</button></div></div>`).join('')
     : '<div class="vacio"><b>Todavía no hay colaboradores.</b>Agrega a quienes van a llenar listas.</div>';
 }
 
@@ -790,6 +791,74 @@ function elegirFoto(guardar, quitar, quien) {
   };
   if (quitar) $('fq').onclick = async () => { try { await quitar(); d.close(); } catch (e) { $('fe').textContent = e.message; } };
 }
+// ---------- Estadísticas de un colaborador (las ve él en Mi perfil y el jefe desde Equipo) ----------
+// Solo sus propios números: piezas por día/semana/mes, tiempos y récords. No se compara con nadie más.
+const EST = { per: 'semana' };
+const PERS_E = [['hoy', 'Hoy'], ['semana', 'Últimos 7 días'], ['mes', 'Este mes'], ['todo', 'Todo']];
+function vEstColab(uid) {
+  const u = (USU || []).find(x => x.uid === uid);
+  main.innerHTML = `<section class="wrap narrow"><a class="atras" href="#personas">‹ Colaboradores</a><h1>Estadísticas</h1>
+    <div class="perf">${avatar(u || { nombre: '?' }, 56)}<div><b>${esc(u ? u.nombre : 'Colaborador')}</b>${u && u.puesto ? `<span class="pto">${esc(u.puesto)}</span>` : ''}</div></div>
+    <div id="estb"><div class="cargando"><span class="spin"></span>Cargando…</div></div></section>`;
+  estadisticas($('estb'), async () => (await api.todasListas()).filter(l => l.asignado === uid), 'sus');
+}
+const diaK = t => { const d = new Date(t); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
+const SEMD = ['D', 'L', 'M', 'M', 'J', 'V', 'S'], MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+async function estadisticas(box, cargar, quien) {
+  let L;
+  try { L = await cargar(); } catch (e) { box.innerHTML = `<div class="aviso err">${esc(e.message)}</div>`; return; }
+  const n1 = x => (Math.round(x * 10) / 10).toLocaleString('es-MX');
+  const pinta = () => {
+    const desde = iniPer(EST.per);
+    const T = L.filter(l => ms(l.terminada) && l.res && ms(l.terminada) >= desde);
+    const pz = T.reduce((s, l) => s + (l.res.tot || 0), 0), U = T.reduce((s, l) => s + (l.res.U || 0), 0), B = T.reduce((s, l) => s + (l.res.B || 0), 0), N = T.reduce((s, l) => s + (l.res.N || 0), 0);
+    const CT = T.filter(l => ms(l.t0) && ms(l.t1) > ms(l.t0) && l.act > 0).map(l => ({ l, d: ms(l.t1) - ms(l.t0), r: l.act > 120000 ? (l.res.tot || 0) / (l.act / 3600000) : 0 }));
+    const act = CT.reduce((s, x) => s + x.l.act, 0), pzT = CT.reduce((s, x) => s + (x.l.res.tot || 0), 0);
+    const prom = CT.length ? CT.reduce((s, x) => s + x.d, 0) / CT.length : 0, pzh = act > 60000 ? pzT / (act / 3600000) : 0;
+    // piezas por día (o por mes en "Todo")
+    let barras = [];
+    if (EST.per !== 'hoy') {
+      const porMes = EST.per === 'todo';
+      const M = new Map(); T.forEach(l => { const d = new Date(ms(l.terminada)), k = porMes ? d.getFullYear() + '-' + d.getMonth() : diaK(ms(l.terminada)); M.set(k, (M.get(k) || 0) + (l.res.tot || 0)); });
+      const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
+      if (porMes) for (let k = 11; k >= 0; k--) { const d = new Date(hoy.getFullYear(), hoy.getMonth() - k, 1); barras.push({ v: M.get(d.getFullYear() + '-' + d.getMonth()) || 0, x: MESES[d.getMonth()], t: `${MESES[d.getMonth()]} ${d.getFullYear()}` }); }
+      else { const ini = new Date(desde); for (let d = new Date(ini); d <= hoy; d.setDate(d.getDate() + 1)) barras.push({ v: M.get(diaK(d)) || 0, x: EST.per === 'semana' ? SEMD[d.getDay()] : String(d.getDate()), t: d.toLocaleDateString('es-MX', { weekday: 'short', day: 'numeric', month: 'short' }) }); }
+    }
+    const mx = Math.max(1, ...barras.map(b => b.v)), iMx = barras.findIndex(b => b.v === mx && b.v > 0);
+    const graf = barras.length && barras.some(b => b.v) ? `<div class="pset"><div class="q" style="margin-top:0">Piezas ${EST.per === 'todo' ? 'por mes' : 'por día'}</div>
+      <div class="ebars" role="img" aria-label="Piezas ${EST.per === 'todo' ? 'por mes' : 'por día'}">${barras.map((b, k) => `<button type="button" class="eb" data-tip="${esc(b.t)}: ${nf(b.v)} ${pl(b.v, 'pieza', 'piezas')}" title="${esc(b.t)}: ${nf(b.v)} ${pl(b.v, 'pieza', 'piezas')}">
+        ${k === iMx ? `<em>${nf(b.v)}</em>` : ''}<i style="height:${b.v ? Math.max(3, b.v / mx * 100) : 0}%"></i><span>${(barras.length <= 14 || k % 3 === 0 || k === barras.length - 1) ? esc(b.x) : ''}</span></button>`).join('')}</div>
+      <p class="nota" style="margin:8px 0 0">Toca una barra para ver el número.</p></div>` : '';
+    // récords del periodo
+    const by = (A, f, mayor) => A.length ? A.reduce((a, b) => (mayor ? f(b) > f(a) : f(b) < f(a)) ? b : a) : null;
+    const rap = by(CT, x => x.d, false), lar = by(CT, x => x.d, true), mas = by(T, l => l.res.tot || 0, true), rit = by(CT.filter(x => x.r), x => x.r, true);
+    const DIA = new Map(); T.forEach(l => { const k = diaK(ms(l.terminada)); const e = DIA.get(k) || { v: 0, t: ms(l.terminada) }; e.v += l.res.tot || 0; DIA.set(k, e); });
+    const mdia = by([...DIA.values()], e => e.v, true);
+    const rec = (ic, tt, val, sub) => `<div class="rec"><span class="ri">${ic}</span><div><small>${tt}</small><b>${val}</b><span>${sub}</span></div></div>`;
+    const recs = [
+      rap && rec('⚡', 'Lista más rápida', dur(rap.d), `${esc(titulo(rap.l))} · ${nf(rap.l.res.tot)} pz`),
+      lar && CT.length > 1 && rec('⏱', 'Lista más larga', dur(lar.d), `${esc(titulo(lar.l))} · ${nf(lar.l.res.tot)} pz`),
+      mas && rec('📦', 'Más piezas en una lista', `${nf(mas.res.tot)} pz`, `${esc(titulo(mas))} · ${hora(ms(mas.terminada))}`),
+      rit && rec('🚀', 'Mejor ritmo', `${n1(rit.r)} pz/h`, `${esc(titulo(rit.l))}`),
+      mdia && DIA.size > 1 && rec('🏆', 'Mejor día', `${nf(mdia.v)} pz`, new Date(mdia.t).toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' })),
+    ].filter(Boolean).join('');
+    box.innerHTML = `<div class="chips" id="eper" role="radiogroup" aria-label="Periodo">${PERS_E.map(([k, n]) => `<button class="chip" type="button" data-p="${k}" aria-pressed="${EST.per === k}">${n}</button>`).join('')}</div>
+      ${T.length ? `<div class="stats st4" style="margin-top:14px">
+        <div><b>${nf(pz)}</b><span>piezas procesadas</span></div>
+        <div><b>${nf(T.length)}</b><span>${pl(T.length, 'lista terminada', 'listas terminadas')}</span></div>
+        <div><b>${pzh ? n1(pzh) : '—'}</b><span>piezas por hora</span></div>
+        <div><b>${prom ? dur(prom) : '—'}</b><span>tiempo promedio por lista</span></div></div>
+      <div class="rres" style="margin:0 0 16px">${barra({ tot: pz, U, B, N })}${cifrasDe({ U, B, N })}</div>
+      ${graf}
+      ${recs ? `<div class="pset"><div class="q" style="margin-top:0">Récords ${EST.per === 'todo' ? '' : 'del periodo'}</div><div class="recs">${recs}</div></div>` : ''}
+      <p class="nota">Los tiempos van de la primera a la última pieza marcada de cada lista. "Piezas por hora" usa solo el tiempo activo (sin pausas).</p>`
+      : `<div class="vacio" style="margin-top:14px"><b>Sin listas terminadas en este periodo.</b>${quien === 'tus' ? 'Cuando termines una lista, aquí verás tus números.' : 'Elige otro periodo arriba.'}</div>`}`;
+    $('eper').onclick = e => { const b = e.target.closest('[data-p]'); if (b) { EST.per = b.dataset.p; pinta(); } };
+    box.querySelectorAll('.eb').forEach(b => b.onclick = () => toast(b.dataset.tip));
+  };
+  pinta();
+}
+
 // Mi perfil por secciones (como los ajustes del celular): menú principal → Mis datos / Configuración / Seguridad.
 const PI = {
   datos: '<circle cx="12" cy="8.5" r="4"/><path d="M4 20.5c0-4.4 3.6-7.5 8-7.5s8 3.1 8 7.5"/>',
@@ -799,11 +868,12 @@ const PI = {
   pantalla: '<path d="M4 19 9 5l5 14M5.8 14h6.4"/><path d="M15 19l3-8 3 8M15.9 16.6h4.2"/>',
   idioma: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.7 5.6 3.7 9s-1.2 6.4-3.7 9c-2.5-2.6-3.7-5.6-3.7-9S9.5 5.6 12 3z"/>',
   avisos: '<path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2H4.5z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>',
+  stats: '<path d="M4 20V10M10 20V4M16 20v-8M21.5 20h-19"/>',
   clave: '<circle cx="8" cy="14" r="4"/><path d="m11 11 8.5-8.5M16.5 5.5l2.5 2.5M14.5 7.5l2 2"/>',
 };
 const pic = k => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PI[k]}</svg>`;
 const mrow = (href, k, t, d, extra = '') => `<a class="mrow" href="${href}"><span class="mi">${pic(k)}</span><span class="mt"><b>${t}</b><small>${d}</small></span>${extra}<span class="chev" aria-hidden="true">›</span></a>`;
-const SECP = { datos: ['Mis datos', ''], config: ['Configuración', ''], seguridad: ['Seguridad', ''], apariencia: ['Apariencia', 'config'], pantalla: ['Pantalla', 'config'], idioma: ['Idioma · Language', 'config'], avisos: ['Avisos', 'config'] };
+const SECP = { estadisticas: ['Mis estadísticas', ''], datos: ['Mis datos', ''], config: ['Configuración', ''], seguridad: ['Seguridad', ''], apariencia: ['Apariencia', 'config'], pantalla: ['Pantalla', 'config'], idioma: ['Idioma · Language', 'config'], avisos: ['Avisos', 'config'] };
 function vPerfil(sec) {
   if (!SECP[sec]) sec = '';
   const pinta = () => {
@@ -817,6 +887,7 @@ function vPerfil(sec) {
     const notTxt = !('Notification' in window) ? 'No disponibles' : Notification.permission === 'granted' ? 'Activados' : Notification.permission === 'denied' ? 'Bloqueados' : 'Desactivados';
     let cuerpo = '';
     if (!sec) cuerpo = cab + `<nav class="menu" aria-label="Secciones de mi perfil">
+        ${ME.jefe ? '' : mrow('#perfil=estadisticas', 'stats', 'Mis estadísticas', 'Tus piezas, tiempos y récords')}
         ${mrow('#perfil=datos', 'datos', 'Mis datos', ME.jefe ? 'Nombre, apellidos, puesto, nómina y foto' : 'Tu nombre, puesto, nómina y foto')}
         ${mrow('#perfil=config', 'config', 'Configuración', 'Apariencia, pantalla, idioma y avisos')}
         ${mrow('#perfil=seguridad', 'seguridad', 'Seguridad', 'Contraseña y acceso')}</nav>
@@ -847,12 +918,14 @@ function vPerfil(sec) {
       <p class="sub"><span>${ME.jefe ? 'Te avisa cuando una lista se queda sin avance.' : 'Te avisa cuando te llega una lista nueva.'}</span> <span>${api.pushListo() ? 'Te llegan aunque tengas la app cerrada. En iPhone, primero agrega la app a la pantalla de inicio.' : 'Funcionan mientras la app esté abierta, aunque estés en otra app.'}</span></p>
       <div class="bts"><button class="btn" type="button" id="pnot">${!('Notification' in window) ? 'Este navegador no permite avisos' : Notification.permission === 'granted' ? '✓ Avisos activados' : Notification.permission === 'denied' ? 'Avisos bloqueados (actívalos en el navegador)' : 'Activar avisos en este aparato'}</button></div>
       ${ME.jefe ? `<div class="q">Avisarme si una lista lleva sin avance</div>${op('sinav', String(minSinAvance()), [['10', '10 min'], ['20', '20 min'], ['30', '30 min'], ['60', '1 hora']])}` : ''}</div>`;
+    else if (sec === 'estadisticas') cuerpo = '<div id="estb"><div class="cargando"><span class="spin"></span>Cargando…</div></div>';
     else if (sec === 'seguridad') cuerpo = `<nav class="menu" aria-label="Seguridad">
         ${mrow('#clave', 'clave', 'Cambiar contraseña', 'Escribe tu contraseña actual y una nueva')}</nav>
       <div class="pset"><dl class="dl"><div><dt>Usuario para entrar</dt><dd>${esc(verUsu(ME))}</dd></div><div><dt>Tipo de cuenta</dt><dd>${ME.jefe ? (ME.delegado ? 'Administrador' : 'Jefe (todos los permisos)') : 'Colaborador'}</dd></div></dl>
       <p class="nota">${ME.jefe ? 'Si alguien de tu equipo olvida su contraseña, ve a Equipo → Editar.' : '¿Olvidaste tu contraseña? Pídele a tu jefe que te ponga una nueva.'}</p></div>`;
     const [tit, padre] = SECP[sec] || ['Mi perfil', ''];
     main.innerHTML = `<section class="wrap narrow">${sec ? `<a class="atras" href="#perfil${padre ? '=' + padre : ''}">‹ ${padre ? 'Configuración' : 'Mi perfil'}</a>` : ''}<h1>${sec ? tit : 'Mi perfil'}</h1>${cuerpo}</section>`;
+    if (sec === 'estadisticas') estadisticas($('estb'), () => api.misListasTodas(), 'tus');
     const foto = () => elegirFoto(async url => { await api.guardarPerfil({ foto: url }); toast('Foto guardada.'); pinta(); top(); },
       ME.foto ? async () => { await api.guardarPerfil({ foto: '' }); toast('Foto quitada.'); pinta(); top(); } : null);
     if ($('pf')) $('pf').onclick = foto; if ($('pf2')) $('pf2').onclick = foto; if ($('psal')) $('psal').onclick = salir;
