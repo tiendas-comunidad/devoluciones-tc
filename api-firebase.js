@@ -548,7 +548,7 @@ export function watchMsgs(cid, cb, err, n = 120) {   // pend: todavía no llega 
   return onSnapshot(query(collection(db, 'chats', cid, 'msgs'), orderBy('t', 'desc'), limit(n)), { includeMetadataChanges: true },
     s => cb(s.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }), pend: d.metadata.hasPendingWrites })).reverse(), s.size >= n), e => err && err(errTxt(e)));
 }
-const resumenMsg = m => m.audio ? '🎤 Nota de voz' : m.encuesta ? '📊 ' + m.encuesta.p : m.ubic ? '📍 Ubicación' : m.contacto ? '👤 ' + m.contacto.nombre : m.foto ? '📷 Foto' + (m.texto ? ': ' + m.texto : '') : m.video ? '🎥 Video' + (m.texto ? ': ' + m.texto : '') : m.archivo ? '📎 ' + m.archivo.nombre : m.lista ? '📋 Lista ' + m.lista.titulo : (m.texto || '');
+const resumenMsg = m => m.llamada ? (m.llamada.estado === 'ok' ? (m.llamada.tipo === 'video' ? '📹 Videollamada' : '📞 Llamada de voz') : (m.llamada.tipo === 'video' ? '📹 Videollamada perdida' : '📞 Llamada perdida')) : m.audio ? '🎤 Nota de voz' : m.encuesta ? '📊 ' + m.encuesta.p : m.ubic ? '📍 Ubicación' : m.contacto ? '👤 ' + m.contacto.nombre : m.foto ? '📷 Foto' + (m.texto ? ': ' + m.texto : '') : m.video ? '🎥 Video' + (m.texto ? ': ' + m.texto : '') : m.archivo ? '📎 ' + m.archivo.nombre : m.lista ? '📋 Lista ' + m.lista.titulo : (m.texto || '');
 export async function enviarMsg(cid, m) {
   const x = { de: ME.uid, deNombre: ME.nombre, t: serverTimestamp() };
   if (m.texto) x.texto = String(m.texto).slice(0, 4000);
@@ -557,14 +557,14 @@ export async function enviarMsg(cid, m) {
   if (m.video) x.video = m.video;
   if (m.archivo) x.archivo = m.archivo;
   if (m.resp) x.resp = m.resp;
-  for (const k of ['audio', 'encuesta', 'ubic', 'contacto']) if (m[k]) x[k] = m[k];
+  for (const k of ['audio', 'encuesta', 'ubic', 'contacto', 'llamada']) if (m[k]) x[k] = m[k];
   if (m.fwd) x.fwd = true;
   if (m.menc && m.menc.length) x.menc = m.menc.slice(0, 30);
   const b = writeBatch(db), ref = doc(collection(db, 'chats', cid, 'msgs'));
   b.set(ref, x);
   b.update(doc(db, 'chats', cid), { ult: { texto: resumenMsg(m).slice(0, 120), de: ME.uid, deNombre: ME.nombre, t: serverTimestamp() }, ['leido.' + ME.uid]: serverTimestamp(), n: increment(1), ['ln.' + ME.uid]: (CHN[cid] || 0) + 1 });
   await rapido(b.commit()).catch(e => falla(e));
-  llamar('/mensaje', { cid, texto: resumenMsg(m).slice(0, 160), nombre: ME.nombre }).catch(() => {});
+  if (!(m.llamada && m.llamada.estado === 'ok')) llamar('/mensaje', { cid, texto: resumenMsg(m).slice(0, 160), nombre: ME.nombre }).catch(() => {});
   return ref.id;
 }
 export function leerChat(cid) { return updateDoc(doc(db, 'chats', cid), { ['leido.' + ME.uid]: serverTimestamp(), ['nl.' + ME.uid]: deleteField(), ['ln.' + ME.uid]: CHN[cid] || 0 }).catch(() => {}); }
@@ -689,3 +689,21 @@ async function procesarChat() {
       L = L.filter(z => z.k !== y.k); await cachePut('cola:chat', L); } catch (e) { break; }
   }
 }
+
+// ---- Llamadas de voz y video: Firestore solo pasa los datos para que los dos celulares se conecten ----
+const msDe = t => t && t.toMillis ? t.toMillis() : (typeof t === 'number' ? t : 0);
+export const nuevaLlamadaId = () => doc(collection(db, 'llamadas')).id;
+export async function ponerLlamada(id, x) { try { await setDoc(doc(db, 'llamadas', id), { ...x, t: serverTimestamp() }); } catch (e) { falla(e); } }
+export async function cambiarLlamada(id, x) {
+  const u = {}; for (const [k, v] of Object.entries(x)) u[k] = (k === 'inicio' || k === 'fin') && v === true ? serverTimestamp() : v;
+  await updateDoc(doc(db, 'llamadas', id), u);
+}
+export function watchLlamada(id, cb) { return onSnapshot(doc(db, 'llamadas', id), s => cb(s.exists() ? { id: s.id, ...s.data({ serverTimestamps: 'estimate' }) } : null), () => {}); }
+export async function ponerIce(id, c) { await addDoc(collection(db, 'llamadas', id, 'ice'), { de: ME.uid, c }); }
+export function watchIce(id, cb) { return onSnapshot(collection(db, 'llamadas', id, 'ice'), s => cb(s.docs.map(d => ({ id: d.id, ...d.data() }))), () => {}); }
+export function watchEntrantes(cb) {
+  if (!ME) return () => {};
+  return onSnapshot(query(collection(db, 'llamadas'), where('sonando', 'array-contains', ME.uid)),
+    s => cb(s.docs.filter(d => !d.metadata.hasPendingWrites).map(d => { const x = d.data({ serverTimestamps: 'estimate' }); return { id: d.id, ...x, t: msDe(x.t) }; })), () => {});
+}
+export function avisarLlamada(cid, tipo) { llamar0('/mensaje', { cid, texto: tipo === 'video' ? '📹 Te está haciendo una videollamada' : '📞 Te está llamando', nombre: ME.nombre }).catch(() => {}); }

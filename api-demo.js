@@ -270,8 +270,8 @@ export async function borrarChat(cid) { await base(); delete chats()[cid]; guard
 export function watchMsgs(cid, cb) { return watch(() => { const c = chats()[cid]; return c ? Object.entries(c.msgs || {}).map(([id, m]) => ({ id, ...m })).sort((a, b) => a.t - b.t) : []; }, cb); }
 export async function enviarMsg(cid, m) {
   await base(); const c = chats()[cid]; const id = 'm' + uid(), t = Date.now();
-  c.msgs = c.msgs || {}; c.msgs[id] = { de: ME.uid, deNombre: ME.nombre, t, ...(m.texto ? { texto: m.texto } : {}), ...(m.foto ? { foto: m.foto } : {}), ...(m.lista ? { lista: m.lista } : {}), ...(m.video ? { video: m.video } : {}), ...(m.archivo ? { archivo: m.archivo } : {}), ...(m.resp ? { resp: m.resp } : {}), ...(m.audio ? { audio: m.audio } : {}), ...(m.encuesta ? { encuesta: m.encuesta } : {}), ...(m.ubic ? { ubic: m.ubic } : {}), ...(m.contacto ? { contacto: m.contacto } : {}), ...(m.fwd ? { fwd: true } : {}), ...(m.menc ? { menc: m.menc } : {}) };
-  c.ult = { texto: m.audio ? '🎤 Nota de voz' : m.encuesta ? '📊 ' + m.encuesta.p : m.ubic ? '📍 Ubicación' : m.contacto ? '👤 ' + m.contacto.nombre : m.foto ? '📷 Foto' : m.video ? '🎥 Video' : m.archivo ? '📎 ' + m.archivo.nombre : m.lista ? '📋 Lista ' + m.lista.titulo : m.texto, de: ME.uid, deNombre: ME.nombre, t }; c.leido = c.leido || {}; c.leido[ME.uid] = t; c.n = (c.n || 0) + 1; c.ln = c.ln || {}; c.ln[ME.uid] = c.n;
+  c.msgs = c.msgs || {}; c.msgs[id] = { de: ME.uid, deNombre: ME.nombre, t, ...(m.texto ? { texto: m.texto } : {}), ...(m.foto ? { foto: m.foto } : {}), ...(m.lista ? { lista: m.lista } : {}), ...(m.video ? { video: m.video } : {}), ...(m.archivo ? { archivo: m.archivo } : {}), ...(m.resp ? { resp: m.resp } : {}), ...(m.audio ? { audio: m.audio } : {}), ...(m.encuesta ? { encuesta: m.encuesta } : {}), ...(m.ubic ? { ubic: m.ubic } : {}), ...(m.contacto ? { contacto: m.contacto } : {}), ...(m.llamada ? { llamada: m.llamada } : {}), ...(m.fwd ? { fwd: true } : {}), ...(m.menc ? { menc: m.menc } : {}) };
+  c.ult = { texto: m.llamada ? (m.llamada.estado === 'ok' ? '📞 Llamada' : '📞 Llamada perdida') : m.audio ? '🎤 Nota de voz' : m.encuesta ? '📊 ' + m.encuesta.p : m.ubic ? '📍 Ubicación' : m.contacto ? '👤 ' + m.contacto.nombre : m.foto ? '📷 Foto' : m.video ? '🎥 Video' : m.archivo ? '📎 ' + m.archivo.nombre : m.lista ? '📋 Lista ' + m.lista.titulo : m.texto, de: ME.uid, deNombre: ME.nombre, t }; c.leido = c.leido || {}; c.leido[ME.uid] = t; c.n = (c.n || 0) + 1; c.ln = c.ln || {}; c.ln[ME.uid] = c.n;
   guardar(); return id;
 }
 export async function leerChat(cid) { await base(); const c = chats()[cid]; if (!c) return; c.leido = c.leido || {}; c.leido[ME.uid] = Date.now(); if (c.nl) delete c.nl[ME.uid]; c.ln = c.ln || {}; c.ln[ME.uid] = c.n || 0; guardar(); }
@@ -315,3 +315,17 @@ export async function mandarArchivo(cid, blob, x) {
   await enviarMsg(cid, m); return { ok: true };
 }
 export async function pendientesChat() { return []; }
+
+// ---- Llamadas en modo de prueba: dos pestañas del mismo navegador se pasan los datos por localStorage ----
+const LLK = 'tc:demo:llamadas', llG = () => { try { return JSON.parse(localStorage.getItem(LLK) || '{}'); } catch (e) { return {}; } };
+const llS = v => { localStorage.setItem(LLK, JSON.stringify(v)); llSubs.forEach(f => f()); };
+const llSubs = new Set(); addEventListener('storage', e => { if (e.key === LLK) llSubs.forEach(f => f()); });
+const llW = (calc, cb) => { let u = ''; const f = () => { const v = calc(), c = JSON.stringify(v); if (c !== u) { u = c; cb(v); } }; llSubs.add(f); setTimeout(f, 50); return () => llSubs.delete(f); };
+export const nuevaLlamadaId = () => 'll' + uid();
+export async function ponerLlamada(id, x) { const L = llG(); L[id] = { ...x, t: Date.now(), ice: [] }; llS(L); }
+export async function cambiarLlamada(id, x) { const L = llG(); if (!L[id]) return; for (const [k, v] of Object.entries(x)) L[id][k] = v === true && (k === 'inicio' || k === 'fin') ? Date.now() : v; llS(L); }
+export function watchLlamada(id, cb) { return llW(() => { const d = llG()[id]; if (!d) return null; const { ice, ...r } = d; return { id, ...r }; }, cb); }
+export async function ponerIce(id, c) { const L = llG(); if (!L[id]) return; L[id].ice.push({ id: 'i' + uid(), de: ME.uid, c }); llS(L); }
+export function watchIce(id, cb) { return llW(() => (llG()[id] || {}).ice || [], cb); }
+export function watchEntrantes(cb) { return llW(() => ME ? Object.entries(llG()).filter(([, d]) => (d.sonando || []).includes(ME.uid)).map(([id, d]) => { const { ice, ...r } = d; return { id, ...r }; }) : [], cb); }
+export function avisarLlamada() {}

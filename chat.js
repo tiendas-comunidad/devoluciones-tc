@@ -1,9 +1,12 @@
 // Chat del equipo: conversaciones 1 a 1 (cualquiera con cualquiera), grupos (los crea el encargado), fotos en calidad
 // original, compartir listas y avisos. Rutas: #chat (conversaciones) y #chat=<id> (una conversación).
+import { crearLlamadas } from './llamadas.js';
 export function crearChat(cx) {
   const { api, $, esc, avatar, toast, ms } = cx;
   let CH = null, DIR = null, MSG = null, cidAbierto = '', paraMsgs = null, vistoHasta = 0;
   const yo = () => cx.ME();
+  const LLX = { api, esc, avatar, toast, yo: () => yo(), persona: u => persona(u) }, LL = crearLlamadas(LLX);
+  const llamar = (cid, tipo) => { const c = chatDe(cid); if (c && c.tipo !== 'grupo') LL.llamar(cid, otroDe(c).uid, tipo); };
   const persona = uid => (DIR || []).find(p => p.uid === uid) || { uid, nombre: '—' };
   const mio = (c, campo) => (c && c[campo] ? c[campo][yo().uid] : undefined);
   const noLeido = c => !!((c.ult && c.ult.de && c.ult.de !== yo().uid && ms(c.ult.t) > ms((c.leido || {})[yo().uid])) || mio(c, 'nl'));
@@ -73,6 +76,7 @@ export function crearChat(cx) {
   function alEntrar(stop, pintar) {
     CH = null; DIR = null;
     const ultT = new Map(); let primera = true;
+    stop.push(LL.escuchar());
     stop.push(api.watchChats((v, e) => {
       if (v) {
         for (const c of v) {
@@ -196,14 +200,16 @@ export function crearChat(cx) {
   function verImagen(src, titulo) { galeria([{ k: 'p', src, tipo: 'foto', m: null }], 'p', '', { titulo: titulo || 'Foto de perfil' }); }
   // Menú desplegable (como WhatsApp): sale junto al botón o donde se tocó; "Más ▸" abre un submenú.
   // items: [{t, f, dan, sub:[...]}]; a: elemento o {x, y}
-  function menuPop(a, items) {
+  function menuPop(a, items, reac) {
     cerrarPop();
     const bg = document.createElement('div'), m = document.createElement('div');
     bg.className = 'popbg'; m.className = 'pop'; m.setAttribute('role', 'menu');
     const pinta = (L, atras) => {
       m.innerHTML = (atras ? '<button type="button" class="poi pat" role="menuitem" data-k="-1"><span>‹</span>Atrás</button>' : '')
+        + (reac && !atras ? `<div class="poreac" role="group" aria-label="Reaccionar">${REACS.map(e => `<button type="button" data-re="${e}" class="${reac.mia === e ? 'on' : ''}" aria-label="Reaccionar ${e}">${e}</button>`).join('')}</div>` : '')
         + L.map((x, k) => `<button type="button" class="poi${x.dan ? ' dan' : ''}" role="menuitem" data-k="${k}">${x.i && II[x.i] ? `<span class="pic">${iic(x.i)}</span>` : ''}${esc(x.t)}${x.sub ? '<i aria-hidden="true">▸</i>' : ''}</button>`).join('');
       m.onclick = e => {
+        const re = e.target.closest('[data-re]'); if (re && reac) { cerrarPop(); Promise.resolve().then(() => reac.f(re.dataset.re)).catch(err => toast(err.message)); return; }
         const b = e.target.closest('[data-k]'); if (!b) return;
         const k = +b.dataset.k; if (k < 0) { pinta(items, false); return; }
         const x = L[k]; if (x.sub) { pinta(x.sub, true); return; }
@@ -347,7 +353,7 @@ export function crearChat(cx) {
     const ay = new Date(h); ay.setDate(h.getDate() - 1); if (d.toDateString() === ay.toDateString()) return 'últ. vez ayer a las ' + hr;
     return 'últ. vez el ' + d.toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }) + ' a las ' + hr;
   }
-  const previa = m => m.texto || (m.audio ? '🎤 Nota de voz' : m.encuesta ? '📊 ' + m.encuesta.p : m.ubic ? '📍 Ubicación' : m.contacto ? '👤 ' + m.contacto.nombre : m.foto ? '📷 Foto' : m.video ? '🎥 Video' : m.archivo ? '📎 ' + m.archivo.nombre : m.lista ? '📋 ' + m.lista.titulo : '');
+  const previa = m => m.texto || (m.llamada ? (m.llamada.tipo === 'video' ? '📹 Videollamada' : '📞 Llamada') : m.audio ? '🎤 Nota de voz' : m.encuesta ? '📊 ' + m.encuesta.p : m.ubic ? '📍 Ubicación' : m.contacto ? '👤 ' + m.contacto.nombre : m.foto ? '📷 Foto' : m.video ? '🎥 Video' : m.archivo ? '📎 ' + m.archivo.nombre : m.lista ? '📋 ' + m.lista.titulo : '');
   function responder(m) {
     RESP = { id: m.id, de: m.de, deNombre: m.deNombre || persona(m.de).nombre, texto: previa(m).slice(0, 120) };
     const r = $('crep'); if (!r) return;
@@ -361,6 +367,7 @@ export function crearChat(cx) {
     escuchar(cid);
     document.body.classList.add('enconv');
     cx.main.innerHTML = `<section class="conv lt-${pref('letra', 'n')}"><header class="ch"><a class="lk mo" href="#chat" aria-label="Regresar al chat">${ICO.atras}</a><div id="chh" class="chh"></div>
+      <button class="lk mo cll" type="button" id="cll2" aria-label="Videollamada" title="Videollamada" hidden>${LLX.ICLL.video}</button><button class="lk mo cll" type="button" id="cll1" aria-label="Llamada de voz" title="Llamada de voz" hidden>${LLX.ICLL.tel}</button>
       <button class="lk mo" type="button" id="chmenu" aria-label="Opciones del chat">${ICO.mas}</button></header>
       <div class="cbus" id="cbus" hidden><input id="cbq" type="search" placeholder="Buscar en este chat" aria-label="Buscar en este chat" autocomplete="off"><span id="cbn"></span><button type="button" class="lk mo" id="cbx" aria-label="Cerrar búsqueda">✕</button></div>
       <div class="cfij" id="cfij" hidden></div>
@@ -406,6 +413,7 @@ export function crearChat(cx) {
     $('cfo').onclick = () => $('cff').click();
     $('cad').onclick = () => adjuntar(cid);
     $('chmenu').onclick = () => menuChat(cid);
+    $('cll1').onclick = () => llamar(cid, 'voz'); $('cll2').onclick = () => llamar(cid, 'video');
     $('chh').onclick = () => abrirInfo(cid); $('chh').setAttribute('role', 'button'); $('chh').tabIndex = 0;
     $('chh').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); abrirInfo(cid); } };
     const box = $('cmsgs');
@@ -418,6 +426,7 @@ export function crearChat(cx) {
       const bmS = e.target.closest('.bm'); if (SEL && bmS && bmS.dataset.mid) { e.preventDefault(); togSel(cid, bmS.dataset.mid); return; }
       const rx = e.target.closest('[data-rx]'); if (rx) { const bm2 = rx.closest('.bm'), m2 = (MSG || []).find(y => y.id === bm2.dataset.mid); if (m2) api.reaccionar(cid, m2.id, (m2.reac || {})[yo().uid] === rx.dataset.rx ? null : rx.dataset.rx).catch(err => toast(err.message)); return; }
       const vo = e.target.closest('[data-vo]'); if (vo) { votarEn(cid, vo.closest('.bm').dataset.mid, +vo.dataset.vo); return; }
+      const rl = e.target.closest('[data-rell]') || (e.target.closest('.cllm') && e.target.closest('.cllm').querySelector('[data-rell]')); if (rl) { llamar(cid, rl.dataset.rell); return; }
       const dm = e.target.closest('[data-dm]'); if (dm) { api.abrirDM(dm.dataset.dm).then(id => { location.hash = 'chat=' + id; }).catch(err => toast(err.message)); return; }
       const im = e.target.closest('[data-foto]'); if (im) { const b0 = im.closest('.bm'); verFoto(im.dataset.foto, b0 && b0.dataset.mid); return; }
       const q = e.target.closest('[data-ir]'); if (q) { irA(q.dataset.ir); return; }
@@ -471,6 +480,7 @@ export function crearChat(cx) {
       const on = esc8.length || (c.tipo !== 'grupo' && enLinea(otroDe(c)) === 'en línea');
       const h = `${avChat(c, 38)}<div><b>${esc(nombreChat(c))}</b><small class="${on ? 'onl' : ''}">${esc(sub)}${silenciado(c) ? ' · 🔕' : ''}</small></div>`;
       if ($('chh').dataset.h !== h) { $('chh').innerHTML = h; $('chh').dataset.h = h; }
+      document.querySelectorAll('.cll').forEach(b => { b.hidden = c.tipo === 'grupo'; });
       const cv = document.querySelector('.conv'); if (cv) cv.classList.toggle('sololee', c.tipo === 'grupo' && !!c.soloAdmins && !esAdminG(c));
       const fj = c.fijado, fh = fj ? `<span class="cfi">📌</span><div><b>${esc(fj.deNombre || 'Mensaje fijado')}</b><span>${esc(fj.texto || '')}</span></div><button type="button" class="lk mo" id="cfx" aria-label="Quitar mensaje fijado">✕</button>` : '';
       const cf = $('cfij'); if (cf.dataset.h !== fh) { cf.innerHTML = fh; cf.dataset.h = fh; cf.hidden = !fj; }
@@ -503,6 +513,9 @@ export function crearChat(cx) {
         if (m.ubic) cuerpo += `<a class="cubi" href="https://www.google.com/maps?q=${+m.ubic.lat},${+m.ubic.lng}" target="_blank" rel="noopener"><span class="cubm">📍</span><span><b>Ubicación</b><small>${(+m.ubic.lat).toFixed(5)}, ${(+m.ubic.lng).toFixed(5)}${m.ubic.acc ? ' · ±' + Math.round(m.ubic.acc) + ' m' : ''}</small><small class="cubl">Abrir en el mapa</small></span></a>`;
         if (m.contacto) { const pc = persona(m.contacto.uid); cuerpo += `<div class="ccon">${avatar(pc.nombre !== '—' ? pc : { nombre: m.contacto.nombre }, 44)}<span><b>${esc(m.contacto.nombre)}</b><small>${esc(m.contacto.puesto || '')}</small></span>${m.contacto.uid !== me.uid ? `<button type="button" class="btn sm" data-dm="${esc(m.contacto.uid)}">Mensaje</button>` : ''}</div>`; }
         if (m.encuesta) cuerpo += encuestaHTML(m, me);
+        if (m.llamada) { const ll = m.llamada, vid = ll.tipo === 'video', ok = ll.estado === 'ok';
+          const tit = ok ? (vid ? 'Videollamada' : 'Llamada de voz') : propio ? (ll.estado === 'rechazada' ? 'No contestó' : 'Sin respuesta') : (vid ? 'Videollamada perdida' : 'Llamada perdida');
+          cuerpo += `<div class="cllm"><span class="cllic${ok ? '' : propio ? ' sin' : ' per'}">${vid ? LLX.ICLL.video : LLX.ICLL.tel}</span><span class="cllt"><b>${tit}</b><small>${ok ? durTxt(ll.dur) : 'Toca para llamar'}</small></span><button type="button" class="lk mo" data-rell="${vid ? 'video' : 'voz'}" aria-label="Volver a llamar">${vid ? LLX.ICLL.video : LLX.ICLL.tel}</button></div>`; }
         if (m.lista) cuerpo += `<a class="clist" href="${cx.linkLista(m.lista.id)}">${ICO.lista}<span><b>${esc(m.lista.titulo)}</b><small>Abrir lista</small></span></a>`;
         if (m.texto) cuerpo += `<div class="ctxt">${marca(m.texto, BUS)}<span class="bsp" style="width:@ESP@px"></span></div>`;
       }
@@ -513,7 +526,7 @@ export function crearChat(cx) {
       const meta = `${favs.has(m.id) ? '⭐ ' : ''}${m.editado && !m.borrado ? 'Editado · ' : ''}${new Date(t).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' })}${tick}`;
       const esp = Math.round(meta.replace(/<[^>]+>/g, '').length * 6.4 + (tick ? 16 : 0) + 14);
       cuerpo = cuerpo.replace('@ESP@', esp);
-      items.push(['m:' + m.id, `<div class="bm${propio ? ' yo' : ''}" data-mid="${esc(m.id)}">${nom ? `<button type="button" class="bn2" data-pu="${esc(m.de)}">${esc(m.deNombre || persona(m.de).nombre)}</button>` : ''}<div class="bb${solo ? ' med' : ''}">${cuerpo}<span class="bt2">${meta}</span></div>${reac}<i class="rsw" aria-hidden="true">↩</i>${SEL ? `<i class="csel${SEL.has(m.id) ? ' on' : ''}" aria-hidden="true"></i>` : ''}</div>`]);
+      items.push(['m:' + m.id, `<div class="bm${propio ? ' yo' : ''}${SEL && SEL.has(m.id) ? ' sel' : ''}" data-mid="${esc(m.id)}">${nom ? `<button type="button" class="bn2" data-pu="${esc(m.de)}">${esc(m.deNombre || persona(m.de).nombre)}</button>` : ''}<div class="bb${solo ? ' med' : ''}">${cuerpo}<span class="bt2">${meta}</span></div>${reac}<i class="rsw" aria-hidden="true">↩</i>${SEL ? `<i class="csel${SEL.has(m.id) ? ' on' : ''}" aria-hidden="true"></i>` : ''}</div>`]);
     }
     PEND.forEach(x => items.push(['p:' + x.k, `<div class="bm yo"><div class="bb pend"><div class="ctxt">⏳ ${esc(x.tipo === 'audio' ? 'Nota de voz' : x.tipo === 'foto' ? 'Foto' : x.tipo === 'video' ? 'Video' : x.nombre || 'Archivo')}${x.texto ? ': ' + esc(x.texto) : ''}</div><small class="cpend">Sin señal: se manda sola al volver la señal</small></div></div>`]));
     html = items.map(x => x[1]).join('');
@@ -538,7 +551,6 @@ export function crearChat(cx) {
     const edita = propio && m.texto && !m.borrado && Date.now() - ms(m.t) < 15 * 60000;
     const mia = (m.reac || {})[yo().uid];
     const L = m.borrado ? [] : [
-      { i: 'corazon', t: 'Reaccionar', sub: REACS.map(e => ({ t: (mia === e ? '✓ ' : '') + e, f: () => api.reaccionar(cid, mid, mia === e ? null : e) })) },
       { i: 'resp', t: 'Responder', f: () => responder(m) },
       { i: 'fwd', t: 'Reenviar', f: () => reenviar([m]) },
       { i: 'leido', t: 'Seleccionar', f: () => { SEL = new Set(); togSel(cid, mid); } },
@@ -550,7 +562,7 @@ export function crearChat(cx) {
     ];
     L.push({ i: 'borrar', t: 'Borrar para mí', dan: true, f: () => api.listaChat(cid, 'oc', mid, true).then(() => toast('Mensaje borrado para ti.')) });
     if (propio && !m.borrado) L.push({ i: 'borrar', t: 'Borrar para todos', dan: true, f: () => api.borrarParaTodos(cid, mid).then(() => toast('Mensaje borrado para todos.')) });
-    menuPop(a, L.filter(Boolean));
+    menuPop(a, L.filter(Boolean), m.borrado ? null : { mia, f: e => api.reaccionar(cid, mid, mia === e ? null : e) });
   }
   function editar(cid, m) {
     const d = $('dlg');
@@ -564,6 +576,8 @@ export function crearChat(cx) {
   function alSalirConv() { pararGrabacion(true); SEL = null; cerrarInfo(true); cerrarPop(); if (paraMsgs) { paraMsgs(); paraMsgs = null; } cidAbierto = ''; RESP = null; document.body.classList.remove('enconv'); }
   // Info del chat (como WhatsApp): se abre tocando el nombre arriba. Foto grande, multimedia y ajustes en renglones.
   const II = {
+    tel: '<path d="M5 4h3.5l1.8 4.5-2.3 1.4a11 11 0 0 0 6.1 6.1l1.4-2.3L20 15.5V19a1.5 1.5 0 0 1-1.6 1.5A16.5 16.5 0 0 1 3.5 5.6 1.5 1.5 0 0 1 5 4z"/>',
+    vid: '<rect x="3" y="6" width="13" height="12" rx="2.5"/><path d="m16 10.5 5-3v9l-5-3z"/>',
     salir: '<path d="M15 4h3.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H15"/><path d="M10 16.5 14.5 12 10 7.5M14.5 12H4"/>',
     fwd: '<path d="M14 5l6 6-6 6"/><path d="M20 11H9a5 5 0 0 0-5 5v3"/>',
     star: '<path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/>',
@@ -619,7 +633,7 @@ export function crearChat(cx) {
     v.innerHTML = `<header class="ih${big ? ' sobre' : ''}"><button type="button" class="lk mo" id="ix" aria-label="Regresar">${ICO.atras}</button><button type="button" class="lk mo" id="ixm" aria-label="Más opciones">${ICO.mas}</button></header>
       <div class="itop${big ? ' big' : ''}">${big ? `<img class="ihero" src="${esc(o.foto)}" alt="" id="iav">` : `<button type="button" class="iavb" id="iav" aria-label="${fotoG ? 'Ver foto en grande' : 'Foto'}">${avChat(c, 120)}</button>`}
         <div class="inm"><h2>${esc(nombreChat(c))}</h2>${sub ? `<p>${esc(sub)}</p>` : ''}</div>
-        <div class="iacts">${act('ia1', 'msg', 'Mensaje')}${act('ia2', silenciado(c) ? 'bell' : 'mute', silenciado(c) ? 'Activar' : 'Silenciar')}${act('ia3', 'lupa', 'Buscar')}${act('ia4', 'media', 'Multimedia')}</div></div>
+        <div class="iacts">${grupo ? act('ia1', 'msg', 'Mensaje') : act('ia5', 'tel', 'Llamar') + act('ia6', 'vid', 'Video')}${act('ia2', silenciado(c) ? 'bell' : 'mute', silenciado(c) ? 'Activar' : 'Silenciar')}${act('ia3', 'lupa', 'Buscar')}${grupo ? act('ia4', 'media', 'Multimedia') : ''}</div></div>
       ${grupo ? `<div class="isec">
         <button type="button" class="irow idesc" id="idesc"${esAdminG(c) ? '' : ' disabled'}><span class="itx">${c.desc ? `<span class="idt">${textoHTML(c.desc)}</span>` : `<b class="iadd">${esAdminG(c) ? 'Agregar descripción del grupo' : 'Sin descripción'}</b>`}<small>Descripción</small></span></button>
         ${esAdminG(c) ? fila('i11', 'msg', 'Solo administradores pueden escribir', c.soloAdmins ? 'Activado: los demás solo leen' : 'Desactivado: todos pueden escribir', sw(!!c.soloAdmins)) : ''}
@@ -651,10 +665,12 @@ export function crearChat(cx) {
     if ($('i11')) $('i11').onclick = () => api.editarGrupo(cid, { soloAdmins: !c.soloAdmins }).then(() => toast(c.soloAdmins ? 'Todos pueden escribir.' : 'Ahora solo los administradores pueden escribir.')).catch(e => toast(e.message));
     if ($('i12')) $('i12').onclick = () => fotoGrupo(c);
     v.querySelectorAll('[data-mb]').forEach(b => b.onclick = () => menuMiembro(c, b.dataset.mb, b));
-    $('ia1').onclick = () => cerrarInfo();
+    if ($('ia1')) $('ia1').onclick = () => cerrarInfo();
+    if ($('ia5')) $('ia5').onclick = () => { cerrarInfo(); llamar(cid, 'voz'); };
+    if ($('ia6')) $('ia6').onclick = () => { cerrarInfo(); llamar(cid, 'video'); };
     $('ia2').onclick = () => silenciado(c) ? api.silenciarChat(cid, false).then(() => toast('Avisos activados.')).catch(e => toast(e.message)) : elegirSilencio(cid);
     $('ia3').onclick = () => { cerrarInfo(); setTimeout(() => { $('cbus').hidden = false; $('cbq').focus(); }, 60); };
-    $('ia4').onclick = () => multimedia(cid);
+    if ($('ia4')) $('ia4').onclick = () => multimedia(cid);
     $('ixm').onclick = () => menuPop($('ixm'), [
       { i: 'pin', t: mio(c, 'fijo') ? 'Desanclar chat' : 'Anclar chat', f: () => api.ajusteChat(cid, 'fijo', mio(c, 'fijo') ? undefined : true) },
       { i: 'corazon', t: mio(c, 'favorito') ? 'Quitar de favoritos' : 'Agregar a favoritos', f: () => api.ajusteChat(cid, 'favorito', mio(c, 'favorito') ? undefined : true) },
@@ -954,16 +970,20 @@ export function crearChat(cx) {
   function pintaSel(cid) {
     let b = $('cselb');
     if (!SEL) { if (b) b.remove(); return; }
-    if (!b) { b = document.createElement('div'); b.className = 'cselb'; b.id = 'cselb'; document.querySelector('.conv .ch').after(b); }
-    const M = (MSG || []).filter(m => SEL.has(m.id)), todosMios = M.every(m => m.de === yo().uid && !m.borrado);
-    b.innerHTML = `<button type="button" class="lk mo" data-s="x" aria-label="Cancelar selección">✕</button><b>${SEL.size}</b><span class="esp"></span>
-      <button type="button" class="lk mo" data-s="c" aria-label="Copiar">${iic('copiar')}</button><button type="button" class="lk mo" data-s="f" aria-label="Reenviar">${iic('fwd')}</button>
-      <button type="button" class="lk mo" data-s="e" aria-label="Destacar">${iic('star')}</button><button type="button" class="lk mo" data-s="b" aria-label="Borrar">${iic('borrar')}</button>`;
+    const hd = document.querySelector('.conv .ch');
+    if (!b) { b = document.createElement('div'); b.className = 'cselb'; b.id = 'cselb'; b.setAttribute('role', 'toolbar'); b.setAttribute('aria-label', 'Mensajes seleccionados'); hd.after(b); }
+    b.style.height = hd.offsetHeight + 'px';
+    const M = (MSG || []).filter(m => SEL.has(m.id)), todosMios = M.every(m => m.de === yo().uid && !m.borrado), uno = M.length === 1 ? M[0] : null;
+    const bt = (k, ic, t) => `<button type="button" class="lk mo" data-s="${k}" aria-label="${t}" title="${t}">${iic(ic)}</button>`;
+    b.innerHTML = `<button type="button" class="lk mo" data-s="x" aria-label="Cancelar selección">${ICO.atras}</button><b>${SEL.size}</b><span class="esp"></span>
+      ${uno && !uno.borrado ? bt('r', 'resp', 'Responder') : ''}${M.some(m => m.texto) ? bt('c', 'copiar', 'Copiar') : ''}${bt('e', 'star', 'Destacar')}${uno && uno.de === yo().uid && !uno.borrado ? bt('i', 'info', 'Info del mensaje') : ''}${bt('f', 'fwd', 'Reenviar')}${bt('b', 'borrar', 'Borrar')}`;
     b.onclick = async e => {
       const k = e.target.closest('[data-s]'); if (!k) return; const s0 = k.dataset.s;
       if (s0 === 'x') { SEL = null; pintaSel(cid); $('cmsgs').dataset.h = ''; dConv(cid); return; }
       if (s0 === 'c') { const t = M.filter(m => m.texto).map(m => (M.length > 1 ? `[${m.deNombre || persona(m.de).nombre}] ` : '') + m.texto).join('\n'); try { await navigator.clipboard.writeText(t); toast('Copiado.'); } catch (z) { toast('No se pudo copiar.'); } }
       if (s0 === 'f') { reenviar(M); }
+      if (s0 === 'r' && uno) responder(uno);
+      if (s0 === 'i' && uno) infoMsg(cid, uno);
       if (s0 === 'e') { for (const m of M) await api.listaChat(cid, 'fav', m.id, true).catch(() => {}); toast('Mensajes destacados ⭐'); }
       if (s0 === 'b') {
         const d = $('dlg');
