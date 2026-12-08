@@ -1,0 +1,19 @@
+{
+  "project_info": {
+    "project_number": "56905425986",
+    "project_id": "devoluciones-tc",
+    "storage_bucket": "devoluciones-tc.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:56905425986:android:a0c02b27e34e17571b79db",
+        "android_client_info": { "package_name": "mx.tiendascomunidad.app" }
+      },
+      "oauth_client": [],
+      "api_key": [ { "current_key": "AIzaSyBrkQheay8sc8QnI5SR-RMR-z-qF1urXJk" } ],
+      "services": { "appinvite_service": { "other_platform_oauth_client": [] } }
+    }
+  ],
+  "configuration_version": "1"
+}

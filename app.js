@@ -91,6 +91,7 @@ api.onAuth(me => {
   ME = me;
   if (me) aplicarTema(me.color);
   if (me && api.procesarPendientes) setTimeout(() => api.procesarPendientes(), 2000);
+  if (me && window.tcNativa && api.activarNativo) setTimeout(() => api.activarNativo(), 1500);   // app de Android: avisos nativos
   if (me && avisosOn() && api.pushListo()) setTimeout(() => api.activarPush(minSinAvance()).catch(() => {}), 3000);
   if (me) {
     const sig = new URLSearchParams(location.search).get('next');

@@ -119,7 +119,7 @@ export function crearLlamadas(cx) {
     try { await api.ponerLlamada(A.id, { cid, de: me.uid, deNombre: me.nombre, para: [otroUid], quienes: [me.uid, otroUid], sonando: [otroUid], tipo, estado: 'llamando', offer: { type: of.type, sdp: of.sdp } }); }
     catch (e) { toast(e.message || 'No se pudo llamar.'); terminar(); return; }
     A.listo = true; for (const c of (A.iceMio || []).splice(0)) api.ponerIce(A.id, c).catch(() => {});   // la llamada ya existe: ahora sí se mandan las rutas
-    api.avisarLlamada(cid, tipo);
+    api.avisarLlamada(cid, tipo, A.id);
     tono('espera');
     A.paraDoc = api.watchLlamada(A.id, d => alCambiar(d));
     A.reloj0 = setTimeout(() => { if (A && A.estado === 'llamando') { A.aviso = 'No contestó'; api.cambiarLlamada(A.id, { estado: 'perdida', sonando: [] }).catch(() => {}); terminar('perdida'); } }, SONAR_MS);
@@ -158,6 +158,7 @@ export function crearLlamadas(cx) {
       const edad = Date.now() - (d.t || 0);
       if (d.estado !== 'llamando' || edad > SONAR_MS + 10000) { api.cambiarLlamada(d.id, { sonando: [], ...(d.estado === 'llamando' ? { estado: 'perdida' } : {}) }).catch(() => {}); continue; }
       if (A) { api.cambiarLlamada(d.id, { estado: 'ocupado', sonando: [] }).catch(() => {}); continue; }
+      if (api.quitarAvisosNativos) api.quitarAvisosNativos();   // ya se ve la pantalla de llamada: quita el timbre del aviso
       A = { id: d.id, listo: true, cid: d.cid, tipo: d.tipo, yoLlamo: false, otro: cx.persona(d.de), estado: 'entrante', oferta: d.offer };
       api.cambiarLlamada(d.id, { recibida: true }).catch(() => {});
       pintar(); tono('timbre');
@@ -219,6 +220,7 @@ export function crearLlamadas(cx) {
     try { a.wake && a.wake.release(); } catch (e) {}
     const dur = a.t0 ? Math.round((Date.now() - a.t0) / 1000) : 0;
     // quien llamó deja el registro en el chat (como WhatsApp): "Llamada de voz · 2:31" o "Llamada perdida"
+    if (a.yoLlamo && !dur && api.finLlamadaAviso) api.finLlamadaAviso(a.cid, a.id);   // deja de sonar en el otro celular
     if (a.yoLlamo && api.borrarLlamada) setTimeout(() => api.borrarLlamada(a.id), 15000);   // da tiempo a que el otro vea que se colgó
     if (a.yoLlamo) api.enviarMsg(a.cid, { llamada: { tipo: a.tipo, estado: dur ? 'ok' : (est === 'rechazada' || est === 'ocupado' ? 'rechazada' : 'perdida'), dur } }).catch(() => {});
     const s = document.getElementById('llst'); if (s) s.textContent = a.aviso || 'Llamada terminada';

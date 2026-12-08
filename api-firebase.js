@@ -714,7 +714,30 @@ export function watchEntrantes(cb) {
       .map(d => { const x = d.data({ serverTimestamps: 'estimate' }); return { id: d.id, ...x, t: msDe(x.t) }; })),
     e => console.warn('llamadas:', e && e.message));
 }
-export function avisarLlamada(cid, tipo) { llamar0('/mensaje', { cid, texto: tipo === 'video' ? '📹 Te está haciendo una videollamada' : '📞 Te está llamando', nombre: ME.nombre }).catch(() => {}); }
+export function avisarLlamada(cid, tipo, id) {
+  llamar0('/mensaje', { cid, texto: tipo === 'video' ? '📹 Te está haciendo una videollamada' : '📞 Te está llamando', nombre: ME.nombre }).catch(() => {});
+  if (id) llamar0('/llamada', { cid, id, nombre: ME.nombre, video: tipo === 'video' }).catch(() => {});   // timbre en la app de Android aunque esté cerrada
+}
+export function finLlamadaAviso(cid, id) { llamar0('/llamada', { cid, id, fin: true }).catch(() => {}); }
+// ---- App de Android: avisos nativos (Firebase Cloud Messaging) ----
+let NATIVO = false;
+export async function activarNativo(min) {
+  const P = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.PushNotifications;
+  if (!window.tcNativa || !P || !auth.currentUser) return null;
+  try {
+    let st = await P.checkPermissions(); if (st.receive !== 'granted') st = await P.requestPermissions();
+    if (st.receive !== 'granted') return 'denegado';
+    await P.createChannel({ id: 'mensajes', name: 'Mensajes y avisos', description: 'Chat, listas nuevas y avisos del encargado', importance: 5, visibility: 1, vibration: true }).catch(() => {});
+    if (!NATIVO) {
+      NATIVO = true;
+      P.addListener('registration', t => { llamar0('/suscribir-fcm', { token: t.value, min: min || 20 }).catch(() => {}); });
+      P.addListener('pushNotificationActionPerformed', a => { const u = String((a.notification && a.notification.data && a.notification.data.url) || ''); const i = u.indexOf('#'); if (i >= 0) location.hash = u.slice(i); });
+    }
+    await P.register();
+    return 'ok';
+  } catch (e) { console.warn('avisos nativos', e); return null; }
+}
+export function quitarAvisosNativos() { try { const P = window.Capacitor.Plugins.PushNotifications; P.removeAllDeliveredNotifications(); } catch (e) {} }
 // Servidores para las llamadas: el servicio de avisos pide a Cloudflare un acceso temporal (24 h) al servidor TURN,
 // que conecta los dos celulares aunque estén en redes distintas o con datos móviles. Se guarda 12 h.
 let TURN = null;

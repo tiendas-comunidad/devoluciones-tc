@@ -25,4 +25,26 @@ est = A / 'res' / 'values' / 'styles.xml'
 e = est.read_text()
 e = re.sub(r'(<style name="AppTheme.NoActionBar"[^>]*>)', r'\1\n        <item name="android:windowBackground">@color/tc_fondo_ventana</item>', e, count=1)
 est.write_text(e)
+# Firebase (avisos nativos) y el servicio de llamadas entrantes
+import shutil
+shutil.copy('google-services.json', 'android/app/google-services.json')
+java = A / 'java' / 'mx' / 'tiendascomunidad' / 'app'
+java.mkdir(parents=True, exist_ok=True)
+shutil.copy('nativo/LlamadaService.java', java / 'LlamadaService.java')
+s = man.read_text()
+if 'xmlns:tools' not in s:
+    s = s.replace('<manifest xmlns:android="http://schemas.android.com/apk/res/android"', '<manifest xmlns:android="http://schemas.android.com/apk/res/android"\n    xmlns:tools="http://schemas.android.com/tools"', 1)
+servicio = '''        <service android:name="com.capacitorjs.plugins.pushnotifications.MessagingService" tools:node="remove" />
+        <service android:name=".LlamadaService" android:exported="false">
+            <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter>
+        </service>
+        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="mensajes" />
+'''
+if 'LlamadaService' not in s:
+    s = s.replace('</application>', servicio + '    </application>', 1)
+for p in ['USE_FULL_SCREEN_INTENT']:
+    linea = f'<uses-permission android:name="android.permission.{p}" />'
+    if linea not in s:
+        s = s.replace('</manifest>', f'    {linea}\n</manifest>')
+man.write_text(s)
 print('parche listo')
