@@ -90,6 +90,7 @@ api.onAuth(me => {
   stop.forEach(f => f()); stop = []; LISTAS = null; USU = null; TERM = null; MIST = null; ERR = ''; vista = ''; CONS = null;
   ME = me;
   if (me) aplicarTema(me.color);
+  if (me && api.procesarPendientes) setTimeout(() => api.procesarPendientes(), 2000);
   if (me && avisosOn() && api.pushListo()) setTimeout(() => api.activarPush(minSinAvance()).catch(() => {}), 3000);
   if (me) {
     const sig = new URLSearchParams(location.search).get('next');
@@ -122,6 +123,16 @@ api.onAuth(me => {
   pintar();
 });
 addEventListener('hashchange', pintar);
+// Lo que se guardó sin señal (fotos de defectos, avisos) se manda solo al volver la señal.
+addEventListener('online', () => { if (api.procesarPendientes) api.procesarPendientes(); });
+try { const m = sessionStorage.getItem('tc:aviso'); if (m) { sessionStorage.removeItem('tc:aviso'); setTimeout(() => toast(m), 600); } } catch (e) {}
+// Pestañas: se pueden cambiar con las flechas del teclado.
+document.addEventListener('keydown', e => {
+  const t = e.target.closest && e.target.closest('[role="tab"]'); if (!t || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+  const L = [...t.parentElement.querySelectorAll('[role="tab"]')], i = L.indexOf(t);
+  const j = e.key === 'Home' ? 0 : e.key === 'End' ? L.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + L.length) % L.length;
+  e.preventDefault(); L[j].focus(); L[j].click();
+});
 addEventListener('online', red); addEventListener('offline', red);
 function red() { $('net').hidden = enLinea(); }
 red();
@@ -195,8 +206,19 @@ function top() {
   if (t.dataset.h !== html) { t.innerHTML = html; t.dataset.h = html; $('modo').onclick = () => cambiarModo(oscuro() ? 'claro' : 'oscuro'); }
   if (nv.dataset.h !== nav) { nv.innerHTML = nav; nv.dataset.h = nav; $('modo2').onclick = () => cambiarModo(oscuro() ? 'claro' : 'oscuro'); $('salir2').onclick = salir; }
 }
+// Pregunta con el cuadro de la app (no con la ventanita del navegador). Regresa true si toca el botón principal.
+function confirmarApp(tit, txt, si, dan = true) {
+  return new Promise(ok => {
+    const d = $('dlg');
+    d.innerHTML = `<div class="dh"><h2>${esc(tit)}</h2></div><div class="db"><p style="margin:0">${esc(txt)}</p>
+      <div class="acc"><button class="btn" type="button" id="cfno">Cancelar</button><button class="btn ${dan ? 'dan' : 'pri'}" type="button" id="cfsi">${esc(si)}</button></div></div>`;
+    const fin = v => { d.close(); ok(v); };
+    d.showModal(); $('cfno').onclick = () => fin(false); $('cfsi').onclick = () => fin(true); d.addEventListener('cancel', () => ok(false), { once: true });
+  });
+}
 async function salir() {
-  if (RECIB.some(x => x.estado === 'nueva') && !confirm('Tienes listas recibidas sin mandar. ¿Salir de todos modos?')) return;
+  if (RECIB.some(x => x.estado === 'nueva') && !(await confirmarApp('Tienes listas recibidas sin mandar', '¿Salir de todos modos? Esas listas se pierden.', 'Salir'))) return;
+  if (api.pendientesLocales && (await api.pendientesLocales()) > 0 && !(await confirmarApp('Hay cosas sin subir', 'Tienes avisos o fotos guardados sin señal que todavía no se mandan. Si sales, se mandan cuando vuelvas a entrar en este celular.', 'Salir'))) return;
   await api.logout();
 }
 const errBox = () => (ERR ? `<div class="aviso err" role="alert">${esc(ERR)}</div>` : '');
@@ -304,11 +326,11 @@ function vOlvide() {
     }
     if (r.estado === 'aprobada') {
       pinta(`<div class="okc" style="margin-top:18px">${ic('ok', 22)}<span>Solicitud aceptada${r.por ? ' por ' + esc(r.por) : ' por tu jefe'}. Ya puedes poner tu contraseña nueva.</span></div>
-        <form id="olp" novalidate style="margin-top:18px"><label class="f">Contraseña nueva<input id="op1" type="password" autocomplete="new-password" placeholder="Mínimo 6 caracteres"></label>
+        <form id="olp" novalidate style="margin-top:18px"><label class="f">Contraseña nueva<input id="op1" type="password" autocomplete="new-password" placeholder="Mínimo 8 caracteres"></label>
         <label class="f">Repite la nueva<input id="op2" type="password" autocomplete="new-password"></label><p class="err" id="ope" role="alert"></p><button class="btn pri big" id="opb">Guardar contraseña</button></form>`);
       $('olp').onsubmit = async e => {
         e.preventDefault(); const a = $('op1').value, b = $('op2').value;
-        if (a.length < 6) { $('ope').textContent = 'La contraseña debe tener al menos 6 caracteres.'; return; }
+        if (a.length < 8) { $('ope').textContent = 'La contraseña debe tener al menos 8 caracteres.'; return; }
         if (a !== b) { $('ope').textContent = 'Las contraseñas no coinciden.'; return; }
         $('opb').disabled = true; $('opb').textContent = 'Guardando…';
         try { const x = await api.cambiarOlvide(S.id, S.tok, a); solS(null); try { sessionStorage.setItem('tc:lu', (x.usuario || S.usuario || '').toUpperCase()); } catch (z) {}
@@ -325,7 +347,9 @@ function vOlvide() {
   revisa();
 }
 function vInactivo() {
-  main.innerHTML = `<section class="wrap narrow"><h1>Usuario desactivado</h1><p class="sub">Tu usuario no tiene listas activas. Habla con el encargado.</p></section>`;
+  main.innerHTML = `<section class="wrap narrow"><h1>Usuario desactivado</h1><p class="sub">Tu usuario está desactivado: ya no puedes ver ni marcar listas. Si es un error, habla con tu jefe.</p>
+    <p style="margin-top:18px"><button class="btn dan" type="button" id="inxs">Cerrar sesión</button></p></section>`;
+  $('inxs').onclick = () => api.logout();
 }
 
 // Saludo del día: cambia cada día (mismo saludo todo el día para cada persona) y según la hora.
@@ -370,6 +394,7 @@ function dMias() {
   if (!LISTAS) { box.innerHTML = '<div class="cargando"><span class="spin"></span>Cargando tus listas…</div>'; return; }
   const q = ($('bq').value || '').trim().toLowerCase();
   const NV = new Set(nuevas().map(l => l.id));
+  if (enLinea() && api.precargar) LISTAS.forEach(l => api.precargar(l.id));
   const L = LISTAS.filter(l => !q || [l.mov, l.titulo, l.key].some(x => String(x || '').toLowerCase().includes(q)))
     .sort((a, b) => (ms(b.creada) || 0) - (ms(a.creada) || 0));
   const carta = l => `<a class="li${NV.has(l.id) ? ' nueva' : ''}" href="${linkLista(l.id)}" data-lid="${esc(l.id)}">
@@ -529,6 +554,7 @@ function vFinalizadas() {
   main.innerHTML = `<section class="wrap"><div id="terr2"></div>
     <div class="thead"><div><h1>Finalizadas</h1></div></div>
     <div class="gtabs" id="ftip" role="tablist" aria-label="Tipo de lista"></div>
+    <p class="nota" style="margin:6px 0 0">Se muestran las terminadas en los últimos 60 días (y las que tienen bodegas por consolidar). Las anteriores están en Reportes y en Buscar ID.</p>
     <div id="cons" class="cons"></div><div id="tlist" class="grid"></div></section>`;
   $('ftip').onclick = e => { const b = e.target.closest('[data-tt]'); if (!b) return; FTJ = b.dataset.tt; dFinalizadas(); };
   $('cons').onclick = e => {
@@ -570,6 +596,7 @@ function dFinalizadas() {
   if (!TERM) { box.innerHTML = '<div class="cargando"><span class="spin"></span>Cargando…</div>'; return; }
   const T = [...TERM].sort((a, b) => (ms(b.terminada) || 0) - (ms(a.terminada) || 0));
   const PC = T.filter(l => l.porConsolidar);
+  if (api.quitarFotos) T.forEach(l => { if (l.nf && !l.porConsolidar && Date.now() - ms(l.terminada) > 3 * 86400e3 && !RELL.has('f' + l.id)) { RELL.add('f' + l.id); api.quitarFotos(l.id); } });
   if (CONS && CONS.sel) for (const id of [...CONS.sel]) if (!PC.some(l => l.id === id)) CONS.sel.delete(id);
   const F = fuentesCons(), pzs = L => L.reduce((x, l) => x + (l.res?.B || 0), 0), bod = pzs(F);
   const duenos = [...new Map(F.map(l => [l.asignado, l.asignadoNombre || ''])).entries()];
@@ -680,7 +707,7 @@ function vAgregar() {
       <label class="f">Puesto<input id="ap" autocomplete="off" list="puestos" placeholder="Auxiliar de devoluciones"></label>
       <label class="f">Nómina<input id="anm" autocomplete="off" inputmode="numeric" placeholder="124179"></label>
       <label class="f">Usuario<input id="au" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="PLJ124179"></label>
-      <label class="f">Contraseña<input id="ac" autocomplete="new-password" placeholder="Mínimo 6 caracteres"></label></div>
+      <label class="f">Contraseña<input id="ac" autocomplete="new-password" placeholder="Mínimo 8 caracteres"></label></div>
       <datalist id="puestos">${puestosSug().map(p => `<option value="${esc(p)}">`).join('')}</datalist>
       <p class="nota" style="margin-top:0">El usuario se arma solo: iniciales + nómina. Dale el usuario y la contraseña a la persona para que entre.</p>
       <p class="err" id="ae" role="alert"></p><p><button class="btn pri big" id="ab">Agregar colaborador</button></p></form></section>`;
@@ -695,7 +722,7 @@ function vAgregar() {
     if (!/^\d{3,10}$/.test(nomina)) { $('ae').textContent = 'La nómina solo lleva números.'; return; }
     if ((USU || []).some(x => x.nomina === nomina)) { $('ae').textContent = 'Ya hay un colaborador con esa nómina.'; return; }
     if (!/^[a-z0-9._-]+$/.test(usuario)) { $('ae').textContent = 'El usuario solo lleva letras sin acento, números o punto, sin espacios.'; return; }
-    if (clave.length < 6) { $('ae').textContent = 'La contraseña debe tener al menos 6 caracteres.'; return; }
+    if (clave.length < 8) { $('ae').textContent = 'La contraseña debe tener al menos 8 caracteres.'; return; }
     $('ab').disabled = true; $('ab').textContent = 'Agregando…'; $('ae').textContent = '';
     try {
       await api.crearUsuario({ nombre, nombres, apellidos, puesto, nomina, usuario, clave });
@@ -769,14 +796,14 @@ function claveColab(u) {
   const d = $('dlg');
   d.innerHTML = `<div class="dh"><h2>Restablecer contraseña</h2><p class="sub">${esc(u.nombre)} · Usuario: ${esc(verUsu(u))}</p></div><div class="db">
     <p class="nota" style="margin-top:0">Escribe una contraseña nueva y dásela. Después la puede cambiar en Mi perfil.</p>
-    <label class="f">Contraseña nueva<input id="ecl" type="text" autocomplete="off" placeholder="Mínimo 6 caracteres"></label>
+    <label class="f">Contraseña nueva<input id="ecl" type="text" autocomplete="off" placeholder="Mínimo 8 caracteres"></label>
     <p class="err" id="ece" role="alert"></p>
     <div class="acc"><button class="btn" type="button" id="ecc">Cancelar</button><button class="btn pri" type="button" id="ecb">Restablecer</button></div></div>`;
   d.showModal();
   $('ecc').onclick = () => d.close();
   $('ecb').onclick = async () => {
     const c = $('ecl').value.trim();
-    if (c.length < 6) { $('ece').textContent = 'La contraseña debe tener al menos 6 caracteres.'; return; }
+    if (c.length < 8) { $('ece').textContent = 'La contraseña debe tener al menos 8 caracteres.'; return; }
     $('ecb').disabled = true; $('ece').textContent = '';
     try { await api.restablecerClave(u.uid, c); d.close(); toast(`Listo: ${u.nombre} ya puede entrar con la contraseña nueva.`); }
     catch (err) { $('ece').textContent = err.message; $('ecb').disabled = false; }
@@ -984,21 +1011,22 @@ function vBuscar() {
   $('besc').onclick = async () => { const c = await escanear('Apunta al código de barras de la pieza'); if (c) buscar(c); };
   setTimeout(() => $('bi').focus(), 50);
   // Las listas creadas antes de esta función no tenían índice de IDs: se arma una vez.
+  try { if (localStorage.getItem('tc:indexado') === '1') INDEXADO = true; } catch (e) {}
   if (!INDEXADO) (async () => {
     try {
       const L = (await api.todasListas()).filter(l => !l.idx);
       for (let k = 0; k < L.length; k++) { if ($('bprep')) $('bprep').textContent = `Preparando la búsqueda en listas anteriores (${k + 1} de ${L.length})…`; try { await api.indexar(L[k].id); } catch (e) {} }
-      INDEXADO = true; if ($('bprep')) $('bprep').textContent = '';
+      INDEXADO = true; try { localStorage.setItem('tc:indexado', '1'); } catch (e) {} if ($('bprep')) $('bprep').textContent = '';
     } catch (e) { if ($('bprep')) $('bprep').textContent = ''; }
   })();
 }
 function pintaBusqueda(q, R) {
   const est = l => l.estado === 'finalizada' ? '<span class="tg hc">Finalizada</span>' : l.estado === 'archivada' ? '<span class="tg hc">Archivada</span>' : '<span class="tg bod">Activa</span>';
-  const marca = m => { const p = [['U', 'u', 'Ubicado'], ['B', 'b', 'Bodega'], ['N', 'n', 'No ubicado']].filter(([k]) => m[k] > 0).map(([k, c, n]) => `<span class="${c}"><i></i>${n} <b>${nf(m[k])}</b></span>`); return p.length ? p.join('') : '<span class="pd">Sin marcar</span>'; };
+  const marca = (m, l) => { const E = l && l.tipo === 'rec' ? ['Surtido', 'Solicitado', 'No encontrado'] : ['Ubicado', 'Bodega', 'No ubicado']; const p = [['U', 'u', E[0]], ['B', 'b', E[1]], ['N', 'n', E[2]]].filter(([k]) => m[k] > 0).map(([k, c, n]) => `<span class="${c}"><i></i>${n} <b>${nf(m[k])}</b></span>`); return p.length ? p.join('') : '<span class="pd">Sin marcar</span>'; };
   $('br').innerHTML = R.length ? `<p class="nota">${R.length} ${pl(R.length, 'lista tiene', 'listas tienen')} el ID <b>${esc(q)}</b>.</p>` + R.map(({ l, filas }) => `<article class="li">
       <div class="lt"><b>${esc(titulo(l))}</b><span class="fe">${esc(fechaCorta(l.fecha))}</span></div>${est(l)}
       <div class="ln">${esc(l.asignadoNombre || '')}${l.terminada ? ' · terminó ' + hace(ms(l.terminada)) : ''}</div>
-      ${filas.map(f => `<div class="cifras bres">${marca(f.m)}${f.pn ? `<span class="pn2">${esc(f.pn)}${f.t ? ' · ' + hace(f.t) : ''}</span>` : ''}</div>`).join('')}
+      ${filas.map(f => `<div class="cifras bres">${marca(f.m, l)}${f.pn ? `<span class="pn2">${esc(f.pn)}${f.t ? ' · ' + hace(f.t) : ''}</span>` : ''}</div>`).join('')}
       <div class="bts"><a class="btn sm" href="${linkLista(l.id)}&q=${encodeURIComponent(q)}">${ic('ver', 18)}Ver en la lista</a></div></article>`).join('')
     : `<div class="vacio"><b>No encontré el ID ${esc(q)}.</b>Revisa el número o prueba escaneando la etiqueta.</div>`;
 }
@@ -1019,8 +1047,8 @@ function vReportes() {
     ${tabsTipo('rtip', REP.tipo)}
     <div class="chips scr" id="rper" role="radiogroup" aria-label="Periodo" style="margin-top:10px">${PERS.map(([k, n]) => `<button class="chip" type="button" data-p="${k}" aria-pressed="${REP.per === k}">${n}</button>`).join('')}</div>
     <div id="rbody" style="margin-top:16px"><div class="cargando"><span class="spin"></span>Cargando…</div></div></section>`;
-  $('rper').onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; REP.per = b.dataset.p; $('rper').querySelectorAll('[data-p]').forEach(x => x.setAttribute('aria-pressed', x === b)); pintaRep(); };
-  const cargar = async () => { $('rbody').innerHTML = '<div class="cargando"><span class="spin"></span>Cargando…</div>'; try { REP.L = await api.todasListas(); pintaRep(); } catch (e) { $('rbody').innerHTML = `<div class="aviso err">${esc(e.message)}</div>`; } };
+  $('rper').onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; const antes = REP.per; REP.per = b.dataset.p; $('rper').querySelectorAll('[data-p]').forEach(x => x.setAttribute('aria-pressed', x === b)); if (REP.cargado && (REP.cargado === 'todo' || (REP.per !== 'todo' && iniPer(REP.per) >= iniPer(REP.cargado)))) pintaRep(); else cargar(); };
+  const cargar = async () => { $('rbody').innerHTML = '<div class="cargando"><span class="spin"></span>Cargando…</div>'; try { REP.L = await api.todasListas(REP.per === 'todo' ? 0 : iniPer(REP.per)); REP.cargado = REP.per; pintaRep(); } catch (e) { $('rbody').innerHTML = `<div class="aviso err">${esc(e.message)}</div>`; } };
   $('rtip').onclick = e => { const b = e.target.closest('[data-tt]'); if (!b) return; REP.tipo = b.dataset.tt; $('rtip').querySelectorAll('[data-tt]').forEach(x => x.setAttribute('aria-selected', x === b)); pintaRep(); };
   $('rxl').onclick = excel;
   cargar();
@@ -1039,7 +1067,7 @@ function datosRep() {
   const sum = k => per.reduce((s, p) => s + (p[k] || 0), 0);
   const act = sum('act'), pzT = sum('pzT'), conT = sum('conT');
   return { T, per, tot: { n: T.length, pz: sum('pz'), U: sum('U'), B: sum('B'), N: sum('N'), pzh: act > 60000 ? pzT / (act / 3600000) : 0, prom: conT ? sum('tot') / conT : 0 },
-    act: (REP.L || []).filter(l => l.estado === 'activa' && tipoL(l) === REP.tipo) };
+    act: (LISTAS || []).filter(l => tipoL(l) === REP.tipo) };
 }
 function pintaRep() {
   const box = $('rbody'); if (!box || !REP.L) return;
@@ -1068,15 +1096,16 @@ async function excel() {
   try {
     if (!window.XLSX) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; s.onload = ok; s.onerror = () => no(new Error('No se pudo cargar el generador de Excel. Revisa el internet.')); document.head.appendChild(s); });
     const { T, per } = datosRep(), mn = x => x ? Math.round(x / 60000) : '', f = t => t ? new Date(t).toLocaleString('es-MX') : '';
-    const per1 = per.map(p => ({ Colaborador: p.nombre, Listas: p.n, Piezas: p.pz, Ubicado: p.U, Bodega: p.B, 'No ubicado': p.N, 'Piezas por hora': p.pzh ? Math.round(p.pzh * 10) / 10 : '', 'Promedio por lista (min)': mn(p.prom), 'Tiempo activo (min)': mn(p.act) }));
-    const lis = T.map(l => { const r = l.res || {}; return { Lista: titulo(l), Colaborador: l.asignadoNombre || '', 'Terminó': f(ms(l.terminada)), 'Inicio (1a pieza)': f(ms(l.t0)), 'Fin (última pieza)': f(ms(l.t1)), 'Total (min)': ms(l.t0) ? mn(ms(l.t1) - ms(l.t0)) : '', 'Activo (min)': mn(l.act), IDs: l.ids || '', Piezas: r.tot || 0, Ubicado: r.U || 0, Bodega: r.B || 0, 'No ubicado': r.N || 0, Apoyo: l.apoyo ? 'Sí' : '', 'Bodegas en': l.consolidadaNombre || (r.B ? 'Pendiente' : '') }; });
+    const E = ETQ(REP.tipo);
+    const per1 = per.map(p => ({ Colaborador: p.nombre, Listas: p.n, Piezas: p.pz, [E[0]]: p.U, [E[1]]: p.B, [E[2]]: p.N, 'Piezas por hora': p.pzh ? Math.round(p.pzh * 10) / 10 : '', 'Promedio por lista (min)': mn(p.prom), 'Tiempo activo (min)': mn(p.act) }));
+    const lis = T.map(l => { const r = l.res || {}; return { Lista: titulo(l), Colaborador: l.asignadoNombre || '', 'Terminó': f(ms(l.terminada)), 'Inicio (1a pieza)': f(ms(l.t0)), 'Fin (última pieza)': f(ms(l.t1)), 'Total (min)': ms(l.t0) ? mn(ms(l.t1) - ms(l.t0)) : '', 'Activo (min)': mn(l.act), IDs: l.ids || '', Piezas: r.tot || 0, [E[0]]: r.U || 0, [E[1]]: r.B || 0, [E[2]]: r.N || 0, Apoyo: l.apoyo ? 'Sí' : '', 'Bodegas en': l.consolidadaNombre || (r.B ? 'Pendiente' : '') }; });
     const wb = XLSX.utils.book_new();
     const T0 = window.tcT || (x => x), trf = R => R.map(o => Object.fromEntries(Object.entries(o).map(([k, v]) => [T0(k), typeof v === 'string' ? T0(v) : v])));
     const h1 = XLSX.utils.json_to_sheet(trf(per1.length ? per1 : [{ Colaborador: 'Sin listas en el periodo' }])), h2 = XLSX.utils.json_to_sheet(trf(lis.length ? lis : [{ Lista: 'Sin listas en el periodo' }]));
     h1['!cols'] = [{ wch: 24 }, ...Array(8).fill({ wch: 14 })]; h2['!cols'] = [{ wch: 28 }, { wch: 22 }, { wch: 20 }, { wch: 20 }, { wch: 20 }, ...Array(9).fill({ wch: 12 })];
     XLSX.utils.book_append_sheet(wb, h1, T0('Por colaborador')); XLSX.utils.book_append_sheet(wb, h2, T0('Listas'));
     const d = new Date(), p2 = n => String(n).padStart(2, '0'), nom = (PERS.find(x => x[0] === REP.per) || [, ''])[1];
-    XLSX.writeFile(wb, `Reporte devoluciones ${nom} ${p2(d.getDate())}-${p2(d.getMonth() + 1)}-${d.getFullYear()}.xlsx`);
+    XLSX.writeFile(wb, `Reporte ${(TIPOS.find(x => x[0] === REP.tipo) || [, 'devoluciones'])[1]} ${nom} ${p2(d.getDate())}-${p2(d.getMonth() + 1)}-${d.getFullYear()}.xlsx`);
   } catch (e) { toast(e.message); }
   b.disabled = false; b.innerHTML = t0;
 }
@@ -1109,7 +1138,7 @@ function vEstColab(uid) {
   main.innerHTML = `<section class="wrap narrow"><a class="atras" href="#persona=${esc(uid)}">‹ ${esc(u ? u.nombre.split(' ')[0] : 'Equipo')}</a><h1>Estadísticas</h1>
     <div class="perf">${avatar(u || { nombre: '?' }, 56)}<div><b>${esc(u ? u.nombre : 'Colaborador')}</b>${u && u.puesto ? `<span class="pto">${esc(u.puesto)}</span>` : ''}</div></div>
     <div id="estb"><div class="cargando"><span class="spin"></span>Cargando…</div></div></section>`;
-  estadisticas($('estb'), async () => (await api.todasListas()).filter(l => l.asignado === uid), 'sus');
+  estadisticas($('estb'), async () => api.listasDe ? api.listasDe(uid) : (await api.todasListas()).filter(l => l.asignado === uid), 'sus');
 }
 const diaK = t => { const d = new Date(t); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
 const SEMD = ['D', 'L', 'M', 'M', 'J', 'V', 'S'], MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
@@ -1292,13 +1321,13 @@ function vPerfil(sec) {
 function vClave() {
   main.innerHTML = `<section class="wrap narrow"><a class="atras" href="#perfil=seguridad">‹ Seguridad</a><h1>Cambiar contraseña</h1><form class="alta" id="fc" novalidate style="margin-top:18px">
     <label class="f">Contraseña actual<input id="c0" type="password" autocomplete="current-password"></label>
-    <label class="f">Contraseña nueva<input id="c1" type="password" autocomplete="new-password" placeholder="Mínimo 6 caracteres"></label>
+    <label class="f">Contraseña nueva<input id="c1" type="password" autocomplete="new-password" placeholder="Mínimo 8 caracteres"></label>
     <label class="f">Repite la nueva<input id="c2" type="password" autocomplete="new-password"></label>
     <p class="err" id="ce" role="alert"></p><p><button class="btn pri" id="cb">Guardar contraseña</button> <a class="lk" href="#">Cancelar</a></p></form></section>`;
   $('fc').onsubmit = async e => {
     e.preventDefault();
     const a = $('c0').value, n = $('c1').value;
-    if (n.length < 6) { $('ce').textContent = 'La contraseña nueva debe tener al menos 6 caracteres.'; return; }
+    if (n.length < 8) { $('ce').textContent = 'La contraseña nueva debe tener al menos 8 caracteres.'; return; }
     if (n !== $('c2').value) { $('ce').textContent = 'Las contraseñas nuevas no coinciden.'; return; }
     $('cb').disabled = true;
     try { await api.cambiarClave(a, n); toast('Contraseña cambiada.'); location.hash = ''; } catch (err) { $('ce').textContent = err.message; $('cb').disabled = false; }
