@@ -30,7 +30,10 @@ import shutil
 shutil.copy('google-services.json', 'android/app/google-services.json')
 java = A / 'java' / 'mx' / 'tiendascomunidad' / 'app'
 java.mkdir(parents=True, exist_ok=True)
-shutil.copy('nativo/LlamadaService.java', java / 'LlamadaService.java')
+for f in ['LlamadaService', 'Avisos', 'Fs', 'AccionReceiver', 'TcPlugin', 'MainActivity']:
+    shutil.copy(f'nativo/{f}.java', java / f'{f}.java')
+dr = A / 'res' / 'drawable'; dr.mkdir(parents=True, exist_ok=True)
+shutil.copy('nativo/tc_aviso.xml', dr / 'tc_aviso.xml')
 s = man.read_text()
 if 'xmlns:tools' not in s:
     s = s.replace('<manifest xmlns:android="http://schemas.android.com/apk/res/android"', '<manifest xmlns:android="http://schemas.android.com/apk/res/android"\n    xmlns:tools="http://schemas.android.com/tools"', 1)
@@ -39,10 +42,31 @@ servicio = '''        <service android:name="com.capacitorjs.plugins.pushnotific
             <intent-filter><action android:name="com.google.firebase.MESSAGING_EVENT" /></intent-filter>
         </service>
         <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="mensajes" />
+        <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="barcode_ui" />
+        <receiver android:name=".AccionReceiver" android:exported="false" />
 '''
 if 'LlamadaService' not in s:
     s = s.replace('</application>', servicio + '    </application>', 1)
-for p in ['USE_FULL_SCREEN_INTENT']:
+# compartir hacia la app (fotos, videos, archivos, texto) y abrir enlaces de listas en la app
+filtros = '''            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+                <data android:mimeType="video/*" />
+                <data android:mimeType="application/*" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="tiendas-comunidad.github.io" android:pathPrefix="/devoluciones-tc" />
+            </intent-filter>
+'''
+if 'android.intent.action.SEND' not in s:
+    s = s.replace('</activity>', filtros + '        </activity>', 1)
+for p in ['USE_FULL_SCREEN_INTENT', 'REQUEST_IGNORE_BATTERY_OPTIMIZATIONS']:
     linea = f'<uses-permission android:name="android.permission.{p}" />'
     if linea not in s:
         s = s.replace('</manifest>', f'    {linea}\n</manifest>')

@@ -110,3 +110,16 @@ window.tcGuardar = async function (blob, nombre) {
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 30000);
   return true;
 };
+
+// Cámara para fotos de evidencia: en la app de Android usa la cámara del celular directo (la foto no se guarda en la galería).
+window.tcAbrirCamara = async function (inp) {
+  const P = window.Capacitor && window.Capacitor.Plugins;
+  if (!(window.tcNativa && P && P.Camera)) { inp.click(); return; }
+  try {
+    const f = await P.Camera.getPhoto({ source: 'CAMERA', resultType: 'base64', quality: 85, saveToGallery: false, correctOrientation: true, width: 2000 });
+    const bin = atob(f.base64String), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    const file = new File([u8], 'evidencia.' + (f.format || 'jpg'), { type: 'image/' + (f.format === 'png' ? 'png' : 'jpeg') });
+    Object.defineProperty(inp, 'files', { value: [file], configurable: true });
+    if (inp.onchange) inp.onchange();
+  } catch (e) { if (!/cancel/i.test(String(e && e.message))) inp.click(); }
+};

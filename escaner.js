@@ -17,7 +17,21 @@ async function lectorZX() {
   return new zx.BrowserMultiFormatReader();
 }
 
+// En la app de Android: escáner de Google (más rápido, con linterna). Si no está disponible, se usa el de la página.
+async function escanearNativo() {
+  const B = window.tcNativa && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.BarcodeScanner;
+  if (!B) return undefined;
+  try {
+    const m = await B.isGoogleBarcodeScannerModuleAvailable();
+    if (!m.available) { B.installGoogleBarcodeScannerModule().catch(() => {}); return undefined; }   // se descarga solo la primera vez
+    const r = await B.scan({ formats: [] });
+    const v = r && r.barcodes && r.barcodes[0] && (r.barcodes[0].rawValue || r.barcodes[0].displayValue);
+    if (v) { try { navigator.vibrate && navigator.vibrate(40); } catch (e) {} return String(v).trim(); }
+    return null;
+  } catch (e) { return /cancel/i.test(String(e && e.message)) ? null : undefined; }
+}
 export async function escanear(titulo = 'Apunta al código de barras') {
+  { const n = await escanearNativo(); if (n !== undefined) return n; }
   if (!document.getElementById('esc-css')) { const s = document.createElement('style'); s.id = 'esc-css'; s.textContent = css; document.head.appendChild(s); }
   const box = document.createElement('div'); box.className = 'esc'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Escanear código');
   box.innerHTML = `<video playsinline muted autoplay></video><div class="mira" aria-hidden="true"></div><div class="pie"><div class="msg">${titulo}</div><button type="button">Cancelar</button></div>`;

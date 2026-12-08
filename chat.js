@@ -368,6 +368,7 @@ export function crearChat(cx) {
     escuchar(cid);
     document.body.classList.add('enconv');
     teclado(true);
+    try { if (TC()) TC().limpiarChat({ cid }); } catch (e) {}
     cx.main.innerHTML = `<section class="conv lt-${pref('letra', 'n')}"><header class="ch"><a class="lk mo" href="#chat" aria-label="Regresar al chat">${ICO.atras}</a><div id="chh" class="chh"></div>
       <button class="lk mo cll" type="button" id="cll2" aria-label="Videollamada" title="Videollamada" hidden>${LLX.ICLL.video}</button><button class="lk mo cll" type="button" id="cll1" aria-label="Llamada de voz" title="Llamada de voz" hidden>${LLX.ICLL.tel}</button>
       <button class="lk mo" type="button" id="chmenu" aria-label="Opciones del chat">${ICO.mas}</button></header>
@@ -728,12 +729,15 @@ export function crearChat(cx) {
       { i: 'mas2', t: 'Más', sub: mas },
     ]);
   }
+  const TC = () => window.tcNativa && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Tc;
   function sonidoChat(cid) {
-    const d = $('dlg'), act = pref('sonido:' + cid);
+    const d = $('dlg'), act = pref('sonido:' + cid), c0 = chatDe(cid);
     d.innerHTML = `<div class="dh"><h2>Sonido de este chat</h2><p class="sub">Suena cuando llega un mensaje con la app abierta. Tócalo para escucharlo.</p></div><div class="db">
       <div class="sons"><button type="button" class="son" data-v="" aria-pressed="${!act}">Igual que los demás chats</button>${SONIDOS.map(([k, n]) => `<button type="button" class="son" data-v="${k}" aria-pressed="${act === k}">${n}</button>`).join('')}</div>
+      ${TC() ? '<div class="sep"></div><p class="nota" style="margin:0 0 8px">Con la app cerrada suena el sonido que elijas en Android (cualquier sonido de tu celular).</p><button class="btn pri" type="button" id="snand" style="width:100%">🔔 Elegir sonido de Android para este chat</button>' : ''}
       <div class="sep"></div><button class="btn" type="button" id="snx" style="width:100%">Listo</button></div>`;
     d.showModal(); $('snx').onclick = () => d.close();
+    if ($('snand')) $('snand').onclick = () => { d.close(); TC().abrirSonido({ cid, nombre: c0 ? nombreChat(c0) : 'Chat' }); };
     d.querySelector('.sons').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; setPref('sonido:' + cid, b.dataset.v); pintaInfo(cid); tono(b.dataset.v || pref('sonido', 'clasico')); d.querySelectorAll('.son').forEach(x => x.setAttribute('aria-pressed', x === b)); };
   }
   async function destacados(cid) {
@@ -767,7 +771,14 @@ export function crearChat(cx) {
       <div class="sons" data-cg="sonido">${SONIDOS.map(([k, n]) => `<button type="button" class="son" data-v="${k}" aria-pressed="${pref('sonido', 'clasico') === k}">${n}</button>`).join('')}</div>
       ${tg('cvib', 'Vibrar con mensajes nuevos', 'Solo en celulares que lo permiten (Android).', pref('vibrar', '1') === '1')}
       ${tg('cson2', 'Sonido suave dentro del chat abierto', 'Un “pop” cuando te escriben en el chat que tienes abierto.', pref('sonidoabierto', '1') === '1')}
-      <p class="nota">Con la app cerrada, el aviso usa el sonido del celular. Para cambiarlo: Ajustes del celular → Notificaciones → Chrome (o Tiendas Comunidad) → Sonido.</p></div>
+      ${TC() ? '' : '<p class="nota">Con la app cerrada, el aviso usa el sonido del celular. Para cambiarlo: Ajustes del celular → Notificaciones → Chrome → Sonido.</p>'}</div>
+      ${TC() ? `<div class="pset"><div class="q" style="margin-top:4px">Avisos con la app cerrada</div><p class="sub" style="margin-top:0">Elige cualquier sonido de tu celular. Cada chat puede tener el suyo (en la info del chat → Sonido de este chat).</p>
+        <button class="btn" type="button" data-and="mensajes" style="width:100%">🔔 Sonido de mensajes</button>
+        <button class="btn" type="button" data-and="listas" style="width:100%;margin-top:8px">📋 Sonido de listas nuevas</button>
+        ${yo().jefe ? '<button class="btn" type="button" data-and="sinavance" style="width:100%;margin-top:8px">⏱ Sonido de listas sin avance</button>' : ''}
+        <button class="btn" type="button" data-and="llamadas_tc" style="width:100%;margin-top:8px">📞 Timbre de llamadas</button>
+        ${tg('cocu', 'Ocultar el texto en la pantalla bloqueada', 'Con el celular bloqueado solo dice «Nuevo mensaje».', false)}
+        <button class="btn" type="button" id="cbat" style="width:100%;margin-top:8px">🔋 Revisar ahorro de batería</button><p class="nota" id="cbatn"></p></div>` : ''}
       <div class="pset"><div class="q" style="margin-top:4px">Tamaño de letra del chat</div>${op('letra', pref('letra', 'n'), [['n', 'Normal'], ['g', 'Grande'], ['mg', 'Muy grande']])}
       <div class="q">Tecla Enter</div>${op('enter', pref('enter'), [['', 'Automático'], ['1', 'Envía el mensaje'], ['0', 'Hace salto de línea']])}
       <div class="q">Fondo de los chats</div><button class="btn" type="button" id="cfond" style="width:100%">🎨 Elegir fondo</button></div>`;
@@ -782,6 +793,13 @@ export function crearChat(cx) {
     root.querySelector('#cvib').onchange = e => { setPref('vibrar', e.target.checked ? '1' : '0'); if (e.target.checked) try { navigator.vibrate && navigator.vibrate([60, 40, 60]); } catch (x) {} };
     root.querySelector('#cson2').onchange = e => { setPref('sonidoabierto', e.target.checked ? '1' : '0'); if (e.target.checked) tono('pop'); };
     root.querySelector('#cfond').onclick = elegirFondo;
+    const T = TC(); if (!T) return;
+    root.querySelectorAll('[data-and]').forEach(b => b.onclick = () => T.abrirSonido({ canal: b.dataset.and }));
+    T.ajustes({}).then(r => { const x = root.querySelector('#cocu'); if (x) x.checked = !!r.ocultar; }).catch(() => {});
+    root.querySelector('#cocu').onchange = e => T.ajustes({ ocultar: e.target.checked });
+    const nb = root.querySelector('#cbatn');
+    T.bateria().then(b => { nb.textContent = b.libre ? '✅ Android no está limitando la app: los avisos llegan a tiempo.' : '⚠️ Android está ahorrando batería con esta app: los avisos pueden llegar tarde.'; }).catch(() => {});
+    root.querySelector('#cbat').onclick = () => T.pedirBateria();
   }
   // Adjuntar (como WhatsApp): una hoja que sale arriba de la barra de escribir
   const svgA = d => `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
@@ -1139,5 +1157,30 @@ export function crearChat(cx) {
     $('lsl').onclick = async e => { const b = e.target.closest('[data-l]'); if (!b) return; const l = L.find(x => x.id === b.dataset.l); d.close();
       try { await api.enviarMsg(cid, { lista: { id: l.id, titulo: l.titulo } }); } catch (err) { toast(err.message); } };
   }
-  return { alEntrar, noLeidos, vChats, dChats, vConv, dConv, alSalirConv, abierto: () => cidAbierto, ajustesHTML, ajustesBind };
+  // Algo compartido hacia la app (desde la galería, WhatsApp, etc.): se elige a qué chat mandarlo
+  function compartirEntrante(L) {
+    L = (L || []).filter(Boolean); if (!L.length) return;
+    if (!CH || !DIR) { setTimeout(() => compartirEntrante(L), 800); return; }
+    const d = $('dlg'), me = yo(), chats = [...CH].sort((a, b) => ms(b.ult && b.ult.t) - ms(a.ult && a.ult.t));
+    const n = L.length, txt = L.find(x => x.texto);
+    d.innerHTML = `<div class="dh"><h2>Mandar a…</h2><p class="sub">${n === 1 && txt ? 'Texto compartido' : n + (n === 1 ? ' archivo compartido' : ' archivos compartidos')}</p></div><div class="db"><div class="pls" id="shl">
+      ${chats.map(c => `<button type="button" class="pli" data-c="${esc(c.id)}">${avChat(c, 38)}<span><b>${esc(nombreChat(c))}</b><small>${c.tipo === 'grupo' ? 'Grupo' : esc(otroDe(c).puesto || '')}</small></span></button>`).join('') || '<p class="nota">Todavía no tienes chats.</p>'}</div>
+      <div class="sep"></div><button class="btn" type="button" id="shx" style="width:100%">Cancelar</button></div>`;
+    d.showModal(); sinTeclado(); $('shx').onclick = () => d.close();
+    $('shl').onclick = async e => {
+      const b = e.target.closest('[data-c]'); if (!b) return; const cid = b.dataset.c; d.close();
+      location.hash = 'chat=' + encodeURIComponent(cid);
+      for (const x of L) {
+        try {
+          if (x.texto) { await api.enviarMsg(cid, { texto: String(x.texto).slice(0, 4000) }); continue; }
+          const bin = atob(x.datos), u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+          const blob = new Blob([u8], { type: x.tipo || 'application/octet-stream' }), tipo = /^image\//.test(x.tipo) ? 'foto' : /^video\//.test(x.tipo) ? 'video' : 'archivo';
+          const z = { tipo, nombre: x.nombre || '', ct: x.tipo || '' };
+          if (tipo === 'foto') { try { const bm = await createImageBitmap(blob); z.w = bm.width; z.h = bm.height; } catch (q) {} }
+          const r = await api.mandarArchivo(cid, blob, z); if (r && r.enCola) cargarPend(cid);
+        } catch (err) { toast(err.message); }
+      }
+    };
+  }
+  return { alEntrar, noLeidos, vChats, dChats, vConv, dConv, alSalirConv, abierto: () => cidAbierto, ajustesHTML, ajustesBind, compartirEntrante };
 }

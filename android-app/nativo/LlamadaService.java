@@ -25,6 +25,7 @@ public class LlamadaService extends com.capacitorjs.plugins.pushnotifications.Me
         String tipo = d.get("tipo");
         if ("llamada".equals(tipo)) { mostrarLlamada(d); return; }
         if ("llamada-fin".equals(tipo)) { getSystemService(NotificationManager.class).cancel(ID_LLAMADA); return; }
+        if ("aviso".equals(tipo)) { Avisos.mostrar(this, d.get("title"), d.get("body"), d.get("url"), d.get("tag")); return; }
         super.onMessageReceived(m);
     }
 
@@ -45,11 +46,9 @@ public class LlamadaService extends com.capacitorjs.plugins.pushnotifications.Me
             ch.setDescription("Llamadas de voz y video del equipo");
             nm.createNotificationChannel(ch);
         }
-        Intent abrir = new Intent(this, MainActivity.class);
-        abrir.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        PendingIntent pi = PendingIntent.getActivity(this, 7, abrir, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent pi = Avisos.abrir(this, "./#chat=" + (d.get("cid") == null ? "" : d.get("cid")), 7);
         NotificationCompat.Builder nb = new NotificationCompat.Builder(this, CANAL)
-            .setSmallIcon(android.R.drawable.sym_call_incoming)
+            .setSmallIcon(R.drawable.tc_aviso).setColor(0xFF011B51)
             .setContentTitle(nombre)
             .setContentText(video ? "Videollamada entrante" : "Llamada entrante")
             .setPriority(NotificationCompat.PRIORITY_MAX)

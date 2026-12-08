@@ -91,7 +91,7 @@ api.onAuth(me => {
   ME = me;
   if (me) aplicarTema(me.color);
   if (me && api.procesarPendientes) setTimeout(() => api.procesarPendientes(), 2000);
-  if (me && window.tcNativa && api.activarNativo) setTimeout(() => api.activarNativo(), 1500);   // app de Android: avisos nativos
+  if (me && window.tcNativa && api.activarNativo) setTimeout(() => { api.activarNativo(); nativoListo(); }, 1500);   // app de Android: avisos nativos
   if (me && avisosOn() && api.pushListo()) setTimeout(() => api.activarPush(minSinAvance()).catch(() => {}), 3000);
   if (me) {
     const sig = new URLSearchParams(location.search).get('next');
@@ -217,9 +217,32 @@ function confirmarApp(tit, txt, si, dan = true) {
     d.showModal(); $('cfno').onclick = () => fin(false); $('cfsi').onclick = () => fin(true); d.addEventListener('cancel', () => ok(false), { once: true });
   });
 }
+// ---- App de Android ----
+let NATIVO_OK = false;
+function irA(u) {
+  u = String(u || ''); if (!u) return;
+  const i = u.indexOf('#');
+  if (u.includes('lista.html')) { location.href = u.startsWith('http') ? u : new URL(u, location.href).href; return; }
+  if (i >= 0) location.hash = u.slice(i);
+}
+async function nativoListo() {
+  const T = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Tc; if (!T || NATIVO_OK) return; NATIVO_OK = true;
+  T.addListener('abrir', e => irA(e && e.url));
+  T.addListener('compartido', e => { if (e && e.archivos) chat.compartirEntrante(e.archivos); });
+  try { const p = await T.pendiente(); if (p.url) irA(p.url); if (p.archivos) chat.compartirEntrante(p.archivos); } catch (e) {}
+  // si Android duerme la app (ahorro de batería), los avisos llegan tarde: se avisa una vez por semana
+  try {
+    const b = await T.bateria(), k = 'tc:bat', ult = +(localStorage.getItem(k) || 0);
+    if (!b.libre && Date.now() - ult > 7 * 86400e3) {
+      localStorage.setItem(k, String(Date.now()));
+      if (await confirmarApp('Para que te lleguen los avisos', 'Android está ahorrando batería con esta app y los avisos o llamadas pueden llegar tarde. Toca "Permitir" y elige "Permitir" o "Sin restricciones".', 'Permitir', false)) T.pedirBateria();
+    }
+  } catch (e) {}
+}
 async function salir() {
   if (RECIB.some(x => x.estado === 'nueva') && !(await confirmarApp('Tienes listas recibidas sin mandar', '¿Salir de todos modos? Esas listas se pierden.', 'Salir'))) return;
   if (api.pendientesLocales && (await api.pendientesLocales()) > 0 && !(await confirmarApp('Hay cosas sin subir', 'Tienes avisos o fotos guardados sin señal que todavía no se mandan. Si sales, se mandan cuando vuelvas a entrar en este celular.', 'Salir'))) return;
+  if (window.tcNativa && api.cerrarSesionNativa) api.cerrarSesionNativa();
   await api.logout();
 }
 const errBox = () => (ERR ? `<div class="aviso err" role="alert">${esc(ERR)}</div>` : '');

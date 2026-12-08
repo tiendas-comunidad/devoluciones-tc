@@ -332,5 +332,7 @@ export function avisarLlamada() {}
 export function finLlamadaAviso() {}
 export async function activarNativo() { return null; }
 export function quitarAvisosNativos() {}
+export function guardarSesionNativa() {}
+export function cerrarSesionNativa() {}
 export async function borrarLlamada(id) { const L = llG(); delete L[id]; llS(L); }
 export async function servidoresLlamada() { return [{ urls: ['stun:stun.l.google.com:19302'] }]; }

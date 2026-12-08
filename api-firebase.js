@@ -734,9 +734,15 @@ export async function activarNativo(min) {
       P.addListener('pushNotificationActionPerformed', a => { const u = String((a.notification && a.notification.data && a.notification.data.url) || ''); const i = u.indexOf('#'); if (i >= 0) location.hash = u.slice(i); });
     }
     await P.register();
+    guardarSesionNativa();
     return 'ok';
   } catch (e) { console.warn('avisos nativos', e); return null; }
 }
+// la app de Android guarda la sesión para poder "Responder" y "Marcar como leído" desde el aviso sin abrirla
+export function guardarSesionNativa() {
+  try { const T = window.Capacitor.Plugins.Tc, u = auth.currentUser; if (T && u && ME) T.guardarSesion({ refresh: u.refreshToken || '', uid: u.uid, nombre: ME.nombre || '' }); } catch (e) {}
+}
+export function cerrarSesionNativa() { try { window.Capacitor.Plugins.Tc.cerrarSesion(); } catch (e) {} }
 export function quitarAvisosNativos() { try { const P = window.Capacitor.Plugins.PushNotifications; P.removeAllDeliveredNotifications(); } catch (e) {} }
 // Servidores para las llamadas: el servicio de avisos pide a Cloudflare un acceso temporal (24 h) al servidor TURN,
 // que conecta los dos celulares aunque estén en redes distintas o con datos móviles. Se guarda 12 h.

@@ -235,7 +235,7 @@ async function pintaRec() {
         } catch (x) { recErr = 'No se pudo reportar: ' + x.message; }
         recOcup = -1; pintaRec();
       };
-      inp.click();
+      window.tcAbrirCamara ? window.tcAbrirCamara(inp) : inp.click();
     }
   };
 }
@@ -288,7 +288,7 @@ function tomarEv(i) {
     } catch (e) { errEv = 'No se pudo subir la foto: ' + e.message; }
     subiendoEv = -1; pintaEv();
   };
-  inp.click();
+  window.tcAbrirCamara ? window.tcAbrirCamara(inp) : inp.click();
 }
 
 api.onAuth(async me => {
