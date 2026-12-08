@@ -33,7 +33,10 @@ export function crearChat(cx) {
   const sonidoDe = cid => pref('sonido:' + cid) || pref('sonido', 'clasico');
   const otroDe = c => persona((c.miembros || []).find(u => u !== yo().uid) || yo().uid);
   const nombreChat = c => c.tipo === 'grupo' ? (c.nombre || 'Grupo') : otroDe(c).nombre;
-  const avChat = (c, z) => c.tipo === 'grupo' ? `<span class="av grp" style="width:${z}px;height:${z}px">${ICO.grupo}</span>` : avatar(otroDe(c), z);
+  const avChat = (c, z) => c.tipo === 'grupo' ? (c.foto ? avatar({ nombre: c.nombre, foto: c.foto }, z) : `<span class="av grp" style="width:${z}px;height:${z}px">${ICO.grupo}</span>`) : avatar(otroDe(c), z);
+  // Administradores de un grupo: el encargado, quien lo creó y a quien hagan administrador
+  const esAdminG = c => !!c && c.tipo === 'grupo' && (yo().jefe || c.admin === yo().uid || (c.admins || []).includes(yo().uid));
+  const adminDe = (c, u) => c.admin === u || (c.admins || []).includes(u) || persona(u).jefe;
   const ICO = {
     grupo: '<svg width="60%" height="60%" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="8" r="3.4"/><path d="M2.8 19.5c0-3.4 2.8-6 6.2-6s6.2 2.6 6.2 6"/><circle cx="17.3" cy="9" r="2.5"/><path d="M16.4 13.6c2.8.2 4.8 2.5 4.8 5.6"/></svg>',
     enviar: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 3 10.5 13.5"/><path d="m21 3-6.5 18-4-8-8-4z"/></svg>',
@@ -54,9 +57,12 @@ export function crearChat(cx) {
   const tactil = () => matchMedia('(pointer: coarse)').matches;
   const sinTeclado = () => { if (tactil() && document.activeElement && document.activeElement.blur) document.activeElement.blur(); };
   // La conversación ocupa solo lo que deja el teclado: así la barra de arriba (nombre) nunca se esconde.
+  // Chrome en Android (108+) ya encoge la pantalla al abrir el teclado (interactive-widget=resizes-content);
+  // si además lo calculamos nosotros, se ve un hueco blanco un instante. Solo lo calculamos en iPhone.
+  const AJUSTA_SOLO = (() => { const m = /Android.*Chrome\/(\d+)/.exec(navigator.userAgent); return !!m && +m[1] >= 108; })();
   function ajustaAlto() {
     const vv = window.visualViewport, c = document.querySelector('.conv'); if (!c) return;
-    if (!vv || !tactil()) { c.style.height = ''; c.style.top = ''; return; }
+    if (!vv || !tactil() || AJUSTA_SOLO) { c.style.height = ''; c.style.top = ''; return; }
     c.style.height = vv.height + 'px'; c.style.top = vv.offsetTop + 'px';
   }
   if (window.visualViewport) { visualViewport.addEventListener('resize', ajustaAlto); visualViewport.addEventListener('scroll', ajustaAlto); }
@@ -187,12 +193,7 @@ export function crearChat(cx) {
     addEventListener('hashchange', fuera);
     document.body.appendChild(v); requestAnimationFrame(() => v.classList.add('on')); v.querySelector('button').focus({ preventScroll: true });
   }
-  function verImagen(src) {
-    const v = document.createElement('div'); v.className = 'visor'; v.setAttribute('role', 'dialog');
-    v.innerHTML = `<img src="${esc(src)}" alt="Foto"><div class="vbar"><button class="btn" type="button">Cerrar</button></div>`;
-    v.onclick = e => { if (e.target === v || e.target.closest('button')) v.remove(); };
-    document.body.appendChild(v);
-  }
+  function verImagen(src, titulo) { galeria([{ k: 'p', src, tipo: 'foto', m: null }], 'p', '', { titulo: titulo || 'Foto de perfil' }); }
   // Menú desplegable (como WhatsApp): sale junto al botón o donde se tocó; "Más ▸" abre un submenú.
   // items: [{t, f, dan, sub:[...]}]; a: elemento o {x, y}
   function menuPop(a, items) {
@@ -283,7 +284,7 @@ export function crearChat(cx) {
       <div class="q">Miembros</div><div class="pls" id="gl">${P.map(p => `<label class="pli"><input type="checkbox" value="${esc(p.uid)}"${sel.has(p.uid) ? ' checked' : ''}>${avatar(p, 38)}<span><b>${esc(p.nombre)}</b><small>${esc(p.puesto || '')}</small></span></label>`).join('')}</div>
       <p class="err" id="ge" role="alert"></p>
       <div class="acc"><button class="btn" type="button" id="gc">Cancelar</button><button class="btn pri" id="gok">${c ? 'Guardar' : 'Crear grupo'}</button></div>
-      ${c ? '<div class="sep"></div><button class="btn dan" type="button" id="gdel" style="width:100%">Borrar grupo</button>' : ''}</form>`;
+      ${c && me.jefe ? '<div class="sep"></div><button class="btn dan" type="button" id="gdel" style="width:100%">Borrar grupo</button>' : ''}</form>`;
     d.showModal(); sinTeclado(); $('gc').onclick = () => d.close();
     $('gf').onsubmit = async e => {
       e.preventDefault();
@@ -369,6 +370,7 @@ export function crearChat(cx) {
       <div class="cmenl" id="cmenl" hidden></div>
       <div class="cemo" id="cemo" hidden></div>
       <div class="cgra" id="cgra" hidden><span class="crec"></span><b id="cgt">0:00</b><span class="cgs">Grabando nota de voz…</span><button type="button" class="btn sm" id="cgx">Cancelar</button><button type="button" class="btn pri sm" id="cgok">Enviar</button></div>
+      <div class="cbloq" id="cbloq">Solo los administradores pueden enviar mensajes</div>
       <form class="cin" id="cin"><button class="lk mo" type="button" id="cad" aria-label="Adjuntar">${ICO.clip}</button><button class="lk mo" type="button" id="cfo" aria-label="Tomar foto">${ICO.foto}</button>
         <button class="lk mo" type="button" id="cemb" aria-label="Emojis">😊</button><textarea id="ctx" rows="1" placeholder="Escribe un mensaje" aria-label="Mensaje"></textarea><button class="lk mo cmic" type="button" id="cmic" aria-label="Grabar nota de voz">${ICO.mic}</button><button class="btn pri cenv" id="cenv" aria-label="Enviar">${ICO.enviar}</button>
         <input type="file" id="cff" accept="image/*" capture="environment" hidden><input type="file" id="cfv" accept="video/*" capture="environment" hidden>
@@ -417,7 +419,7 @@ export function crearChat(cx) {
       const rx = e.target.closest('[data-rx]'); if (rx) { const bm2 = rx.closest('.bm'), m2 = (MSG || []).find(y => y.id === bm2.dataset.mid); if (m2) api.reaccionar(cid, m2.id, (m2.reac || {})[yo().uid] === rx.dataset.rx ? null : rx.dataset.rx).catch(err => toast(err.message)); return; }
       const vo = e.target.closest('[data-vo]'); if (vo) { votarEn(cid, vo.closest('.bm').dataset.mid, +vo.dataset.vo); return; }
       const dm = e.target.closest('[data-dm]'); if (dm) { api.abrirDM(dm.dataset.dm).then(id => { location.hash = 'chat=' + id; }).catch(err => toast(err.message)); return; }
-      const im = e.target.closest('[data-foto]'); if (im) { verFoto(im.dataset.foto); return; }
+      const im = e.target.closest('[data-foto]'); if (im) { const b0 = im.closest('.bm'); verFoto(im.dataset.foto, b0 && b0.dataset.mid); return; }
       const q = e.target.closest('[data-ir]'); if (q) { irA(q.dataset.ir); return; }
       const pu = e.target.closest('[data-pu]'); if (pu) { const pp = persona(pu.dataset.pu); menuPop(pu, [{ i: 'msg', t: 'Mandar mensaje a ' + pp.nombre.split(' ')[0], f: async () => { location.hash = 'chat=' + await api.abrirDM(pp.uid); } }, pp.foto && { i: 'media', t: 'Ver foto', f: () => verImagen(pp.foto) }].filter(Boolean)); return; }
       if (e.target.closest('a,video,audio,button')) return;
@@ -469,6 +471,7 @@ export function crearChat(cx) {
       const on = esc8.length || (c.tipo !== 'grupo' && enLinea(otroDe(c)) === 'en línea');
       const h = `${avChat(c, 38)}<div><b>${esc(nombreChat(c))}</b><small class="${on ? 'onl' : ''}">${esc(sub)}${silenciado(c) ? ' · 🔕' : ''}</small></div>`;
       if ($('chh').dataset.h !== h) { $('chh').innerHTML = h; $('chh').dataset.h = h; }
+      const cv = document.querySelector('.conv'); if (cv) cv.classList.toggle('sololee', c.tipo === 'grupo' && !!c.soloAdmins && !esAdminG(c));
       const fj = c.fijado, fh = fj ? `<span class="cfi">📌</span><div><b>${esc(fj.deNombre || 'Mensaje fijado')}</b><span>${esc(fj.texto || '')}</span></div><button type="button" class="lk mo" id="cfx" aria-label="Quitar mensaje fijado">✕</button>` : '';
       const cf = $('cfij'); if (cf.dataset.h !== fh) { cf.innerHTML = fh; cf.dataset.h = fh; cf.hidden = !fj; }
     }
@@ -617,7 +620,10 @@ export function crearChat(cx) {
       <div class="itop${big ? ' big' : ''}">${big ? `<img class="ihero" src="${esc(o.foto)}" alt="" id="iav">` : `<button type="button" class="iavb" id="iav" aria-label="${fotoG ? 'Ver foto en grande' : 'Foto'}">${avChat(c, 120)}</button>`}
         <div class="inm"><h2>${esc(nombreChat(c))}</h2>${sub ? `<p>${esc(sub)}</p>` : ''}</div>
         <div class="iacts">${act('ia1', 'msg', 'Mensaje')}${act('ia2', silenciado(c) ? 'bell' : 'mute', silenciado(c) ? 'Activar' : 'Silenciar')}${act('ia3', 'lupa', 'Buscar')}${act('ia4', 'media', 'Multimedia')}</div></div>
-      ${grupo ? '' : `<div class="isec icard"><div class="icr"><b>${esc(o.puesto || (o.jefe ? 'Encargado' : 'Colaborador'))}</b><small>Puesto</small></div>${enLinea(o) ? `<div class="icr"><b${enLinea(o) === 'en línea' ? ' class="onl"' : ''}>${esc(enLinea(o))}</b><small>Estado</small></div>` : ''}</div>`}
+      ${grupo ? `<div class="isec">
+        <button type="button" class="irow idesc" id="idesc"${esAdminG(c) ? '' : ' disabled'}><span class="itx">${c.desc ? `<span class="idt">${textoHTML(c.desc)}</span>` : `<b class="iadd">${esAdminG(c) ? 'Agregar descripción del grupo' : 'Sin descripción'}</b>`}<small>Descripción</small></span></button>
+        ${esAdminG(c) ? fila('i11', 'msg', 'Solo administradores pueden escribir', c.soloAdmins ? 'Activado: los demás solo leen' : 'Desactivado: todos pueden escribir', sw(!!c.soloAdmins)) : ''}
+        ${esAdminG(c) ? fila('i12', 'fondo', 'Cambiar foto del grupo', '') : ''}</div>` : `<div class="isec icard"><div class="icr"><b>${esc(o.puesto || (o.jefe ? 'Encargado' : 'Colaborador'))}</b><small>Puesto</small></div>${enLinea(o) ? `<div class="icr"><b${enLinea(o) === 'en línea' ? ' class="onl"' : ''}>${esc(enLinea(o))}</b><small>Estado</small></div>` : ''}</div>`}
       <div class="isec"><button type="button" class="imed" id="imed"><span>Fotos, videos y archivos</span><b>${med.length || ''}<i aria-hidden="true">›</i></b></button>
         ${fotos.length ? `<div class="istrip">${fotos.map(m => `<button type="button" data-foto="${esc(m.foto.id)}"><img src="${esc(api.urlFoto(m.foto.id))}" alt="Foto" loading="lazy"></button>`).join('')}</div>` : ''}</div>
       <div class="isec">
@@ -632,15 +638,19 @@ export function crearChat(cx) {
         ${fila('i9', 'star', 'Agregar a favoritos', 'Sale en el filtro Favoritos', sw(!!mio(c, 'favorito')))}
       </div>
       ${grupo ? `<div class="isec"><div class="iq">${(c.miembros || []).length} miembros</div>
-        ${me.jefe ? fila('i7', 'grupo', 'Editar grupo y miembros', '') : ''}
-        ${(c.miembros || []).map(persona).sort((a, b) => (a.uid === me.uid) - (b.uid === me.uid) || a.nombre.localeCompare(b.nombre)).map(p => `<div class="imem">${avatar(p, 40)}<span><b>${esc(p.uid === me.uid ? 'Tú' : p.nombre)}</b><small>${esc(p.puesto || (p.jefe ? 'Encargado' : ''))}</small></span></div>`).join('')}</div>` : ''}
+        ${esAdminG(c) ? fila('i7', 'grupo', 'Agregar o quitar miembros', '') : ''}
+        ${(c.miembros || []).map(persona).sort((a, b) => (a.uid === me.uid) - (b.uid === me.uid) || a.nombre.localeCompare(b.nombre)).map(p => `<button type="button" class="imem imb" data-mb="${esc(p.uid)}">${avatar(p, 40)}<span><b>${esc(p.uid === me.uid ? 'Tú' : p.nombre)}</b><small>${esc(p.puesto || (p.jefe ? 'Encargado' : ''))}</small></span>${adminDe(c, p.uid) ? '<em class="iadm">Admin</em>' : ''}</button>`).join('')}</div>` : ''}
       ${(() => { const LS = [...new Map(L.filter(m => m.lista).map(m => [m.lista.id, m.lista])).values()];
         return LS.length ? `<div class="isec"><div class="iq">Listas compartidas · ${LS.length}</div>${LS.slice(-6).reverse().map(l => `<a class="irow" href="${cx.linkLista(l.id)}"><span class="iic">${ICO.lista}</span><span class="itx"><b>${esc(l.titulo)}</b></span></a>`).join('')}</div>` : ''; })()}
       ${grupo ? '' : (() => { const G = (CH || []).filter(g => g.tipo === 'grupo' && (g.miembros || []).includes(o.uid) && (g.miembros || []).includes(me.uid));
         return G.length ? `<div class="isec"><div class="iq">Grupos en común · ${G.length}</div>${G.map(g => `<a class="irow" href="#chat=${encodeURIComponent(g.id)}"><span class="iic">${iic('grupo')}</span><span class="itx"><b>${esc(g.nombre || 'Grupo')}</b><small>${(g.miembros || []).length} miembros</small></span></a>`).join('')}</div>` : ''; })()}
       <div class="isec">${grupo && !me.jefe ? fila('i10', 'salir', 'Salir del grupo', '', '', ' dan') : ''}${fila('i8', 'vaciar', 'Vaciar chat', '', '', ' dan')}</div>`;
     $('ix').onclick = () => cerrarInfo();
-    $('iav').onclick = () => { if (!fotoG) return; if (big) verImagen(o.foto); else { INFOG = true; pintaInfo(cid); } };
+    $('iav').onclick = () => { if (grupo) { if (c.foto) verImagen(c.foto, nombreChat(c)); else if (esAdminG(c)) fotoGrupo(c); return; } if (!fotoG) return; if (big) verImagen(o.foto, o.nombre); else { INFOG = true; pintaInfo(cid); } };
+    if ($('idesc') && esAdminG(c)) $('idesc').onclick = () => descGrupo(c);
+    if ($('i11')) $('i11').onclick = () => api.editarGrupo(cid, { soloAdmins: !c.soloAdmins }).then(() => toast(c.soloAdmins ? 'Todos pueden escribir.' : 'Ahora solo los administradores pueden escribir.')).catch(e => toast(e.message));
+    if ($('i12')) $('i12').onclick = () => fotoGrupo(c);
+    v.querySelectorAll('[data-mb]').forEach(b => b.onclick = () => menuMiembro(c, b.dataset.mb, b));
     $('ia1').onclick = () => cerrarInfo();
     $('ia2').onclick = () => silenciado(c) ? api.silenciarChat(cid, false).then(() => toast('Avisos activados.')).catch(e => toast(e.message)) : elegirSilencio(cid);
     $('ia3').onclick = () => { cerrarInfo(); setTimeout(() => { $('cbus').hidden = false; $('cbq').focus(); }, 60); };
@@ -651,7 +661,7 @@ export function crearChat(cx) {
       { i: 'arch', t: mio(c, 'archivado') ? 'Sacar de archivados' : 'Archivar chat', f: () => api.ajusteChat(cid, 'archivado', mio(c, 'archivado') ? undefined : true) },
       { i: 'nota', t: 'Sonido de este chat', f: () => sonidoChat(cid) },
       { i: 'fondo', t: 'Fondo del chat', f: elegirFondo },
-      grupo && me.jefe && { i: 'grupo', t: 'Editar grupo y miembros', f: () => editorGrupo(c) },
+      grupo && esAdminG(c) && { i: 'grupo', t: 'Editar grupo y miembros', f: () => editorGrupo(c) },
       { i: 'vaciar', t: 'Vaciar chat', dan: true, f: () => vaciar(cid) },
     ].filter(Boolean));
     // al deslizar hacia arriba, la foto grande vuelve a ser chica (como Telegram)
@@ -675,7 +685,7 @@ export function crearChat(cx) {
       { i: 'nota', t: 'Sonido de este chat', f: () => sonidoChat(cid) },
       { i: 'pin', t: mio(c, 'fijo') ? 'Desanclar chat' : 'Anclar chat', f: () => api.ajusteChat(cid, 'fijo', mio(c, 'fijo') ? undefined : true).then(() => toast(mio(c, 'fijo') ? 'Chat desanclado.' : 'Chat anclado arriba.')) },
       { i: 'arch', t: mio(c, 'archivado') ? 'Sacar de archivados' : 'Archivar chat', f: () => api.ajusteChat(cid, 'archivado', mio(c, 'archivado') ? undefined : true).then(() => toast(mio(c, 'archivado') ? 'Chat fuera de archivados.' : 'Chat archivado.')) },
-      c.tipo === 'grupo' && me.jefe && { i: 'grupo', t: 'Editar grupo y miembros', f: () => editorGrupo(c) },
+      esAdminG(c) && { i: 'grupo', t: 'Editar grupo y miembros', f: () => editorGrupo(c) },
       { i: 'vaciar', t: 'Vaciar chat', dan: true, f: () => vaciar(cid) },
     ].filter(Boolean);
     menuPop($('chmenu'), [
@@ -743,50 +753,189 @@ export function crearChat(cx) {
     root.querySelector('#cson2').onchange = e => { setPref('sonidoabierto', e.target.checked ? '1' : '0'); if (e.target.checked) tono('pop'); };
     root.querySelector('#cfond').onclick = elegirFondo;
   }
-  // Adjuntar (como WhatsApp): cámara, video, galería, archivo o una lista
+  // Adjuntar (como WhatsApp): una hoja que sale arriba de la barra de escribir
+  const svgA = d => `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const ADJ = [
+    ['doc', 'Documento', '#5E4FD1', '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>'],
+    ['cam', 'Cámara', '#D93E6C', '<path d="M4 8h3l1.5-2.5h7L17 8h3a1 1 0 0 1 1 1v9.5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.3" r="3.6"/>'],
+    ['gal', 'Galería', '#A445C9', '<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><circle cx="9" cy="9" r="1.8"/><path d="m4 17 5-5 4 4 2.5-2.5L20 18"/>'],
+    ['vid', 'Video', '#E06A2B', '<rect x="3" y="6" width="13" height="12" rx="2.5"/><path d="m16 10.5 5-3v9l-5-3z"/>'],
+    ['ubi', 'Ubicación', '#16936F', '<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>'],
+    ['con', 'Contacto', '#1E7FD6', '<circle cx="12" cy="8.5" r="3.6"/><path d="M5 20c0-3.6 3.1-6.2 7-6.2s7 2.6 7 6.2"/>'],
+    ['enc', 'Encuesta', '#C99300', '<path d="M5 20V10M12 20V4M19 20v-7"/>'],
+    ['lis', 'Lista', '#011B51', '<rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="M8 8h8M8 12h8M8 16h5"/>'],
+  ];
+  function cerrarAdj() { const s0 = document.querySelector('.ajsh'); if (!s0) return; s0.classList.remove('on'); setTimeout(() => s0.remove(), 160); const b0 = $('cad'); if (b0) b0.setAttribute('aria-expanded', 'false'); }
   function adjuntar(cid) {
-    const d = $('dlg'), op = (id, ic, t) => `<button type="button" class="adj" id="${id}"><span>${ic}</span>${t}</button>`;
-    d.innerHTML = `<div class="dh"><h2>Adjuntar</h2></div><div class="db"><div class="adjs">
-      ${op('aj1', '📷', 'Tomar foto')}${op('aj2', '🎥', 'Grabar video')}${op('aj3', '🖼️', 'Galería')}${op('aj4', '📎', 'Archivo')}${op('aj5', '📋', 'Lista')}${op('aj6', '📍', 'Ubicación')}${op('aj7', '👤', 'Contacto')}${op('aj8', '📊', 'Encuesta')}</div>
-      <p class="nota">Máximo 20 MB por archivo. Fotos, videos y archivos se borran solos a los 30 días.</p>
-      <div class="sep"></div><button class="btn" type="button" id="ajx" style="width:100%">Cancelar</button></div>`;
-    d.showModal(); $('ajx').onclick = () => d.close();
-    const abre = k => () => { d.close(); $(k).click(); };
-    $('aj1').onclick = abre('cff'); $('aj2').onclick = abre('cfv'); $('aj3').onclick = abre('cfg'); $('aj4').onclick = abre('cfa');
-    $('aj5').onclick = () => { d.close(); compartirLista(cid); };
-    $('aj6').onclick = () => { d.close(); mandarUbicacion(cid); };
-    $('aj7').onclick = () => { d.close(); mandarContacto(cid); };
-    $('aj8').onclick = () => { d.close(); crearEncuesta(cid); };
+    if (document.querySelector('.ajsh')) { cerrarAdj(); return; }
+    const cv = document.querySelector('.conv'); if (!cv) return;
+    $('cemo').hidden = true;
+    const sh = document.createElement('div'); sh.className = 'ajsh';
+    sh.innerHTML = `<div class="ajbg"></div><div class="ajp" role="menu" aria-label="Adjuntar">${ADJ.map(([k, t, col, ic]) => `<button type="button" class="ajb" role="menuitem" data-a="${k}"><span style="background:${col}">${svgA(ic)}</span>${t}</button>`).join('')}</div>`;
+    sh.style.bottom = ($('cin').offsetHeight || 60) + 'px';
+    cv.appendChild(sh); $('cad').setAttribute('aria-expanded', 'true');
+    requestAnimationFrame(() => sh.classList.add('on'));
+    sh.querySelector('.ajb').focus({ preventScroll: true });
+    sh.onkeydown = e => { if (e.key === 'Escape') { cerrarAdj(); $('cad').focus(); } };
+    sh.onclick = e => {
+      const b = e.target.closest('[data-a]'); if (!b) { cerrarAdj(); return; }
+      const k = b.dataset.a, abre = { doc: 'cfa', cam: 'cff', gal: 'cfg', vid: 'cfv' }[k];
+      if (abre) $(abre).click();   // tiene que ser en el mismo toque para que el celular abra la cámara o los archivos
+      cerrarAdj();
+      if (k === 'ubi') mandarUbicacion(cid); else if (k === 'con') mandarContacto(cid); else if (k === 'enc') crearEncuesta(cid); else if (k === 'lis') compartirLista(cid);
+    };
   }
+  addEventListener('hashchange', cerrarAdj);
+  // Antes de mandar: pantalla completa con la foto, el video o el archivo y un comentario (como WhatsApp)
+  const SVGX = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
   async function previaArchivo(cid, file) {
     if (file.size > MAXB) { toast(`Pesa ${mb(file.size)}; el máximo es 20 MB.`); return; }
     const tipo = file.type.startsWith('image/') ? 'foto' : file.type.startsWith('video/') ? 'video' : 'archivo';
-    const d = $('dlg'), url = URL.createObjectURL(file);
-    const vista = tipo === 'foto' ? `<img class="pfim" src="${url}" alt="">` : tipo === 'video' ? `<video class="pfim" src="${url}" controls playsinline></video>` : `<div class="carch">${ICO.doc}<span><b>${esc(file.name)}</b><small>${mb(file.size)}</small></span></div>`;
-    d.innerHTML = `<div class="dh"><h2>${tipo === 'foto' ? 'Mandar foto' : tipo === 'video' ? 'Mandar video' : 'Mandar archivo'}</h2><p class="sub">Va en calidad original (${(file.size / 1048576).toFixed(1)} MB). Se borra sola a los 30 días.</p></div><form class="db" id="pff" novalidate>
-      ${vista}
-      <label class="f">Comentario (opcional)<input id="pfc" autocomplete="off"></label><p class="err" id="pfe" role="alert"></p>
-      <div class="acc"><button class="btn" type="button" id="pfx">Cancelar</button><button class="btn pri" id="pfok">Enviar</button></div></form>`;
-    d.showModal(); $('pfx').onclick = () => { d.close(); URL.revokeObjectURL(url); };
-    $('pff').onsubmit = async e => {
-      e.preventDefault(); $('pfok').disabled = true; $('pfok').textContent = 'Subiendo…';
+    const url = URL.createObjectURL(file), v = document.createElement('div');
+    v.className = 'gal pfv2'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-label', 'Mandar ' + tipo);
+    const vista = tipo === 'foto' ? `<img src="${url}" alt="">` : tipo === 'video' ? `<video src="${url}" controls playsinline></video>`
+      : `<div class="pfdoc">${ICO.doc}<b>${esc(file.name || 'archivo')}</b><small>${mb(file.size)}</small></div>`;
+    v.innerHTML = `<header class="gtop"><button type="button" class="gbt" data-g="x" aria-label="Cancelar">${SVGX}</button><div class="gti"><b>${esc(chatDe(cid) ? nombreChat(chatDe(cid)) : '')}</b><small>${tipo === 'archivo' ? 'Archivo' : tipo === 'foto' ? 'Foto' : 'Video'} · ${mb(file.size)} · calidad original</small></div></header>
+      <div class="pfm">${vista}</div>
+      <form class="pfbar" novalidate><input id="pfc" placeholder="Agrega un comentario…" autocomplete="off" aria-label="Comentario"><button class="gsend" aria-label="Enviar">${ICO.enviar}</button></form><p class="pferr" id="pfe" role="alert"></p>`;
+    document.body.appendChild(v); requestAnimationFrame(() => v.classList.add('on'));
+    const cierra = () => { v.classList.remove('on'); setTimeout(() => v.remove(), 160); URL.revokeObjectURL(url); };
+    v.querySelector('[data-g="x"]').onclick = cierra;
+    v.onkeydown = e => { if (e.key === 'Escape') cierra(); };
+    v.querySelector('form').onsubmit = async e => {
+      e.preventDefault(); const bt = v.querySelector('.gsend'); if (bt.disabled) return; bt.disabled = true; bt.classList.add('sub');
       try {
         const x = { tipo, nombre: file.name || '', ct: file.type || '', texto: $('pfc').value.trim() }; if (RESP) { x.resp = RESP; RESP = null; $('crep').hidden = true; }
         if (tipo === 'foto') { try { const b = await createImageBitmap(file); x.w = b.width; x.h = b.height; b.close && b.close(); } catch (z) {} }
         const r = await api.mandarArchivo(cid, file, x);
-        d.close(); URL.revokeObjectURL(url);
+        cierra();
         if (r && r.enCola) { toast('Sin señal: se manda sola al volver la señal.'); cargarPend(cid); }
-      } catch (err) { $('pfe').textContent = err.message; $('pfok').disabled = false; $('pfok').textContent = 'Enviar'; }
+      } catch (err) { $('pfe').textContent = err.message; bt.disabled = false; bt.classList.remove('sub'); }
     };
   }
-  function verFoto(id) {
-    const src = api.urlFoto(id), v = document.createElement('div'); v.className = 'visor'; v.setAttribute('role', 'dialog');
-    v.innerHTML = `<img src="${esc(src)}" alt="Foto"><div class="vbar"><button class="btn" type="button" data-dl="1">Descargar original</button><button class="btn" type="button">Cerrar</button></div>`;
-    v.onclick = async e => {
-      const dl = e.target.closest('[data-dl]');
-      if (dl) { dl.textContent = 'Descargando…'; try { const b = await (await fetch(src)).blob(), a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'foto-' + id.slice(0, 8) + '.jpg'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 30000); dl.textContent = 'Descargada ✓'; } catch (z) { window.open(src, '_blank'); dl.textContent = 'Descargar original'; } return; }
-      if (e.target === v || e.target.closest('button')) v.remove(); };
+  // ===== Visor de fotos y videos: se deslizan todas las del chat (como WhatsApp) =====
+  const GI = {
+    dl: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg>',
+    fwd: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 5l6 6-6 6"/><path d="M20 11H9a5 5 0 0 0-5 5v3"/></svg>',
+    ir: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v9a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 4v-4A1.5 1.5 0 0 1 4 15.5z"/></svg>',
+    ant: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>',
+    sig: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>',
+  };
+  const filtra = (c, L) => { const oc = new Set(mio(c, 'oc') || []), hasta = ms(mio(c, 'borrado')); return L.filter(m => !oc.has(m.id) && !(hasta && ms(m.t) && ms(m.t) <= hasta)); };
+  const aMedia = L => L.filter(m => !m.borrado && (m.foto || m.video)).map(m => ({ k: m.id, fid: (m.foto || m.video).id, src: api.urlFoto((m.foto || m.video).id), tipo: m.foto ? 'foto' : 'video', m }));
+  function verFoto(id, mid) {
+    const cid = cidAbierto, c = chatDe(cid);
+    let L = c ? aMedia(visibles(c)) : [];
+    const x0 = L.find(x => x.k === mid) || L.find(x => x.fid === id);
+    if (!x0) L = [{ k: id, fid: id, src: api.urlFoto(id), tipo: 'foto', m: null }];
+    const g = galeria(L, x0 ? x0.k : id, cid);
+    // si el chat tiene mensajes más viejos, se traen para poder deslizar todas las fotos
+    if (c && HAYMAS && api.msgsChat) api.msgsChat(cid, 2000).then(T => { const L2 = aMedia(filtra(c, T)); if (L2.length > L.length && GAL === g) g.cambia(L2); }).catch(() => {});
+  }
+  let GAL = null;
+  function cerrarGal(desdeAtras) {
+    const g = GAL; if (!g) return; GAL = null;
+    g.v.querySelectorAll('video').forEach(x => { try { x.pause(); } catch (e) {} });
+    g.v.classList.remove('on'); setTimeout(() => g.v.remove(), 170); document.removeEventListener('keydown', g.tecla);
+    if (!desdeAtras) { try { if (history.state && history.state.gal) history.back(); } catch (e) {} }
+  }
+  addEventListener('popstate', () => { if (GAL) cerrarGal(true); });
+  function galeria(L0, kIni, cid, op = {}) {
+    cerrarGal();
+    const v = document.createElement('div'); v.className = 'gal'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-label', 'Fotos y videos'); v.tabIndex = -1;
+    const conMsg = !!cid;
+    v.innerHTML = `<header class="gtop"><button type="button" class="gbt" data-g="x" aria-label="Cerrar">${ICO.atras}</button><div class="gti"><b id="gnm"></b><small id="gfe"></small></div>
+      ${conMsg ? `<button type="button" class="gbt" data-g="ir" aria-label="Ver en el chat" title="Ver en el chat">${GI.ir}</button><button type="button" class="gbt" data-g="fwd" aria-label="Reenviar" title="Reenviar">${GI.fwd}</button>` : ''}<button type="button" class="gbt" data-g="dl" aria-label="Descargar" title="Descargar">${GI.dl}</button></header>
+      <div class="gtr" id="gtr"></div><button type="button" class="gnav gp" data-g="ant" aria-label="Anterior">${GI.ant}</button><button type="button" class="gnav gn" data-g="sig" aria-label="Siguiente">${GI.sig}</button>
+      <footer class="gbot"><p class="gcap" id="gcap"></p><div class="gths" id="gths"></div></footer>`;
     document.body.appendChild(v);
+    const tr = v.querySelector('.gtr'), ths = v.querySelector('.gths');
+    let L = L0, i = -1;
+    const fecha = t => t ? new Date(t).toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '';
+    const pinta = k => {
+      tr.innerHTML = L.map((x, j) => `<div class="gsl" data-j="${j}">${x.tipo === 'video' ? `<video src="${esc(x.src)}" controls playsinline preload="none"></video>` : `<img src="${esc(x.src)}" alt="Foto" loading="lazy" draggable="false">`}</div>`).join('');
+      ths.innerHTML = L.length > 1 ? L.map((x, j) => `<button type="button" data-t="${j}" aria-label="Foto ${j + 1}">${x.tipo === 'video' ? '<span>▶</span>' : `<img src="${esc(x.src)}" alt="" loading="lazy">`}</button>`).join('') : '';
+      v.classList.toggle('una', L.length < 2);
+      const j = Math.max(0, L.findIndex(x => x.k === k)); i = -1;
+      tr.scrollLeft = j * tr.clientWidth; muestra(j);
+    };
+    const muestra = j => {
+      if (j === i || !L[j]) return; i = j; const x = L[j], m = x.m;
+      $('gnm').textContent = m ? (m.de === yo().uid ? 'Tú' : m.deNombre || persona(m.de).nombre) : (op.titulo || '');
+      $('gfe').textContent = [m ? fecha(ms(m.t)) : '', L.length > 1 ? `${j + 1} de ${L.length}` : ''].filter(Boolean).join('  ·  ');
+      $('gcap').textContent = m && m.texto ? m.texto : ''; $('gcap').hidden = !(m && m.texto);
+      tr.querySelectorAll('video').forEach((vd, n) => { if (+vd.parentNode.dataset.j !== j) try { vd.pause(); } catch (e) {} });
+      const vd = tr.querySelector(`.gsl[data-j="${j}"] video`); if (vd) vd.preload = 'metadata';
+      ths.querySelectorAll('[data-t]').forEach(b => b.classList.toggle('on', +b.dataset.t === j));
+      const tb = ths.querySelector(`[data-t="${j}"]`); if (tb) tb.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+      v.querySelector('.gp').disabled = j === 0; v.querySelector('.gn').disabled = j === L.length - 1;
+    };
+    const ir = j => { j = Math.max(0, Math.min(L.length - 1, j)); tr.scrollTo({ left: j * tr.clientWidth, behavior: 'smooth' }); muestra(j); };
+    let tsc = 0; tr.addEventListener('scroll', () => { clearTimeout(tsc); tsc = setTimeout(() => muestra(Math.round(tr.scrollLeft / tr.clientWidth)), 60); }, { passive: true });
+    addEventListener('resize', () => { if (GAL && GAL.v === v) tr.scrollLeft = i * tr.clientWidth; });
+    // tocar la foto esconde o muestra las barras; doble toque acerca
+    let ult = 0;
+    tr.addEventListener('click', e => {
+      if (e.target.closest('video')) return;
+      const ahora = Date.now(), sl = e.target.closest('.gsl');
+      if (ahora - ult < 300 && sl && e.target.tagName === 'IMG') { clearTimeout(tr.tt); sl.classList.toggle('gz'); tr.classList.toggle('fija', sl.classList.contains('gz')); if (sl.classList.contains('gz')) { const r = e.target.getBoundingClientRect(); sl.scrollLeft = (e.clientX - r.left) * 2 - sl.clientWidth / 2; sl.scrollTop = (e.clientY - r.top) * 2 - sl.clientHeight / 2; } ult = 0; return; }
+      ult = ahora; clearTimeout(tr.tt); tr.tt = setTimeout(() => v.classList.toggle('limpio'), 280);
+    });
+    ths.onclick = e => { const b = e.target.closest('[data-t]'); if (b) ir(+b.dataset.t); };
+    v.querySelector('.gtop').onclick = async e => {
+      const b = e.target.closest('[data-g]'); if (!b) return; const x = L[i], m = x && x.m, k = b.dataset.g;
+      if (k === 'x') { cerrarGal(); return; }
+      if (k === 'ir' && m) { cerrarGal(); setTimeout(() => irA(m.id), 200); return; }
+      if (k === 'fwd' && m) { reenviar([m]); return; }
+      if (k === 'dl' && x) {
+        b.classList.add('sub');
+        try { const bl = await (await fetch(x.src)).blob(), a = document.createElement('a'); a.href = URL.createObjectURL(bl);
+          a.download = (x.tipo === 'video' ? 'video-' : 'foto-') + String(x.fid || x.k).slice(0, 8) + (x.tipo === 'video' ? '.mp4' : '.jpg'); document.body.appendChild(a); a.click();
+          setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 30000); toast('Descargada en tu celular.'); }
+        catch (z) { window.open(x.src, '_blank'); }
+        b.classList.remove('sub');
+      }
+    };
+    v.querySelector('.gp').onclick = () => ir(i - 1); v.querySelector('.gn').onclick = () => ir(i + 1);
+    const tecla = e => { if (e.key === 'Escape') cerrarGal(); else if (e.key === 'ArrowLeft') ir(i - 1); else if (e.key === 'ArrowRight') ir(i + 1); };
+    document.addEventListener('keydown', tecla);
+    try { history.pushState({ gal: 1 }, ''); } catch (e) {}
+    const g = { v, tecla, cambia: L2 => { const k = L[i] && L[i].k; L = L2; pinta(k); } };
+    GAL = g;
+    requestAnimationFrame(() => { v.classList.add('on'); pinta(kIni); v.focus({ preventScroll: true }); });
+    return g;
+  }
+  // ===== Grupos: foto, descripción, administradores =====
+  function fotoGrupo(c) {
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*';
+    inp.onchange = async () => {
+      const f = inp.files[0]; if (!f) return;
+      try {
+        const bm = await createImageBitmap(f), lado = Math.min(bm.width, bm.height), cv = document.createElement('canvas'); cv.width = cv.height = 320;
+        cv.getContext('2d').drawImage(bm, (bm.width - lado) / 2, (bm.height - lado) / 2, lado, lado, 0, 0, 320, 320);
+        await api.editarGrupo(c.id, { foto: cv.toDataURL('image/jpeg', 0.82) }); toast('Foto del grupo cambiada.');
+      } catch (e) { toast('No se pudo usar esa imagen.'); }
+    };
+    inp.click();
+  }
+  function descGrupo(c) {
+    const d = $('dlg');
+    d.innerHTML = `<div class="dh"><h2>Descripción del grupo</h2><p class="sub">La ven todos los miembros. Sirve para reglas, horarios o avisos fijos.</p></div><form class="db" id="dgf" novalidate>
+      <textarea id="dgt" class="edt" rows="5" maxlength="500" placeholder="Ej.: Grupo del turno matutino. Avisos de recolección y devoluciones.">${esc(c.desc || '')}</textarea><p class="nota" id="dgn"></p>
+      <div class="acc"><button class="btn" type="button" id="dgx">Cancelar</button><button class="btn pri" id="dgok">Guardar</button></div></form>`;
+    d.showModal(); $('dgx').onclick = () => d.close();
+    const cuenta = () => { $('dgn').textContent = (500 - $('dgt').value.length) + ' letras disponibles'; }; cuenta(); $('dgt').oninput = cuenta;
+    $('dgf').onsubmit = async e => { e.preventDefault(); d.close(); try { await api.editarGrupo(c.id, { desc: $('dgt').value.trim() }); toast('Descripción guardada.'); } catch (err) { toast(err.message); } };
+  }
+  function menuMiembro(c, u, a) {
+    const me = yo(), p = persona(u); if (u === me.uid) return;
+    const adm = adminDe(c, u), puedo = esAdminG(c), admins = (c.admins || []).filter(x => x !== u);
+    menuPop(a, [
+      { i: 'msg', t: 'Mandar mensaje a ' + p.nombre.split(' ')[0], f: async () => { cerrarInfo(); location.hash = 'chat=' + await api.abrirDM(u); } },
+      { i: 'info', t: 'Ver contacto', f: async () => { const id = await api.abrirDM(u); cerrarInfo(); location.hash = 'chat=' + id; setTimeout(() => abrirInfo(id), 300); } },
+      puedo && !p.jefe && c.admin !== u && { i: 'star', t: adm ? 'Quitar como administrador' : 'Hacer administrador', f: () => api.editarGrupo(c.id, { admins: adm ? admins : [...admins, u] }).then(() => toast(adm ? p.nombre.split(' ')[0] + ' ya no es administrador.' : p.nombre.split(' ')[0] + ' ahora es administrador.')) },
+      puedo && !p.jefe && { i: 'salir', t: 'Sacar del grupo', dan: true, f: () => api.editarGrupo(c.id, { miembros: (c.miembros || []).filter(x => x !== u), admins }).then(() => toast(p.nombre.split(' ')[0] + ' salió del grupo.')) },
+    ].filter(Boolean));
   }
   // ===== Funciones de chat completas =====
   const REACS = ['👍', '❤️', '😂', '😮', '😢', '🙏', '✅', '👀'];

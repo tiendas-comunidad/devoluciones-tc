@@ -519,13 +519,29 @@ export async function abrirDM(otro) {
 }
 export async function crearGrupo(nombre, miembros) {
   try {
-    const r = await addDoc(collection(db, 'chats'), { tipo: 'grupo', nombre: nombre.trim(), miembros: [...new Set([ME.uid, ...miembros])], admin: ME.uid, creado: serverTimestamp(),
+    const r = await addDoc(collection(db, 'chats'), { tipo: 'grupo', nombre: nombre.trim(), miembros: [...new Set([ME.uid, ...miembros])], admin: ME.uid, admins: [ME.uid], creado: serverTimestamp(),
       ult: { texto: 'Grupo creado', de: ME.uid, deNombre: ME.nombre, t: serverTimestamp() }, leido: {}, silencio: {} });
     return r.id;
   } catch (e) { falla(e); }
 }
-export async function editarGrupo(cid, { nombre, miembros }) {
-  try { await updateDoc(doc(db, 'chats', cid), { nombre: nombre.trim(), miembros: [...new Set([ME.uid, ...miembros])] }); } catch (e) { falla(e); }
+// x: { nombre, miembros, foto, desc, admins, soloAdmins } (solo se cambia lo que venga)
+function cambiosGrupo(x) {
+  const u = {};
+  if (x.nombre != null) u.nombre = String(x.nombre).trim().slice(0, 60);
+  if (x.miembros) u.miembros = [...new Set([ME.uid, ...x.miembros])];
+  if (x.foto !== undefined) u.foto = x.foto || '';
+  if (x.desc !== undefined) u.desc = String(x.desc || '').slice(0, 500);
+  if (x.admins) u.admins = [...new Set(x.admins)];
+  if (x.soloAdmins !== undefined) u.soloAdmins = !!x.soloAdmins;
+  return u;
+}
+export async function editarGrupo(cid, x) {
+  try { await rapido(updateDoc(doc(db, 'chats', cid), cambiosGrupo(x))); } catch (e) { falla(e); }
+}
+// Mensajes de un chat (para deslizar todas las fotos en el visor)
+export async function msgsChat(cid, n = 2000) {
+  const s = await getDocs(query(collection(db, 'chats', cid, 'msgs'), orderBy('t', 'desc'), limit(n)));
+  return s.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) })).reverse();
 }
 export async function borrarChat(cid) { try { await deleteDoc(doc(db, 'chats', cid)); } catch (e) { falla(e); } }
 export function watchMsgs(cid, cb, err, n = 120) {   // pend: todavía no llega al servidor (sin señal)

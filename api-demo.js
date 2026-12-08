@@ -262,7 +262,10 @@ export async function crearGrupo(nombre, miembros) {
   chats()[cid] = { tipo: 'grupo', nombre: nombre.trim(), miembros: [...new Set([ME.uid, ...miembros])], admin: ME.uid, creado: Date.now(), ult: { texto: 'Grupo creado', de: ME.uid, deNombre: ME.nombre, t: Date.now() }, leido: {}, silencio: {}, msgs: {} };
   guardar(); return cid;
 }
-export async function editarGrupo(cid, { nombre, miembros }) { await base(); Object.assign(chats()[cid], { nombre: nombre.trim(), miembros: [...new Set([ME.uid, ...miembros])] }); guardar(); }
+export async function editarGrupo(cid, x) { await base(); const c = chats()[cid];
+  if (x.nombre != null) c.nombre = x.nombre.trim(); if (x.miembros) c.miembros = [...new Set([ME.uid, ...x.miembros])];
+  for (const k of ['foto', 'desc', 'admins', 'soloAdmins']) if (x[k] !== undefined) c[k] = x[k]; guardar(); }
+export async function msgsChat(cid) { await base(); const c = chats()[cid]; return c ? Object.entries(c.msgs || {}).map(([id, m]) => ({ id, ...m })).sort((a, b) => a.t - b.t) : []; }
 export async function borrarChat(cid) { await base(); delete chats()[cid]; guardar(); }
 export function watchMsgs(cid, cb) { return watch(() => { const c = chats()[cid]; return c ? Object.entries(c.msgs || {}).map(([id, m]) => ({ id, ...m })).sort((a, b) => a.t - b.t) : []; }, cb); }
 export async function enviarMsg(cid, m) {
