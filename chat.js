@@ -49,6 +49,16 @@ export function crearChat(cx) {
     const ay = new Date(h); ay.setDate(h.getDate() - 1); if (d.toDateString() === ay.toDateString()) return 'Ayer'; return d.toLocaleDateString('es-MX', { day: '2-digit', month: '2-digit' }); };
   const diaLargo = t => { const d = new Date(t), h = new Date(); if (d.toDateString() === h.toDateString()) return 'Hoy'; const ay = new Date(h); ay.setDate(h.getDate() - 1);
     if (d.toDateString() === ay.toDateString()) return 'Ayer'; return d.toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' }); };
+  // En celular, al abrir un cuadro no se abre el teclado solo (tapaba la lista); se abre al tocar el buscador.
+  const tactil = () => matchMedia('(pointer: coarse)').matches;
+  const sinTeclado = () => { if (tactil() && document.activeElement && document.activeElement.blur) document.activeElement.blur(); };
+  // La conversación ocupa solo lo que deja el teclado: así la barra de arriba (nombre) nunca se esconde.
+  function ajustaAlto() {
+    const vv = window.visualViewport, c = document.querySelector('.conv'); if (!c) return;
+    if (!vv || !tactil()) { c.style.height = ''; c.style.top = ''; return; }
+    c.style.height = vv.height + 'px'; c.style.top = vv.offsetTop + 'px';
+  }
+  if (window.visualViewport) { visualViewport.addEventListener('resize', ajustaAlto); visualViewport.addEventListener('scroll', ajustaAlto); }
   const textoHTML = t => esc(t).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>').replace(/\n/g, '<br>');
 
   // ---- suscripciones (al entrar) ----
@@ -114,6 +124,7 @@ export function crearChat(cx) {
       const av = e.target.closest('[data-av]'); if (av) { verPerfil(av.dataset.av, av); return; }
       const r = e.target.closest('[data-ir]'); if (r) location.hash = 'chat=' + encodeURIComponent(r.dataset.ir);
     };
+    box.onkeydown = e => { const r = e.target.closest('[data-ir]'); if (r && e.target === r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); location.hash = 'chat=' + encodeURIComponent(r.dataset.ir); } };
     box.oncontextmenu = e => { const r = e.target.closest('[data-ir]'); if (r) { e.preventDefault(); menuFila(r.dataset.ir, { x: e.clientX, y: e.clientY }); } };
     // mantener presionado un chat = menú (como WhatsApp)
     const lp = { t: 0, hecho: false };
@@ -259,7 +270,7 @@ export function crearChat(cx) {
       <div class="pls" id="pls"></div><div class="sep"></div><button class="btn" type="button" id="pcer" style="width:100%">Cancelar</button></div>`;
     const pinta = () => { const q = $('pq').value.trim().toLowerCase();
       $('pls').innerHTML = P.filter(p => !q || p.nombre.toLowerCase().includes(q)).map(p => `<button type="button" class="pli" data-u="${esc(p.uid)}">${avatar(p, 42)}<span><b>${esc(p.nombre)}</b><small>${esc(p.puesto || (p.jefe ? 'Encargado' : ''))}</small></span></button>`).join('') || '<p class="nota">Nadie coincide.</p>'; };
-    pinta(); d.showModal(); $('pq').oninput = pinta; $('pcer').onclick = () => d.close();
+    pinta(); d.showModal(); sinTeclado(); $('pq').oninput = pinta; $('pcer').onclick = () => d.close();
     $('pls').onclick = async e => { const b = e.target.closest('[data-u]'); if (!b) return; d.close(); try { const cid = await api.abrirDM(b.dataset.u); location.hash = 'chat=' + cid; } catch (err) { toast(err.message); } };
   }
   function editorGrupo(c) {
@@ -271,7 +282,7 @@ export function crearChat(cx) {
       <p class="err" id="ge" role="alert"></p>
       <div class="acc"><button class="btn" type="button" id="gc">Cancelar</button><button class="btn pri" id="gok">${c ? 'Guardar' : 'Crear grupo'}</button></div>
       ${c ? '<div class="sep"></div><button class="btn dan" type="button" id="gdel" style="width:100%">Borrar grupo</button>' : ''}</form>`;
-    d.showModal(); $('gc').onclick = () => d.close();
+    d.showModal(); sinTeclado(); $('gc').onclick = () => d.close();
     $('gf').onsubmit = async e => {
       e.preventDefault();
       const nombre = $('gn').value.trim(), M = [...$('gl').querySelectorAll('input:checked')].map(x => x.value);
@@ -291,7 +302,7 @@ export function crearChat(cx) {
   const chatDe = cid => (CH || []).find(c => c.id === cid);
   const MAXB = 20 * 1024 * 1024, mb = n => n < 1048576 ? Math.max(1, Math.round(n / 1024)) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
   let RESP = null, BUS = '';   // mensaje al que se responde · búsqueda dentro del chat
-  const irA = mid => { const box = $('cmsgs'), t = box && box.querySelector(`[data-mid="${CSS.escape(mid)}"]`); if (!t) { toast('Ese mensaje ya no está entre los últimos cargados.'); return; } t.scrollIntoView({ block: 'center', behavior: 'smooth' }); t.classList.add('flash'); setTimeout(() => t.classList.remove('flash'), 1400); };
+  const irA = mid => { const box = $('cmsgs'), t = box && box.querySelector(`[data-mid="${CSS.escape(mid)}"]`); if (!t) { toast('Ese mensaje es más antiguo: toca «Cargar mensajes anteriores» arriba y vuelve a intentar.'); return; } t.scrollIntoView({ block: 'center', behavior: 'smooth' }); t.classList.add('flash'); setTimeout(() => t.classList.remove('flash'), 1400); };
   // Fondo del chat (en este celular): predeterminados o una imagen propia
   const FONDOS = [['', 'Predeterminado', 'var(--bg)'], ['tema', 'Color de la app', 'color-mix(in srgb,var(--blk) 16%,var(--bg))'],
     ['puntos', 'Puntos', 'radial-gradient(color-mix(in srgb,var(--blk) 22%,transparent) 1.4px,transparent 1.6px) 0 0/18px 18px,var(--bg)'],
@@ -342,20 +353,21 @@ export function crearChat(cx) {
     $('ctx').focus();
   }
   function vConv(cid) {
-    cidAbierto = cid; MSG = null; vistoHasta = 0; RESP = null; BUS = '';
-    if (paraMsgs) paraMsgs(); paraMsgs = api.watchMsgs(cid, v => { MSG = v; dConv(cid); }, err => { const m = $('cmsgs'); if (m) m.innerHTML = `<div class="aviso err">${esc(err)}</div>`; });
+    cidAbierto = cid; MSG = null; vistoHasta = 0; RESP = null; BUS = ''; NMSG = 120; HAYMAS = false; NUEVOS = 0;
+    escuchar(cid);
     document.body.classList.add('enconv');
     cx.main.innerHTML = `<section class="conv lt-${pref('letra', 'n')}"><header class="ch"><a class="lk mo" href="#chat" aria-label="Regresar al chat">${ICO.atras}</a><div id="chh" class="chh"></div>
       <button class="lk mo" type="button" id="chmenu" aria-label="Opciones del chat">${ICO.mas}</button></header>
       <div class="cbus" id="cbus" hidden><input id="cbq" type="search" placeholder="Buscar en este chat" aria-label="Buscar en este chat" autocomplete="off"><span id="cbn"></span><button type="button" class="lk mo" id="cbx" aria-label="Cerrar búsqueda">✕</button></div>
       <div class="cfij" id="cfij" hidden></div>
       <div class="cmsgs" id="cmsgs"><div class="cargando"><span class="spin"></span>Cargando…</div></div>
+      <button type="button" class="cnuevos" id="cnuevos" hidden aria-label="Ir a los mensajes nuevos"><b>0</b> ↓</button>
       <div class="crep" id="crep" hidden></div>
       <form class="cin" id="cin"><button class="lk mo" type="button" id="cad" aria-label="Adjuntar">${ICO.clip}</button><button class="lk mo" type="button" id="cfo" aria-label="Tomar foto">${ICO.foto}</button>
         <textarea id="ctx" rows="1" placeholder="Escribe un mensaje" aria-label="Mensaje"></textarea><button class="btn pri cenv" id="cenv" aria-label="Enviar">${ICO.enviar}</button>
         <input type="file" id="cff" accept="image/*" capture="environment" hidden><input type="file" id="cfv" accept="video/*" capture="environment" hidden>
         <input type="file" id="cfg" accept="image/*,video/*" hidden><input type="file" id="cfa" hidden></form></section>`;
-    ponFondo();
+    ponFondo(); ajustaAlto();
     const ta = $('ctx');
     ta.oninput = () => { ta.style.height = 'auto'; ta.style.height = Math.min(140, ta.scrollHeight) + 'px'; };
     const conEnter = () => { const v = pref('enter'); return v ? v === '1' : !/Android|iPhone|iPad/i.test(navigator.userAgent); };
@@ -383,7 +395,10 @@ export function crearChat(cx) {
     const box = $('cmsgs');
     // fotos que ya se borraron (pasan 30 días): se cambia por un aviso
     box.addEventListener('error', e => { const im = e.target; if (!/^(IMG|VIDEO)$/.test(im.tagName)) return; const b = im.closest('.cfoto,.cvid'); if (b) b.outerHTML = '<div class="fvenc">📷 Foto vencida (se borran a los 30 días)</div>'; }, true);
+    box.addEventListener('scroll', () => { if (NUEVOS && box.scrollHeight - box.scrollTop - box.clientHeight < 120) { NUEVOS = 0; $('cnuevos').hidden = true; } }, { passive: true });
+    $('cnuevos').onclick = () => { box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' }); NUEVOS = 0; $('cnuevos').hidden = true; };
     box.onclick = e => {
+      if (e.target.closest('[data-mas]')) { NMSG += 120; box.dataset.arriba = '1'; e.target.closest('[data-mas]').textContent = 'Cargando…'; escuchar(cid); return; }
       const im = e.target.closest('[data-foto]'); if (im) { verFoto(im.dataset.foto); return; }
       const q = e.target.closest('[data-ir]'); if (q) { irA(q.dataset.ir); return; }
       const pu = e.target.closest('[data-pu]'); if (pu) { const pp = persona(pu.dataset.pu); menuPop(pu, [{ i: 'msg', t: 'Mandar mensaje a ' + pp.nombre.split(' ')[0], f: async () => { location.hash = 'chat=' + await api.abrirDM(pp.uid); } }, pp.foto && { i: 'media', t: 'Ver foto', f: () => verImagen(pp.foto) }].filter(Boolean)); return; }
@@ -397,6 +412,26 @@ export function crearChat(cx) {
     box.addEventListener('touchend', () => { if (!el) return; const m = el; m.style.transform = ''; m.classList.remove('arr'); if (dx > 55) { const x = (MSG || []).find(y => y.id === m.dataset.mid); if (x) responder(x); } el = null; });
     clearInterval(vConv.t); vConv.t = setInterval(() => { if (cidAbierto === cid) dConv(cid); else clearInterval(vConv.t); }, 30000);
     dConv(cid);
+  }
+  let NMSG = 120, HAYMAS = false, NUEVOS = 0, ULTID = '';
+  function escuchar(cid) {
+    if (paraMsgs) paraMsgs();
+    paraMsgs = api.watchMsgs(cid, (v, mas) => { MSG = v; HAYMAS = !!mas; dConv(cid); }, err => { const m = $('cmsgs'); if (m) m.innerHTML = `<div class="aviso err">${esc(err)}</div>`; }, NMSG);
+  }
+  // Pone los mensajes sin rehacer los que no cambiaron (así un video que se está viendo no se reinicia).
+  function acomodar(box, items) {
+    [...box.children].forEach(e => { if (!e.dataset.k) e.remove(); });
+    const old = new Map([...box.children].map(e => [e.dataset.k, e]));
+    let prev = null;
+    for (const [k, h] of items) {
+      let el = old.get(k);
+      if (el && el.dataset.h === h) old.delete(k);
+      else { const t = document.createElement('template'); t.innerHTML = h; const n = t.content.firstElementChild; n.dataset.k = k; n.dataset.h = h; if (el) { el.replaceWith(n); old.delete(k); } el = n; }
+      const want = prev ? prev.nextElementSibling : box.firstElementChild;
+      if (want !== el) box.insertBefore(el, want);
+      prev = el;
+    }
+    old.forEach(e => e.remove());
   }
   const visibles = c => { const oc = new Set(mio(c, 'oc') || []), hasta = ms(mio(c, 'borrado')); return (MSG || []).filter(m => !oc.has(m.id) && !(hasta && ms(m.t) && ms(m.t) <= hasta)); };
   const marca = (txt, q) => { const h = textoHTML(txt); if (!q) return h; const i = txt.toLowerCase().indexOf(q); if (i < 0) return h; return textoHTML(txt.slice(0, i)) + '<mark>' + esc(txt.slice(i, i + q.length)) + '</mark>' + textoHTML(txt.slice(i + q.length)); };
@@ -421,9 +456,11 @@ export function crearChat(cx) {
     if (BUS) L = L.filter(m => String(m.texto || (m.archivo && m.archivo.nombre) || '').toLowerCase().includes(BUS));
     if ($('cbn')) $('cbn').textContent = BUS ? `${L.length} de ${total}` : '';
     let dia = '', html = '', ant = '';
+    const items = [];
+    if (HAYMAS && !BUS) items.push(['mas', `<div class="cmas"><button type="button" class="btn sm" data-mas="1">Cargar mensajes anteriores</button></div>`]);
     for (const m of L) {
       const t = ms(m.t) || Date.now(), dd = diaLargo(t);
-      if (dd !== dia) { dia = dd; ant = ''; html += `<div class="cdia"><span>${esc(dd)}</span></div>`; }
+      if (dd !== dia) { dia = dd; ant = ''; items.push(['d:' + dd, `<div class="cdia"><span>${esc(dd)}</span></div>`]); }
       const propio = m.de === me.uid, grupo = c && c.tipo === 'grupo', nom = !propio && grupo && ant !== m.de;
       ant = m.de;
       let cuerpo = '';
@@ -437,13 +474,24 @@ export function crearChat(cx) {
         if (m.texto) cuerpo += `<div class="ctxt">${marca(m.texto, BUS)}<span class="bsp" style="width:@ESP@px"></span></div>`;
       }
       const solo = !m.borrado && !m.texto && (m.foto || m.video);
-      const tick = propio && !m.borrado ? (m.t && ms(m.t) <= leidoTodos ? '<i class="tk lei" title="Leído">✓✓</i>' : m.t ? '<i class="tk" title="Enviado">✓</i>' : '<i class="tk" title="Enviando">🕓</i>') : '';
+      const tick = propio && !m.borrado ? (m.pend || !m.t ? '<i class="tk" title="Enviando">🕓</i>' : ms(m.t) <= leidoTodos ? '<i class="tk lei" title="Leído">✓✓</i>' : '<i class="tk" title="Enviado">✓</i>') : '';
       const meta = `${favs.has(m.id) ? '⭐ ' : ''}${m.editado && !m.borrado ? 'Editado · ' : ''}${new Date(t).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' })}${tick}`;
       const esp = Math.round(meta.replace(/<[^>]+>/g, '').length * 6.4 + (tick ? 16 : 0) + 14);
       cuerpo = cuerpo.replace('@ESP@', esp);
-      html += `<div class="bm${propio ? ' yo' : ''}" data-mid="${esc(m.id)}">${nom ? `<button type="button" class="bn2" data-pu="${esc(m.de)}">${esc(m.deNombre || persona(m.de).nombre)}</button>` : ''}<div class="bb${solo ? ' med' : ''}">${cuerpo}<span class="bt2">${meta}</span></div><i class="rsw" aria-hidden="true">↩</i></div>`;
+      items.push(['m:' + m.id, `<div class="bm${propio ? ' yo' : ''}" data-mid="${esc(m.id)}">${nom ? `<button type="button" class="bn2" data-pu="${esc(m.de)}">${esc(m.deNombre || persona(m.de).nombre)}</button>` : ''}<div class="bb${solo ? ' med' : ''}">${cuerpo}<span class="bt2">${meta}</span></div><i class="rsw" aria-hidden="true">↩</i></div>`]);
     }
-    if (box.dataset.h !== html) { box.innerHTML = html || `<div class="vacio chv"><b>${BUS ? 'Ningún mensaje coincide.' : 'Escribe el primer mensaje.'}</b></div>`; box.dataset.h = html; if (abajo || !vistoHasta) box.scrollTop = box.scrollHeight; }
+    html = items.map(x => x[1]).join('');
+    if (box.dataset.h !== html) {
+      const alto0 = box.scrollHeight, arriba0 = box.scrollTop, ult = L.length ? L[L.length - 1] : null;
+      if (!items.length) box.innerHTML = `<div class="vacio chv"><b>${BUS ? 'Ningún mensaje coincide.' : 'Escribe el primer mensaje.'}</b></div>`;
+      else acomodar(box, items);
+      box.dataset.h = html;
+      if (box.dataset.arriba === '1') { box.dataset.arriba = ''; box.scrollTop = arriba0 + (box.scrollHeight - alto0); }   // cargó anteriores: se queda donde estaba
+      else if (abajo || !vistoHasta || (ult && ult.de === me.uid && ult.id !== ULTID)) { box.scrollTop = box.scrollHeight; NUEVOS = 0; }
+      else if (ult && ult.id !== ULTID && ULTID) NUEVOS++;
+      ULTID = ult ? ult.id : '';
+    }
+    const nb = $('cnuevos'); if (nb) { nb.hidden = !NUEVOS; nb.querySelector('b').textContent = NUEVOS; }
     if (c && noLeido(c) && !document.hidden) api.leerChat(cid);
     vistoHasta = MSG.length;
   }
@@ -528,6 +576,7 @@ export function crearChat(cx) {
       <div class="itop${big ? ' big' : ''}">${big ? `<img class="ihero" src="${esc(o.foto)}" alt="" id="iav">` : `<button type="button" class="iavb" id="iav" aria-label="${fotoG ? 'Ver foto en grande' : 'Foto'}">${avChat(c, 120)}</button>`}
         <div class="inm"><h2>${esc(nombreChat(c))}</h2>${sub ? `<p>${esc(sub)}</p>` : ''}</div>
         <div class="iacts">${act('ia1', 'msg', 'Mensaje')}${act('ia2', silenciado(c) ? 'bell' : 'mute', silenciado(c) ? 'Activar' : 'Silenciar')}${act('ia3', 'lupa', 'Buscar')}${act('ia4', 'media', 'Multimedia')}</div></div>
+      ${grupo ? '' : `<div class="isec icard"><div class="icr"><b>${esc(o.puesto || (o.jefe ? 'Encargado' : 'Colaborador'))}</b><small>Puesto</small></div>${enLinea(o) ? `<div class="icr"><b${enLinea(o) === 'en línea' ? ' class="onl"' : ''}>${esc(enLinea(o))}</b><small>Estado</small></div>` : ''}</div>`}
       <div class="isec"><button type="button" class="imed" id="imed"><span>Fotos, videos y archivos</span><b>${med.length || ''}<i aria-hidden="true">›</i></b></button>
         ${fotos.length ? `<div class="istrip">${fotos.map(m => `<button type="button" data-foto="${esc(m.foto.id)}"><img src="${esc(api.urlFoto(m.foto.id))}" alt="Foto" loading="lazy"></button>`).join('')}</div>` : ''}</div>
       <div class="isec">
