@@ -267,8 +267,8 @@ export async function borrarChat(cid) { await base(); delete chats()[cid]; guard
 export function watchMsgs(cid, cb) { return watch(() => { const c = chats()[cid]; return c ? Object.entries(c.msgs || {}).map(([id, m]) => ({ id, ...m })).sort((a, b) => a.t - b.t) : []; }, cb); }
 export async function enviarMsg(cid, m) {
   await base(); const c = chats()[cid]; const id = 'm' + uid(), t = Date.now();
-  c.msgs = c.msgs || {}; c.msgs[id] = { de: ME.uid, deNombre: ME.nombre, t, ...(m.texto ? { texto: m.texto } : {}), ...(m.foto ? { foto: m.foto } : {}), ...(m.lista ? { lista: m.lista } : {}), ...(m.video ? { video: m.video } : {}), ...(m.archivo ? { archivo: m.archivo } : {}), ...(m.resp ? { resp: m.resp } : {}) };
-  c.ult = { texto: m.foto ? '📷 Foto' : m.video ? '🎥 Video' : m.archivo ? '📎 ' + m.archivo.nombre : m.lista ? '📋 Lista ' + m.lista.titulo : m.texto, de: ME.uid, deNombre: ME.nombre, t }; c.leido = c.leido || {}; c.leido[ME.uid] = t; c.n = (c.n || 0) + 1; c.ln = c.ln || {}; c.ln[ME.uid] = c.n;
+  c.msgs = c.msgs || {}; c.msgs[id] = { de: ME.uid, deNombre: ME.nombre, t, ...(m.texto ? { texto: m.texto } : {}), ...(m.foto ? { foto: m.foto } : {}), ...(m.lista ? { lista: m.lista } : {}), ...(m.video ? { video: m.video } : {}), ...(m.archivo ? { archivo: m.archivo } : {}), ...(m.resp ? { resp: m.resp } : {}), ...(m.audio ? { audio: m.audio } : {}), ...(m.encuesta ? { encuesta: m.encuesta } : {}), ...(m.ubic ? { ubic: m.ubic } : {}), ...(m.contacto ? { contacto: m.contacto } : {}), ...(m.fwd ? { fwd: true } : {}), ...(m.menc ? { menc: m.menc } : {}) };
+  c.ult = { texto: m.audio ? '🎤 Nota de voz' : m.encuesta ? '📊 ' + m.encuesta.p : m.ubic ? '📍 Ubicación' : m.contacto ? '👤 ' + m.contacto.nombre : m.foto ? '📷 Foto' : m.video ? '🎥 Video' : m.archivo ? '📎 ' + m.archivo.nombre : m.lista ? '📋 Lista ' + m.lista.titulo : m.texto, de: ME.uid, deNombre: ME.nombre, t }; c.leido = c.leido || {}; c.leido[ME.uid] = t; c.n = (c.n || 0) + 1; c.ln = c.ln || {}; c.ln[ME.uid] = c.n;
   guardar(); return id;
 }
 export async function leerChat(cid) { await base(); const c = chats()[cid]; if (!c) return; c.leido = c.leido || {}; c.leido[ME.uid] = Date.now(); if (c.nl) delete c.nl[ME.uid]; c.ln = c.ln || {}; c.ln[ME.uid] = c.n || 0; guardar(); }
@@ -299,3 +299,16 @@ export async function pendientesLocales() { return 0; }
 export async function precargar() {}
 export async function quitarFotos() {}
 export async function listasDe(uid) { return (await todasListas()).filter(l => l.asignado === uid); }
+export function escribiendo() {}
+export async function reaccionar(cid, mid, emoji) { await base(); const m = chats()[cid].msgs[mid]; m.reac = m.reac || {}; if (emoji) m.reac[ME.uid] = emoji; else delete m.reac[ME.uid]; guardar(); }
+export async function votar(cid, mid, op) { await base(); const m = chats()[cid].msgs[mid]; m.votos = m.votos || {}; if (op && op.length) m.votos[ME.uid] = op; else delete m.votos[ME.uid]; guardar(); }
+export async function salirGrupo(cid) { await base(); const c = chats()[cid]; c.miembros = c.miembros.filter(u => u !== ME.uid); guardar(); }
+export async function mandarArchivo(cid, blob, x) {
+  const r = await subirFoto(blob), m = { texto: x.texto || '' }; if (x.resp) m.resp = x.resp;
+  if (x.tipo === 'foto') m.foto = { id: r.id, w: x.w || 0, h: x.h || 0, bytes: blob.size };
+  else if (x.tipo === 'video') m.video = { id: r.id, bytes: blob.size, ct: x.ct || '' };
+  else if (x.tipo === 'audio') m.audio = { id: r.id, bytes: blob.size, dur: x.dur || 0 };
+  else m.archivo = { id: r.id, nombre: x.nombre || 'archivo', bytes: blob.size, ct: x.ct || '' };
+  await enviarMsg(cid, m); return { ok: true };
+}
+export async function pendientesChat() { return []; }

@@ -532,7 +532,7 @@ export function watchMsgs(cid, cb, err, n = 120) {   // pend: todavía no llega 
   return onSnapshot(query(collection(db, 'chats', cid, 'msgs'), orderBy('t', 'desc'), limit(n)), { includeMetadataChanges: true },
     s => cb(s.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }), pend: d.metadata.hasPendingWrites })).reverse(), s.size >= n), e => err && err(errTxt(e)));
 }
-const resumenMsg = m => m.foto ? '📷 Foto' + (m.texto ? ': ' + m.texto : '') : m.video ? '🎥 Video' + (m.texto ? ': ' + m.texto : '') : m.archivo ? '📎 ' + m.archivo.nombre : m.lista ? '📋 Lista ' + m.lista.titulo : (m.texto || '');
+const resumenMsg = m => m.audio ? '🎤 Nota de voz' : m.encuesta ? '📊 ' + m.encuesta.p : m.ubic ? '📍 Ubicación' : m.contacto ? '👤 ' + m.contacto.nombre : m.foto ? '📷 Foto' + (m.texto ? ': ' + m.texto : '') : m.video ? '🎥 Video' + (m.texto ? ': ' + m.texto : '') : m.archivo ? '📎 ' + m.archivo.nombre : m.lista ? '📋 Lista ' + m.lista.titulo : (m.texto || '');
 export async function enviarMsg(cid, m) {
   const x = { de: ME.uid, deNombre: ME.nombre, t: serverTimestamp() };
   if (m.texto) x.texto = String(m.texto).slice(0, 4000);
@@ -541,6 +541,9 @@ export async function enviarMsg(cid, m) {
   if (m.video) x.video = m.video;
   if (m.archivo) x.archivo = m.archivo;
   if (m.resp) x.resp = m.resp;
+  for (const k of ['audio', 'encuesta', 'ubic', 'contacto']) if (m[k]) x[k] = m[k];
+  if (m.fwd) x.fwd = true;
+  if (m.menc && m.menc.length) x.menc = m.menc.slice(0, 30);
   const b = writeBatch(db), ref = doc(collection(db, 'chats', cid, 'msgs'));
   b.set(ref, x);
   b.update(doc(db, 'chats', cid), { ult: { texto: resumenMsg(m).slice(0, 120), de: ME.uid, deNombre: ME.nombre, t: serverTimestamp() }, ['leido.' + ME.uid]: serverTimestamp(), n: increment(1), ['ln.' + ME.uid]: (CHN[cid] || 0) + 1 });
@@ -598,6 +601,7 @@ let procesando = false;
 export async function procesarPendientes() {
   if (procesando || sinSenal() || !auth.currentUser) return; procesando = true;
   try {
+    await procesarChat();
     let L = (await cacheGet('cola:def')) || [];
     for (const x of [...L]) {
       try { const r = await subirFoto(x.blob, { dias: 30 });
@@ -610,7 +614,7 @@ export async function procesarPendientes() {
     for (const x of C) { if (Date.now() - x.t > 3 * 86400e3) continue; try { await llamar0(x.ruta, x.cuerpo); } catch (e) { colaS([...colaG(), x]); } }
   } finally { procesando = false; }
 }
-export async function pendientesLocales() { const L = (await cacheGet('cola:def')) || []; return L.length + colaG().length; }
+export async function pendientesLocales() { const L = (await cacheGet('cola:def')) || [], M = (await cacheGet('cola:chat')) || []; return L.length + M.length + colaG().length; }
 // Guarda en el celular los renglones de una lista para poder abrirla sin señal (una vez por lista).
 export async function precargar(id) {
   const k = 'tc:pre:' + id; try { if (localStorage.getItem(k)) return; } catch (e) {}
@@ -623,4 +627,49 @@ export async function quitarFotos(id) {
 // Listas de una persona (estadísticas)
 export async function listasDe(uid) {
   try { return docsDe(await getDocs(query(collection(db, 'listas'), where('asignado', '==', uid)))); } catch (e) { falla(e); }
+}
+
+// ---- Chat: escribiendo, reacciones, encuestas, salir de un grupo ----
+const ultEsc = {};
+export function escribiendo(cid) {   // como mucho una vez cada 4 s
+  const now = Date.now(); if (now - (ultEsc[cid] || 0) < 4000 || sinSenal()) return; ultEsc[cid] = now;
+  updateDoc(doc(db, 'chats', cid), { ['esc.' + ME.uid]: now }).catch(() => {});
+}
+export async function reaccionar(cid, mid, emoji) {
+  try { await rapido(updateDoc(doc(db, 'chats', cid, 'msgs', mid), { ['reac.' + ME.uid]: emoji || deleteField() })); } catch (e) { falla(e); }
+}
+export async function votar(cid, mid, opciones) {   // opciones: índices elegidos ([] quita el voto)
+  try { await rapido(updateDoc(doc(db, 'chats', cid, 'msgs', mid), { ['votos.' + ME.uid]: opciones && opciones.length ? opciones : deleteField() })); } catch (e) { falla(e); }
+}
+export async function salirGrupo(cid) {
+  try { await updateDoc(doc(db, 'chats', cid), { miembros: arrayRemove(ME.uid) }); } catch (e) { falla(e); }
+}
+// Fotos, videos, archivos y notas de voz del chat. Sin señal se guardan en el celular y se mandan al volver.
+// x = {tipo: 'foto'|'video'|'archivo'|'audio', nombre, ct, w, h, dur, texto, resp}
+function msgCon(x, r, bytes) {
+  const m = { texto: x.texto || '' }; if (x.resp) m.resp = x.resp;
+  if (x.tipo === 'foto') m.foto = { id: r.id, w: x.w || 0, h: x.h || 0, bytes };
+  else if (x.tipo === 'video') m.video = { id: r.id, bytes, ct: x.ct || '' };
+  else if (x.tipo === 'audio') m.audio = { id: r.id, bytes, ct: x.ct || '', dur: x.dur || 0 };
+  else m.archivo = { id: r.id, nombre: x.nombre || 'archivo', bytes, ct: x.ct || '' };
+  return m;
+}
+const nombreDe = x => x.tipo === 'foto' ? null : { nombre: x.nombre || (x.tipo === 'audio' ? 'nota-de-voz.webm' : x.tipo === 'video' ? 'video.mp4' : 'archivo') };
+export async function mandarArchivo(cid, blob, x) {
+  if (!sinSenal()) {
+    try { const r = await subirFoto(blob, nombreDe(x)); await enviarMsg(cid, msgCon(x, r, blob.size)); return { ok: true }; }
+    catch (e) { if (!/internet|conexi|fetch|network|subir/i.test(String(e && e.message))) throw e; }
+  }
+  const L = (await cacheGet('cola:chat')) || [];
+  L.push({ cid, blob, x, k: Date.now() + '-' + Math.random().toString(36).slice(2, 6) });
+  await cachePut('cola:chat', L);
+  return { enCola: true };
+}
+export async function pendientesChat(cid) { return ((await cacheGet('cola:chat')) || []).filter(y => !cid || y.cid === cid).map(y => ({ k: y.k, tipo: y.x.tipo, nombre: y.x.nombre || '', texto: y.x.texto || '' })); }
+async function procesarChat() {
+  let L = (await cacheGet('cola:chat')) || [];
+  for (const y of [...L]) {
+    try { const r = await subirFoto(y.blob, nombreDe(y.x)); await enviarMsg(y.cid, msgCon(y.x, r, y.blob.size));
+      L = L.filter(z => z.k !== y.k); await cachePut('cola:chat', L); } catch (e) { break; }
+  }
 }
