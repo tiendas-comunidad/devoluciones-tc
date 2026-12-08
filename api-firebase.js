@@ -528,9 +528,9 @@ export async function editarGrupo(cid, { nombre, miembros }) {
   try { await updateDoc(doc(db, 'chats', cid), { nombre: nombre.trim(), miembros: [...new Set([ME.uid, ...miembros])] }); } catch (e) { falla(e); }
 }
 export async function borrarChat(cid) { try { await deleteDoc(doc(db, 'chats', cid)); } catch (e) { falla(e); } }
-export function watchMsgs(cid, cb, err) {
-  return onSnapshot(query(collection(db, 'chats', cid, 'msgs'), orderBy('t', 'desc'), limit(120)),
-    s => cb(s.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) })).reverse()), e => err && err(errTxt(e)));
+export function watchMsgs(cid, cb, err, n = 120) {   // pend: todavía no llega al servidor (sin señal)
+  return onSnapshot(query(collection(db, 'chats', cid, 'msgs'), orderBy('t', 'desc'), limit(n)), { includeMetadataChanges: true },
+    s => cb(s.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }), pend: d.metadata.hasPendingWrites })).reverse(), s.size >= n), e => err && err(errTxt(e)));
 }
 const resumenMsg = m => m.foto ? '📷 Foto' + (m.texto ? ': ' + m.texto : '') : m.video ? '🎥 Video' + (m.texto ? ': ' + m.texto : '') : m.archivo ? '📎 ' + m.archivo.nombre : m.lista ? '📋 Lista ' + m.lista.titulo : (m.texto || '');
 export async function enviarMsg(cid, m) {
