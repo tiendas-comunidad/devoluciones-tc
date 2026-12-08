@@ -47,4 +47,15 @@ for p in ['USE_FULL_SCREEN_INTENT']:
     if linea not in s:
         s = s.replace('</manifest>', f'    {linea}\n</manifest>')
 man.write_text(s)
+# el servicio de llamadas usa Firebase Messaging directamente
+bg = pathlib.Path('android/app/build.gradle')
+g = bg.read_text()
+if 'tc-firebase-messaging' not in g:
+    g += '''
+// tc-firebase-messaging
+dependencies {
+    implementation "com.google.firebase:firebase-messaging:${rootProject.ext.has('firebaseMessagingVersion') ? rootProject.ext.firebaseMessagingVersion : '24.1.0'}"
+}
+'''
+    bg.write_text(g)
 print('parche listo')
