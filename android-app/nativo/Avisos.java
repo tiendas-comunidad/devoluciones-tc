@@ -116,7 +116,13 @@ public class Avisos {
         for (int k = 0; k < h.length(); k++) {
             JSONObject m = h.optJSONObject(k); if (m == null) continue;
             String q = m.optString("q", "");
-            Person per = q.isEmpty() ? null : new Person.Builder().setName(q).setKey(q).build();
+            Person per = null;
+            if (!q.isEmpty()) {
+                Person.Builder pb = new Person.Builder().setName(q).setKey(q);
+                android.graphics.Bitmap f = Fotos.de(c, grupo ? q : nombreChat);
+                if (f != null) pb.setIcon(androidx.core.graphics.drawable.IconCompat.createWithBitmap(f));
+                per = pb.build();
+            }
             st.addMessage(new NotificationCompat.MessagingStyle.Message(m.optString("t", ""), m.optLong("ts", 0), per));
         }
         int id = idChat(cid);
@@ -135,6 +141,7 @@ public class Avisos {
             .setStyle(st).setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setContentTitle(nombreChat).setContentText(texto)
             .setNumber(nuevos).setGroup(GRUPO_CHATS)
+            .setLargeIcon(grupo ? null : Fotos.de(c, nombreChat))
             .setAutoCancel(true).setPriority(NotificationCompat.PRIORITY_HIGH)
             .setOnlyAlertOnce(propio)
             .setContentIntent(abrir(c, url, id + 2))

@@ -446,7 +446,7 @@ export function crearChat(cx) {
     let tx = 0, ty = 0, el = null, dx = 0;
     let lpm = 0;
     box.addEventListener('touchstart', e => { el = e.target.closest('.bm'); tx = e.touches[0].clientX; ty = e.touches[0].clientY; dx = 0;
-      clearTimeout(lpm); const b0 = el; if (b0 && b0.dataset.mid && !SEL) lpm = setTimeout(() => { if (dx < 8) { try { navigator.vibrate && navigator.vibrate(25); } catch (z) {} SEL = new Set(); togSel(cid, b0.dataset.mid); box.dataset.lp = '1'; } }, 520); }, { passive: true });
+      clearTimeout(lpm); const b0 = el; if (b0 && b0.dataset.mid && !SEL) lpm = setTimeout(() => { if (dx < 8) { try { navigator.vibrate && navigator.vibrate(25); } catch (z) {} SEL = new Set(); togSel(cid, b0.dataset.mid); barraReac(cid, b0.dataset.mid); box.dataset.lp = '1'; } }, 480); }, { passive: true });
     box.addEventListener('touchmove', () => clearTimeout(lpm), { passive: true });
     box.addEventListener('click', e => { if (box.dataset.lp === '1') { box.dataset.lp = ''; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
     box.addEventListener('touchmove', e => { if (!el) return; const x = e.touches[0].clientX - tx, y = e.touches[0].clientY - ty; if (Math.abs(y) > 30 && dx < 10) { el = null; return; } dx = Math.max(0, Math.min(80, x)); el.style.transform = `translateX(${dx}px)`; el.classList.toggle('arr', dx > 55); }, { passive: true });
@@ -583,7 +583,7 @@ export function crearChat(cx) {
     $('edf').onsubmit = async e => { e.preventDefault(); const t = $('edt').value.trim(); if (!t) { $('ede').textContent = 'El mensaje no puede quedar vacío.'; return; }
       try { await api.editarMsg(cid, m.id, t); d.close(); } catch (err) { $('ede').textContent = err.message; } };
   }
-  function alSalirConv() { pararGrabacion(true); SEL = null; cerrarInfo(true); cerrarPop(); if (paraMsgs) { paraMsgs(); paraMsgs = null; } cidAbierto = ''; RESP = null; document.body.classList.remove('enconv'); teclado(false); }
+  function alSalirConv() { pararGrabacion(true); SEL = null; quitarBarra(); cerrarInfo(true); cerrarPop(); if (paraMsgs) { paraMsgs(); paraMsgs = null; } cidAbierto = ''; RESP = null; document.body.classList.remove('enconv'); teclado(false); }
   // En Android, el teclado se dibuja ENCIMA del chat y el chat se recorta al mismo tiempo (env(keyboard-inset-height)).
   // Antes la app se encogía primero y por un instante se veía blanco el hueco donde luego aparecía el teclado.
   function teclado(encima) {
@@ -996,11 +996,41 @@ export function crearChat(cx) {
     if (!SEL) SEL = new Set();
     if (SEL.has(mid)) SEL.delete(mid); else SEL.add(mid);
     if (!SEL.size) SEL = null;
+    if (!SEL || SEL.size !== 1) quitarBarra();
     pintaSel(cid); $('cmsgs').dataset.h = ''; dConv(cid);
+  }
+  // Mantener presionado un mensaje (como WhatsApp): se selecciona y sale arriba la barra para reaccionar
+  function quitarBarra() { const b = document.getElementById('rbar'); if (b) { b.classList.remove('on'); setTimeout(() => b.remove(), 140); } }
+  function barraReac(cid, mid) {
+    quitarBarra();
+    const box = $('cmsgs'), bm = box && box.querySelector(`.bm[data-mid="${CSS.escape(mid)}"]`), bb = bm && bm.querySelector('.bb');
+    const m = (MSG || []).find(x => x.id === mid); if (!bb || !m || m.borrado) return;
+    const mia = (m.reac || {})[yo().uid];
+    const bar = document.createElement('div'); bar.className = 'reacbar'; bar.id = 'rbar'; bar.setAttribute('role', 'toolbar'); bar.setAttribute('aria-label', 'Reaccionar');
+    const pinta = todos => {
+      bar.classList.toggle('todos', !!todos);
+      bar.innerHTML = todos ? `<div class="rgr">${EMOJIS.map(e => `<button type="button" data-re="${e}" aria-label="Reaccionar ${e}">${e}</button>`).join('')}</div>`
+        : REACS.slice(0, 7).map(e => `<button type="button" data-re="${e}" class="${mia === e ? 'on' : ''}" aria-label="Reaccionar ${e}">${e}</button>`).join('') + '<button type="button" class="rmas" data-re="+" aria-label="Más emojis">+</button>';
+      const r = bb.getBoundingClientRect(), top0 = (document.querySelector('.conv .ch') || box).getBoundingClientRect().bottom, w = bar.offsetWidth, h = bar.offsetHeight;
+      let top = r.top - h - 10; if (top < top0 + 8) top = Math.min(r.bottom + 10, innerHeight - h - 80);
+      let left = bm.classList.contains('yo') ? r.right - w : r.left; left = Math.max(8, Math.min(left, innerWidth - w - 8));
+      bar.style.top = Math.max(top0 + 8, top) + 'px'; bar.style.left = left + 'px';
+    };
+    document.body.appendChild(bar); pinta(false);
+    requestAnimationFrame(() => bar.classList.add('on'));
+    bar.onclick = e => {
+      const b = e.target.closest('[data-re]'); if (!b) return; const v = b.dataset.re;
+      if (v === '+') { pinta(true); return; }
+      api.reaccionar(cid, mid, mia === v ? null : v).catch(err => toast(err.message));
+      try { navigator.vibrate && navigator.vibrate(15); } catch (z) {}
+      SEL = null; quitarBarra(); pintaSel(cid); $('cmsgs').dataset.h = ''; dConv(cid);
+    };
+    const fuera = () => { quitarBarra(); box.removeEventListener('scroll', fuera); };
+    box.addEventListener('scroll', fuera, { passive: true });
   }
   function pintaSel(cid) {
     let b = $('cselb');
-    if (!SEL) { if (b) b.remove(); return; }
+    if (!SEL) { if (b) b.remove(); quitarBarra(); return; }
     const hd = document.querySelector('.conv .ch');
     if (!b) { b = document.createElement('div'); b.className = 'cselb'; b.id = 'cselb'; b.setAttribute('role', 'toolbar'); b.setAttribute('aria-label', 'Mensajes seleccionados'); hd.after(b); }
     b.style.height = hd.offsetHeight + 'px';

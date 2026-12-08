@@ -30,7 +30,7 @@ import shutil
 shutil.copy('google-services.json', 'android/app/google-services.json')
 java = A / 'java' / 'mx' / 'tiendascomunidad' / 'app'
 java.mkdir(parents=True, exist_ok=True)
-for f in ['LlamadaService', 'Avisos', 'Fs', 'AccionReceiver', 'TcPlugin', 'MainActivity']:
+for f in ['LlamadaService', 'Avisos', 'Fs', 'Fotos', 'AccionReceiver', 'TcPlugin', 'MainActivity']:
     shutil.copy(f'nativo/{f}.java', java / f'{f}.java')
 dr = A / 'res' / 'drawable'; dr.mkdir(parents=True, exist_ok=True)
 shutil.copy('nativo/tc_aviso.xml', dr / 'tc_aviso.xml')
@@ -57,7 +57,7 @@ filtros = '''            <intent-filter>
                 <data android:mimeType="application/*" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
-            <intent-filter>
+            <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
