@@ -58,6 +58,10 @@ button:focus-visible,input:focus-visible{outline:3px solid #f5b400;outline-offse
   .rec input{flex:1 1 auto}
 }
 
+/* dentro de la app: sin logo grande (ya está la barra de "Mis listas"); título y totales en un solo renglón */
+body.app .sheet .bw{display:none}
+@media(max-width:899px){body.app .sh{grid-template-columns:1fr auto;grid-template-areas:"tt to" "bc bc";gap:4px 12px}body.app .ttl{display:block;text-align:left}}
+@media(max-width:599px){body.app .sh{grid-template-areas:"h1 to" "mt to" "bc bc";gap:2px 12px;align-items:center}body.app .ttl{display:contents}body.app .ttl h1{font-size:24px;margin:0}body.app .sheet{padding-top:10px;padding-bottom:10px}}
 /* ---- barra fija: avance, contadores y búsqueda ---- */
 .ctl{position:sticky;top:0;z-index:10;background:var(--card);border-bottom:1px solid var(--bd);padding:9px 10px 10px}
 .ctl>div{max-width:1400px;margin:0 auto}
