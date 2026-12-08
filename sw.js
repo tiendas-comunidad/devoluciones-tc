@@ -1,10 +1,11 @@
 // Guarda la página en el teléfono para que abra sin señal. Las marcas las guarda Firestore por su cuenta.
-const V = 'tc-v45';
+const V = 'tc-v46';
 const APP = ['./', './index.html', './lista.html', './app.js', './lista.js', './api.js', './api-firebase.js', './api-demo.js',
   './comun.js', './config.js', './avisos.js', './app.css', './modo.js', './i18n.js', './escaner.js', './chat.js', './generacion.js', './plantilla_lista.html', './fuentes.css', './letras.css', './logo.svg', './icono.svg', './badge.svg', './manifest.webmanifest'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(V).then(c => c.addAll(APP)).then(() => self.skipWaiting()));
+  // Cada archivo por separado: si uno falta, los demás sí se guardan (antes fallaba todo).
+  e.waitUntil(caches.open(V).then(c => Promise.allSettled(APP.map(u => c.add(new Request(u, { cache: 'no-cache' }))))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim()));
