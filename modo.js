@@ -91,3 +91,22 @@
     // el doble toque ya no acerca por touch-action:manipulation (y así no se pierden toques rápidos en + y −)
   } catch (e) {}
 })();
+
+// Guardar un archivo (Excel, lista, foto). En el navegador se descarga normal; dentro de la app de Android
+// (donde las descargas del navegador no funcionan) se guarda y se abre el menú para mandarlo o guardarlo.
+window.tcNativa = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+window.tcGuardar = async function (blob, nombre) {
+  const P = window.Capacitor && window.Capacitor.Plugins;
+  if (window.tcNativa && P && P.Filesystem && P.Share) {
+    try {
+      const b64 = await new Promise((ok, mal) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = mal; r.readAsDataURL(blob); });
+      const limpio = String(nombre || 'archivo').replace(/[\\/:*?"<>|]+/g, '-');
+      const w = await P.Filesystem.writeFile({ path: limpio, data: b64, directory: 'CACHE' });
+      await P.Share.share({ title: limpio, files: [w.uri], dialogTitle: 'Guardar o mandar' });
+      return true;
+    } catch (e) { if (!/cancel/i.test(String(e && e.message))) console.warn('tcGuardar', e); return false; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 30000);
+  return true;
+};

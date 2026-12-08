@@ -919,9 +919,8 @@ export function crearChat(cx) {
       if (k === 'fwd' && m) { reenviar([m]); return; }
       if (k === 'dl' && x) {
         b.classList.add('sub');
-        try { const bl = await (await fetch(x.src)).blob(), a = document.createElement('a'); a.href = URL.createObjectURL(bl);
-          a.download = (x.tipo === 'video' ? 'video-' : 'foto-') + String(x.fid || x.k).slice(0, 8) + (x.tipo === 'video' ? '.mp4' : '.jpg'); document.body.appendChild(a); a.click();
-          setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 30000); toast('Descargada en tu celular.'); }
+        try { const bl = await (await fetch(x.src)).blob(), nom = (x.tipo === 'video' ? 'video-' : 'foto-') + String(x.fid || x.k).slice(0, 8) + (x.tipo === 'video' ? '.mp4' : '.jpg');
+          await window.tcGuardar(bl, nom); if (!window.tcNativa) toast('Descargada en tu celular.'); }
         catch (z) { window.open(x.src, '_blank'); }
         b.classList.remove('sub');
       }

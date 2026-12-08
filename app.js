@@ -1105,7 +1105,9 @@ async function excel() {
     h1['!cols'] = [{ wch: 24 }, ...Array(8).fill({ wch: 14 })]; h2['!cols'] = [{ wch: 28 }, { wch: 22 }, { wch: 20 }, { wch: 20 }, { wch: 20 }, ...Array(9).fill({ wch: 12 })];
     XLSX.utils.book_append_sheet(wb, h1, T0('Por colaborador')); XLSX.utils.book_append_sheet(wb, h2, T0('Listas'));
     const d = new Date(), p2 = n => String(n).padStart(2, '0'), nom = (PERS.find(x => x[0] === REP.per) || [, ''])[1];
-    XLSX.writeFile(wb, `Reporte ${({ dev: 'Devolución', bou: 'Recolección Boutique', ped: 'Recolección Pedidos' }[REP.tipo] || 'devoluciones')} ${nom} ${p2(d.getDate())}-${p2(d.getMonth() + 1)}-${d.getFullYear()}.xlsx`);
+    const nArch = `Reporte ${({ dev: 'Devolución', bou: 'Recolección Boutique', ped: 'Recolección Pedidos' }[REP.tipo] || 'devoluciones')} ${nom} ${p2(d.getDate())}-${p2(d.getMonth() + 1)}-${d.getFullYear()}.xlsx`;
+    if (window.tcNativa && window.tcGuardar) window.tcGuardar(new Blob([XLSX.write(wb, { bookType: 'xlsx', type: 'array' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), nArch);
+    else XLSX.writeFile(wb, nArch);
   } catch (e) { toast(e.message); }
   b.disabled = false; b.innerHTML = t0;
 }

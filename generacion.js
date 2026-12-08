@@ -334,6 +334,7 @@ export function crearGeneracion(cx) {
       cv: OUT.map(curvaPara), cvf: CURV_F, im: im || {}, d: new Date().toISOString() };
   }
   async function descargar(nombre, blob) {
+    if (window.tcGuardar) return window.tcGuardar(blob, nombre);
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre; document.body.appendChild(a); a.click();
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 60000);
   }

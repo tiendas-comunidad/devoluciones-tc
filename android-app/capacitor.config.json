@@ -1,0 +1,14 @@
+{
+  "appId": "mx.tiendascomunidad.app",
+  "appName": "Tiendas Comunidad",
+  "webDir": "www",
+  "server": {
+    "url": "https://tiendas-comunidad.github.io/devoluciones-tc/",
+    "androidScheme": "https",
+    "errorPath": "sin-conexion.html"
+  },
+  "android": {
+    "backgroundColor": "#011B51",
+    "allowMixedContent": false
+  }
+}
