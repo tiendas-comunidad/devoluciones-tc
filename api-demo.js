@@ -287,3 +287,15 @@ export async function subirFoto(blob) {
 }
 export function latido() {}
 export async function espacioFotos() { return { bytes: 0, n: 0 }; }
+// ---- Lo guardado sin señal (en el modo de prueba todo es local) ----
+export async function reportarDefecto(lid, i, blob, info) {
+  const r = await subirFoto(blob);
+  await extraMarca(lid, i, 'def', { id: r.id, t: Date.now(), pn: info.pn || '', nota: info.nota || '' });
+  await avisoJefes({ tipo: 'def', lid, i, foto: r.id, titulo: info.titulo, cuerpo: info.cuerpo });
+  return { ok: true };
+}
+export async function procesarPendientes() {}
+export async function pendientesLocales() { return 0; }
+export async function precargar() {}
+export async function quitarFotos() {}
+export async function listasDe(uid) { return (await todasListas()).filter(l => l.asignado === uid); }
