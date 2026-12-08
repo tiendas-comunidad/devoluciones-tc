@@ -194,7 +194,7 @@ function top() {
   nChatAnt = nC;
   const act = h => r === h || (h === 'finalizadas' && r === 'terminadas') || (h === 'tablero' && r === 'archivadas') || (h === 'perfil' && r === 'clave') || (h === 'personas' && ['agregar', 'persona', 'est'].includes(r));
   const its = ME.jefe
-    ? [['tablero', 'Gestión', 'Gestión', 'gestion', nS ? `<span class="dot am" title="Listas sin avance">${nS}</span>` : 0], ['finalizadas', 'Finalizadas', 'Finalizadas', 'fin', nT], ['recibir', 'Generación', 'Generación', 'asignar'], ['personas', 'Equipo', 'Colaboradores', 'equipo'], ['chat', 'Chat', 'Chat', 'chat', nC], ['reportes', 'Reportes', 'Reportes', 'reportes'], ['buscar', 'Buscar', 'Buscar ID', 'buscar']]
+    ? [['tablero', 'Gestión', 'Gestión', 'gestion', nS ? `<span class="dot am" title="Listas sin avance">${nS}</span>` : 0], ['finalizadas', 'Finalizadas', 'Finalizadas', 'fin', nT], ['recibir', 'Generar', 'Generación', 'asignar'], ['personas', 'Equipo', 'Colaboradores', 'equipo'], ['chat', 'Chat', 'Chat', 'chat', nC], ['reportes', 'Reportes', 'Reportes', 'reportes'], ['buscar', 'Buscar', 'Buscar ID', 'buscar']]
     : [['tablero', 'Mis listas', 'Mis listas', 'listas', nN], ['finalizadas', 'Finalizadas', 'Finalizadas', 'fin'], ['chat', 'Chat', 'Chat', 'chat', nC], ['perfil', 'Mi perfil', 'Mi perfil', 'perfil']];
   const modoBtn = id => `<button class="lk mo" type="button" id="${id}" title="${oscuro() ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}" aria-label="${oscuro() ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}">${oscuro() ? SOL : LUNA}</button>`;
   const html = `<div class="tr"><a class="brand" href="#" aria-label="Inicio"><img src="logo.svg" alt=""><span class="bn"><span>TIENDAS</span><span>COMUNIDAD</span></span></a>` +
@@ -681,7 +681,7 @@ function vPersonas() {
   main.innerHTML = `<section class="wrap narrow"><div id="perr"></div>
     <div class="thead"><div><h1>Equipo</h1></div>
     <div class="acc"><a class="btn pri" href="#agregar">+ Agregar</a></div></div>
-    <div class="srch" style="margin:0 0 14px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="pq" type="search" placeholder="Buscar por nombre, nómina o puesto" aria-label="Buscar colaborador" autocomplete="off"></div>
+    <div class="srch" style="margin:0 0 14px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="pq" type="search" placeholder="Buscar persona" aria-label="Buscar colaborador" autocomplete="off"></div>
     <div id="pl"></div></section>`;
   $('pq').oninput = dPersonas;
 }
@@ -999,7 +999,7 @@ async function leerHash() {
 let INDEXADO = false;
 function vBuscar() {
   main.innerHTML = `<section class="wrap narrow"><h1>Buscar ID</h1><p class="sub">En todas las listas: activas, finalizadas y archivadas.</p>
-    <form class="bus" id="bf"><div class="srch" style="margin:0;flex:1">${ic('buscar', 18)}<input id="bi" type="search" inputmode="numeric" placeholder="ID de la pieza" aria-label="ID a buscar" autocomplete="off"></div>
+    <form class="bus" id="bf"><div class="srch" style="margin:0;flex:1">${ic('buscar', 18)}<input id="bi" type="search" inputmode="numeric" placeholder="ID de pieza" aria-label="ID a buscar" autocomplete="off"></div>
     <button class="btn pri" type="submit">Buscar</button><button class="btn" type="button" id="besc" aria-label="Escanear código de barras">${ICONO_ESCANER}</button></form>
     <div id="bprep" class="nota"></div><div id="br" class="grid1"></div></section>`;
   const buscar = async q => {

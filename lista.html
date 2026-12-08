@@ -135,7 +135,8 @@ main{max-width:1400px;margin:0 auto;padding:6px 10px 30px}
 .bt button[aria-pressed=true]{background:var(--c);border-color:var(--c);color:#fff}
 .bt button[aria-pressed=true] .ic{color:inherit}
 .bt button[data-k=B][aria-pressed=true]{color:#2a2200}
-@media(max-width:345px){.bt{gap:5px;padding:0 7px 8px}.bt button{font-size:14.5px;gap:3px}.bt button .ic{width:15px;height:15px}}
+/* en celulares angostos el ícono va arriba del texto para que "No ubicado" y "No encontrado" quepan completos */
+@media(max-width:420px){.bt{gap:6px;padding:0 8px 9px}.bt button{flex-direction:column;gap:3px;min-height:56px;font-size:13.5px;padding:6px 2px;white-space:normal;text-align:center;line-height:1.1}.bt button .ic{width:20px;height:20px}}
 .cd.nf{background:var(--warn)}
 .cd.sU{border-color:var(--S)}.cd.sS{border-color:var(--S)}.cd.sN{border-color:var(--N)}.cd.sB{border-color:var(--B)}.cd.sP{border-color:var(--P)}.cd.sM{border-color:var(--M)}
 .cd.sU .cm,.cd.sU .bt,.cd.sS .cm,.cd.sS .bt{background:var(--St)}.cd.sN .cm,.cd.sN .bt{background:var(--Nt)}.cd.sB .cm,.cd.sB .bt{background:var(--Bt)}.cd.sP .cm{background:var(--Pt)}.cd.sM .cm{background:var(--Mt)}
@@ -186,6 +187,9 @@ td.bx button[data-k=B][aria-pressed=true]{color:#2a2200}
 .dprog{display:flex;height:5px;margin:0 -10px;background:var(--bd2)}
 .dprog i{display:block;height:100%}
 @media(max-width:345px){.dhr{gap:5px}.nv{width:38px}#pos{min-width:46px;font-size:17px}.ghost{padding:7px 9px 7px 4px}.dpend{font-size:11px}.dpend b{font-size:20px}}
+/* con el botón de escanear en el encabezado: 4 columnas que caben en celulares chicos */
+.dhr:has(.escfab){grid-template-columns:auto 1fr auto auto}.dhr:has(.escfab) .dnav{justify-self:center}
+@media(max-width:420px){.dhr{gap:6px}.nv{width:36px}#pos{min-width:48px;font-size:17px}.ghost{padding:7px 9px 7px 4px}.dpend{font-size:10.5px}.dpend b{font-size:19px}}
 .dm{max-width:640px;margin:0 auto;padding:10px 10px 0}
 #blocks>*{margin:0 0 10px}
 
