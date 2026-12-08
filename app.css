@@ -746,3 +746,17 @@ button.bn2{border:0;background:none;padding:0;cursor:pointer;font:inherit;font-s
 .dvr small{width:56px;color:var(--mu);font-size:13px;text-align:right}
 .rqh b{flex:none}
 #ftip,#mtt{margin-top:10px}#ftip .mtn,#mtt .mtn{background:var(--hd)}#ftip [aria-selected="true"] .mtn,#mtt [aria-selected="true"] .mtn{background:var(--blk);color:#fff}
+
+/* ---- chat: la conversación cabe arriba del teclado (la barra con el nombre no se esconde) ---- */
+.conv{position:relative}
+@media(max-width:899px){body.enconv .conv{position:fixed;left:0;right:0;top:0;height:100dvh;z-index:5}}
+.cmas{display:flex;justify-content:center;padding:6px 0 10px}
+.cnuevos{position:absolute;right:14px;bottom:86px;z-index:6;display:flex;align-items:center;justify-content:center;gap:4px;min-width:48px;height:40px;padding:0 12px;border:0;border-radius:20px;background:var(--blk);color:#fff;font:700 14px var(--txt);box-shadow:0 4px 14px rgba(0,0,0,.25);cursor:pointer}
+.cnuevos[hidden]{display:none}
+/* ficha del contacto: tarjeta de datos como Telegram */
+.icard{padding:4px 0}
+.icard .icr{padding:10px 18px}
+.icard .icr+.icr{border-top:1px solid var(--bd2)}
+.icard .icr b{display:block;font-size:16px;font-weight:600;color:var(--tx)}
+.icard .icr b.onl{color:var(--S)}
+.icard .icr small{display:block;font-size:13px;color:var(--mu);margin-top:2px}
