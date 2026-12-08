@@ -133,6 +133,27 @@ export async function mapaCurvas(J) {
   return M;
 }
 
+// ---------- Lista para descargar (HTML que funciona solo, sin la app) ----------
+// Se arma con la MISMA plantilla de la app (lista.html): así un arreglo en la lista sirve para las dos.
+// Fuera de la app las marcas se guardan en el navegador de quien la abre.
+export async function listaSuelta(D) {
+  let t = await (await fetch('lista.html', { cache: 'no-cache' })).text();
+  const quita = re => { t = t.replace(re, ''); };
+  quita(/<link rel="manifest"[^>]*>\n?/); quita(/<link rel="icon"[^>]*>\n?/); quita(/<link rel="apple-touch-icon"[^>]*>\n?/); quita(/<meta name="apple-mobile-web-app-capable"[^>]*>\n?/);
+  quita(/<script src="modo\.js"><\/script>\n?/); quita(/<script src="i18n\.js"><\/script>\n?/); quita(/<link rel="stylesheet" href="letras\.css">\n?/);
+  quita(/<script type="module" src="lista\.js"><\/script>\n?/);
+  t = t.replace('<body class="app">', '<body>').replace('</head>', '<style>.carga,.aviso,.abar,.sync{display:none!important}</style>\n</head>');
+  const datos = JSON.stringify(D).replace(/</g, '\\u003c');
+  t = t.replace('<script type="application/json" id="d">{}</script>', () => '<script type="application/json" id="d">' + datos + '</script>');
+  const run = `<script>(()=>{const D=JSON.parse(document.getElementById('d').textContent),R=D.r||[],qi=(D.c||[]).findIndex(c=>String(c).trim().toLowerCase()==='piezas'),qty=i=>qi>=0?(parseFloat(R[i][qi])||0):1;
+const K='lista:'+(D.key||D.t||'')+':'+R.length+':'+(R[0]?R[0][0]:''),K2=K+':v2';let S={};
+try{const r=localStorage.getItem(K2);if(r)S=JSON.parse(r)||{};else{const o=JSON.parse(localStorage.getItem(K)||'{}');for(const i in o)if(typeof o[i]==='string')S[i]={[o[i]]:qty(+i)}}}catch(e){S={}}
+window.__runLista({S,save:x=>{try{localStorage.setItem(K2,JSON.stringify(x))}catch(e){}}});})();<\/script>`;
+  if (!t.includes('</body>')) throw new Error('La plantilla de la lista no se pudo leer.');
+  t = t.replace('</body>', () => run + '\n</body>');
+  return t;
+}
+
 // ---------- Fotos en la nube ----------
 // Los paquetes .dat (formato PSF1 del portal: "PSF1" + largo del encabezado + encabezado JSON + fotos JPEG seguidas)
 // se leen aquí y cada foto se sube una sola vez a la nube de la app; desde ahí las usan todos los administradores.
@@ -342,9 +363,8 @@ export function crearGeneracion(cx) {
     }
   }
   async function htmlLista() {
-    const tpl = await (await fetch('plantilla_lista.html', { cache: 'no-cache' })).text();
     const D = datos(await fotosPara(api, OUT));
-    await descargar('devolucion_' + base() + '.html', new Blob([tpl.replace('__DATA__', () => JSON.stringify(D).replace(/</g, '\\u003c'))], { type: 'text/html' }));
+    await descargar('devolucion_' + base() + '.html', new Blob([await listaSuelta(D)], { type: 'text/html' }));
   }
 
   // ---- montar en la página ----
