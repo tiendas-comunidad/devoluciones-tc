@@ -75,7 +75,7 @@ export function crearLlamadas(cx) {
       video: tipo === 'video' ? { facingMode: cara, width: { ideal: 1280 }, height: { ideal: 720 } } : false });
   }
   function nuevaPC() {
-    const pc = new RTCPeerConnection(RED), cola = [], vistos = new Set();
+    const pc = new RTCPeerConnection({ iceServers: A.red0 || RED.iceServers }), cola = [], vistos = new Set();
     A.pc = pc; A.colaIce = cola;
     A.local.getTracks().forEach(t => pc.addTrack(t, A.local));
     pc.onicecandidate = e => { if (!e.candidate || !A || A.pc !== pc) return; const c = e.candidate.toJSON(); if (A.listo) api.ponerIce(A.id, c).catch(() => {}); else (A.iceMio = A.iceMio || []).push(c); };
@@ -114,6 +114,7 @@ export function crearLlamadas(cx) {
     pintar();
     try { A.local = await medios(tipo); } catch (e) { toast(errMedios(e)); A = null; quitarPantalla(); return; }
     ponLocal(); pantallaEncendida();
+    A.red0 = api.servidoresLlamada ? await api.servidoresLlamada() : null; if (!A) return;
     const pc = nuevaPC(), of = await pc.createOffer(); await pc.setLocalDescription(of);
     try { await api.ponerLlamada(A.id, { cid, de: me.uid, deNombre: me.nombre, para: [otroUid], quienes: [me.uid, otroUid], sonando: [otroUid], tipo, estado: 'llamando', offer: { type: of.type, sdp: of.sdp } }); }
     catch (e) { toast(e.message || 'No se pudo llamar.'); terminar(); return; }
@@ -170,6 +171,7 @@ export function crearLlamadas(cx) {
     pararTono(); A.estado = 'conectando'; A.aviso = ''; pintar();
     try { A.local = await medios(A.tipo); } catch (e) { toast(errMedios(e)); colgar('rechazada'); return; }
     ponLocal(); pantallaEncendida();
+    A.red0 = api.servidoresLlamada ? await api.servidoresLlamada() : null; if (!A) return;
     const pc = nuevaPC(); await pc.setRemoteDescription(A.oferta); await soltarCola();
     const r = await pc.createAnswer(); await pc.setLocalDescription(r);
     A.estado = 'activa'; pintar();

@@ -715,3 +715,17 @@ export function watchEntrantes(cb) {
     e => console.warn('llamadas:', e && e.message));
 }
 export function avisarLlamada(cid, tipo) { llamar0('/mensaje', { cid, texto: tipo === 'video' ? '📹 Te está haciendo una videollamada' : '📞 Te está llamando', nombre: ME.nombre }).catch(() => {}); }
+// Servidores para las llamadas: el servicio de avisos pide a Cloudflare un acceso temporal (24 h) al servidor TURN,
+// que conecta los dos celulares aunque estén en redes distintas o con datos móviles. Se guarda 12 h.
+let TURN = null;
+export async function servidoresLlamada() {
+  const base = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
+  try {
+    if (!TURN || Date.now() - TURN.t > 12 * 3600e3) {
+      const j = await Promise.race([llamar0('/turn', {}), new Promise(r => setTimeout(() => r(null), 5000))]);
+      if (j && Array.isArray(j.iceServers)) TURN = { t: Date.now(), s: j.iceServers };
+    }
+    if (TURN) return TURN.s.map(x => ({ ...x, urls: [].concat(x.urls).filter(u => !/:53(\?|$)/.test(u)) })).filter(x => x.urls.length);   // el puerto 53 lo bloquean los navegadores
+  } catch (e) {}
+  return base;
+}

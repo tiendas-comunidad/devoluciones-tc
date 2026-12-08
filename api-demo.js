@@ -330,3 +330,4 @@ export function watchIce(id, cb) { return llW(() => (llG()[id] || {}).ice || [],
 export function watchEntrantes(cb) { return llW(() => ME ? Object.entries(llG()).filter(([, d]) => (d.sonando || []).includes(ME.uid)).map(([id, d]) => { const { ice, ...r } = d; return { id, ...r }; }) : [], cb); }
 export function avisarLlamada() {}
 export async function borrarLlamada(id) { const L = llG(); delete L[id]; llS(L); }
+export async function servidoresLlamada() { return [{ urls: ['stun:stun.l.google.com:19302'] }]; }
