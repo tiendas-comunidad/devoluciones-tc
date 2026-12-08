@@ -886,3 +886,93 @@ html:has(body.enconv),body.enconv{background:var(--card)}
 .poreac{display:flex;gap:2px;padding:6px 6px 8px;border-bottom:1px solid var(--bd2);margin-bottom:4px}
 .poreac button{flex:1;border:0;background:none;font-size:23px;padding:6px 0;border-radius:10px;cursor:pointer;transition:transform .1s}
 .poreac button:hover{background:var(--hd)}.poreac button:active{transform:scale(1.25)}.poreac button.on{background:color-mix(in srgb,var(--ac) 16%,transparent)}
+
+/* =====================================================================
+   Chat · diseño 2 (Price Shoes): limpio, de trabajo, con el azul de la marca
+   ===================================================================== */
+.conv{--chbg:#EEF1F6;--chin:#FFFFFF;--chyo:var(--blk);--chyotx:#fff}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .conv{--chbg:#0A0E15;--chin:#1A202B}}
+:root[data-theme="dark"] .conv{--chbg:#0A0E15;--chin:#1A202B}
+.conv .cmsgs{background:var(--chbg);padding:8px 10px 12px;gap:0}
+/* encabezado */
+.conv .ch{gap:2px;padding:calc(6px + env(safe-area-inset-top)) 6px 6px;min-height:58px;box-sizing:border-box;background:var(--card);border-bottom:1px solid var(--bd2);box-shadow:0 1px 0 rgba(1,27,81,.03)}
+.conv .chh{gap:10px;padding:4px 6px}
+.conv .chh .av{width:40px!important;height:40px!important;font-size:15px!important}
+.conv .chh b{font-size:16px;font-weight:700;letter-spacing:-.005em}
+.conv .chh small{font-size:12.5px;margin-top:1px}
+.conv .ch .lk.mo{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;color:var(--ink)}
+.conv .ch .lk.mo:hover{background:var(--hd)}
+/* separador de día */
+.conv .cdia{margin:14px 0 8px;position:sticky;top:6px;z-index:2}
+.conv .cdia span{background:var(--card);border:0;color:var(--mu);font-size:12px;font-weight:600;padding:4px 12px;border-radius:8px;box-shadow:0 1px 2px rgba(1,27,81,.1)}
+/* burbujas */
+.conv .bm{margin-top:8px;max-width:min(80%,560px)}
+.conv .bm.sigue{margin-top:2px}
+.conv .bb{background:var(--chin);border:0;border-radius:14px;padding:6px 9px 5px 10px;box-shadow:0 1px .5px rgba(11,20,40,.13)}
+.conv .bm:not(.yo).cola .bb{border-bottom-left-radius:4px}
+.conv .bm.yo .bb{background:var(--chyo);color:var(--chyotx);border-radius:14px;box-shadow:0 1px .5px rgba(1,27,81,.25)}
+.conv .bm.yo.cola .bb{border-bottom-right-radius:4px}
+/* dentro de mis burbujas todo cambia a claro */
+.conv .bm.yo .bb{--tx:#fff;--mu:rgba(255,255,255,.72);--ac:#C9DAFF;--hd:rgba(255,255,255,.1);--bd:rgba(255,255,255,.28);--bd2:rgba(255,255,255,.16);--card:rgba(255,255,255,.1)}
+.conv .ctxt{font-size:15.5px;line-height:1.36;letter-spacing:-.003em}
+.conv .bm.yo .ctxt a{color:#fff;text-decoration:underline;text-underline-offset:2px}
+.conv .bt2{font-size:11px;font-variant-numeric:tabular-nums;bottom:4px;right:8px;color:var(--mu)}
+.conv .bm.yo .bt2{color:rgba(255,255,255,.72)}
+.conv .bm.yo .tk{color:rgba(255,255,255,.72)}.conv .bm.yo .tk.lei{color:#7FD3FF}
+.conv .bm.yo .cq{background:rgba(255,255,255,.12);border-left-color:#fff}
+.conv .bm.yo .cq b{color:#fff}.conv .bm.yo .cq span{color:rgba(255,255,255,.8)}
+.conv .cq{border-left-width:3px;border-radius:6px;background:color-mix(in srgb,var(--ac) 9%,transparent)}
+.conv .bm.yo .cmen{color:#fff;text-decoration:underline}
+.conv .bm.yo .ctxt mark{background:#FFD54A;color:#111}
+.conv .bm.yo .carch,.conv .bm.yo .clist,.conv .bm.yo .cubi,.conv .bm.yo .ccon{color:#fff}
+.conv .bm.yo .ccon .btn{background:rgba(255,255,255,.16);color:#fff;border-color:transparent}
+.conv .bm.yo .ceop{border-color:rgba(255,255,255,.3)}.conv .bm.yo .ceop i{background:#fff}
+.conv .bm.yo .ceop.on .cec{background:#fff;color:var(--blk);border-color:#fff}
+.conv .bm.yo .cllic{background:rgba(255,255,255,.16);color:#fff}.conv .bm.yo .cllm .lk{color:#fff}
+.conv .bm.yo .caud audio{filter:invert(1) hue-rotate(180deg) brightness(1.4)}
+.conv .bn2{margin:0 0 3px 2px;font-size:12.5px}
+.conv .bb.med{padding:3px}
+.conv .bm.yo .bb.med{background:var(--chyo)}
+.conv .cfwd{opacity:.75;font-size:12px}
+.conv .creac{margin:-5px 6px 0}
+/* barra de escribir: una píldora con todo adentro y el botón redondo afuera (como WhatsApp) */
+.conv .cin{align-items:flex-end;gap:6px;padding:6px 8px calc(8px + env(safe-area-inset-bottom));background:var(--chbg);border-top:0}
+.cpill{flex:1;min-width:0;display:flex;align-items:flex-end;background:var(--card);border-radius:24px;box-shadow:0 1px 1px rgba(11,20,40,.1);padding:0 4px;min-height:48px}
+.cpill:focus-within{box-shadow:0 1px 1px rgba(11,20,40,.1),0 0 0 2px color-mix(in srgb,var(--ac) 45%,transparent)}
+.conv .cin textarea{border:0;background:none;padding:13px 6px 12px;min-height:48px;border-radius:0;font-size:16px;line-height:1.4}
+.conv .cin textarea:focus{border:0;outline:none}
+.cic{flex:0 0 auto;width:40px;height:48px;border:0;background:none;color:var(--mu);display:grid;place-items:center;cursor:pointer;border-radius:50%}
+.cic:hover{color:var(--ink)}.cic:focus-visible{outline:2px solid var(--ac);outline-offset:-4px}
+.cic svg{width:23px;height:23px}
+#cin.contxt .cfoi{display:none}
+.cbtn{flex:0 0 auto;width:48px;height:48px;border:0;border-radius:50%;background:var(--blk);color:#fff;display:grid;place-items:center;cursor:pointer;box-shadow:0 2px 6px rgba(1,27,81,.25);transition:transform .12s}
+.cbtn:active{transform:scale(.93)}.cbtn:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
+#cin .cmic,#cin.contxt .cenv{display:grid}
+.conv .cemo,.conv .cmenl,.conv .crep,.conv .cgra{background:var(--card);border-top:1px solid var(--bd2)}
+.conv .crep{padding:8px 10px}
+.conv .cbloq{background:var(--chbg);border-top:0}
+.conv .cnuevos{box-shadow:0 2px 8px rgba(1,27,81,.18)}
+/* lista de chats */
+.chats2 .chtop{margin:2px 0 10px}
+.chats2 .chtop h1{font-size:26px;letter-spacing:-.015em}
+.chats2 .chsr{min-height:44px;padding:0 14px;gap:10px;border-radius:12px;background:var(--card);box-shadow:inset 0 0 0 1px var(--bd2)}
+.chats2 .chsr svg{width:19px;height:19px}
+.chats2 .chsr input{font-size:16px;height:42px}
+.chats2 .chsr:focus-within{box-shadow:inset 0 0 0 1.5px var(--ac)}
+.chats2 .chf .chip{min-height:34px;padding:0 14px;border-radius:17px;font-size:14px;border:1px solid var(--bd);color:var(--mu);background:var(--card)}
+.chats2 .chf .chip[aria-pressed=true]{background:var(--blk);border-color:var(--blk);color:#fff}
+.chats2 .chl2{background:var(--card);border-radius:16px;box-shadow:inset 0 0 0 1px var(--bd2);padding:4px 0;overflow:hidden}
+.chats2 .chl2:has(.vacio:only-child){background:none;box-shadow:none}
+.chats2 .chi2{border-radius:0;padding:10px 14px;gap:12px;position:relative}
+.chats2 .chi2+.chi2::before{content:'';position:absolute;top:0;left:80px;right:0;border-top:1px solid var(--bd2)}
+.chats2 .chi2 .cav .av{width:52px!important;height:52px!important}
+.chats2 .chi2 .chr b{font-size:16px;font-weight:650}
+.chats2 .chi2 .chr small{font-size:14px;margin-top:2px}
+.chats2 .chi2 .cht{font-size:12px;font-variant-numeric:tabular-nums}
+.chats2 .cnb{background:var(--ac);min-width:20px;height:20px;font-size:11.5px;line-height:20px;border-radius:10px}
+.chats2 .chi2.nl .cht{color:var(--ac)}
+.chats2 .charc2{border-radius:0}
+.chats2 .fab{width:56px;height:56px;border-radius:50%}
+.cpill:focus-within{box-shadow:0 1px 1px rgba(11,20,40,.1),0 0 0 1.5px color-mix(in srgb,var(--ac) 30%,transparent)}
+.pop .poi{min-height:46px;padding-top:0;padding-bottom:0}
+.pop{border-radius:16px}
