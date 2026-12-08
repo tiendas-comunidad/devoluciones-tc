@@ -217,6 +217,7 @@ export function crearLlamadas(cx) {
     try { a.wake && a.wake.release(); } catch (e) {}
     const dur = a.t0 ? Math.round((Date.now() - a.t0) / 1000) : 0;
     // quien llamó deja el registro en el chat (como WhatsApp): "Llamada de voz · 2:31" o "Llamada perdida"
+    if (a.yoLlamo && api.borrarLlamada) setTimeout(() => api.borrarLlamada(a.id), 15000);   // da tiempo a que el otro vea que se colgó
     if (a.yoLlamo) api.enviarMsg(a.cid, { llamada: { tipo: a.tipo, estado: dur ? 'ok' : (est === 'rechazada' || est === 'ocupado' ? 'rechazada' : 'perdida'), dur } }).catch(() => {});
     const s = document.getElementById('llst'); if (s) s.textContent = a.aviso || 'Llamada terminada';
     const bar = document.getElementById('llbar'); if (bar) bar.innerHTML = '';

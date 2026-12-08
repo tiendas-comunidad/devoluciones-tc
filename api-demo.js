@@ -329,3 +329,4 @@ export async function ponerIce(id, c) { const L = llG(); if (!L[id]) return; L[i
 export function watchIce(id, cb) { return llW(() => (llG()[id] || {}).ice || [], cb); }
 export function watchEntrantes(cb) { return llW(() => ME ? Object.entries(llG()).filter(([, d]) => (d.sonando || []).includes(ME.uid)).map(([id, d]) => { const { ice, ...r } = d; return { id, ...r }; }) : [], cb); }
 export function avisarLlamada() {}
+export async function borrarLlamada(id) { const L = llG(); delete L[id]; llS(L); }

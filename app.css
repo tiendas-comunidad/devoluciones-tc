@@ -994,3 +994,5 @@ html,body{overflow-x:clip;max-width:100%}
 .gsl.gz img{width:200%;height:auto}
 .lt{min-width:0}.lt>b{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .lt .fe{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* chat en Android: el teclado va encima y la conversación se recorta justo lo que mide el teclado */
+@media(max-width:899px){html.tecl-encima body.enconv .conv{height:calc(100dvh - env(keyboard-inset-height,0px))}}

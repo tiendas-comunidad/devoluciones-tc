@@ -63,7 +63,7 @@ export function crearChat(cx) {
   // La conversación ocupa solo lo que deja el teclado: así la barra de arriba (nombre) nunca se esconde.
   // Chrome en Android (108+) ya encoge la pantalla al abrir el teclado (interactive-widget=resizes-content);
   // si además lo calculamos nosotros, se ve un hueco blanco un instante. Solo lo calculamos en iPhone.
-  const AJUSTA_SOLO = (() => { const m = /Android.*Chrome\/(\d+)/.exec(navigator.userAgent); return !!m && +m[1] >= 108; })();
+  const AJUSTA_SOLO = ('virtualKeyboard' in navigator) || (() => { const m = /Android.*Chrome\/(\d+)/.exec(navigator.userAgent); return !!m && +m[1] >= 108; })();
   function ajustaAlto() {
     const vv = window.visualViewport, c = document.querySelector('.conv'); if (!c) return;
     if (!vv || !tactil() || AJUSTA_SOLO) { c.style.height = ''; c.style.top = ''; return; }
@@ -367,6 +367,7 @@ export function crearChat(cx) {
     cargarPend(cid);
     escuchar(cid);
     document.body.classList.add('enconv');
+    teclado(true);
     cx.main.innerHTML = `<section class="conv lt-${pref('letra', 'n')}"><header class="ch"><a class="lk mo" href="#chat" aria-label="Regresar al chat">${ICO.atras}</a><div id="chh" class="chh"></div>
       <button class="lk mo cll" type="button" id="cll2" aria-label="Videollamada" title="Videollamada" hidden>${LLX.ICLL.video}</button><button class="lk mo cll" type="button" id="cll1" aria-label="Llamada de voz" title="Llamada de voz" hidden>${LLX.ICLL.tel}</button>
       <button class="lk mo" type="button" id="chmenu" aria-label="Opciones del chat">${ICO.mas}</button></header>
@@ -581,7 +582,12 @@ export function crearChat(cx) {
     $('edf').onsubmit = async e => { e.preventDefault(); const t = $('edt').value.trim(); if (!t) { $('ede').textContent = 'El mensaje no puede quedar vacío.'; return; }
       try { await api.editarMsg(cid, m.id, t); d.close(); } catch (err) { $('ede').textContent = err.message; } };
   }
-  function alSalirConv() { pararGrabacion(true); SEL = null; cerrarInfo(true); cerrarPop(); if (paraMsgs) { paraMsgs(); paraMsgs = null; } cidAbierto = ''; RESP = null; document.body.classList.remove('enconv'); }
+  function alSalirConv() { pararGrabacion(true); SEL = null; cerrarInfo(true); cerrarPop(); if (paraMsgs) { paraMsgs(); paraMsgs = null; } cidAbierto = ''; RESP = null; document.body.classList.remove('enconv'); teclado(false); }
+  // En Android, el teclado se dibuja ENCIMA del chat y el chat se recorta al mismo tiempo (env(keyboard-inset-height)).
+  // Antes la app se encogía primero y por un instante se veía blanco el hueco donde luego aparecía el teclado.
+  function teclado(encima) {
+    try { if ('virtualKeyboard' in navigator) { navigator.virtualKeyboard.overlaysContent = !!encima; document.documentElement.classList.toggle('tecl-encima', !!encima); } } catch (e) {}
+  }
   // Info del chat (como WhatsApp): se abre tocando el nombre arriba. Foto grande, multimedia y ajustes en renglones.
   const II = {
     tel: '<path d="M5 4h3.5l1.8 4.5-2.3 1.4a11 11 0 0 0 6.1 6.1l1.4-2.3L20 15.5V19a1.5 1.5 0 0 1-1.6 1.5A16.5 16.5 0 0 1 3.5 5.6 1.5 1.5 0 0 1 5 4z"/>',

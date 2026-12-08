@@ -699,11 +699,19 @@ export async function cambiarLlamada(id, x) {
   await updateDoc(doc(db, 'llamadas', id), u);
 }
 export function watchLlamada(id, cb) { return onSnapshot(doc(db, 'llamadas', id), s => cb(s.exists() ? { id: s.id, ...s.data({ serverTimestamps: 'estimate' }) } : null), () => {}); }
+// al terminar, quien llamó borra la llamada para que no se junten (las rutas de red ya no sirven)
+export async function borrarLlamada(id) {
+  try { const s = await getDocs(collection(db, 'llamadas', id, 'ice')); await Promise.all(s.docs.map(d => deleteDoc(d.ref))); await deleteDoc(doc(db, 'llamadas', id)); } catch (e) {}
+}
 export async function ponerIce(id, c) { await addDoc(collection(db, 'llamadas', id, 'ice'), { de: ME.uid, c }); }
 export function watchIce(id, cb) { return onSnapshot(collection(db, 'llamadas', id, 'ice'), s => cb(s.docs.map(d => ({ id: d.id, ...d.data() }))), () => {}); }
 export function watchEntrantes(cb) {
   if (!ME) return () => {};
-  return onSnapshot(query(collection(db, 'llamadas'), where('sonando', 'array-contains', ME.uid)),
-    s => cb(s.docs.filter(d => !d.metadata.hasPendingWrites).map(d => { const x = d.data({ serverTimestamps: 'estimate' }); return { id: d.id, ...x, t: msDe(x.t) }; })), () => {});
+  // se consulta por "quienes" (lo que las reglas permiten leer) y aquí se quedan solo las que me están sonando
+  const yo = ME.uid;
+  return onSnapshot(query(collection(db, 'llamadas'), where('quienes', 'array-contains', yo)),
+    s => cb(s.docs.filter(d => !d.metadata.hasPendingWrites && (d.data().sonando || []).includes(yo))
+      .map(d => { const x = d.data({ serverTimestamps: 'estimate' }); return { id: d.id, ...x, t: msDe(x.t) }; })),
+    e => console.warn('llamadas:', e && e.message));
 }
 export function avisarLlamada(cid, tipo) { llamar0('/mensaje', { cid, texto: tipo === 'video' ? '📹 Te está haciendo una videollamada' : '📞 Te está llamando', nombre: ME.nombre }).catch(() => {}); }
