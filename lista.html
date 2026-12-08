@@ -609,7 +609,7 @@ const LB=(i,k)=>REC&&k!=='N'&&!cnt(i,k)?{U:'Surtir',B:'Solicitar'}[k]:STL(k).l; 
 const ORD=REC?['U','B','N']:['B','U','N'];   // orden de los botones, como en la versión anterior
 const ALL=R.map((_,i)=>i),TOT=rd(ALL.reduce((s,i)=>s+qty(i),0));
 // ---- curva por talla del portal (la lista la trae en D.cv: 'tallas~cantidades' por renglón) ----
-const CV=Array.isArray(D.cv)&&D.cv.length===R.length?D.cv:[],CVF=D.cvf||'',OPENCV=new Set();
+const CV=!REC&&Array.isArray(D.cv)&&D.cv.length===R.length?D.cv:[],CVF=D.cvf||'',OPENCV=new Set();
 const cvOf=i=>{const s=CV[i];if(!s)return null;const k=s.indexOf('~');if(k<0)return null;const t=s.slice(0,k).split(','),c=s.slice(k+1).split(',').map(x=>+x||0);return t.length===c.length?{t,c,tot:c.reduce((a,b)=>a+b,0)}:null};
 const cvMe=(i,v)=>{const my=ft(g(i,cTl));return my?v.t.findIndex(t=>ft(t)===my):-1};
 function cvTable(i,v){const me=cvMe(i,v),many=v.t.length>7;return `<div class="cvt${many?' many':''}" style="grid-template-columns:repeat(${v.t.length},minmax(${many?28:34}px,1fr)) minmax(${many?44:52}px,auto)">`+
@@ -770,7 +770,7 @@ const onTap=e=>{const r=e.target.closest('[data-i]');if(!r)return;const cvb=e.ta
 $('cards').addEventListener('click',onTap);$('tbl').addEventListener('click',onTap);
 $('chips').addEventListener('click',e=>{const b=e.target.closest('[data-f]');if(b){flt=flt===b.dataset.f?'all':b.dataset.f;paint();replay($('cards'),'anim-fade');replay($('tbl'),'anim-fade')}});
 $('q').addEventListener('input',()=>{qs=$('q').value;paint();replay($('cards'),'anim-fade')});
-$('rs').onclick=()=>{if(confirm('¿Borrar todas las marcas?')){S={};save();paint()}};
+$('rs').onclick=()=>{const go=()=>{S={};save();paint()};if(window.tcConfirmar)window.tcConfirmar(go);else if(confirm('¿Borrar todas las marcas?'))go()};
 
 // ---- ubicación: pasillos del movimiento ----
 const penq=rem;
@@ -844,7 +844,7 @@ function msgAll(){
     (m[bi].length?`\n\n📦 *BODEGA (${p[bi]} ${pl(p[bi],'pza','pzas')} · ${m[bi].length} ${pl(m[bi].length,'ID','IDs')})*\n`+m[bi].map(lineB).join('\n'):'');
 }
 const curMsg=()=>STL(flt)?msg(flt):msgAll();
-const empty=()=>alert(STL(flt)?`Aún no hay artículos marcados como ${STL(flt).l}.`:'Aún no has marcado ningún artículo.');
+const empty=()=>toast(STL(flt)?`Aún no hay artículos marcados como ${STL(flt).l}.`:'Aún no has marcado ningún artículo.');
 $('wa').onclick=()=>{const x=curMsg();if(!x){empty();return}const u='https://wa.me/?text='+encodeURIComponent(x);if(!window.open(u,'_blank'))location.href=u};
 function fb(x,done){const a=document.createElement('textarea');a.value=x;a.style.cssText='position:fixed;opacity:0';document.body.appendChild(a);a.select();try{document.execCommand('copy');done()}catch(e){}a.remove()}
 $('cp').onclick=()=>{const x=curMsg();if(!x){empty();return}const lb=$('cpl').textContent,done=()=>{$('cpl').textContent='¡Copiado!';setTimeout(()=>{$('cpl').textContent=lb},1500)};
