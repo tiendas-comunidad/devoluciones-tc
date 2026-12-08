@@ -326,11 +326,11 @@ function vOlvide() {
     }
     if (r.estado === 'aprobada') {
       pinta(`<div class="okc" style="margin-top:18px">${ic('ok', 22)}<span>Solicitud aceptada${r.por ? ' por ' + esc(r.por) : ' por tu jefe'}. Ya puedes poner tu contraseña nueva.</span></div>
-        <form id="olp" novalidate style="margin-top:18px"><label class="f">Contraseña nueva<input id="op1" type="password" autocomplete="new-password" placeholder="Mínimo 8 caracteres"></label>
+        <form id="olp" novalidate style="margin-top:18px"><label class="f">Contraseña nueva<input id="op1" type="password" autocomplete="new-password" placeholder="Mínimo 6 caracteres"></label>
         <label class="f">Repite la nueva<input id="op2" type="password" autocomplete="new-password"></label><p class="err" id="ope" role="alert"></p><button class="btn pri big" id="opb">Guardar contraseña</button></form>`);
       $('olp').onsubmit = async e => {
         e.preventDefault(); const a = $('op1').value, b = $('op2').value;
-        if (a.length < 8) { $('ope').textContent = 'La contraseña debe tener al menos 8 caracteres.'; return; }
+        if (a.length < 6) { $('ope').textContent = 'La contraseña debe tener al menos 6 caracteres.'; return; }
         if (a !== b) { $('ope').textContent = 'Las contraseñas no coinciden.'; return; }
         $('opb').disabled = true; $('opb').textContent = 'Guardando…';
         try { const x = await api.cambiarOlvide(S.id, S.tok, a); solS(null); try { sessionStorage.setItem('tc:lu', (x.usuario || S.usuario || '').toUpperCase()); } catch (z) {}
@@ -707,7 +707,7 @@ function vAgregar() {
       <label class="f">Puesto<input id="ap" autocomplete="off" list="puestos" placeholder="Auxiliar de devoluciones"></label>
       <label class="f">Nómina<input id="anm" autocomplete="off" inputmode="numeric" placeholder="124179"></label>
       <label class="f">Usuario<input id="au" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="PLJ124179"></label>
-      <label class="f">Contraseña<input id="ac" autocomplete="new-password" placeholder="Mínimo 8 caracteres"></label></div>
+      <label class="f">Contraseña<input id="ac" autocomplete="new-password" placeholder="Mínimo 6 caracteres"></label></div>
       <datalist id="puestos">${puestosSug().map(p => `<option value="${esc(p)}">`).join('')}</datalist>
       <p class="nota" style="margin-top:0">El usuario se arma solo: iniciales + nómina. Dale el usuario y la contraseña a la persona para que entre.</p>
       <p class="err" id="ae" role="alert"></p><p><button class="btn pri big" id="ab">Agregar colaborador</button></p></form></section>`;
@@ -722,7 +722,7 @@ function vAgregar() {
     if (!/^\d{3,10}$/.test(nomina)) { $('ae').textContent = 'La nómina solo lleva números.'; return; }
     if ((USU || []).some(x => x.nomina === nomina)) { $('ae').textContent = 'Ya hay un colaborador con esa nómina.'; return; }
     if (!/^[a-z0-9._-]+$/.test(usuario)) { $('ae').textContent = 'El usuario solo lleva letras sin acento, números o punto, sin espacios.'; return; }
-    if (clave.length < 8) { $('ae').textContent = 'La contraseña debe tener al menos 8 caracteres.'; return; }
+    if (clave.length < 6) { $('ae').textContent = 'La contraseña debe tener al menos 6 caracteres.'; return; }
     $('ab').disabled = true; $('ab').textContent = 'Agregando…'; $('ae').textContent = '';
     try {
       await api.crearUsuario({ nombre, nombres, apellidos, puesto, nomina, usuario, clave });
@@ -796,14 +796,14 @@ function claveColab(u) {
   const d = $('dlg');
   d.innerHTML = `<div class="dh"><h2>Restablecer contraseña</h2><p class="sub">${esc(u.nombre)} · Usuario: ${esc(verUsu(u))}</p></div><div class="db">
     <p class="nota" style="margin-top:0">Escribe una contraseña nueva y dásela. Después la puede cambiar en Mi perfil.</p>
-    <label class="f">Contraseña nueva<input id="ecl" type="text" autocomplete="off" placeholder="Mínimo 8 caracteres"></label>
+    <label class="f">Contraseña nueva<input id="ecl" type="text" autocomplete="off" placeholder="Mínimo 6 caracteres"></label>
     <p class="err" id="ece" role="alert"></p>
     <div class="acc"><button class="btn" type="button" id="ecc">Cancelar</button><button class="btn pri" type="button" id="ecb">Restablecer</button></div></div>`;
   d.showModal();
   $('ecc').onclick = () => d.close();
   $('ecb').onclick = async () => {
     const c = $('ecl').value.trim();
-    if (c.length < 8) { $('ece').textContent = 'La contraseña debe tener al menos 8 caracteres.'; return; }
+    if (c.length < 6) { $('ece').textContent = 'La contraseña debe tener al menos 6 caracteres.'; return; }
     $('ecb').disabled = true; $('ece').textContent = '';
     try { await api.restablecerClave(u.uid, c); d.close(); toast(`Listo: ${u.nombre} ya puede entrar con la contraseña nueva.`); }
     catch (err) { $('ece').textContent = err.message; $('ecb').disabled = false; }
@@ -1321,13 +1321,13 @@ function vPerfil(sec) {
 function vClave() {
   main.innerHTML = `<section class="wrap narrow"><a class="atras" href="#perfil=seguridad">‹ Seguridad</a><h1>Cambiar contraseña</h1><form class="alta" id="fc" novalidate style="margin-top:18px">
     <label class="f">Contraseña actual<input id="c0" type="password" autocomplete="current-password"></label>
-    <label class="f">Contraseña nueva<input id="c1" type="password" autocomplete="new-password" placeholder="Mínimo 8 caracteres"></label>
+    <label class="f">Contraseña nueva<input id="c1" type="password" autocomplete="new-password" placeholder="Mínimo 6 caracteres"></label>
     <label class="f">Repite la nueva<input id="c2" type="password" autocomplete="new-password"></label>
     <p class="err" id="ce" role="alert"></p><p><button class="btn pri" id="cb">Guardar contraseña</button> <a class="lk" href="#">Cancelar</a></p></form></section>`;
   $('fc').onsubmit = async e => {
     e.preventDefault();
     const a = $('c0').value, n = $('c1').value;
-    if (n.length < 8) { $('ce').textContent = 'La contraseña nueva debe tener al menos 8 caracteres.'; return; }
+    if (n.length < 6) { $('ce').textContent = 'La contraseña nueva debe tener al menos 6 caracteres.'; return; }
     if (n !== $('c2').value) { $('ce').textContent = 'Las contraseñas nuevas no coinciden.'; return; }
     $('cb').disabled = true;
     try { await api.cambiarClave(a, n); toast('Contraseña cambiada.'); location.hash = ''; } catch (err) { $('ce').textContent = err.message; $('cb').disabled = false; }
