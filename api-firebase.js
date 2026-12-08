@@ -12,6 +12,10 @@ import {
 import { FIREBASE, DOMINIO } from './config.js';
 import { PUSH } from './avisos.js';
 import { tiempoDe, partir, gruposFotos, resumen, errTxt, consolidar, nombreBodegas, diaClave, gzB64, unGzB64, cacheGet, cachePut } from './comun.js';
+// Sin señal, Firestore guarda los cambios en el celular y los sube solo al volver. "rapido" no se queda esperando al servidor:
+// si contesta en 1.5 s se ven sus errores; si no (sin señal), el cambio ya quedó guardado y se sube después.
+const rapido = p => Promise.race([p, new Promise(r => setTimeout(r, 1500))]);
+const sinSenal = () => typeof navigator !== 'undefined' && navigator.onLine === false;
 
 export const demo = false;
 const app = initializeApp(FIREBASE);
@@ -66,7 +70,6 @@ export async function guardarPerfil(cambios) {
   Object.assign(ME, x);
   try { const k = 'tc:perfil:' + ME.uid, p = JSON.parse(localStorage.getItem(k) || 'null'); if (p) localStorage.setItem(k, JSON.stringify({ ...p, ...x })); } catch (e) {}
   if ('foto' in x || 'puesto' in x || 'nombre' in x) setDoc(doc(db, 'directorio', ME.uid), ME.jefe ? { nombre: ME.nombre, puesto: ME.puesto || '', foto: ME.foto || '', jefe: true, activo: true } : { foto: ME.foto || '' }, { merge: true }).catch(() => {});
-  try { const k = 'tc:perfil:' + ME.uid, p = JSON.parse(localStorage.getItem(k) || 'null'); if (p) localStorage.setItem(k, JSON.stringify(Object.assign(p, x))); } catch (e) {}
 }
 export async function fotoUsuario(uid, foto) {   // el encargado pone o quita la foto de un colaborador
   try { await updateDoc(doc(db, 'usuarios', uid), { foto: foto || '' }); } catch (e) { falla(e); }
@@ -155,7 +158,7 @@ export async function crearLista(D, persona, avance, extra) {
     });
     paso();
     return ref.id;
-  } catch (e) { falla(e); }
+  } catch (e) { borrarSub(ref.id, 'partes').catch(() => {}); borrarSub(ref.id, 'fotos').catch(() => {}); falla(e); }
 }
 export async function reasignar(id, persona, extra) {
   try { await updateDoc(lista(id), { asignado: persona.uid, asignadoNombre: persona.nombre, ...(extra || {}) }); } catch (e) { falla(e); }
@@ -230,15 +233,22 @@ export function watchMisTerminadas(cb) {
     s => cb(docsDe(s)), e => cb(null, errTxt(e)));
 }
 // Encargado: todas las finalizadas, en vivo
+export const DIAS_FIN = 60;
 export function watchTerminadas(cb) {
-  return onSnapshot(query(collection(db, 'listas'), where('estado', '==', 'finalizada')), s => cb(docsDe(s)), e => cb(null, errTxt(e)));
+  // Solo las terminadas en los últimos 60 días y las que tienen bodegas por consolidar (sin importar su fecha):
+  // leer toda la historia en cada apertura haría la app lenta y gastaría el plan gratis.
+  const A = new Map(), B = new Map(); let a = false, b = false;
+  const junta = () => { if (!a || !b) return; const M = new Map([...A, ...B]); cb([...M.values()].filter(l => l.estado === 'finalizada')); };
+  const desde = new Date(Date.now() - DIAS_FIN * 86400e3);
+  const u1 = onSnapshot(query(collection(db, 'listas'), where('terminada', '>=', desde)), s => { A.clear(); docsDe(s).forEach(l => A.set(l.id, l)); a = true; junta(); }, e => cb(null, errTxt(e)));
+  const u2 = onSnapshot(query(collection(db, 'listas'), where('porConsolidar', '==', true)), s => { B.clear(); docsDe(s).forEach(l => B.set(l.id, l)); b = true; junta(); }, e => cb(null, errTxt(e)));
+  return () => { u1(); u2(); };
 }
 // Terminar: solo si ya no faltan piezas (la base de datos también lo revisa)
 export async function terminarLista(id, res, tipo) {
   if (!res || res.pend > 0) throw new Error('Todavía faltan piezas por marcar.');
   try {
-    await waitForPendingWrites(db);
-    await updateDoc(lista(id), { estado: 'finalizada', terminada: serverTimestamp(), terminadaPor: ME.nombre, porConsolidar: tipo !== 'rec' && (res.B || 0) > 0, res, ult: serverTimestamp(), ultPor: ME.nombre });
+    await rapido(updateDoc(lista(id), { estado: 'finalizada', terminada: serverTimestamp(), terminadaPor: ME.nombre, porConsolidar: tipo !== 'rec' && (res.B || 0) > 0, res, ult: serverTimestamp(), ultPor: ME.nombre }));
   } catch (e) { falla(e); }
 }
 export async function regresarActiva(id) {   // encargado: la regresa al celular para corregir (solo si sus bodegas no se han consolidado)
@@ -253,11 +263,11 @@ async function leerMarcas(id, EV) {
 // Recolección: solicitud a una bodega (sol = {b, q, t, pn}) o defecto con foto (def = {id, t, pn, nota}); null lo quita.
 export async function extraMarca(lid, i, campo, v) {
   if (!['sol', 'def'].includes(campo)) return;
-  try { await setDoc(doc(db, 'listas', lid, 'marcas', String(i)), { [campo]: v || null, por: ME.uid }, { merge: true }); } catch (e) { falla(e); }
+  try { await rapido(setDoc(doc(db, 'listas', lid, 'marcas', String(i)), { [campo]: v || null, por: ME.uid }, { merge: true })); } catch (e) { falla(e); }
 }
 // Avisos para el jefe y los administradores (solicitudes a bodega y defectos): quedan en la app y llegan como notificación.
 export async function avisoJefes(x) {
-  try { await addDoc(collection(db, 'avisosbod'), { ...x, de: ME.uid, deNombre: ME.nombre, t: serverTimestamp(), visto: false }); } catch (e) { falla(e); }
+  try { await rapido(addDoc(collection(db, 'avisosbod'), { ...x, de: ME.uid, deNombre: ME.nombre, t: serverTimestamp(), visto: false })); } catch (e) { falla(e); }
   llamar('/aviso-jefes', { titulo: x.titulo || 'Aviso', cuerpo: x.cuerpo || '', tag: 'ab-' + Date.now(), url: './#avisosbod' }).catch(() => {});
 }
 export function watchAvisosBod(cb) {
@@ -265,7 +275,7 @@ export function watchAvisosBod(cb) {
 }
 export async function vistoAvisoBod(id) { try { await updateDoc(doc(db, 'avisosbod', id), { visto: true, vistoPor: ME.nombre }); } catch (e) { falla(e); } }
 export async function evidencia(lid, i, ev) {
-  try { await setDoc(doc(db, 'listas', lid, 'marcas', String(i)), { ev: ev || null, por: ME.uid }, { merge: true }); } catch (e) { falla(e); }
+  try { await rapido(setDoc(doc(db, 'listas', lid, 'marcas', String(i)), { ev: ev || null, por: ME.uid }, { merge: true })); } catch (e) { falla(e); }
 }
 // Junta las bodegas de las listas finalizadas que no se han consolidado en una lista nueva y se la manda a una persona.
 export async function consolidarBodegas(fuentes, persona, avance) {
@@ -292,6 +302,7 @@ export async function consolidarBodegas(fuentes, persona, avance) {
     const b = writeBatch(db);
     fuentes.forEach(l => b.update(lista(l.id), { porConsolidar: false, consolidada: id, consolidadaNombre: nombre, consolidadaEl: serverTimestamp() }));
     await b.commit();
+    fuentes.forEach(l => { if (l.nf) quitarFotos(l.id); });
     paso('Listo', 1);
     return { id, nombre, piezas: r.piezas, ids: r.ids, apoyo, origenes };
   } catch (e) { throw new Error(e && e.message ? e.message : errTxt(e)); }
@@ -301,8 +312,8 @@ export async function consolidarBodegas(fuentes, persona, avance) {
 export async function misListasTodas() {   // colaborador: todas sus listas (para sus estadísticas)
   try { return docsDe(await getDocs(query(collection(db, 'listas'), where('asignado', '==', ME.uid)))); } catch (e) { falla(e); }
 }
-export async function todasListas() {   // todas: activas, finalizadas y archivadas (sin renglones)
-  try { return docsDe(await getDocs(collection(db, 'listas'))); } catch (e) { falla(e); }
+export async function todasListas(desde) {   // todas (sin renglones); con desde: solo las terminadas desde esa fecha
+  try { return docsDe(await getDocs(desde ? query(collection(db, 'listas'), where('terminada', '>=', new Date(desde))) : collection(db, 'listas'))); } catch (e) { falla(e); }
 }
 // Listas viejas sin índice de IDs: se arma leyendo sus renglones (una sola vez por lista).
 export async function indexar(id) {
@@ -407,12 +418,23 @@ export async function guardarInventario(x) {
 }
 export async function infoInventario() { try { const m = await getDoc(doc(db, 'inventario', 'actual')); return m.exists() ? m.data() : null; } catch (e) { return null; } }
 let INVC = null;
+// El inventario se guarda en el celular (IndexedDB): solo se vuelve a bajar cuando el jefe sube uno nuevo.
+// Mientras la página está abierta, se revisa si hay uno nuevo como mucho cada 5 minutos.
+let INVM = null, INVP2 = null;
 export async function inventario() {
-  const m = await infoInventario(); if (!m) return null;
-  if (INVC && INVC.fecha === m.fecha && INVC.np === m.np) return INVC;
-  let s; try { s = await getDocs(collection(db, 'inventario', 'actual', 'partes')); } catch (e) { falla(e); }
-  const txt = s.docs.filter(d => +d.id < m.np).sort((a, b) => (a.id < b.id ? -1 : 1)).map(d => d.data().t).join('');
-  return (INVC = { fecha: m.fecha, np: m.np, n: m.n, txt });
+  if (INVP2) return INVP2;
+  INVP2 = (async () => {
+    let m = INVM && Date.now() - INVM.t < 300000 ? INVM.m : null;
+    if (!m) { m = await infoInventario(); INVM = { m, t: Date.now() }; }
+    if (!m) { const c = await cacheGet('inventario'); return c ? (INVC = c) : null; }   // sin señal: lo guardado
+    if (INVC && INVC.fecha === m.fecha && INVC.np === m.np) return INVC;
+    const c = await cacheGet('inventario'); if (c && c.fecha === m.fecha && c.np === m.np && c.txt) return (INVC = c);
+    let s; try { s = await getDocs(collection(db, 'inventario', 'actual', 'partes')); } catch (e) { if (c) return (INVC = c); falla(e); }
+    const txt = s.docs.filter(d => +d.id < m.np).sort((a, b) => (a.id < b.id ? -1 : 1)).map(d => d.data().t).join('');
+    INVC = { fecha: m.fecha, np: m.np, n: m.n, txt }; cachePut('inventario', INVC);
+    return INVC;
+  })();
+  try { return await INVP2; } finally { INVP2 = null; }
 }
 // ---- Olvidé mi contraseña: el colaborador pide, el jefe autoriza y el colaborador pone una nueva ----
 const ERRSOL = { 'no existe': 'No encontré ese usuario. Revisa que esté bien escrito.', demasiadas: 'Ya lo pediste varias veces. Espera una hora o habla con tu jefe.', desactivado: 'Tu usuario está desactivado. Habla con tu jefe.', 'es jefe': 'Este usuario es de jefe; no se puede restablecer así.', 'falta configurar': 'El servicio todavía no está listo. Habla con tu jefe.', 'usuario no válido': 'Escribe tu usuario como lo usas para entrar.' };
@@ -434,7 +456,16 @@ export async function cambiarUsuario(uid, usuario) {
   try { await updateDoc(doc(db, 'usuarios', uid), { usuario: r.usuario }); } catch (e) { if (!/not-found|No document/i.test(String(e && (e.code || e.message)))) falla(e); }
   if (ME && uid === ME.uid) { ME.usuario = r.usuario; }
 }
+// Avisos al servicio que no se pudieron mandar (sin señal): se guardan y se mandan al volver la señal.
+const COLA = 'tc:cola';
+const colaG = () => { try { return JSON.parse(localStorage.getItem(COLA) || '[]'); } catch (e) { return []; } };
+const colaS = L => { try { localStorage.setItem(COLA, JSON.stringify(L.slice(-50))); } catch (e) {} };
+const ENCOLAR = ['/aviso-jefes', '/avisar', '/fin', '/mensaje'];
 async function llamar(ruta, cuerpo) {
+  try { return await llamar0(ruta, cuerpo); }
+  catch (e) { if (ENCOLAR.includes(ruta)) colaS([...colaG(), { ruta, cuerpo, t: Date.now() }]); throw e; }
+}
+async function llamar0(ruta, cuerpo) {
   if (!PUSH || !auth.currentUser) return null;
   const t = await auth.currentUser.getIdToken();
   const r = await fetch(PUSH + ruta, { method: 'POST', keepalive: true, headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo || {}) });
@@ -513,7 +544,7 @@ export async function enviarMsg(cid, m) {
   const b = writeBatch(db), ref = doc(collection(db, 'chats', cid, 'msgs'));
   b.set(ref, x);
   b.update(doc(db, 'chats', cid), { ult: { texto: resumenMsg(m).slice(0, 120), de: ME.uid, deNombre: ME.nombre, t: serverTimestamp() }, ['leido.' + ME.uid]: serverTimestamp(), n: increment(1), ['ln.' + ME.uid]: (CHN[cid] || 0) + 1 });
-  await b.commit().catch(e => falla(e));
+  await rapido(b.commit()).catch(e => falla(e));
   llamar('/mensaje', { cid, texto: resumenMsg(m).slice(0, 160), nombre: ME.nombre }).catch(() => {});
   return ref.id;
 }
@@ -548,3 +579,48 @@ export async function subirFoto(blob, op) {
 // "En línea": cada persona marca la hora en que tiene la app abierta (cada 90 s).
 export function latido() { if (ME) updateDoc(doc(db, 'directorio', ME.uid), { visto: serverTimestamp() }).catch(() => {}); }
 export async function espacioFotos() { return llamar('/espacio', {}); }
+
+// ---- Lo guardado sin señal ----
+// Defectos con foto: la foto necesita internet; sin señal se guarda en el celular (IndexedDB) y se manda al volver.
+export async function reportarDefecto(lid, i, blob, info) {
+  const mandar = async () => {
+    const r = await subirFoto(blob, { dias: 30 });
+    await extraMarca(lid, i, 'def', { id: r.id, t: info.t || Date.now(), pn: info.pn || '', nota: info.nota || '' });
+    await avisoJefes({ tipo: 'def', lid, i, foto: r.id, titulo: info.titulo, cuerpo: info.cuerpo });
+  };
+  if (!sinSenal()) { try { await mandar(); return { ok: true }; } catch (e) { if (!/internet|conexi|fetch|network/i.test(String(e && e.message))) throw e; } }
+  const L = (await cacheGet('cola:def')) || [];
+  L.push({ lid, i, blob, info: { ...info, t: info.t || Date.now() }, k: Date.now() + '-' + i });
+  await cachePut('cola:def', L);
+  return { enCola: true };
+}
+let procesando = false;
+export async function procesarPendientes() {
+  if (procesando || sinSenal() || !auth.currentUser) return; procesando = true;
+  try {
+    let L = (await cacheGet('cola:def')) || [];
+    for (const x of [...L]) {
+      try { const r = await subirFoto(x.blob, { dias: 30 });
+        await extraMarca(x.lid, x.i, 'def', { id: r.id, t: x.info.t, pn: x.info.pn || '', nota: x.info.nota || '' });
+        await avisoJefes({ tipo: 'def', lid: x.lid, i: x.i, foto: r.id, titulo: x.info.titulo, cuerpo: x.info.cuerpo });
+        L = L.filter(y => y.k !== x.k); await cachePut('cola:def', L);
+      } catch (e) { break; }
+    }
+    const C = colaG(); colaS([]);
+    for (const x of C) { if (Date.now() - x.t > 3 * 86400e3) continue; try { await llamar0(x.ruta, x.cuerpo); } catch (e) { colaS([...colaG(), x]); } }
+  } finally { procesando = false; }
+}
+export async function pendientesLocales() { const L = (await cacheGet('cola:def')) || []; return L.length + colaG().length; }
+// Guarda en el celular los renglones de una lista para poder abrirla sin señal (una vez por lista).
+export async function precargar(id) {
+  const k = 'tc:pre:' + id; try { if (localStorage.getItem(k)) return; } catch (e) {}
+  try { await getDocs(sub(id, 'partes')); await getDocs(sub(id, 'marcas')); localStorage.setItem(k, '1'); } catch (e) {}
+}
+// Fotos de una lista finalizada: ya no se necesitan (se borran para no llenar el espacio de la nube).
+export async function quitarFotos(id) {
+  try { await borrarSub(id, 'fotos'); await updateDoc(lista(id), { nf: 0, nfotos: 0 }); } catch (e) {}
+}
+// Listas de una persona (estadísticas)
+export async function listasDe(uid) {
+  try { return docsDe(await getDocs(query(collection(db, 'listas'), where('asignado', '==', uid)))); } catch (e) { falla(e); }
+}
