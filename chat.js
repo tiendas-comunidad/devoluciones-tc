@@ -419,7 +419,12 @@ export function crearChat(cx) {
     const box = $('cmsgs');
     // fotos que ya se borraron (pasan 30 días): se cambia por un aviso
     box.addEventListener('error', e => { const im = e.target; if (!/^(IMG|VIDEO)$/.test(im.tagName)) return; const b = im.closest('.cfoto,.cvid'); if (b) b.outerHTML = '<div class="fvenc">📷 Foto vencida (se borran a los 30 días)</div>'; }, true);
-    box.addEventListener('scroll', () => { if (NUEVOS && box.scrollHeight - box.scrollTop - box.clientHeight < 120) { NUEVOS = 0; $('cnuevos').hidden = true; } }, { passive: true });
+    // Al abrir, el chat se queda hasta abajo (lo más nuevo) aunque las fotos, videos o el teclado cambien el alto después.
+    let pegado = true; const alFondo = () => { if (pegado) box.scrollTop = box.scrollHeight; };
+    box.addEventListener('scroll', () => { pegado = box.scrollHeight - box.scrollTop - box.clientHeight < 80; if (NUEVOS && pegado) { NUEVOS = 0; $('cnuevos').hidden = true; } }, { passive: true });
+    ['load', 'loadedmetadata'].forEach(k => box.addEventListener(k, alFondo, true));
+    if (window.ResizeObserver) { const ro = new ResizeObserver(alFondo); ro.observe(box); vConv.ro && vConv.ro.disconnect(); vConv.ro = ro; }
+    vConv.alFondo = () => { pegado = true; alFondo(); };
     $('cnuevos').onclick = () => { box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' }); NUEVOS = 0; $('cnuevos').hidden = true; };
     box.onclick = e => {
       if (e.target.closest('[data-mas]')) { NMSG += 120; box.dataset.arriba = '1'; e.target.closest('[data-mas]').textContent = 'Cargando…'; escuchar(cid); return; }
@@ -537,7 +542,7 @@ export function crearChat(cx) {
       else acomodar(box, items);
       box.dataset.h = html;
       if (box.dataset.arriba === '1') { box.dataset.arriba = ''; box.scrollTop = arriba0 + (box.scrollHeight - alto0); }   // cargó anteriores: se queda donde estaba
-      else if (abajo || !vistoHasta || (ult && ult.de === me.uid && ult.id !== ULTID)) { box.scrollTop = box.scrollHeight; NUEVOS = 0; }
+      else if (abajo || !vistoHasta || (ult && ult.de === me.uid && ult.id !== ULTID)) { box.scrollTop = box.scrollHeight; NUEVOS = 0; if (vConv.alFondo) vConv.alFondo(); }
       else if (ult && ult.id !== ULTID && ULTID) NUEVOS++;
       ULTID = ult ? ult.id : '';
     }
