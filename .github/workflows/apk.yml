@@ -34,10 +34,23 @@ jobs:
         run: npx cap sync android
       - name: Compilar APK
         working-directory: android-app/android
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE }}
+          KSP: ${{ secrets.ANDROID_KEYSTORE_PASS }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk ../TiendasComunidad.apk
+          if [ -n "$KS" ] && [ -n "$KSP" ]; then
+            # firma fija: así cada versión nueva se instala encima de la anterior
+            echo "$KS" | base64 -d > tc.jks
+            ./gradlew assembleRelease --no-daemon
+            BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+            "$BT/zipalign" -p -f 4 app/build/outputs/apk/release/app-release-unsigned.apk alineado.apk
+            "$BT/apksigner" sign --ks tc.jks --ks-pass env:KSP --ks-key-alias tiendascomunidad --key-pass env:KSP --out ../TiendasComunidad.apk alineado.apk
+            rm -f tc.jks
+          else
+            ./gradlew assembleDebug --no-daemon
+            cp app/build/outputs/apk/debug/app-debug.apk ../TiendasComunidad.apk
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: TiendasComunidad-apk
