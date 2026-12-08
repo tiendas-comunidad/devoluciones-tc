@@ -403,10 +403,10 @@ function dMias() {
       ${barra(l.res)}<div class="est">${falta(l.res)}</div></a>`;
   // Secciones por tipo de lista: Devolución (Calzado / Ropa), Recolección Boutique y Recolección Pedidos
   const tipoDe = l => l.tipo === 'rec' ? 'bou' : l.tipo === 'ped' ? 'ped' : 'dev';
-  const TT = [['dev', 'Devolución'], ['bou', 'Recolección Boutique'], ['ped', 'Recolección Pedidos']];
+  const TT = [['dev', 'Devolución'], ['bou', 'Boutique'], ['ped', 'Pedidos']];
   const cuenta = k => LISTAS.filter(l => tipoDe(l) === k).length, nuevasDe = k => LISTAS.filter(l => tipoDe(l) === k && NV.has(l.id)).length;
   if (!TT.some(([k]) => k === MT)) MT = (TT.find(([k]) => cuenta(k)) || TT[0])[0];   // la primera vez: la sección que tenga listas
-  $('mtabs').innerHTML = TT.map(([k, t]) => `<button type="button" role="tab" data-mt="${k}" aria-selected="${MT === k}">${t}${cuenta(k) ? ` <span class="mtn${nuevasDe(k) ? ' nv' : ''}">${cuenta(k)}</span>` : ''}</button>`).join('');
+  $('mtabs').innerHTML = TT.map(([k, t]) => `<button type="button" role="tab" data-mt="${k}" aria-selected="${MT === k}" aria-label="${k === 'dev' ? t : 'Recolección ' + t}">${k === 'dev' ? '' : '<small>Recolección</small>'}${t}${cuenta(k) ? ` <span class="mtn${nuevasDe(k) ? ' nv' : ''}">${cuenta(k)}</span>` : ''}</button>`).join('');
   const LT = L.filter(l => tipoDe(l) === MT);
   const sub = (t, X) => X.length ? `<div class="mcat"><div class="q2">${esc(t)}</div><div class="grid">${X.map(carta).join('')}</div></div>` : '';
   const vacioT = { dev: 'No tienes listas de devolución por ahora.', bou: 'No tienes listas de recolección de Boutique por ahora.', ped: 'No tienes listas de recolección de pedidos por ahora.' }[MT];
@@ -632,7 +632,7 @@ function dFinalizadas() {
     cb.innerHTML = T.length ? '<p class="sub" style="margin:0">No hay bodegas pendientes por consolidar.</p>' : '';
   }
   cb.hidden = !cb.innerHTML || FTJ !== 'dev';   // consolidar bodegas: solo devoluciones
-  $('ftip').innerHTML = TIPOS.map(([k, t]) => { const n = T.filter(l => tipoL(l) === k).length; return `<button type="button" role="tab" data-tt="${k}" aria-selected="${FTJ === k}">${t}${n ? ` <span class="mtn">${n}</span>` : ''}</button>`; }).join('');
+  $('ftip').innerHTML = TIPOS.map(([k, t]) => { const n = T.filter(l => tipoL(l) === k).length; return `<button type="button" role="tab" data-tt="${k}" aria-selected="${FTJ === k}" aria-label="${k === 'dev' ? t : 'Recolección ' + t}">${k === 'dev' ? '' : '<small>Recolección</small>'}${t}${n ? ` <span class="mtn">${n}</span>` : ''}</button>`; }).join('');
   const TV = T.filter(l => tipoL(l) === FTJ);
   const estadoB = l => tipoL(l) !== 'dev' ? '' : l.porConsolidar ? '<span class="tg pc">Bodegas por consolidar</span>'
     : l.consolidadaNombre ? `<span class="tg hc">Bodegas en ${esc(l.consolidadaNombre)}</span>` : '<span class="tg hc">Sin bodegas</span>';
@@ -666,7 +666,7 @@ function dMisTerm() {
   if (!MIST) { box.innerHTML = '<div class="cargando"><span class="spin"></span>Cargando…</div>'; return; }
   const L0 = [...MIST].sort((a, b) => (ms(b.terminada) || 0) - (ms(a.terminada) || 0)), cnt = k => L0.filter(l => tipoL(l) === k).length;
   if (!FTC) FTC = (TIPOS.find(([k]) => cnt(k)) || TIPOS[0])[0];
-  $('mtt').innerHTML = TIPOS.map(([k, t]) => `<button type="button" role="tab" data-tt="${k}" aria-selected="${FTC === k}">${t}${cnt(k) ? ` <span class="mtn">${cnt(k)}</span>` : ''}</button>`).join('');
+  $('mtt').innerHTML = TIPOS.map(([k, t]) => `<button type="button" role="tab" data-tt="${k}" aria-selected="${FTC === k}" aria-label="${k === 'dev' ? t : 'Recolección ' + t}">${k === 'dev' ? '' : '<small>Recolección</small>'}${t}${cnt(k) ? ` <span class="mtn">${cnt(k)}</span>` : ''}</button>`).join('');
   const L = L0.filter(l => tipoL(l) === FTC);
   box.innerHTML = L.length ? L.map(l => `<a class="li" href="${linkLista(l.id)}">
       <div class="lt"><b>${esc(titulo(l))}</b><span class="tg fin">Finalizada</span></div>${tagApoyo(l)}
@@ -1036,11 +1036,11 @@ let REP = { per: 'hoy', L: null, tipo: 'dev' };
 const iniPer = p => { const d = new Date(); d.setHours(0, 0, 0, 0); if (p === 'semana') d.setDate(d.getDate() - 6); if (p === 'mes') d.setDate(1); return p === 'todo' ? 0 : d.getTime(); };
 const PERS = [['hoy', 'Hoy'], ['semana', 'Últimos 7 días'], ['mes', 'Este mes'], ['todo', 'Todo']];
 // Tipos de lista (para separar Mis listas, Estadísticas y Reportes)
-const TIPOS = [['dev', 'Devolución'], ['bou', 'Recolección Boutique'], ['ped', 'Recolección Pedidos']];
+const TIPOS = [['dev', 'Devolución'], ['bou', 'Boutique'], ['ped', 'Pedidos']];
 const tipoL = l => l.tipo === 'rec' ? 'bou' : l.tipo === 'ped' ? 'ped' : 'dev';
 const tipoC = k => k === 'bou' ? 'rec' : k === 'ped' ? 'ped' : '';   // para los nombres Surtido / Solicitado / No encontrado
 const ETQ = k => k === 'dev' ? ['Ubicado', 'Bodega', 'No ubicado'] : ['Surtido', 'Solicitado', 'No encontrado'];
-const tabsTipo = (id, sel) => `<div class="gtabs" id="${id}" role="tablist" aria-label="Tipo de lista">${TIPOS.map(([k, t]) => `<button type="button" role="tab" data-tt="${k}" aria-selected="${sel === k}">${t}</button>`).join('')}</div>`;
+const tabsTipo = (id, sel) => `<div class="gtabs" id="${id}" role="tablist" aria-label="Tipo de lista">${TIPOS.map(([k, t]) => `<button type="button" role="tab" data-tt="${k}" aria-selected="${sel === k}" aria-label="${k === 'dev' ? t : 'Recolección ' + t}">${k === 'dev' ? '' : '<small>Recolección</small>'}${t}</button>`).join('')}</div>`;
 function vReportes() {
   main.innerHTML = `<section class="wrap"><div class="thead"><div><h1>Reportes</h1></div>
     <div class="acc"><button class="btn" type="button" id="rxl">${ic('baja', 18)}Excel</button></div></div>
@@ -1105,7 +1105,7 @@ async function excel() {
     h1['!cols'] = [{ wch: 24 }, ...Array(8).fill({ wch: 14 })]; h2['!cols'] = [{ wch: 28 }, { wch: 22 }, { wch: 20 }, { wch: 20 }, { wch: 20 }, ...Array(9).fill({ wch: 12 })];
     XLSX.utils.book_append_sheet(wb, h1, T0('Por colaborador')); XLSX.utils.book_append_sheet(wb, h2, T0('Listas'));
     const d = new Date(), p2 = n => String(n).padStart(2, '0'), nom = (PERS.find(x => x[0] === REP.per) || [, ''])[1];
-    XLSX.writeFile(wb, `Reporte ${(TIPOS.find(x => x[0] === REP.tipo) || [, 'devoluciones'])[1]} ${nom} ${p2(d.getDate())}-${p2(d.getMonth() + 1)}-${d.getFullYear()}.xlsx`);
+    XLSX.writeFile(wb, `Reporte ${({ dev: 'Devolución', bou: 'Recolección Boutique', ped: 'Recolección Pedidos' }[REP.tipo] || 'devoluciones')} ${nom} ${p2(d.getDate())}-${p2(d.getMonth() + 1)}-${d.getFullYear()}.xlsx`);
   } catch (e) { toast(e.message); }
   b.disabled = false; b.innerHTML = t0;
 }
