@@ -74,3 +74,20 @@
   var lk = document.querySelectorAll('link[rel=stylesheet]');
   for (var j = 0; j < lk.length; j++) lk[j].addEventListener('load', aplicar);
 })();
+
+// Sin zoom: la app se acomoda sola al tamaño de cada pantalla.
+// - El celular no hace zoom al pellizcar ni al tocar dos veces.
+// - En iPhone, los cuadros de texto llevan letra de 16 px o más para que no se acerque solo al escribir.
+(function () {
+  try {
+    const st = document.createElement('style');
+    st.textContent = 'html{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adjust:100%}'
+      + '@media (pointer:coarse){input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),select,textarea{font-size:max(16px,1em)}}';
+    document.head.appendChild(st);
+    const no = e => { if (e.cancelable) e.preventDefault(); };
+    ['gesturestart', 'gesturechange', 'gestureend'].forEach(k => document.addEventListener(k, no, { passive: false }));   // pellizcar en iPhone
+    document.addEventListener('touchmove', e => { if (e.touches && e.touches.length > 1) no(e); }, { passive: false });     // pellizcar en Android
+    document.addEventListener('wheel', e => { if (e.ctrlKey) no(e); }, { passive: false });                               // pellizcar en el touchpad
+    // el doble toque ya no acerca por touch-action:manipulation (y así no se pierden toques rápidos en + y −)
+  } catch (e) {}
+})();
