@@ -379,3 +379,6 @@ export async function indiceRopaDemo() {
       M[id] = [L, [r[k('MARCA PRICE')] || r[k('MARCA')], r[k('MODELO')], r[k('COLOR')]].filter(Boolean).join(' · ')]; }); }
   return { f: new Date().toLocaleDateString('es-MX'), M };
 }
+
+export async function previa(url) { await espera(300); let h = ''; try { h = new URL(url).hostname; } catch (e) {} return { t: 'Página de ejemplo · ' + h, d: 'Así se ve la vista previa de un enlace en el chat.', site: h }; }
+export async function transcribir(id) { await espera(700); return { texto: 'Texto de prueba de la nota de voz: ya acomodé las piezas del pasillo 17.' }; }

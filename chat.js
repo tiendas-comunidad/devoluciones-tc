@@ -542,6 +542,7 @@ export function crearChat(cx) {
       const rx = e.target.closest('[data-rx]'); if (rx) { const bm2 = rx.closest('.bm'), m2 = (MSG || []).find(y => y.id === bm2.dataset.mid); if (m2) api.reaccionar(cid, m2.id, (m2.reac || {})[yo().uid] === rx.dataset.rx ? null : rx.dataset.rx).catch(err => toast(err.message)); return; }
       const un = e.target.closest('[data-unir]'); if (un) { LG.unirme(un.dataset.unir, chatDe(cid)); return; }
       const sk = e.target.closest('.cstk'); if (sk && !SEL) { hojaSticker(cid, sk.getAttribute('src')); return; }
+      const tx = e.target.closest('[data-tx]'); if (tx && !SEL) { pedirTexto(tx.dataset.tx, cid, tx); return; }
       const au = e.target.closest('.caud2'); if (au && !SEL) { notaVoz(au, e.target.closest('.cau-v')); return; }
       const uv = e.target.closest('[data-uv]'); if (uv) { verUnaVez(cid, uv.dataset.uv); return; }
       const pg = e.target.closest('[data-prog]'); if (pg) { menuProgramado(cid, pg.dataset.prog, pg.querySelector('.bb')); return; }
@@ -609,7 +610,7 @@ export function crearChat(cx) {
   const mezcla = () => { const v = RAW || []; if (!OPT.size) return RAW; const ids = new Set(v.map(m => m.id)); for (const k of [...OPT.keys()]) if (ids.has(k)) OPT.delete(k); return v.concat([...OPT.values()]); };
   function escuchar(cid) {
     if (paraMsgs) paraMsgs();
-    paraMsgs = api.watchMsgs(cid, (v, mas) => { RAW = v; MSG = mezcla(); HAYMAS = !!mas; dConv(cid); }, err => { const m = $('cmsgs'); if (m) m.innerHTML = `<div class="aviso err">${esc(err)}</div>`; }, NMSG);
+    paraMsgs = api.watchMsgs(cid, (v, mas) => { RAW = v; limpiaVencidos(cid, v); MSG = mezcla(); HAYMAS = !!mas; dConv(cid); }, err => { const m = $('cmsgs'); if (m) m.innerHTML = `<div class="aviso err">${esc(err)}</div>`; }, NMSG);
   }
   // Pone los mensajes sin rehacer los que no cambiaron (así un video que se está viendo no se reinicia).
   // animar: los mensajes que aparecen después de abrir el chat entran con movimiento.
@@ -659,6 +660,50 @@ export function crearChat(cx) {
         bb.animate([{ transform: 'scale(.92)' }, { transform: 'none' }], { duration: 380, easing: ease });
       } else el.animate([{ transform: `translate3d(0,${H}px,0)` }, { transform: 'none' }], { duration: 340, easing: ease });
     }
+  }
+  // Mensajes temporales vencidos: cada quien borra los suyos de la nube (la app ya no los muestra)
+  const BORRANDO = new Set();
+  function limpiaVencidos(cid, v) {
+    if (!api.borrarMsg) return;
+    for (const m of v || []) if (m.de === yo().uid && vencido(m) && !BORRANDO.has(m.id)) { BORRANDO.add(m.id); api.borrarMsg(cid, m.id).catch(() => {}); }
+  }
+  // ---- Vista previa de enlaces: la pide el servicio de avisos y se guarda en este teléfono ----
+  const PVK = 'tc:pv', PVQ = new Map(), PVX = new Set();
+  const pvG = () => { try { return JSON.parse(localStorage.getItem(PVK) || '{}'); } catch (e) { return {}; } };
+  function previaHTML(texto, cid) {
+    if (!api.previa) return '';
+    const u = (String(texto).match(/https?:\/\/[^\s<>"']+/) || [])[0]; if (!u) return '';
+    const url = u.replace(/[.,;:!?)\]]+$/, ''), pv = pvG()[url];
+    if (pv === undefined && !PVX.has(url)) { pedirPrevia(url, cid); return `<div class="cprev esq" aria-hidden="true"><i></i><span><b></b><small></small></span></div>`; }
+    if (!pv || !pv.t) return '';
+    let dom = ''; try { dom = new URL(url).hostname.replace(/^www\./, ''); } catch (e) {}
+    return `<a class="cprev" href="${esc(url)}" target="_blank" rel="noopener">${pv.img ? `<img src="${esc(pv.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}<span><small>${esc(pv.site || dom)}</small><b>${esc(pv.t)}</b>${pv.d ? `<em>${esc(pv.d)}</em>` : ''}</span></a>`;
+  }
+  function pedirPrevia(url, cid) {
+    if (PVQ.has(url)) return;
+    PVQ.set(url, api.previa(url).then(r => {
+      if (r && (r.t || r.vacio)) { const M = pvG(); M[url] = r.t ? { t: String(r.t).slice(0, 140), d: String(r.d || '').slice(0, 220), img: r.img || '', site: r.site || '' } : null;
+        const K = Object.keys(M); if (K.length > 200) K.slice(0, K.length - 200).forEach(k => delete M[k]); try { localStorage.setItem(PVK, JSON.stringify(M)); } catch (e) {} }
+      else PVX.add(url);
+    }).catch(() => PVX.add(url)).finally(() => { PVQ.delete(url); if (cidAbierto === cid && $('cmsgs')) { $('cmsgs').dataset.h = ''; dConv(cid); } }));
+  }
+  // ---- Texto de las notas de voz (lo escribe la IA del servicio de avisos) ----
+  const TXK = 'tc:tx', TXQ = new Set();
+  const txG = () => { try { return JSON.parse(localStorage.getItem(TXK) || '{}'); } catch (e) { return {}; } };
+  function textoAudio(id, cid) {
+    if (!api.transcribir) return '';
+    const t = txG()[id];
+    if (t) return `<div class="cau-tx">${esc(t)}</div>`;
+    return `<button type="button" class="cau-x" data-tx="${esc(id)}"${TXQ.has(id) ? ' disabled' : ''}>${TXQ.has(id) ? 'Escribiendo el texto…' : 'Ver texto'}</button>`;
+  }
+  async function pedirTexto(id, cid, b) {
+    if (TXQ.has(id)) return; TXQ.add(id); b.disabled = true; b.textContent = 'Escribiendo el texto…';
+    try {
+      const r = await api.transcribir(id); const t = r && String(r.texto || '').trim();
+      if (!t) throw new Error(r && r.error ? r.error : 'No se entendió el audio.');
+      const M = txG(); M[id] = t; const K = Object.keys(M); if (K.length > 300) K.slice(0, K.length - 300).forEach(k => delete M[k]); try { localStorage.setItem(TXK, JSON.stringify(M)); } catch (e) {}
+    } catch (e) { toast(/no existe|404|Failed/.test(e.message) ? 'El texto de las notas de voz todavía no está activado.' : e.message); }
+    TXQ.delete(id); if (cidAbierto === cid && $('cmsgs')) { $('cmsgs').dataset.h = ''; dConv(cid); }
   }
   const vencido = m => m.exp && (ms(m.exp) || +m.exp) < Date.now();
   const visibles = c => { const oc = new Set(mio(c, 'oc') || []), hasta = ms(mio(c, 'borrado')); return (MSG || []).filter(m => !oc.has(m.id) && !(hasta && ms(m.t) && ms(m.t) <= hasta) && !vencido(m)); };
@@ -717,7 +762,7 @@ export function crearChat(cx) {
         if (m.video && !m.unaVez) cuerpo += `<div class="cvid"><video src="${esc(api.urlFoto(m.video.id))}" controls playsinline preload="metadata"></video></div>`;
         if (m.archivo) cuerpo += `<a class="carch" href="${esc(api.urlFoto(m.archivo.id))}" target="_blank" rel="noopener" download="${esc(m.archivo.nombre)}">${ICO.doc}<span><b>${esc(m.archivo.nombre)}</b><small>${mb(m.archivo.bytes || 0)} · Abrir</small></span></a>`;
         if (m.audio) { const od = m.audio.onda || Array.from({ length: 40 }, (_, i) => (Math.abs(Math.sin((i + 1) * 1.7 + m.id.length)) * 7 + 2) | 0).join('');
-          cuerpo += `<div class="caud2" data-au="${esc(api.urlFoto(m.audio.id))}"><button type="button" class="cau-p" aria-label="Reproducir nota de voz"><i></i></button><span class="cau-o" aria-hidden="true">${[...od].map(v => `<i style="--h:${2 + (+v)}"></i>`).join('')}</span><small class="cau-t">${durTxt(m.audio.dur || 0)}</small><button type="button" class="cau-v" aria-label="Velocidad">1×</button></div>`; }
+          cuerpo += `<div class="caud2" data-au="${esc(api.urlFoto(m.audio.id))}"><button type="button" class="cau-p" aria-label="Reproducir nota de voz"><i></i></button><span class="cau-o" aria-hidden="true">${[...od].map(v => `<i style="--h:${2 + (+v)}"></i>`).join('')}</span><small class="cau-t">${durTxt(m.audio.dur || 0)}</small><button type="button" class="cau-v" aria-label="Velocidad">1×</button></div>` + textoAudio(m.audio.id, cid); }
         if (m.ubic) cuerpo += `<a class="cubi" href="https://www.google.com/maps?q=${+m.ubic.lat},${+m.ubic.lng}" target="_blank" rel="noopener"><span class="cubm">📍</span><span><b>Ubicación</b><small>${(+m.ubic.lat).toFixed(5)}, ${(+m.ubic.lng).toFixed(5)}${m.ubic.acc ? ' · ±' + Math.round(m.ubic.acc) + ' m' : ''}</small><small class="cubl">Abrir en el mapa</small></span></a>`;
         if (m.contacto) { const pc = persona(m.contacto.uid); cuerpo += `<div class="ccon">${avatar(pc.nombre !== '—' ? pc : { nombre: m.contacto.nombre }, 44)}<span><b>${esc(m.contacto.nombre)}</b><small>${esc(m.contacto.puesto || '')}</small></span>${m.contacto.uid !== me.uid ? `<button type="button" class="btn sm" data-dm="${esc(m.contacto.uid)}">Mensaje</button>` : ''}</div>`; }
         if (m.encuesta) cuerpo += encuestaHTML(m, me);
@@ -731,7 +776,7 @@ export function crearChat(cx) {
           const fl = propio ? '<path d="M14.5 4.5h5v5M19.5 4.5 13.5 10.5"/>' : '<path d="M13.5 5.5v5h5M13.5 10.5l6-6"/>';
           cuerpo += `<button type="button" class="cllm2${ok ? '' : propio ? ' sin' : ' per'}" data-rell="${vid ? 'video' : 'voz'}" aria-label="Volver a llamar"><span class="cllc"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${vid ? '<rect x="2.5" y="8" width="11" height="10" rx="2"/><path d="m13.5 11.5 4-2.5v8l-4-2.5"/>' : '<path d="M5 6.5h3l1.5 3.8-1.9 1.2a9 9 0 0 0 5 5l1.2-1.9 3.7 1.5v3a1.3 1.3 0 0 1-1.4 1.3A14 14 0 0 1 3.7 7.9 1.3 1.3 0 0 1 5 6.5z"/>'}${fl}</svg></span><span class="cllt"><b>${tit}</b><small>${sub}</small></span></button>`; }
         if (m.lista) cuerpo += `<a class="clist" href="${cx.linkLista(m.lista.id)}">${ICO.lista}<span><b>${esc(m.lista.titulo)}</b><small>Abrir lista</small></span></a>`;
-        if (m.texto) cuerpo += `<div class="ctxt">${marca(m.texto, BUS)}<span class="bsp" style="width:@ESP@px"></span></div>`;
+        if (m.texto) cuerpo += `<div class="ctxt">${marca(m.texto, BUS)}<span class="bsp" style="width:@ESP@px"></span></div>` + previaHTML(m.texto, cid);
       }
       const solo = !m.borrado && !m.texto && !m.unaVez && (m.foto || m.video), stk = !m.borrado && m.sticker;
       const R0 = Object.entries(m.reac || {}), RC = new Map(); R0.forEach(([u, e]) => RC.set(e, (RC.get(e) || 0) + 1));

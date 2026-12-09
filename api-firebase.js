@@ -592,6 +592,8 @@ export async function enviarMsg(cid, m) {
   if (m.evento) { const prox = [...(((CHT[cid] || {}).eventos) || []).filter(e => e.cuando > Date.now()), { mid: ref.id, titulo: String(m.evento.titulo).slice(0, 80), cuando: +m.evento.cuando }].sort((a, b) => a.cuando - b.cuando).slice(0, 8); b.update(doc(db, 'chats', cid), { eventos: prox }); }
   await rapido(b.commit()).catch(e => falla(e));
   if (!(m.llamada && m.llamada.estado === 'ok')) llamar('/mensaje', { cid, texto: resumenMsg(m).slice(0, 160), nombre: ME.nombre }).catch(() => {});
+  // el servicio de avisos recuerda el evento 15 min antes aunque nadie tenga la app abierta
+  if (m.evento) llamar0('/evento', { cid, mid: ref.id, titulo: String(m.evento.titulo).slice(0, 80), cuando: +m.evento.cuando }).catch(() => {});
   return ref.id;
 }
 export function leerChat(cid) { return updateDoc(doc(db, 'chats', cid), { ['leido.' + ME.uid]: serverTimestamp(), ['nl.' + ME.uid]: deleteField(), ['ln.' + ME.uid]: CHN[cid] || 0 }).catch(() => {}); }
@@ -871,3 +873,7 @@ export async function ropaAcomodar(sid, eids, si) {
   await rapido(b.commit()).catch(e => falla(e));
 }
 export async function ropaTerminar(sid, si = true) { await rapido(updateDoc(doc(db, 'ropa', sid), { estado: si ? 'terminada' : 'activa', fin: si ? serverTimestamp() : deleteField() })).catch(e => falla(e)); }
+
+// ---- Vista previa de enlaces y texto de notas de voz (servicio de avisos) ----
+export async function previa(url) { const r = await llamar0('/previa', { url }); if (r && r.error) throw new Error(r.error); return r; }
+export async function transcribir(id) { const r = await llamar0('/transcribir', { id }); if (r && r.error) throw new Error(r.error); return r; }
