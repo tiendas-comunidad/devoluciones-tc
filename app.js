@@ -495,8 +495,13 @@ function dMias() {
 function vTablero() {
   main.innerHTML = `<section class="wrap"><div id="terr"></div>
     <div class="thead"><div><h1>Gestión</h1><p class="sub sal">${esc(saludo(llamame()))}</p></div></div>
-    <div id="hist" class="hist" role="list" aria-label="Quién está trabajando"></div><div id="stats" class="stats anillos"></div><div id="rcard"></div><div id="tlink"></div><div id="grupos" class="grupos"></div>
-    <p class="mas"><a href="#archivadas">Ver listas archivadas</a></p></section>`;
+    <div id="tgen"></div><div class="gtabs gmod" id="gmod" role="tablist" aria-label="Módulo"></div><div class="gtabs sub2 gsub" id="gsub" role="tablist" aria-label="Devolución"></div>
+    <div id="hist" class="hist" role="list" aria-label="Quién está trabajando"></div><div id="stats" class="stats anillos"></div><div id="kpis" class="kpis"></div><div id="tlink"></div><div id="grupos" class="grupos"></div>
+    <p class="mas" id="gpie"></p></section>`;
+  $('gmod').onclick = e => { const b = e.target.closest('[data-gm]'); if (!b) return; GT = b.dataset.gm; lsGes('tc:ges:tab', GT); dTablero(); };
+  $('gsub').onclick = e => { const b = e.target.closest('[data-gsb]'); if (!b) return; GS = b.dataset.gsb; lsGes('tc:ges:sub', GS); dTablero(); };
+  $('tgen').onclick = e => { if (e.target.closest('#solb')) revisarSols(true); else if (e.target.closest('#avbb')) verAvb(); };
+  $('grupos').addEventListener('click', e => { const r = e.target.closest('[data-rses]'); if (r) location.hash = 'ropa=' + r.dataset.rses; });
   $('grupos').onclick = e => { const b = e.target.closest('[data-mas]'); if (b) { menuLista(b.dataset.mas); return; } const d = e.target.closest('[data-det]'); if (d) detalleLista(d.dataset.det); };
   $('hist').onclick = e => { const h = e.target.closest('[data-g]'); if (!h) return; const s = document.querySelector(`.grupo[data-g="${CSS.escape(h.dataset.g)}"]`); if (s) { s.scrollIntoView({ behavior: 'smooth', block: 'start' }); s.classList.remove('resalta'); void s.offsetWidth; s.classList.add('resalta'); } };
 }
@@ -514,58 +519,118 @@ function anillos(box, X) {
     requestAnimationFrame(paso);
   });
 }
-// Devolución de ropa dentro de Gestión: una tarjeta con lo de hoy que abre el módulo
+// ---- Gestión por módulos: Devolución (Calzado / Ropa), Recolección Boutique y Recolección Pedidos ----
+const lsGes = (k, v) => { try { if (v === undefined) return localStorage.getItem(k) || ''; localStorage.setItem(k, v); } catch (e) { return ''; } };
+let GT = ['dev', 'bou', 'ped'].includes(lsGes('tc:ges:tab')) ? lsGes('tc:ges:tab') : 'dev', GS = lsGes('tc:ges:sub') === 'ropa' ? 'ropa' : 'cal';
+const modDe = l => tipoL(l) === 'dev' ? (l.cat === 'Ropa' ? 'ropa' : 'cal') : tipoL(l);
+const modAct = () => GT === 'dev' ? GS : GT;
 let RSES = null, RW = null;
-function ropaCard() {
-  const b = $('rcard'); if (!b) return;
-  if (!RW && api.watchRopa) RW = api.watchRopa(v => { if (v) { RSES = v; ropaCard(); } });
-  const hoy = (RSES || []).filter(s => s.n > 0 && new Date(ms(s.creada)).toDateString() === new Date().toDateString());
-  const n = hoy.reduce((a, s) => a + (s.n || 0), 0), ok = hoy.reduce((a, s) => a + (s.ok || 0), 0), pp = n - ok;
-  const vivo = hoy.filter(s => s.estado === 'activa').length;
-  const h = `<a class="rgcard" href="#ropa"><span class="rgi">${nic('ropa')}</span><span class="rgt"><b>Devolución de ropa</b><small>${RSES ? (n ? `${nf(pp)} ${pl(pp, 'pieza', 'piezas')} por procesar · ${nf(ok)} ${pl(ok, 'procesada', 'procesadas')} hoy${vivo ? ` · ${vivo} en vivo` : ''}` : 'Sin piezas escaneadas hoy') : 'Cargando…'}</small></span>${pp > 0 ? `<span class="rgn">${nf(pp)}</span>` : ''}<span class="rgv">Abrir ›</span></a>`;
-  if (b.dataset.h !== h) { b.innerHTML = h; b.dataset.h = h; }
+const hoyR = t => new Date(ms(t)).toDateString() === new Date().toDateString();
+// Sesiones de ropa que cuentan en Gestión: las de hoy y las de otros días que aún tienen piezas por procesar
+const ropaG = () => (RSES || []).filter(s => s.n > 0 && (hoyR(s.creada) || s.n - (s.ok || 0) > 0));
+const ropaStall = s => s.n - (s.ok || 0) > 0 && ms(s.act) && Date.now() - ms(s.act) > minSinAvance() * 60000;
+function ropaWatch() { if (!RW && api.watchRopa) RW = api.watchRopa(v => { if (v) { RSES = v; if (vista === 'tablero') dTablero(); } }); }
+function gTabs() {
+  const L = LISTAS || [], cu = k => L.filter(l => modDe(l) === k).length;
+  const RG = ropaG(), rp = RG.reduce((a, s) => a + s.n - (s.ok || 0), 0);
+  const nDev = cu('cal') + cu('ropa') + RG.filter(s => s.n - (s.ok || 0) > 0).length;
+  const st = k => L.filter(l => modDe(l) === k && sinAvance().includes(l)).length;
+  const sDev = st('cal') + st('ropa') + RG.filter(ropaStall).length;
+  const bd = (n, s) => n ? ` <span class="mtn${s ? ' nv' : ''}">${nf(n)}</span>` : '';
+  const T = [['dev', '', 'Devolución', nDev, sDev], ['bou', 'Recolección', 'Boutique', cu('bou'), st('bou')], ['ped', 'Recolección', 'Pedidos', cu('ped'), st('ped')]];
+  const h = T.map(([k, sm, t, n, s]) => `<button type="button" role="tab" data-gm="${k}" aria-selected="${GT === k}">${sm ? `<small>${sm}</small>` : ''}${t}${bd(n, s)}</button>`).join('');
+  if ($('gmod').dataset.h !== h) { $('gmod').innerHTML = h; $('gmod').dataset.h = h; }
+  const h2 = GT === 'dev' ? `<button type="button" role="tab" data-gsb="cal" aria-selected="${GS === 'cal'}">👟 Calzado${bd(cu('cal'), st('cal'))}</button><button type="button" role="tab" data-gsb="ropa" aria-selected="${GS === 'ropa'}">👕 Ropa${rp ? ` <span class="mtn${RG.some(ropaStall) ? ' nv' : ''}">${nf(rp)} pz</span>` : ''}</button>` : '';
+  $('gsub').hidden = GT !== 'dev';
+  if ($('gsub').dataset.h !== h2) { $('gsub').innerHTML = h2; $('gsub').dataset.h = h2; }
 }
 function dTablero() {
-  $('terr').innerHTML = errBox(); ropaCard();
+  $('terr').innerHTML = errBox(); ropaWatch();
   const nT = (TERM || []).filter(l => l.porConsolidar).length;
-  $('tlink').innerHTML = nT ? `<a class="avt" href="#finalizadas"><b>${nT}</b> ${pl(nT, 'lista finalizada tiene', 'listas finalizadas tienen')} bodegas por consolidar →</a>` : '';
-  if (!LISTAS) { $('grupos').innerHTML = '<div class="cargando"><span class="spin"></span>Cargando listas…</div>'; return; }
-  const SA = sinAvance();
-  $('tlink').innerHTML += SOLS.length ? `<button type="button" class="avt am solb" id="solb">🔑 <b>${SOLS.length}</b> ${pl(SOLS.length, 'solicitud', 'solicitudes')} para restablecer contraseña · Ver</button>` : '';
-  $('tlink').innerHTML += AVB.length ? `<button type="button" class="avt am solb" id="avbb">🏬 <b>${AVB.length}</b> ${pl(AVB.length, 'aviso', 'avisos')} de recolección (solicitudes a bodega y defectos) · Ver</button>` : '';
-  $('tlink').onclick = e => { if (e.target.closest('#solb')) revisarSols(true); else if (e.target.closest('#avbb')) verAvb(); };
-  $('tlink').innerHTML += SA.length ? `<div class="avt am"><b>${SA.length}</b> ${pl(SA.length, 'lista lleva', 'listas llevan')} más de ${minSinAvance()} min sin avance: ${esc(SA.map(l => `${titulo(l)} (${(l.asignadoNombre || '').split(' ')[0]})`).join(', '))}</div>` : '';
+  $('tgen').innerHTML = (nT ? `<a class="avt" href="#finalizadas"><b>${nT}</b> ${pl(nT, 'lista finalizada tiene', 'listas finalizadas tienen')} bodegas por consolidar →</a>` : '')
+    + (SOLS.length ? `<button type="button" class="avt am solb" id="solb">🔑 <b>${SOLS.length}</b> ${pl(SOLS.length, 'solicitud', 'solicitudes')} para restablecer contraseña · Ver</button>` : '')
+    + (AVB.length ? `<button type="button" class="avt am solb" id="avbb">🏬 <b>${AVB.length}</b> ${pl(AVB.length, 'aviso', 'avisos')} de recolección (solicitudes a bodega y defectos) · Ver</button>` : '');
+  gTabs();
+  const m = modAct();
+  if ($('stats').dataset.m !== m) { $('stats').innerHTML = ''; $('stats').dataset.m = m; $('kpis').innerHTML = ''; }
+  if (m === 'ropa') return dRopaG();
+  $('kpis').innerHTML = ''; $('gpie').innerHTML = '<a href="#archivadas">Ver listas archivadas</a>';
+  if (!LISTAS) { $('tlink').innerHTML = ''; $('grupos').innerHTML = '<div class="cargando"><span class="spin"></span>Cargando listas…</div>'; return; }
   avisarSinAvance();
-  const pend = LISTAS.reduce((s, l) => s + (l.res?.pend || 0), 0);
-  const ahora = new Set(LISTAS.filter(vivo).map(l => l.asignado)).size;
-  const tot = LISTAS.reduce((s, l) => s + (l.res?.tot || 0), 0), emp = LISTAS.filter(l => l.res && l.res.pend < l.res.tot).length, con = new Set(LISTAS.map(l => l.asignado)).size;
+  LISTAS.forEach(l => { if (!l.t0 && l.res && l.res.pend < l.res.tot && !RELL.has(l.id)) { RELL.add(l.id); api.rellenarTiempo(l.id).catch(() => {}); } });
+  const L = LISTAS.filter(l => modDe(l) === m), SA = sinAvance().filter(l => modDe(l) === m);
+  $('tlink').innerHTML = SA.length ? `<div class="avt am"><b>${SA.length}</b> ${pl(SA.length, 'lista lleva', 'listas llevan')} más de ${minSinAvance()} min sin avance: ${esc(SA.map(l => `${titulo(l)} (${(l.asignadoNombre || '').split(' ')[0]})`).join(', '))}</div>` : '';
+  const pend = L.reduce((s, l) => s + (l.res?.pend || 0), 0);
+  const ahora = new Set(L.filter(vivo).map(l => l.asignado)).size;
+  const tot = L.reduce((s, l) => s + (l.res?.tot || 0), 0), emp = L.filter(l => l.res && l.res.pend < l.res.tot).length, con = new Set(L.map(l => l.asignado)).size;
   anillos($('stats'), [
-    { k: 'l', v: LISTAS.length, p: LISTAS.length ? emp / LISTAS.length : 0, t: pl(LISTAS.length, 'lista activa', 'listas activas') },
+    { k: 'l', v: L.length, p: L.length ? emp / L.length : 0, t: pl(L.length, 'lista activa', 'listas activas') },
     { k: 'p', v: pend, p: tot ? (tot - pend) / tot : 0, t: pl(pend, 'pieza por revisar', 'piezas por revisar') },
     { k: 'a', v: ahora, p: con ? ahora / con : 0, t: pl(ahora, 'persona marcando', 'personas marcando'), cl: ahora ? 'vivo' : '' },
   ]);
   // "historias": cada quien con lista, con un aro de color según su avance (verde y latiendo si está marcando)
-  const P = new Map(); LISTAS.forEach(l => { const k = l.asignado || ''; const x = P.get(k) || { uid: k, n: l.asignadoNombre || 'Sin asignar', tot: 0, pend: 0, u: 0 }; x.tot += l.res?.tot || 0; x.pend += l.res?.pend || 0; x.u = Math.max(x.u, ms(l.ult) || 0); P.set(k, x); });
-  const HS = [...P.values()].sort((a, b) => (Date.now() - b.u < 6e5) - (Date.now() - a.u < 6e5) || b.u - a.u);
+  const P = new Map(); L.forEach(l => { const k = l.asignado || ''; const x = P.get(k) || { uid: k, n: l.asignadoNombre || 'Sin asignar', tot: 0, pend: 0, u: 0 }; x.tot += l.res?.tot || 0; x.pend += l.res?.pend || 0; x.u = Math.max(x.u, ms(l.ult) || 0); P.set(k, x); });
+  historias([...P.values()]);
+  const nomMod = { cal: 'de devolución de calzado', bou: 'de recolección Boutique', ped: 'de recolección de pedidos' }[m] || '';
+  if (!L.length) { $('grupos').innerHTML = `<div class="vacio"><b>No hay listas activas ${nomMod}.</b>Créalas en <a href="#recibir">Generación</a>.</div>`; return; }
+  $('grupos').innerHTML = gruposListas(L);
+}
+function historias(X) {
+  const HS = X.sort((a, b) => (Date.now() - b.u < 6e5) - (Date.now() - a.u < 6e5) || b.u - a.u);
   $('hist').hidden = !HS.length;
-  $('hist').innerHTML = HS.map(x => { const pu = (USU || []).find(u => u.uid === x.uid) || { nombre: x.n }, pc = x.tot ? Math.round((x.tot - x.pend) / x.tot * 100) : 0, on = Date.now() - x.u < 10 * 60000;
-    return `<button type="button" class="hi${on ? ' on' : ''}" role="listitem" data-g="${esc(x.uid)}" style="--p:${pc}" aria-label="${esc(pu.nombre)}: ${pc}%${on ? ', marcando ahora' : ''}"><span class="hia">${avatar(pu, 58)}</span><small>${esc(String(pu.nombre).split(' ')[0])}</small><em>${pc}%</em></button>`; }).join('');
-  LISTAS.forEach(l => { if (!l.t0 && l.res && l.res.pend < l.res.tot && !RELL.has(l.id)) { RELL.add(l.id); api.rellenarTiempo(l.id).catch(() => {}); } });
-  if (!LISTAS.length) {
-    $('grupos').innerHTML = `<div class="vacio"><b>No hay listas activas.</b>Créala en <a href="#recibir">Generación</a>.</div>`;
-    return;
-  }
+  $('hist').innerHTML = HS.map(x => { const pu = (USU || []).find(u => u.uid === x.uid) || { nombre: x.n }, pc = x.tot ? Math.round((x.tot - x.pend) / x.tot * 100) : 0, on = x.on != null ? x.on : Date.now() - x.u < 10 * 60000;
+    return `<button type="button" class="hi${on ? ' on' : ''}" role="listitem" data-g="${esc(x.uid)}" style="--p:${pc}" aria-label="${esc(pu.nombre)}: ${pc}%${on ? ', trabajando ahora' : ''}"><span class="hia">${avatar(pu, 58)}</span><small>${esc(String(pu.nombre).split(' ')[0])}</small><em>${pc}%</em></button>`; }).join('');
+}
+function gruposListas(L) {
   const G = new Map();
-  LISTAS.forEach(l => { const k = l.asignado || ''; if (!G.has(k)) G.set(k, []); G.get(k).push(l); });
+  L.forEach(l => { const k = l.asignado || ''; if (!G.has(k)) G.set(k, []); G.get(k).push(l); });
   const nombre = uid => (USU || []).find(u => u.uid === uid)?.nombre;
-  const grupos = [...G.entries()].map(([uid, ls]) => ({ uid, ls, n: nombre(uid) || ls[0].asignadoNombre || 'Sin asignar', u: Math.max(0, ...ls.map(l => ms(l.ult))) }))
-    .sort((a, b) => b.u - a.u || a.n.localeCompare(b.n));
-  $('grupos').innerHTML = grupos.map(g => {
-    const on = Date.now() - g.u < 10 * 60000;
-    const pu = (USU || []).find(u => u.uid === g.uid) || { nombre: g.n };
-    return `<section class="grupo" data-g="${esc(g.uid)}"><header>${avatar(pu, 34)}<h2>${esc(g.n)}</h2><span class="act${on ? ' on' : ''}">${on ? 'Marcando ahora' : g.u ? 'Última marca ' + hace(g.u) : 'Sin marcas todavía'}</span></header>
+  return [...G.entries()].map(([uid, ls]) => ({ uid, ls, n: nombre(uid) || ls[0].asignadoNombre || 'Sin asignar', u: Math.max(0, ...ls.map(l => ms(l.ult))) }))
+    .sort((a, b) => b.u - a.u || a.n.localeCompare(b.n)).map(g => {
+      const on = Date.now() - g.u < 10 * 60000, pu = (USU || []).find(u => u.uid === g.uid) || { nombre: g.n };
+      return `<section class="grupo" data-g="${esc(g.uid)}"><header>${avatar(pu, 34)}<h2>${esc(g.n)}</h2><span class="act${on ? ' on' : ''}">${on ? 'Marcando ahora' : g.u ? 'Última marca ' + hace(g.u) : 'Sin marcas todavía'}</span></header>
       <div class="grid">${g.ls.sort((a, b) => (ms(b.creada) || 0) - (ms(a.creada) || 0)).map(cartaJefe).join('')}</div></section>`;
-  }).join('');
+    }).join('');
+}
+// Ropa en Gestión: mismos indicadores que calzado, con las sesiones de escaneo de cada colaborador
+function dRopaG() {
+  $('gpie').innerHTML = '<a href="#ropa">Ver todas las sesiones de ropa y ubicaciones ›</a>';
+  if (!RSES) { $('tlink').innerHTML = ''; $('kpis').innerHTML = ''; $('hist').hidden = true; $('grupos').innerHTML = '<div class="cargando"><span class="spin"></span>Cargando devolución de ropa…</div>'; return; }
+  const S = ropaG(), now = Date.now();
+  const n = S.reduce((a, s) => a + s.n, 0), ok = S.reduce((a, s) => a + (s.ok || 0), 0), pend = n - ok;
+  const viv = s => s.estado === 'activa' && now - ms(s.act) < 10 * 60000;
+  const per = new Set(S.map(s => s.de)), vivos = new Set(S.filter(viv).map(s => s.de));
+  anillos($('stats'), [
+    { k: 'e', v: n, p: n ? ok / n : 0, t: pl(n, 'pieza escaneada', 'piezas escaneadas') },
+    { k: 'p', v: pend, p: n ? ok / n : 0, t: pl(pend, 'pieza por procesar', 'piezas por procesar') },
+    { k: 'a', v: vivos.size, p: per.size ? vivos.size / per.size : 0, t: pl(vivos.size, 'persona en vivo', 'personas en vivo'), cl: vivos.size ? 'vivo' : '' },
+  ]);
+  // Indicadores extra: procesado, avance, ritmo de acomodo y lo más viejo sin procesar
+  const H = S.filter(s => hoyR(s.creada)), okH = H.reduce((a, s) => a + (s.ok || 0), 0);
+  const t0 = Math.min(...H.map(s => ms(s.creada)).filter(Boolean)), t1 = Math.max(...H.map(s => ms(s.act)).filter(Boolean));
+  const hrs = H.length && t1 > t0 ? (t1 - t0) / 36e5 : 0, ritmo = hrs >= 1 / 6 ? Math.round(okH / hrs) : 0;
+  const vieja = S.filter(s => s.n - (s.ok || 0) > 0).sort((a, b) => ms(a.creada) - ms(b.creada))[0];
+  const kp = (t, v, s, cl = '') => `<div class="kpi ${cl}"><small>${t}</small><b>${v}</b>${s ? `<span>${s}</span>` : ''}</div>`;
+  $('kpis').innerHTML = kp('Procesado', `${nf(ok)} pz`, n ? `${Math.round(ok / n * 100)}% del total` : 'Sin piezas', 'ok')
+    + kp('Procesado hoy', `${nf(okH)} pz`, `${nf(H.length)} ${pl(H.length, 'sesión', 'sesiones')} hoy`)
+    + kp('Ritmo de acomodo', ritmo ? `${nf(ritmo)} pz/h` : '—', ritmo ? 'promedio de hoy' : 'Se calcula con 10 min de trabajo')
+    + kp('Pendiente más antigua', vieja ? hace(ms(vieja.creada)) : '—', vieja ? `${esc(String(vieja.deNombre || '').split(' ')[0])} · ${nf(vieja.n - (vieja.ok || 0))} pz` : 'Nada pendiente', vieja && !hoyR(vieja.creada) ? 'am' : '');
+  const SA = S.filter(ropaStall);
+  $('tlink').innerHTML = SA.length ? `<div class="avt am"><b>${SA.length}</b> ${pl(SA.length, 'sesión de ropa lleva', 'sesiones de ropa llevan')} más de ${minSinAvance()} min sin avance: ${esc(SA.map(s => `${String(s.deNombre || '').split(' ')[0]} (${s.n - (s.ok || 0)} pz)`).join(', '))}</div>` : '';
+  const P = new Map(); S.forEach(s => { const x = P.get(s.de) || { uid: s.de, n: s.deNombre || '—', tot: 0, pend: 0, u: 0, on: false }; x.tot += s.n; x.pend += s.n - (s.ok || 0); x.u = Math.max(x.u, ms(s.act) || 0); x.on = x.on || viv(s); P.set(s.de, x); });
+  historias([...P.values()]);
+  const hr = t => new Date(ms(t)).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' });
+  const carta = s => { const p = s.n - (s.ok || 0), pc = Math.round((s.ok || 0) / s.n * 100), para = ropaStall(s), pu = (USU || []).find(u => u.uid === s.de) || { nombre: s.deNombre || '?' };
+    return `<article class="li lc2 lcard est-${!p ? 'ok' : para ? 'para' : s.ok ? 'curso' : 'sin'}${para ? ' stall' : ''}"><button type="button" class="cov" data-rses="${esc(s.id)}" aria-label="Abrir sesión de ${esc(pu.nombre)}"></button>
+      ${para ? `<div class="stl">Sin avance desde hace ${dur(now - ms(s.act))}</div>` : ''}<div class="lt">${avatar(pu, 30)}<b>${hoyR(s.creada) ? 'Hoy' : esc(new Date(ms(s.creada)).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }))} · ${hr(s.creada)}${viv(s) ? ' <span class="tg rvv">En vivo</span>' : ''}</b><span class="pct">${pc}<small>%</small></span></div>
+      ${barra({ tot: s.n, pend: p, U: s.ok || 0 })}<div class="ln2">${p ? `<span class="fal">Por procesar <b>${nf(p)}</b> ${pl(p, 'pieza', 'piezas')}</span>` : `<span class="ok">${ic('ok', 18)}</span><span class="ok">Todo procesado</span>`}<span class="fe">${nf(s.n)} pz</span></div></article>`; };
+  const G = [...P.values()].sort((a, b) => b.on - a.on || b.u - a.u);
+  const LR = (LISTAS || []).filter(l => modDe(l) === 'ropa');
+  $('grupos').innerHTML = (G.length ? G.map(g => { const pu = (USU || []).find(u => u.uid === g.uid) || { nombre: g.n };
+    return `<section class="grupo" data-g="${esc(g.uid)}"><header>${avatar(pu, 34)}<h2>${esc(g.n)}</h2><span class="act${g.on ? ' on' : ''}">${g.on ? 'Trabajando ahora' : g.u ? 'Último movimiento ' + hace(g.u) : ''}</span></header>
+      <div class="grid">${S.filter(s => s.de === g.uid).sort((a, b) => ms(b.creada) - ms(a.creada)).map(carta).join('')}</div></section>`; }).join('')
+    : `<div class="vacio"><b>No hay ropa escaneada hoy.</b>Cuando un colaborador escanee en Devolución de ropa, aparece aquí en vivo.</div>`)
+    + (LR.length ? `<h2 class="q2" style="margin-top:18px">Listas de ropa</h2>` + gruposListas(LR) : '');
 }
 // Listas sin avance: ya empezaron, les faltan piezas y nadie marca desde hace más de X minutos.
 const minSinAvance = () => { try { return parseInt(localStorage.getItem('tc:sinav') || '20', 10) || 20; } catch (e) { return 20; } };

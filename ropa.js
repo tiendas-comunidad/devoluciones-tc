@@ -87,6 +87,8 @@ export function crearRopa(cx) {
   }
   // Sesión que se ve: la activa más reciente (mía); el jefe elige cuál.
   function elegir() {
+    const pedida = location.hash.startsWith('#ropa=') ? decodeURIComponent(location.hash.split('=')[1] || '') : '';
+    if (pedida && pedida !== SID && SES.some(s => s.id === pedida)) { history.replaceState(null, '', location.pathname + location.search + '#ropa'); return abrirSes(pedida); }
     if (SID && SES.some(s => s.id === SID)) return;
     const mias = SES.filter(s => s.de === yo().uid && s.estado === 'activa');
     const s = mias[0] || (yo().jefe || NUEVA ? null : SES.find(s => s.de === yo().uid && s.n > 0));
