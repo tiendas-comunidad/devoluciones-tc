@@ -1514,4 +1514,14 @@ function vClave() {
   };
 }
 
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js').catch(() => {});
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  // La app abre con lo guardado en el teléfono (rápido aunque los datos móviles estén lentos); la versión nueva baja en
+  // segundo plano y aquí se avisa para recargar cuando conviene.
+  let habia = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!habia) { habia = true; return; }
+    const t = document.createElement('button'); t.type = 'button'; t.className = 'nver'; t.innerHTML = '<b>Hay una versión nueva</b><span>Actualizar</span>';
+    t.onclick = () => location.reload(); document.body.appendChild(t);
+  });
+  navigator.serviceWorker.register('./sw.js').then(r => { addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') r.update().catch(() => {}); }); }).catch(() => {});
+}

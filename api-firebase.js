@@ -5,7 +5,7 @@ import {
   updatePassword, initializeAuth, inMemoryPersistence, EmailAuthProvider, reauthenticateWithCredential,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {
-  initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, getDocs, getDocsFromCache,
+  initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, getDocs, getDocsFromCache, getDocFromCache,
   setDoc, updateDoc, deleteDoc, collection, query, where, onSnapshot, serverTimestamp, writeBatch, waitForPendingWrites,
   addDoc, orderBy, limit, deleteField, arrayUnion, arrayRemove, increment, documentId, Timestamp,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
@@ -20,7 +20,7 @@ const sinSenal = () => typeof navigator !== 'undefined' && navigator.onLine === 
 export const demo = false;
 const app = initializeApp(FIREBASE);
 const auth = getAuth(app);
-const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) });
+const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }), experimentalAutoDetectLongPolling: true });
 const correo = u => String(u).trim().toLowerCase() + '@' + DOMINIO;
 const lista = id => doc(db, 'listas', id);
 const sub = (id, n) => collection(db, 'listas', id, n);
@@ -181,14 +181,21 @@ export async function borrarLista(id) {
 
 // Abre una lista: datos de la lista (las fotos se cargan aparte con cargarFotos, para mostrar la lista antes).
 export async function cargarLista(id) {
+  // Lo que ya está en el teléfono abre al instante (con datos móviles lentos no se espera al servidor); los cambios
+  // de la lista llegan después por watchLista y las marcas por watchMarcas.
+  const arma = (ms, ps) => {
+    if (!ms.exists()) throw new Error('Esta lista ya no existe o no está asignada a ti.');
+    const D = JSON.parse(ps.docs.slice().sort((a, b) => (a.id < b.id ? -1 : 1)).map(d => d.data().t).join(''));
+    D.im = {};
+    return { meta: { id, ...ms.data() }, D };
+  };
+  try {
+    const [ms, ps] = await Promise.all([getDocFromCache(lista(id)), getDocsFromCache(sub(id, 'partes'))]);
+    if (ms.exists() && ps.size) return arma(ms, ps);
+  } catch (e) {}
   let ms, ps;
   try { [ms, ps] = await Promise.all([getDoc(lista(id)), getDocs(sub(id, 'partes'))]); } catch (e) { falla(e); }
-  if (!ms.exists()) throw new Error('Esta lista ya no existe o no está asignada a ti.');
-  const meta = { id, ...ms.data() };
-  let D;
-  try { D = JSON.parse(ps.docs.sort((a, b) => (a.id < b.id ? -1 : 1)).map(d => d.data().t).join('')); } catch (e) { falla(e); }
-  D.im = {};
-  return { meta, D };
+  try { return arma(ms, ps); } catch (e) { if (/ya no existe/.test(e.message)) throw e; falla(e); }
 }
 // Fotos de una lista {id: base64}: primero lo guardado en el teléfono, si no, del servidor.
 export async function cargarFotos(id, nf) {

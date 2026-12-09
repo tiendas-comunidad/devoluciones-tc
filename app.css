@@ -1622,3 +1622,9 @@ body.arrastra .drop svg{animation:llsalta 1s ease-in-out infinite}
 .conv .crep .crx{align-self:flex-start;width:32px;height:32px;padding:0;display:grid;place-items:center}
 .conv:has(#crep:not([hidden])) .cin2 .cpill{border-top-left-radius:10px;border-top-right-radius:10px}
 .conv .crep.cambia .cq{animation:mvPop .3s var(--mv-rebote)}
+
+/* aviso de versión nueva (la app abre con lo guardado y baja la nueva en segundo plano) */
+.nver{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translateX(-50%);z-index:900;display:flex;align-items:center;gap:12px;padding:8px 8px 8px 16px;border:0;border-radius:999px;background:var(--tx,#17202E);color:var(--card,#fff);font:600 14px/1.2 inherit;box-shadow:0 10px 30px rgba(0,0,0,.25);animation:nverIn .45s var(--mv-rebote,cubic-bezier(.34,1.56,.64,1))}
+.nver span{background:var(--S,#0A7F45);color:#fff;border-radius:999px;padding:8px 14px;font-weight:800}
+@keyframes nverIn{from{opacity:0;transform:translate(-50%,-20px) scale(.9)}}
+@media(prefers-reduced-motion:reduce){.nver{animation:none}}

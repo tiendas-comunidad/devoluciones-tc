@@ -1,5 +1,5 @@
 // Guarda la página en el teléfono para que abra sin señal. Las marcas las guarda Firestore por su cuenta.
-const V = 'tc-v78';
+const V = 'tc-v79';
 const APP = ['./', './index.html', './lista.html', './app.js', './lista.js', './api.js', './api-firebase.js', './api-demo.js',
   './comun.js', './config.js', './avisos.js', './app.css', './modo.js', './i18n.js', './escaner.js', './chat.js', './llamadas.js', './grupal.js', './stickers.js', './generacion.js', './fuentes.css', './letras.css', './logo.svg', './icono.svg', './badge.svg', './manifest.webmanifest'];
 
@@ -8,18 +8,34 @@ self.addEventListener('install', e => {
   e.waitUntil(caches.open(V).then(c => Promise.allSettled(APP.map(u => c.add(new Request(u, { cache: 'no-cache' }))))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(async ks => {
+    const nueva = await caches.open(V);
+    for (const k of ks.filter(k => k !== V)) {
+      const vieja = await caches.open(k);
+      for (const r of await vieja.keys()) if (r.url.startsWith('https://www.gstatic.com/firebasejs/') && !(await nueva.match(r))) { const m = await vieja.match(r); if (m) await nueva.put(r, m); }
+      await caches.delete(k);
+    }
+  }).then(() => self.clients.claim()));
+});
+// Con datos móviles la red suele ser lenta o "a medias": la petición ni falla ni contesta, y la app se quedaba pensando.
+// Por eso los archivos de la app salen del teléfono al instante (cada versión los guarda completos al instalarse) y
+// la versión nueva se descarga sola en segundo plano; la app avisa cuando está lista.
+const red = (req, ms) => new Promise((ok, no) => {
+  const t = ms ? setTimeout(() => no(new Error('lento')), ms) : 0;
+  fetch(req, { cache: 'no-cache' }).then(r => { clearTimeout(t); ok(r); }, e => { clearTimeout(t); no(e); });
 });
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   const u = new URL(e.request.url);
   if (u.origin === location.origin) {
-    // primero la red (para tener siempre la última versión); sin señal, lo guardado
-    // cache:'no-cache' pregunta al servidor si hay versión nueva (sin esto el navegador usa hasta 10 min lo viejo)
-    e.respondWith(fetch(e.request, { cache: 'no-cache' }).then(r => {
-      if (r.ok) { const c = r.clone(); caches.open(V).then(x => x.put(e.request, c)); }
-      return r;
-    }).catch(() => caches.match(e.request, { ignoreSearch: true }).then(m => m || caches.match('./index.html'))));
+    e.respondWith(caches.open(V).then(c => c.match(e.request, { ignoreSearch: true }).then(m => {
+      if (m) return m;
+      // no está guardado: la red; si tarda mucho o no hay, lo que haya (o la página principal)
+      return red(e.request, e.request.mode === 'navigate' ? 8000 : 0).then(r => {
+        if (r.ok && !u.search) { const x = r.clone(); c.put(e.request, x); }
+        return r;
+      }).catch(() => c.match(e.request, { ignoreSearch: true }).then(m2 => m2 || c.match('./index.html')).then(m2 => m2 || Response.error()));
+    })));
   } else if (u.hostname === 'www.gstatic.com' && u.pathname.startsWith('/firebasejs/')) {
     // librerías de Firebase: lo guardado primero
     e.respondWith(caches.match(e.request).then(m => m || fetch(e.request).then(r => {
@@ -27,6 +43,8 @@ self.addEventListener('fetch', e => {
     })));
   }
 });
+// Al cambiar de versión, las librerías de Firebase ya guardadas pasan a la versión nueva (no se descargan otra vez).
+self.addEventListener('message', e => { if (e.data === 'version') e.source && e.source.postMessage({ v: V }); });
 
 // Al tocar un aviso (lista nueva, lista sin avance) se abre o se trae al frente la app.
 self.addEventListener('notificationclick', e => {
