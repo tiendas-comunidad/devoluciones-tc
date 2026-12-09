@@ -568,7 +568,7 @@ export function crearChat(cx) {
       const meta = `${favs.has(m.id) ? '⭐ ' : ''}${m.editado && !m.borrado ? 'Editado · ' : ''}${new Date(t).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' })}${tick}`;
       const esp = Math.round(meta.replace(/<[^>]+>/g, '').length * 6.4 + (tick ? 16 : 0) + 14);
       cuerpo = cuerpo.replace('@ESP@', esp);
-      items.push(['m:' + m.id, `<div class="bm${propio ? ' yo' : ''}${sigue ? ' sigue' : ''}${ultimo ? ' cola' : ''}${SEL && SEL.has(m.id) ? ' sel' : ''}" data-mid="${esc(m.id)}">${nom ? `<button type="button" class="bn2" data-pu="${esc(m.de)}">${esc(m.deNombre || persona(m.de).nombre)}</button>` : ''}<div class="bb${solo ? ' med' : ''}">${cuerpo}<span class="bt2">${meta}</span></div>${reac}<i class="rsw" aria-hidden="true">↩</i>${SEL ? `<i class="csel${SEL.has(m.id) ? ' on' : ''}" aria-hidden="true"></i>` : ''}</div>`]);
+      items.push(['m:' + m.id, `<div class="bm${propio ? ' yo' : ''}${sigue ? ' sigue' : ''}${ultimo ? ' cola' : ''}${SEL && SEL.has(m.id) ? ' sel' : ''}" data-mid="${esc(m.id)}">${nom ? `<button type="button" class="bn2" data-pu="${esc(m.de)}">${esc(m.deNombre || persona(m.de).nombre)}</button>` : ''}<div class="bb${solo ? ' med' : ''}">${cuerpo}<span class="bt2">${meta}</span></div>${reac}<i class="rsw" aria-hidden="true">↩</i></div>`]);
     }
     PEND.forEach(x => items.push(['p:' + x.k, `<div class="bm yo"><div class="bb pend"><div class="ctxt">⏳ ${esc(x.tipo === 'audio' ? 'Nota de voz' : x.tipo === 'foto' ? 'Foto' : x.tipo === 'video' ? 'Video' : x.nombre || 'Archivo')}${x.texto ? ': ' + esc(x.texto) : ''}</div><small class="cpend">Sin señal: se manda sola al volver la señal</small></div></div>`]));
     html = items.map(x => x[1]).join('');

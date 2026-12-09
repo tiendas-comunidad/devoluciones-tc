@@ -1051,3 +1051,6 @@ html,body{overflow-x:clip;max-width:100%}
 .reacbar .rgr button{border:0;background:none;font-size:25px;height:42px;border-radius:10px;cursor:pointer}
 .reacbar .rgr button:active{background:var(--hd)}
 @media (prefers-reduced-motion:reduce){.reacbar,.csel{transition:none}}
+
+/* sin casillas al seleccionar (como WhatsApp): sólo se pinta el renglón */
+.selm .bm{padding-left:0}.selm .bm>.bb{max-width:min(80%,560px)}.csel{display:none}
