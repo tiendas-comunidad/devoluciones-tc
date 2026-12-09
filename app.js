@@ -3,6 +3,7 @@ import { api, DEMO } from './api.js';
 import { escanear, ICONO_ESCANER } from './escaner.js';
 import { crearChat } from './chat.js';
 import { crearGeneracion } from './generacion.js';
+import { crearRopa } from './ropa.js';
 import { esc, nf, pl, hace, fechaCorta, ms, leerListaHTML, validarLista, TEMAS, aplicarTema, fotoChica, avatar, leerInventario } from './comun.js';
 
 const $ = id => document.getElementById(id);
@@ -62,6 +63,7 @@ const linkLista = id => `lista.html?id=${encodeURIComponent(id)}${dq}`;
 const listasParaCompartir = () => [...(LISTAS || []).map(l => ({ id: l.id, titulo: titulo(l), sub: (ME.jefe ? (l.asignadoNombre || '') + ' · ' : '') + 'activa' })),
   ...((ME.jefe ? TERM : MIST) || []).map(l => ({ id: l.id, titulo: titulo(l), sub: (ME.jefe ? (l.asignadoNombre || '') + ' · ' : '') + 'finalizada' }))];
 const chat = crearChat({ api, $, esc, avatar, toast, ms, main, ME: () => ME, USU: () => USU, linkLista: id => linkLista(id), listasParaCompartir, notificar: (...x) => notificar(...x) });
+const ROPA = crearRopa({ api, $, toast, yo: () => ME, confirmar: (t, x, si, d) => confirmarApp(t, x, si, d), avatar: (u, z) => avatar(u, z) });
 const GEN = crearGeneracion({ api, $, toast, ic: (k, z) => ic(k, z), agregar: (D, origen) => agregar(D, origen), paso: n => pasoGen(n),
   usuarios: () => (USU || []).filter(u => u.activo).sort((a, b) => a.nombre.localeCompare(b.nombre)),
   asignar: async (D, p) => { if (!enLinea()) throw new Error('Sin internet: conéctate para mandar la lista.'); const nid = await api.crearLista(D, { uid: p.uid, nombre: p.nombre }); api.avisarPush(p.uid, 'Lista nueva', `${D.b} · ${nf(D.r.length)} IDs`, 'nueva-' + nid); return nid; } });
@@ -175,6 +177,7 @@ function render() {
   if (r === 'avisosbod') { history.replaceState(null, '', location.pathname + location.search + '#'); if (ME.jefe) setTimeout(verAvb, 300); return render(); }
   if (r === 'solicitudes') { history.replaceState(null, '', location.pathname + location.search + '#'); revisarSols(true); return render(); }
   if (r === 'clave') return ver('clave', vClave);
+  if (r === 'ropa') return ver('ropa', () => ROPA.montar(main), () => ROPA.pintar());
   if (r === 'perfil') { const sp = location.hash.split('=')[1] || ''; return ver('perfil:' + sp, () => vPerfil(sp)); }
   if (ME.jefe) {
     if (r === 'personas') return ver('personas', vPersonas, dPersonas);
@@ -193,7 +196,7 @@ function render() {
 }
 // Arma la página una vez (esqueleto) y en cada cambio solo actualiza los datos, para no borrar lo que se escribe.
 function ver(k, esqueleto, datos) {
-  if (vista !== k) { const antes = vista; if (vista.startsWith('conv:')) chat.alSalirConv(); vista = k; main.innerHTML = ''; esqueleto(); window.scrollTo(0, 0); entrada(antes, k); }
+  if (vista !== k) { const antes = vista; if (vista.startsWith('conv:')) chat.alSalirConv(); if (vista === 'ropa') ROPA.salir(); vista = k; main.innerHTML = ''; esqueleto(); window.scrollTo(0, 0); entrada(antes, k); }
   if (datos) datos();
 }
 // Al cambiar de pantalla: el chat entra desde la derecha, al regresar la lista vuelve desde la izquierda, las pestañas suben suave.
@@ -214,6 +217,7 @@ const NI = {
   reportes: '<path d="M4 20V11M10 20V5M16 20v-6M21.5 20h-19"/>',
   buscar: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/>',
   chat: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v9a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 4v-4h0A1.5 1.5 0 0 1 4 15.5z"/><path d="M8.5 9h7M8.5 12.5h4.5"/>',
+  ropa: '<path d="M10 5.5a2 2 0 1 1 2.8 1.8c-.5.2-.8.7-.8 1.2V9.5"/><path d="M12 9.5 3.6 15.2A1.6 1.6 0 0 0 4.5 18h15a1.6 1.6 0 0 0 .9-2.8z"/>',
   salir: '<path d="M15 4h3.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H15"/><path d="M10 16.5 14.5 12 10 7.5M14.5 12H4"/>',
 };
 const nic = k => `<svg class="ni" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${NI[k]}</svg>`;
@@ -225,8 +229,8 @@ function top() {
   nChatAnt = nC;
   const act = h => r === h || (h === 'finalizadas' && r === 'terminadas') || (h === 'tablero' && r === 'archivadas') || (h === 'perfil' && r === 'clave') || (h === 'personas' && ['agregar', 'persona', 'est'].includes(r));
   const its = ME.jefe
-    ? [['tablero', 'Gestión', 'Gestión', 'gestion', nS ? `<span class="dot am" title="Listas sin avance">${nS}</span>` : 0], ['finalizadas', 'Finalizadas', 'Finalizadas', 'fin', nT], ['recibir', 'Generar', 'Generación', 'asignar'], ['personas', 'Equipo', 'Colaboradores', 'equipo'], ['chat', 'Chat', 'Chat', 'chat', nC], ['reportes', 'Reportes', 'Reportes', 'reportes'], ['buscar', 'Buscar', 'Buscar ID', 'buscar']]
-    : [['tablero', 'Mis listas', 'Mis listas', 'listas', nN], ['finalizadas', 'Finalizadas', 'Finalizadas', 'fin'], ['chat', 'Chat', 'Chat', 'chat', nC], ['perfil', 'Mi perfil', 'Mi perfil', 'perfil']];
+    ? [['tablero', 'Gestión', 'Gestión', 'gestion', nS ? `<span class="dot am" title="Listas sin avance">${nS}</span>` : 0], ['finalizadas', 'Finalizadas', 'Finalizadas', 'fin', nT], ['recibir', 'Generar', 'Generación', 'asignar'], ['personas', 'Equipo', 'Colaboradores', 'equipo'], ['chat', 'Chat', 'Chat', 'chat', nC], ['ropa', 'Ropa', 'Devolución de ropa', 'ropa'], ['reportes', 'Reportes', 'Reportes', 'reportes'], ['buscar', 'Buscar', 'Buscar ID', 'buscar']]
+    : [['tablero', 'Mis listas', 'Mis listas', 'listas', nN], ['finalizadas', 'Finalizadas', 'Finalizadas', 'fin'], ['ropa', 'Ropa', 'Devolución de ropa', 'ropa'], ['chat', 'Chat', 'Chat', 'chat', nC], ['perfil', 'Mi perfil', 'Mi perfil', 'perfil']];
   const modoBtn = id => `<button class="lk mo" type="button" id="${id}" title="${oscuro() ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}" aria-label="${oscuro() ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}">${oscuro() ? SOL : LUNA}</button>`;
   const html = `<div class="tr"><a class="brand" href="#" aria-label="Inicio"><img src="logo.svg" alt=""><span class="bn"><span>TIENDAS</span><span>COMUNIDAD</span></span></a>` +
     `<div class="who">${ME.jefe ? `<a class="lk mo" href="#reportes" title="Reportes" aria-label="Reportes">${nic('reportes')}</a><a class="lk mo" href="#buscar" title="Buscar un ID en todas las listas" aria-label="Buscar un ID en todas las listas">${nic('buscar')}</a>` : ''}${modoBtn('modo')}<a class="me" href="#perfil" title="Mi perfil" aria-label="Mi perfil">${avatar(ME, 36)}</a></div></div>`;

@@ -104,8 +104,8 @@ export async function crearUsuario({ nombre, nombres, apellidos, puesto, nomina,
 // Bases de Generación (modo de prueba: en memoria de esta pestaña)
 const BASES = {};
 export async function guardarBase(nombre, obj, meta) { await espera(200); BASES[nombre] = { obj: JSON.parse(JSON.stringify(obj)), meta: { ...(meta || {}), v: Date.now(), fecha: new Date().toLocaleString('es-MX'), por: ME.nombre } }; }
-export async function infoBase(nombre) { return BASES[nombre] ? BASES[nombre].meta : null; }
-export async function leerBase(nombre) { return BASES[nombre] ? BASES[nombre].obj : null; }
+export async function infoBase(nombre) { if (nombre === 'ropa' && !BASES.ropa) return { fecha: 'datos de prueba', n: 0 }; return BASES[nombre] ? BASES[nombre].meta : null; }
+export async function leerBase(nombre) { if (nombre === 'ropa' && !BASES.ropa) return indiceRopaDemo(); return BASES[nombre] ? BASES[nombre].obj : null; }
 // Fotos en la nube (modo de prueba: en memoria)
 const FOTOSN = {};
 export async function infoFotosNube() { const n = Object.keys(FOTOSN).length; return n ? { n, fecha: new Date().toLocaleString('es-MX'), por: ME.nombre } : null; }
@@ -358,3 +358,24 @@ export function guardarSesionNativa() {}
 export function cerrarSesionNativa() {}
 export async function borrarLlamada(id) { const L = llG(); delete L[id]; llS(L); }
 export async function servidoresLlamada() { return [{ urls: ['stun:stun.l.google.com:19302'] }]; }
+
+// ---- Devolución de ropa (modo de prueba) ----
+const ropas = () => (DB.ropa = DB.ropa || {});
+export function watchRopa(cb) { return watch(() => Object.entries(ropas()).map(([id, r]) => { const { esc, ...m } = r; return { id, ...m }; }).filter(r => ME.jefe || r.de === ME.uid).sort((a, b) => b.creada - a.creada), cb); }
+export function watchRopaEsc(sid, cb) { return watch(() => { const r = ropas()[sid]; return r ? Object.entries(r.esc || {}).map(([eid, x]) => ({ ...x, eid })).sort((a, b) => a.t - b.t || (a.eid < b.eid ? -1 : 1)) : []; }, cb); }
+export async function ropaNueva() { await base(); const id = 'r' + uid(), t = Date.now(); ropas()[id] = { de: ME.uid, deNombre: ME.nombre, creada: t, act: t, estado: 'activa', tanda: 1, n: 0, ok: 0, esc: {} }; guardar(); return id; }
+let rsec = 0;
+export function ropaEscanear(sid, x) { const r = ropas()[sid]; const id = 'e' + (Date.now() * 100 + (rsec++ % 100)).toString(36); r.esc[id] = { c: x.c, id: x.id, ta: x.ta, tanda: x.tanda, l: JSON.stringify(x.l || []), d: x.d || '', t: Date.now(), por: ME.uid }; r.n++; r.act = Date.now(); guardar(); return id; }
+export async function ropaDeshacer(sid, eid, ok) { const r = ropas()[sid]; if (r.esc[eid]) { delete r.esc[eid]; r.n--; if (ok) r.ok--; } guardar(); }
+export async function ropaTanda(sid, n) { ropas()[sid].tanda = n; guardar(); }
+export async function ropaAcomodar(sid, eids, si) { const r = ropas()[sid]; eids.forEach(e => { if (!r.esc[e]) return; if (si) { r.esc[e].ok = Date.now(); r.esc[e].okPor = ME.uid; } else { delete r.esc[e].ok; delete r.esc[e].okPor; } }); r.ok += si ? eids.length : -eids.length; guardar(); }
+export async function ropaTerminar(sid, si = true) { const r = ropas()[sid]; r.estado = si ? 'terminada' : 'activa'; if (si) r.fin = Date.now(); guardar(); }
+// Índice de ubicaciones de ropa de prueba: sale de las listas de ejemplo
+export async function indiceRopaDemo() {
+  await base(); const M = {};
+  for (const l of Object.values(DB.listas)) { const D = l.D; if (!D || !D.r) continue; const ci = D.c || [];
+    const k = n => ci.findIndex(c => String(c).toUpperCase() === n);
+    D.r.forEach((r, i) => { const id = String(r[0] ?? '').trim(); if (!/^\d{5,}$/.test(id) || M[id]) return; const L = (D.l && D.l[i]) || [];
+      M[id] = [L, [r[k('MARCA PRICE')] || r[k('MARCA')], r[k('MODELO')], r[k('COLOR')]].filter(Boolean).join(' · ')]; }); }
+  return { f: new Date().toLocaleDateString('es-MX'), M };
+}

@@ -834,3 +834,40 @@ export async function servidoresLlamada() {
   } catch (e) {}
   return base;
 }
+
+// ---- Devolución de ropa: se escanea en la computadora y llega en vivo al celular ----
+// ropa/<sid> {de, deNombre, creada, act, estado: 'activa'|'terminada', tanda, n (piezas), ok (acomodadas)}
+// ropa/<sid>/esc/<eid> {c (código), id, ta (talla), tanda, l [[pasillo, cara, tramo, nivel], …], d (descripción), t, ok?, okPor?}
+const rsDe = d => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) });
+export function watchRopa(cb) {
+  const q = ME.jefe ? query(collection(db, 'ropa'), orderBy('creada', 'desc'), limit(60)) : query(collection(db, 'ropa'), where('de', '==', ME.uid));
+  return onSnapshot(q, s => cb(s.docs.map(rsDe).sort((a, b) => ms0(b.creada) - ms0(a.creada))), e => cb(null, errTxt(e)));
+}
+const ms0 = t => (t && t.toMillis ? t.toMillis() : +t || 0);
+export function watchRopaEsc(sid, cb) {
+  return onSnapshot(query(collection(db, 'ropa', sid, 'esc'), orderBy('t')), { includeMetadataChanges: true },
+    s => cb(s.docs.map(d => ({ ...d.data({ serverTimestamps: 'estimate' }), eid: d.id, pend: d.metadata.hasPendingWrites }))), e => cb(null, errTxt(e)));
+}
+export async function ropaNueva() {
+  try { const r = await addDoc(collection(db, 'ropa'), { de: ME.uid, deNombre: ME.nombre, creada: serverTimestamp(), act: serverTimestamp(), estado: 'activa', tanda: 1, n: 0, ok: 0 }); return r.id; } catch (e) { falla(e); }
+}
+export function ropaEscanear(sid, x) {
+  const b = writeBatch(db), ref = doc(collection(db, 'ropa', sid, 'esc'));
+  b.set(ref, { c: x.c, id: x.id, ta: x.ta, tanda: x.tanda, l: JSON.stringify(x.l || []), d: x.d || '', t: serverTimestamp(), por: ME.uid });
+  b.update(doc(db, 'ropa', sid), { n: increment(1), act: serverTimestamp() });
+  b.commit().catch(() => {});
+  return ref.id;
+}
+export async function ropaDeshacer(sid, eid, ok) {
+  const b = writeBatch(db); b.delete(doc(db, 'ropa', sid, 'esc', eid));
+  b.update(doc(db, 'ropa', sid), { n: increment(-1), ...(ok ? { ok: increment(-1) } : {}), act: serverTimestamp() });
+  await rapido(b.commit()).catch(e => falla(e));
+}
+export async function ropaTanda(sid, n) { await rapido(updateDoc(doc(db, 'ropa', sid), { tanda: n, act: serverTimestamp() })).catch(e => falla(e)); }
+export async function ropaAcomodar(sid, eids, si) {
+  const b = writeBatch(db);
+  eids.forEach(e => b.update(doc(db, 'ropa', sid, 'esc', e), si ? { ok: serverTimestamp(), okPor: ME.uid } : { ok: deleteField(), okPor: deleteField() }));
+  b.update(doc(db, 'ropa', sid), { ok: increment(si ? eids.length : -eids.length), act: serverTimestamp() });
+  await rapido(b.commit()).catch(e => falla(e));
+}
+export async function ropaTerminar(sid, si = true) { await rapido(updateDoc(doc(db, 'ropa', sid), { estado: si ? 'terminada' : 'activa', fin: si ? serverTimestamp() : deleteField() })).catch(e => falla(e)); }
