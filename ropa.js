@@ -70,7 +70,7 @@ export function crearRopa(cx) {
   // ---------- montar / salir ----------
   function montar(main) {
     MODO = yo().jefe ? 'cel' : lsG('tc:ropa:modo', innerWidth >= 900 ? 'pc' : 'cel');
-    main.innerHTML = `<section class="wrap ropa" id="ropa"><div class="rhd"><div><button class="lk rback" type="button" id="rback" hidden>‹ Todas las sesiones</button><h1>Devolución de ropa</h1><p class="sub" id="rsub"></p></div>
+    main.innerHTML = `<section class="wrap ropa" id="ropa"><div class="rhd"><div><button class="lk rback" type="button" id="rback" hidden>‹ Todas las sesiones</button><a class="lk rback" href="#" id="rges" hidden>‹ Gestión</a><h1>Devolución de ropa</h1><p class="sub" id="rsub"></p></div>
       <div class="gtabs rmod" role="tablist" aria-label="Pantalla"${yo().jefe ? ' hidden' : ''}><button type="button" role="tab" data-rm="pc">Escanear</button><button type="button" role="tab" data-rm="cel">Acomodar</button></div></div>
       <div id="rbody"></div></section>`;
     main.querySelector('.rmod').onclick = e => { const b = e.target.closest('[data-rm]'); if (!b) return; MODO = b.dataset.rm; lsS('tc:ropa:modo', MODO); $('rbody').innerHTML = ''; $('rbody').dataset.m = ''; pintar(); };
@@ -195,6 +195,7 @@ export function crearRopa(cx) {
     const s = ses();
     $('rsub').textContent = s ? `${s.de === yo().uid ? 'Tu sesión' : s.deNombre} · ${s.estado === 'activa' ? 'en curso' : 'terminada'} · desde ${hora(s.creada)}` : (yo().jefe ? 'Avance del equipo' : 'Da clic en Código y escanea la primera prenda');
     $('rback').hidden = !(yo().jefe && SID);
+    $('rges').hidden = !(yo().jefe && !SID);
     if (ERR) { b.innerHTML = `<div class="aviso err">${esc(ERR)}</div>`; return; }
     if (yo().jefe && !SID) return pJefe(b);
     if (MODO === 'pc') pPC(b); else pCel(b);

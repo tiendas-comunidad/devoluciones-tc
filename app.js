@@ -227,9 +227,9 @@ function top() {
   const nT = (TERM || []).filter(l => l.porConsolidar).length, nS = ME.jefe ? sinAvance().length : 0, nN = ME.jefe ? 0 : nuevas().length, nC = chat.noLeidos();
   if (nC > nChatAnt && ruta() !== 'chat') try { navigator.vibrate && navigator.vibrate(40); } catch (e) {}
   nChatAnt = nC;
-  const act = h => r === h || (h === 'finalizadas' && r === 'terminadas') || (h === 'tablero' && r === 'archivadas') || (h === 'perfil' && r === 'clave') || (h === 'personas' && ['agregar', 'persona', 'est'].includes(r));
+  const act = h => r === h || (h === 'finalizadas' && r === 'terminadas') || (h === 'tablero' && (r === 'archivadas' || (ME.jefe && r === 'ropa'))) || (h === 'perfil' && r === 'clave') || (h === 'personas' && ['agregar', 'persona', 'est'].includes(r));
   const its = ME.jefe
-    ? [['tablero', 'Gestión', 'Gestión', 'gestion', nS ? `<span class="dot am" title="Listas sin avance">${nS}</span>` : 0], ['finalizadas', 'Finalizadas', 'Finalizadas', 'fin', nT], ['recibir', 'Generar', 'Generación', 'asignar'], ['personas', 'Equipo', 'Colaboradores', 'equipo'], ['chat', 'Chat', 'Chat', 'chat', nC], ['ropa', 'Ropa', 'Devolución de ropa', 'ropa'], ['reportes', 'Reportes', 'Reportes', 'reportes'], ['buscar', 'Buscar', 'Buscar ID', 'buscar']]
+    ? [['tablero', 'Gestión', 'Gestión', 'gestion', nS ? `<span class="dot am" title="Listas sin avance">${nS}</span>` : 0], ['finalizadas', 'Finalizadas', 'Finalizadas', 'fin', nT], ['recibir', 'Generar', 'Generación', 'asignar'], ['personas', 'Equipo', 'Colaboradores', 'equipo'], ['chat', 'Chat', 'Chat', 'chat', nC], ['reportes', 'Reportes', 'Reportes', 'reportes'], ['buscar', 'Buscar', 'Buscar ID', 'buscar']]
     : [['tablero', 'Mis listas', 'Mis listas', 'listas', nN], ['finalizadas', 'Finalizadas', 'Finalizadas', 'fin'], ['ropa', 'Ropa', 'Devolución de ropa', 'ropa'], ['chat', 'Chat', 'Chat', 'chat', nC], ['perfil', 'Mi perfil', 'Mi perfil', 'perfil']];
   const modoBtn = id => `<button class="lk mo" type="button" id="${id}" title="${oscuro() ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}" aria-label="${oscuro() ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}">${oscuro() ? SOL : LUNA}</button>`;
   const html = `<div class="tr"><a class="brand" href="#" aria-label="Inicio"><img src="logo.svg" alt=""><span class="bn"><span>TIENDAS</span><span>COMUNIDAD</span></span></a>` +
@@ -495,7 +495,7 @@ function dMias() {
 function vTablero() {
   main.innerHTML = `<section class="wrap"><div id="terr"></div>
     <div class="thead"><div><h1>Gestión</h1><p class="sub sal">${esc(saludo(llamame()))}</p></div></div>
-    <div id="hist" class="hist" role="list" aria-label="Quién está trabajando"></div><div id="stats" class="stats anillos"></div><div id="tlink"></div><div id="grupos" class="grupos"></div>
+    <div id="hist" class="hist" role="list" aria-label="Quién está trabajando"></div><div id="stats" class="stats anillos"></div><div id="rcard"></div><div id="tlink"></div><div id="grupos" class="grupos"></div>
     <p class="mas"><a href="#archivadas">Ver listas archivadas</a></p></section>`;
   $('grupos').onclick = e => { const b = e.target.closest('[data-mas]'); if (b) { menuLista(b.dataset.mas); return; } const d = e.target.closest('[data-det]'); if (d) detalleLista(d.dataset.det); };
   $('hist').onclick = e => { const h = e.target.closest('[data-g]'); if (!h) return; const s = document.querySelector(`.grupo[data-g="${CSS.escape(h.dataset.g)}"]`); if (s) { s.scrollIntoView({ behavior: 'smooth', block: 'start' }); s.classList.remove('resalta'); void s.offsetWidth; s.classList.add('resalta'); } };
@@ -514,8 +514,19 @@ function anillos(box, X) {
     requestAnimationFrame(paso);
   });
 }
+// Devolución de ropa dentro de Gestión: una tarjeta con lo de hoy que abre el módulo
+let RSES = null, RW = null;
+function ropaCard() {
+  const b = $('rcard'); if (!b) return;
+  if (!RW && api.watchRopa) RW = api.watchRopa(v => { if (v) { RSES = v; ropaCard(); } });
+  const hoy = (RSES || []).filter(s => s.n > 0 && new Date(ms(s.creada)).toDateString() === new Date().toDateString());
+  const n = hoy.reduce((a, s) => a + (s.n || 0), 0), ok = hoy.reduce((a, s) => a + (s.ok || 0), 0), pp = n - ok;
+  const vivo = hoy.filter(s => s.estado === 'activa').length;
+  const h = `<a class="rgcard" href="#ropa"><span class="rgi">${nic('ropa')}</span><span class="rgt"><b>Devolución de ropa</b><small>${RSES ? (n ? `${nf(pp)} ${pl(pp, 'pieza', 'piezas')} por procesar · ${nf(ok)} ${pl(ok, 'procesada', 'procesadas')} hoy${vivo ? ` · ${vivo} en vivo` : ''}` : 'Sin piezas escaneadas hoy') : 'Cargando…'}</small></span>${pp > 0 ? `<span class="rgn">${nf(pp)}</span>` : ''}<span class="rgv">Abrir ›</span></a>`;
+  if (b.dataset.h !== h) { b.innerHTML = h; b.dataset.h = h; }
+}
 function dTablero() {
-  $('terr').innerHTML = errBox();
+  $('terr').innerHTML = errBox(); ropaCard();
   const nT = (TERM || []).filter(l => l.porConsolidar).length;
   $('tlink').innerHTML = nT ? `<a class="avt" href="#finalizadas"><b>${nT}</b> ${pl(nT, 'lista finalizada tiene', 'listas finalizadas tienen')} bodegas por consolidar →</a>` : '';
   if (!LISTAS) { $('grupos').innerHTML = '<div class="cargando"><span class="spin"></span>Cargando listas…</div>'; return; }
@@ -998,20 +1009,19 @@ function editarColab(u) {
 }
 // ---------- recibir listas (encargado) ----------
 function vRecibir() {
-  // Pestañas: Devolución (Calzado / Ropa), Recolección Boutique y Recolección Pedidos. Las Bases sirven para todas.
+  // Pestañas: Devolución (calzado), Recolección Boutique y Recolección Pedidos. Las Bases sirven para todas.
   const prox = t => `<div class="vacio gprox"><b>Próximamente</b>${t}</div>`;
   main.innerHTML = `<section class="wrap narrow"><h1>Generación</h1>
     <div class="gtabs" role="tablist" aria-label="Tipo de lista">
       <button type="button" role="tab" data-gt="dev">Devolución</button><button type="button" role="tab" data-gt="bou">Recolección Boutique</button><button type="button" role="tab" data-gt="ped">Recolección Pedidos</button></div>
     <div class="gpan" id="gp-dev" role="tabpanel">
-      <div class="gtabs sub2" role="tablist" aria-label="Devolución"><button type="button" role="tab" data-gs="cal">Calzado</button><button type="button" role="tab" data-gs="ropa">Ropa</button></div>
-      <div class="gpan" id="gs-cal" role="tabpanel">
+      <div id="gs-cal">
         <p class="sub">Crea las listas de devolución de calzado y mándalas a tu equipo.</p>
         <div id="genA"></div>
         <details class="gmas"><summary>Más: subir una lista HTML ya hecha</summary>
         <p class="sub" id="rmsg" style="margin-top:8px">Si tienes el HTML de una lista que ya descargaste, súbelo aquí.</p>
         <label class="drop" id="drop"><input type="file" id="rf" accept=".html,.htm,text/html" multiple hidden>${ic('sub', 26)}<b>Subir lista (HTML)</b><span>o arrástrala aquí</span></label></details></div>
-      <div class="gpan" id="gs-ropa" role="tabpanel" hidden>${prox('Aquí vas a generar las listas de devolución de ropa.')}</div></div>
+</div>
     <div class="gpan" id="gp-bou" role="tabpanel" hidden><p class="sub">Listas de surtido de Boutique: del folio se toma el ID, la talla y las piezas; lo demás sale del DOMMY, el portal y el inventario.</p><div id="genR"></div></div>
     <div class="gpan" id="gp-ped" role="tabpanel" hidden>${prox('Aquí vas a generar las listas de recolección de pedidos.')}</div>
     <div id="rl"></div>
@@ -1022,10 +1032,9 @@ function vRecibir() {
       <label class="btn" style="width:100%"><input type="file" id="invi" accept=".txt,.tsv,.csv,text/plain" hidden>${ic('sub', 18)}Cargar inventario</label><p class="err" id="inve" role="alert"></p></div></details></section>`;
   const lsT = (k, v) => { try { if (v === undefined) return localStorage.getItem(k) || ''; localStorage.setItem(k, v); } catch (e) { return ''; } };
   const tab = (attr, pref, k) => { main.querySelectorAll(`[data-${attr}]`).forEach(b => { const on = b.dataset[attr === 'gt' ? 'gt' : 'gs'] === k; b.setAttribute('aria-selected', on); $(pref + b.dataset[attr === 'gt' ? 'gt' : 'gs']).hidden = !on; }); };
-  const ponT = k => { tab('gt', 'gp-', k); lsT('tc:gen:tab', k); }, ponS = k => { tab('gs', 'gs-', k); lsT('tc:gen:sub', k); };
+  const ponT = k => { tab('gt', 'gp-', k); lsT('tc:gen:tab', k); };
   main.querySelector('.gtabs:not(.sub2)').onclick = e => { const b = e.target.closest('[data-gt]'); if (b) ponT(b.dataset.gt); };
-  main.querySelector('.gtabs.sub2').onclick = e => { const b = e.target.closest('[data-gs]'); if (b) ponS(b.dataset.gs); };
-  ponT(['dev', 'bou', 'ped'].includes(lsT('tc:gen:tab')) ? lsT('tc:gen:tab') : 'dev'); ponS(lsT('tc:gen:sub') === 'ropa' ? 'ropa' : 'cal');
+  ponT(['dev', 'bou', 'ped'].includes(lsT('tc:gen:tab')) ? lsT('tc:gen:tab') : 'dev');
   // Las bases se abren solas si todavía falta el DOMMY
   api.infoBase('dommy').then(m => { if (!m && $('gbx')) $('gbx').open = true; }).catch(() => {});
   const pintaInv = async () => { const m = await api.infoInventario(); if ($('invf')) $('invf').textContent = m ? `Corte ${m.fecha || '—'} · ${nf(m.n)} IDs${m.por ? ' · subió ' + m.por.split(' ')[0] : ''}` : 'Todavía no se carga ninguno'; };

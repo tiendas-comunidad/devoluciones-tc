@@ -1826,3 +1826,12 @@ body.arrastra .drop svg{animation:llsalta 1s ease-in-out infinite}
 .rapf label{display:flex;flex-direction:column;gap:4px;font-weight:700;font-size:13px;color:var(--mu)}
 .rapf input{min-height:46px;padding:0 12px;border-radius:10px;border:1.5px solid var(--bd);background:var(--card);color:var(--tx);font:700 20px var(--lab);width:170px}
 .rapf label:nth-of-type(2) input{width:90px}
+/* Gestión: tarjeta de Devolución de ropa */
+#rcard:empty{display:none}
+.rgcard{display:flex;align-items:center;gap:14px;margin:0 0 16px;padding:14px 16px;border-radius:14px;background:var(--card);border:1px solid var(--bd2);color:var(--tx);text-decoration:none;transition:border-color .15s,transform .15s}
+.rgcard:hover{border-color:var(--ac)}.rgcard:active{transform:scale(.99)}
+.rgi{flex:none;width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:var(--hd);color:var(--ac)}
+.rgt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.rgt b{font-size:16px}.rgt small{color:var(--mu);font-size:13.5px;overflow-wrap:anywhere}
+.rgn{flex:none;min-width:30px;height:30px;padding:0 9px;border-radius:999px;background:var(--B,#E0A100);color:#1a1200;font-weight:800;display:grid;place-items:center;font-size:14px}
+.rgv{flex:none;color:var(--ac);font-weight:700;font-size:14px}
+@media(max-width:480px){.rgv{display:none}}
