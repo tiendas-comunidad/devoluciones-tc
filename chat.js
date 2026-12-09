@@ -514,7 +514,7 @@ export function crearChat(cx) {
       const c0 = chatDe(cid), menc = c0 && c0.tipo === 'grupo' ? (c0.miembros || []).filter(u => u !== yo().uid && t.includes('@' + persona(u).nombre.split(' ')[0])) : [];
       const id = nuevoId(), me0 = yo();
       OPT.set(id, { id, de: me0.uid, deNombre: me0.nombre, texto: t, t: Date.now(), pend: true, ...(resp ? { resp } : {}) });
-      if (RAW) { MSG = mezcla(); const bx = $('cmsgs'); if (bx) bx.scrollTop = bx.scrollHeight; dConv(cid); }
+      if (RAW) { MSG = mezcla(); const bx = $('cmsgs'); if (bx) bx.scrollTop = fondo(bx); dConv(cid); }
       try { await api.enviarMsg(cid, { id, texto: t, ...(resp ? { resp } : {}), ...(menc.length ? { menc } : {}) }); }
       catch (err) { OPT.delete(id); if (RAW) { MSG = mezcla(); dConv(cid); } toast(err.message); ta.value = t; micVis(); }
     };
@@ -530,12 +530,12 @@ export function crearChat(cx) {
     // fotos que ya se borraron (pasan 30 días): se cambia por un aviso
     box.addEventListener('error', e => { const im = e.target; if (!/^(IMG|VIDEO)$/.test(im.tagName)) return; const b = im.closest('.cfoto,.cvid'); if (b) b.outerHTML = '<div class="fvenc">📷 Foto vencida (se borran a los 30 días)</div>'; }, true);
     // Al abrir, el chat se queda hasta abajo (lo más nuevo) aunque las fotos, videos o el teclado cambien el alto después.
-    let pegado = true; const alFondo = () => { if (pegado) box.scrollTop = box.scrollHeight; };
-    box.addEventListener('scroll', () => { pegado = box.scrollHeight - box.scrollTop - box.clientHeight < 80; if (NUEVOS && pegado) { NUEVOS = 0; $('cnuevos').hidden = true; } }, { passive: true });
+    let pegado = true; const alFondo = () => { if (pegado) box.scrollTop = fondo(box); };
+    box.addEventListener('scroll', () => { pegado = fondo(box) - box.scrollTop < 80; if (NUEVOS && pegado) { NUEVOS = 0; $('cnuevos').hidden = true; } }, { passive: true });
     ['load', 'loadedmetadata'].forEach(k => box.addEventListener(k, alFondo, true));
     if (window.ResizeObserver) { const ro = new ResizeObserver(alFondo); ro.observe(box); vConv.ro && vConv.ro.disconnect(); vConv.ro = ro; }
     vConv.alFondo = () => { pegado = true; alFondo(); };
-    $('cnuevos').onclick = () => { box.scrollTo({ top: box.scrollHeight, behavior: 'smooth' }); NUEVOS = 0; $('cnuevos').hidden = true; };
+    $('cnuevos').onclick = () => { box.scrollTo({ top: fondo(box), behavior: 'smooth' }); NUEVOS = 0; $('cnuevos').hidden = true; };
     box.onclick = e => {
       if (e.target.closest('[data-mas]')) { NMSG += 120; box.dataset.arriba = '1'; e.target.closest('[data-mas]').textContent = 'Cargando…'; escuchar(cid); return; }
       const bmS = e.target.closest('.bm'); if (SEL && bmS && bmS.dataset.mid) { e.preventDefault(); togSel(cid, bmS.dataset.mid); return; }
@@ -640,6 +640,26 @@ export function crearChat(cx) {
     }
     old.forEach(e => e.remove());
   }
+  // Al llegar o mandar un mensaje, la conversación sube suave (no de golpe) y el mensaje propio sale desde la caja de
+  // texto hasta su lugar, como en Telegram. Solo se mueven los que se ven en pantalla.
+  // Hasta dónde llega de verdad el chat (sin contar los mensajes que van a medio movimiento: si se usara el alto
+  // con todo y animaciones, al mandar varios seguidos la vista se pasaba y luego brincaba).
+  function fondo(b) { const l = b.lastElementChild; if (!l) return 0; return Math.max(0, l.offsetTop + l.offsetHeight + (parseFloat(getComputedStyle(b).paddingBottom) || 0) - b.clientHeight); }
+  function subir(box, H, antes) {
+    if (!(H > 0) || H > box.clientHeight || matchMedia('(prefers-reduced-motion: reduce)').matches || !box.animate) return;
+    const bt = box.getBoundingClientRect(), cin = $('cin'), ci = cin ? cin.getBoundingClientRect() : null, ease = 'cubic-bezier(.22,1,.36,1)';
+    for (const el of [...box.children].reverse()) {
+      const r = el.getBoundingClientRect(); if (r.bottom < bt.top - H) break;
+      if (antes.has(el.dataset.k)) { el.animate([{ transform: `translate3d(0,${H}px,0)` }, { transform: 'none' }], { duration: 340, easing: ease }); continue; }
+      const bb = el.querySelector('.bb'); if (!bb) continue;
+      if (el.classList.contains('yo') && ci) {
+        // el mensaje mío vuela desde la caja de texto
+        el.classList.remove('ent'); const d = Math.max(H, ci.top + ci.height / 2 - (r.top + r.height / 2));
+        el.animate([{ transform: `translate3d(0,${d}px,0)`, opacity: .4 }, { opacity: 1, offset: .35 }, { transform: 'none', opacity: 1 }], { duration: 380, easing: ease });
+        bb.animate([{ transform: 'scale(.92)' }, { transform: 'none' }], { duration: 380, easing: ease });
+      } else el.animate([{ transform: `translate3d(0,${H}px,0)` }, { transform: 'none' }], { duration: 340, easing: ease });
+    }
+  }
   const vencido = m => m.exp && (ms(m.exp) || +m.exp) < Date.now();
   const visibles = c => { const oc = new Set(mio(c, 'oc') || []), hasta = ms(mio(c, 'borrado')); return (MSG || []).filter(m => !oc.has(m.id) && !(hasta && ms(m.t) && ms(m.t) <= hasta) && !vencido(m)); };
   const fijadosDe = c => c ? (c.fijados && c.fijados.length ? c.fijados : c.fijado ? [c.fijado] : []) : [];
@@ -667,7 +687,7 @@ export function crearChat(cx) {
     }
     if (INFO === cid) pintaInfo(cid);
     if (!MSG) return;
-    const box = $('cmsgs'), abajo = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
+    const box = $('cmsgs'), abajo = fondo(box) - box.scrollTop < 120;
     const MK = marcas(c);
     const favs = new Set(mio(c, 'fav') || []);
     let L = visibles(c); const total = L.length;
@@ -730,11 +750,12 @@ export function crearChat(cx) {
     $('cmsgs').classList.toggle('selm', !!SEL);
     if (box.dataset.h !== html) {
       const alto0 = box.scrollHeight, arriba0 = box.scrollTop, ult = L.length ? L[L.length - 1] : null;
+      const listo0 = box.dataset.listo === '1', nuevos0 = new Set([...box.children].map(e => e.dataset.k));
       if (!items.length) box.innerHTML = `<div class="vacio chv"><b>${BUS ? 'Ningún mensaje coincide.' : 'Escribe el primer mensaje.'}</b></div>`;
       else acomodar(box, items, box.dataset.listo === '1');
       box.dataset.h = html; box.dataset.listo = '1';
       if (box.dataset.arriba === '1') { box.dataset.arriba = ''; box.scrollTop = arriba0 + (box.scrollHeight - alto0); }   // cargó anteriores: se queda donde estaba
-      else if (abajo || !vistoHasta || (ult && ult.de === me.uid && ult.id !== ULTID)) { box.scrollTop = box.scrollHeight; NUEVOS = 0; if (vConv.alFondo) vConv.alFondo(); }
+      else if (abajo || !vistoHasta || (ult && ult.de === me.uid && ult.id !== ULTID)) { box.scrollTop = fondo(box); NUEVOS = 0; if (vConv.alFondo) vConv.alFondo(); if (listo0 && vistoHasta) subir(box, box.scrollTop - arriba0, nuevos0); }
       else if (ult && ult.id !== ULTID && ULTID) NUEVOS++;
       ULTID = ult ? ult.id : '';
     }

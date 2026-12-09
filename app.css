@@ -462,7 +462,7 @@ body.enconv .aviso.demo{display:none}
 .chh{flex:1;min-width:0;display:flex;align-items:center;gap:10px}
 .chh>div{min-width:0}.chh b{display:block;font-size:16.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .chh small{display:block;color:var(--mu);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cmsgs{flex:1;overflow-y:auto;padding:10px 12px 14px;display:flex;flex-direction:column;gap:3px;overscroll-behavior:contain}
+.cmsgs{position:relative;flex:1;overflow-y:auto;padding:10px 12px 14px;display:flex;flex-direction:column;gap:3px;overscroll-behavior:contain}
 .cdia{display:flex;justify-content:center;margin:12px 0 6px}
 .cdia span{background:var(--card);border:1px solid var(--bd2);color:var(--mu);font-size:12.5px;font-weight:600;padding:3px 12px;border-radius:99px}
 .bm{display:flex;flex-direction:column;align-items:flex-start;max-width:82%}
