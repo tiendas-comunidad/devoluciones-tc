@@ -1890,3 +1890,4 @@ body.arrastra .drop svg{animation:llsalta 1s ease-in-out infinite}
 @media(prefers-reduced-motion:reduce){.rcd.hit,.rpsh,.rpbg{animation:none}.rchips,.rring{transition:none}}
 .rcel .rgh{box-shadow:0 -8px 0 var(--bg),0 5px 16px rgba(1,27,81,.2)}
 .rpa.tx i{font-size:10px;overflow-wrap:anywhere}
+.rdesc{display:flex;gap:6px;flex:none}

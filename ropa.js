@@ -228,11 +228,11 @@ export function crearRopa(cx) {
         <div id="rcnt"></div>
         <form id="rman" class="rcod" autocomplete="off"><label for="rmi">Código:</label><input id="rmi" placeholder="Da clic aquí y escanea" autocomplete="off" spellcheck="false" aria-describedby="rult"><button class="btn pri" type="submit">Agregar</button></form>
         <div class="rult" id="rult" aria-live="polite"></div>
-        <div class="racc"><button class="btn" type="button" id="rdes">Deshacer última <kbd>Ctrl Z</kbd></button><button class="btn" type="button" id="rxls">Excel</button><button class="btn" type="button" id="rnew">＋ Nueva sesión</button></div>
+        <div class="racc"><button class="btn" type="button" id="rdes">Deshacer última <kbd>Ctrl Z</kbd></button><button class="btn" type="button" id="rxls">Excel</button><button class="btn" type="button" id="rtxt">TXT</button><button class="btn" type="button" id="rnew">＋ Nueva sesión</button></div>
         <label class="rbus"><span aria-hidden="true">⌕</span><input id="rq" type="search" placeholder="Buscar ID, código o descripción" autocomplete="off" aria-label="Buscar en lo escaneado"></label>
         <div class="rtabw"><table class="rotab"><thead><tr><th>#</th><th>Id Art</th><th>Talla</th><th>Código</th><th>Ubicación</th><th>Descripción</th><th>Estado</th></tr></thead><tbody id="rlist"></tbody></table></div></div>`;
       $('rq').oninput = () => { QS = $('rq').value.trim().toLowerCase(); pintar(); };
-      $('rdes').onclick = deshacer; $('rxls').onclick = () => excel(ses()); $('rnew').onclick = nueva;
+      $('rdes').onclick = deshacer; $('rxls').onclick = () => excel(ses()); $('rtxt').onclick = () => txt(ses()); $('rnew').onclick = nueva;
       const mi = $('rmi');
       $('rman').onsubmit = e => { e.preventDefault(); const v = mi.value.trim(); mi.value = ''; if (v) escanear(v.endsWith('$') ? v : v + '$'); mi.focus(); };
       // el escáner escribe el código y termina en $ (o Enter): se agrega solo
@@ -348,7 +348,7 @@ export function crearRopa(cx) {
     if (b.dataset.m !== 'cel') {
       b.dataset.m = 'cel';
       b.innerHTML = `<div class="rcel"><div class="rctl" id="rctl">
-          <div class="rpgr"><div class="rring" aria-hidden="true"><svg viewBox="0 0 44 44"><circle class="rb" cx="22" cy="22" r="18"/><circle class="rv" id="rrv" cx="22" cy="22" r="18" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg><b id="rpct">0%</b></div><div class="rpin"><b id="rpcap"></b><small id="rpmeta"></small></div><button class="btn sm" type="button" id="rxls2">Excel</button></div>
+          <div class="rpgr"><div class="rring" aria-hidden="true"><svg viewBox="0 0 44 44"><circle class="rb" cx="22" cy="22" r="18"/><circle class="rv" id="rrv" cx="22" cy="22" r="18" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg><b id="rpct">0%</b></div><div class="rpin"><b id="rpcap"></b><small id="rpmeta"></small></div><span class="rdesc"><button class="btn sm" type="button" id="rxls2">Excel</button><button class="btn sm" type="button" id="rtxt2">TXT</button></span></div>
           <div class="rchips" id="rchips"></div>
           <div class="rsrow"><div class="rsrch">${LUPA}<input id="rq2" type="search" placeholder="Buscar ID" aria-label="Buscar ID" autocomplete="off" spellcheck="false" inputmode="search"><button type="button" class="rsesc" id="rsesc" aria-label="Escanear código de la prenda">${ICONO_ESCANER}</button></div>
             <button class="rpbtn" id="rpb" type="button" aria-haspopup="dialog" aria-pressed="false">${PIN}<span id="rpbl">Ubicación</span></button></div>
@@ -359,7 +359,7 @@ export function crearRopa(cx) {
         <details class="rproc" id="rproc"><summary id="rhk">Procesado</summary><div id="rok"></div></details><div id="rhist"></div></div>`;
       $('runob').onclick = () => unaPorUna();
       $('rq2').value = QS; $('rq2').oninput = () => { QS = $('rq2').value.trim().toLowerCase(); pintar(); };
-      $('rxls2').onclick = () => excel(ses());
+      $('rxls2').onclick = () => excel(ses()); $('rtxt2').onclick = () => txt(ses());
       $('rsesc').onclick = escaneoCel; $('rpb').onclick = hojaUbic;
       $('rfclr').onclick = () => { FLT = 'all'; PSEL = null; QS = ''; $('rq2').value = ''; pintar(); };
       $('rchips').onclick = e => { const x = e.target.closest('[data-f]'); if (!x) return; FLT = FLT === x.dataset.f ? 'all' : x.dataset.f; pintar(); };
@@ -461,6 +461,19 @@ export function crearRopa(cx) {
     }
   }
 
+  // ---- TXT "salida": un renglón por pieza con ID + talla×2 (2 dígitos) + $, sin cantidades ----
+  const codigoTxt = y => { const n = parseFloat(String(y.ta || '').replace(',', '.'));
+    if (isFinite(n) && n > 0) return String(y.id) + String(Math.round(n * 2)).padStart(2, '0') + '$';
+    return RX.test(String(y.c || '')) ? String(y.c) : String(y.id) + String(y.ta || '') + '$'; };
+  async function txt(s) {
+    if (!s || !ESC || !ESC.length) { toast('Todavía no hay piezas en esta sesión.'); return; }
+    try {
+      const L = [...ESC].sort((a, b) => ms(a.t) - ms(b.t)).map(codigoTxt);
+      const blob = new Blob([L.join('\r\n') + '\r\n'], { type: 'text/plain' });
+      if (window.tcGuardar) return window.tcGuardar(blob, 'salida.txt');
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'salida.txt'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 60000);
+    } catch (e) { toast(e.message); }
+  }
   // ---- Excel: una fila por pieza, con su estado ----
   async function excel(s) {
     if (!s || !ESC) return;
