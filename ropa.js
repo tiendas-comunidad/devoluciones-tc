@@ -72,9 +72,10 @@ export function crearRopa(cx) {
   // ---------- montar / salir ----------
   function montar(main) {
     MODO = yo().jefe ? 'cel' : lsG('tc:ropa:modo', innerWidth >= 900 ? 'pc' : 'cel');
-    main.innerHTML = `<section class="wrap ropa" id="ropa"><div class="rhd"><div><button class="lk rback" type="button" id="rback" hidden>‹ Todas las sesiones</button><a class="lk rback" href="#" id="rges" hidden>‹ Gestión</a><h1>Devolución de ropa</h1><p class="sub" id="rsub"></p></div>
+    main.innerHTML = `<section class="wrap ropa" id="ropa">${yo().jefe ? '' : '<h1 class="rdh1">Devolución</h1><div class="gtabs mtabs rdevt" role="tablist" aria-label="Devolución"><button type="button" role="tab" data-dv="cal" aria-selected="false">👟 Calzado</button><button type="button" role="tab" aria-selected="true">👕 Ropa</button></div>'}<div class="rhd"><div><button class="lk rback" type="button" id="rback" hidden>‹ Todas las sesiones</button><a class="lk rback" href="#" id="rges" hidden>‹ Gestión</a>${yo().jefe ? '<h1>Devolución de ropa</h1>' : ''}<p class="sub" id="rsub"></p></div>
       <div class="gtabs rmod" role="tablist" aria-label="Pantalla"${yo().jefe ? ' hidden' : ''}><button type="button" role="tab" data-rm="pc">Escanear</button><button type="button" role="tab" data-rm="cel">Acomodar</button></div></div>
       <div id="rbody"></div></section>`;
+    const dv = main.querySelector('[data-dv]'); if (dv) dv.onclick = () => { location.hash = ''; };
     main.querySelector('.rmod').onclick = e => { const b = e.target.closest('[data-rm]'); if (!b) return; MODO = b.dataset.rm; lsS('tc:ropa:modo', MODO); $('rbody').innerHTML = ''; $('rbody').dataset.m = ''; $('rbody').dataset.h = ''; pintar(); };
     $('rback').onclick = () => { abrirSes(''); };
     stopS = api.watchRopa((v, e) => { if (v) { SES = v; ERR = ''; elegir(); } else ERR = e || ''; pintar(); });

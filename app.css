@@ -1971,3 +1971,4 @@ body.arrastra .drop svg{animation:llsalta 1s ease-in-out infinite}
 @media(max-width:380px){.u2lr .u2lp b{font-size:80px}.u2lr b{font-size:52px}.u2idr b{font-size:42px}.u2back{padding-right:10px;font-size:15px}}
 .u2lr b{white-space:nowrap;overflow-wrap:normal}.u2lr b.lg,.u2lr .u2lp b.tx{white-space:normal;overflow-wrap:anywhere}
 .u2lr .u2lp b{font-size:clamp(64px,22vw,96px)}.u2lr b{font-size:clamp(44px,14vw,64px)}
+.rdh1{margin-bottom:12px}.rdevt{margin-bottom:12px}@media(min-width:900px){.rdevt,#mtabs{max-width:460px}}

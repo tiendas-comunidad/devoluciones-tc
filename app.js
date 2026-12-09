@@ -192,7 +192,8 @@ function render() {
     return ver('tablero', vTablero, dTablero);
   }
   if (r === 'finalizadas' || r === 'terminadas') return ver('misterm', vMisTerm, dMisTerm);
-  return ver('mias', vMias, dMias);
+  if (r === 'recoleccion') return ver('mias:rec', () => vMias('rec'), dMias);
+  return ver('mias', () => vMias('dev'), dMias);
 }
 // Arma la página una vez (esqueleto) y en cada cambio solo actualiza los datos, para no borrar lo que se escribe.
 function ver(k, esqueleto, datos) {
@@ -217,6 +218,7 @@ const NI = {
   reportes: '<path d="M4 20V11M10 20V5M16 20v-6M21.5 20h-19"/>',
   buscar: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/>',
   chat: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v9a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 4v-4h0A1.5 1.5 0 0 1 4 15.5z"/><path d="M8.5 9h7M8.5 12.5h4.5"/>',
+  recol: '<path d="M5 8h14l-1.2 11.2A2 2 0 0 1 15.8 21H8.2a2 2 0 0 1-2-1.8z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/>',
   ropa: '<path d="M10 5.5a2 2 0 1 1 2.8 1.8c-.5.2-.8.7-.8 1.2V9.5"/><path d="M12 9.5 3.6 15.2A1.6 1.6 0 0 0 4.5 18h15a1.6 1.6 0 0 0 .9-2.8z"/>',
   salir: '<path d="M15 4h3.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H15"/><path d="M10 16.5 14.5 12 10 7.5M14.5 12H4"/>',
 };
@@ -225,12 +227,13 @@ function top() {
   const t = $('top'), nv = $('nav'); t.hidden = false; nv.hidden = false; document.body.classList.add('connav');
   const r = ruta() || 'tablero';
   const nT = (TERM || []).filter(l => l.porConsolidar).length, nS = ME.jefe ? sinAvance().length : 0, nN = ME.jefe ? 0 : nuevas().length, nC = chat.noLeidos();
+  const nND = ME.jefe ? 0 : nuevas().filter(l => tipoL(l) === 'dev').length, nNR = ME.jefe ? 0 : nN - nND;
   if (nC > nChatAnt && ruta() !== 'chat') try { navigator.vibrate && navigator.vibrate(40); } catch (e) {}
   nChatAnt = nC;
-  const act = h => r === h || (h === 'finalizadas' && r === 'terminadas') || (h === 'tablero' && (r === 'archivadas' || (ME.jefe && r === 'ropa'))) || (h === 'perfil' && r === 'clave') || (h === 'personas' && ['agregar', 'persona', 'est'].includes(r));
+  const act = h => r === h || (h === 'finalizadas' && r === 'terminadas') || (h === 'tablero' && (r === 'archivadas' || r === 'ropa')) || (h === 'perfil' && r === 'clave') || (h === 'personas' && ['agregar', 'persona', 'est'].includes(r));
   const its = ME.jefe
     ? [['tablero', 'Gestión', 'Gestión', 'gestion', nS ? `<span class="dot am" title="Listas sin avance">${nS}</span>` : 0], ['finalizadas', 'Finalizadas', 'Finalizadas', 'fin', nT], ['recibir', 'Generar', 'Generación', 'asignar'], ['personas', 'Equipo', 'Colaboradores', 'equipo'], ['chat', 'Chat', 'Chat', 'chat', nC], ['reportes', 'Reportes', 'Reportes', 'reportes'], ['buscar', 'Buscar', 'Buscar ID', 'buscar']]
-    : [['tablero', 'Mis listas', 'Mis listas', 'listas', nN], ['finalizadas', 'Finalizadas', 'Finalizadas', 'fin'], ['ropa', 'Ropa', 'Devolución de ropa', 'ropa'], ['chat', 'Chat', 'Chat', 'chat', nC], ['perfil', 'Mi perfil', 'Mi perfil', 'perfil']];
+    : [['tablero', 'Devolución', 'Devolución', 'listas', nND], ['recoleccion', 'Recolección', 'Recolección', 'recol', nNR], ['finalizadas', 'Finalizadas', 'Finalizadas', 'fin'], ['chat', 'Chat', 'Chat', 'chat', nC], ['perfil', 'Mi perfil', 'Mi perfil', 'perfil']];
   const modoBtn = id => `<button class="lk mo" type="button" id="${id}" title="${oscuro() ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}" aria-label="${oscuro() ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}">${oscuro() ? SOL : LUNA}</button>`;
   const html = `<div class="tr"><a class="brand" href="#" aria-label="Inicio"><img src="logo.svg" alt=""><span class="bn"><span>TIENDAS</span><span>COMUNIDAD</span></span></a>` +
     `<div class="who">${ME.jefe ? `<a class="lk mo" href="#reportes" title="Reportes" aria-label="Reportes">${nic('reportes')}</a><a class="lk mo" href="#buscar" title="Buscar un ID en todas las listas" aria-label="Buscar un ID en todas las listas">${nic('buscar')}</a>` : ''}${modoBtn('modo')}<a class="me" href="#perfil" title="Mi perfil" aria-label="Mi perfil">${avatar(ME, 36)}</a></div></div>`;
@@ -443,14 +446,15 @@ function saludo(nombre) {
 }
 
 // ---------- mis listas (cada persona) ----------
-let MT = (() => { try { return localStorage.getItem('tc:mias:tab') || ''; } catch (e) { return ''; } })();
-function vMias() {
-  main.innerHTML = `<section class="wrap">${errBox()}<h1>Mis listas</h1><p class="sub sal" translate="no">${esc(saludo(llamame()))}</p>
+let MT = (() => { try { return localStorage.getItem('tc:mias:tab') || ''; } catch (e) { return ''; } })(), MMOD = 'dev';
+function vMias(modo) {
+  MMOD = modo === 'rec' ? 'rec' : 'dev'; if (MMOD === 'dev') MT = 'dev'; else if (!['bou', 'ped'].includes(MT)) MT = '';
+  main.innerHTML = `<section class="wrap">${errBox()}<h1>${MMOD === 'dev' ? 'Devolución' : 'Recolección'}</h1><p class="sub sal" translate="no">${esc(saludo(llamame()))}</p>
     <div class="srch">${ic('buscar', 18)}<input id="bq" type="search" placeholder="Buscar por nombre o movimiento" aria-label="Buscar lista" autocomplete="off"></div>
     <div class="gtabs mtabs" id="mtabs" role="tablist" aria-label="Tipo de lista"></div>
     <div id="mias"></div><div id="inst"></div></section>`;
   $('bq').oninput = dMias;
-  $('mtabs').onclick = e => { const b = e.target.closest('[data-mt]'); if (!b) return; MT = b.dataset.mt; try { localStorage.setItem('tc:mias:tab', MT); } catch (x) {} dMias(); };
+  $('mtabs').onclick = e => { const b = e.target.closest('[data-mt]'); if (!b) return; if (b.dataset.mt === 'ropa') { location.hash = 'ropa'; return; } MT = b.dataset.mt; try { localStorage.setItem('tc:mias:tab', MT); } catch (x) {} dMias(); };
   $('mias').onclick = e => { const a = e.target.closest('[data-lid]'); if (a) marcarVista(a.dataset.lid); };
 }
 function dMias() {
@@ -467,15 +471,22 @@ function dMias() {
       ${barra(l.res)}<div class="est">${falta(l.res)}</div></a>`;
   // Secciones por tipo de lista: Devolución (Calzado / Ropa), Recolección Boutique y Recolección Pedidos
   const tipoDe = l => l.tipo === 'rec' ? 'bou' : l.tipo === 'ped' ? 'ped' : 'dev';
-  const TT = [['dev', 'Devolución'], ['bou', 'Boutique'], ['ped', 'Pedidos']];
   const cuenta = k => LISTAS.filter(l => tipoDe(l) === k).length, nuevasDe = k => LISTAS.filter(l => tipoDe(l) === k && NV.has(l.id)).length;
-  if (!TT.some(([k]) => k === MT)) MT = (TT.find(([k]) => cuenta(k)) || TT[0])[0];   // la primera vez: la sección que tenga listas
-  $('mtabs').innerHTML = TT.map(([k, t]) => `<button type="button" role="tab" data-mt="${k}" aria-selected="${MT === k}" aria-label="${k === 'dev' ? t : 'Recolección ' + t}">${k === 'dev' ? '' : '<small>Recolección</small>'}${t}${cuenta(k) ? ` <span class="mtn${nuevasDe(k) ? ' nv' : ''}">${cuenta(k)}</span>` : ''}</button>`).join('');
+  if (MMOD === 'dev') {
+    // Devolución: Calzado (las listas) y Ropa (el módulo de escaneo y acomodo)
+    ropaWatch(); const rp = (RSES || []).filter(s => s.estado === 'activa').reduce((a, s) => a + s.n - (s.ok || 0), 0);
+    const h = `<button type="button" role="tab" data-mt="dev" aria-selected="true">👟 Calzado${cuenta('dev') ? ` <span class="mtn${nuevasDe('dev') ? ' nv' : ''}">${cuenta('dev')}</span>` : ''}</button><button type="button" role="tab" data-mt="ropa" aria-selected="false">👕 Ropa${rp ? ` <span class="mtn">${rp} pz</span>` : ''}</button>`;
+    if ($('mtabs').dataset.h !== h) { $('mtabs').innerHTML = h; $('mtabs').dataset.h = h; }
+  } else {
+    const TT = [['bou', 'Boutique'], ['ped', 'Pedidos']];
+    if (!TT.some(([k]) => k === MT)) MT = (TT.find(([k]) => cuenta(k)) || TT[0])[0];   // la primera vez: la sección que tenga listas
+    $('mtabs').innerHTML = TT.map(([k, t]) => `<button type="button" role="tab" data-mt="${k}" aria-selected="${MT === k}">${t}${cuenta(k) ? ` <span class="mtn${nuevasDe(k) ? ' nv' : ''}">${cuenta(k)}</span>` : ''}</button>`).join('');
+  }
   const LT = L.filter(l => tipoDe(l) === MT);
   const sub = (t, X) => X.length ? `<div class="mcat"><div class="q2">${esc(t)}</div><div class="grid">${X.map(carta).join('')}</div></div>` : '';
   const vacioT = { dev: 'No tienes listas de devolución por ahora.', bou: 'No tienes listas de recolección de Boutique por ahora.', ped: 'No tienes listas de recolección de pedidos por ahora.' }[MT];
   if (MT !== 'bou') {
-    box.innerHTML = LT.length ? (MT === 'dev' ? sub('Calzado', LT.filter(l => l.cat !== 'Ropa')) + sub('Ropa', LT.filter(l => l.cat === 'Ropa')) : `<div class="grid">${LT.map(carta).join('')}</div>`)
+    box.innerHTML = LT.length ? (MT === 'dev' ? (LT.some(l => l.cat === 'Ropa') ? sub('Calzado', LT.filter(l => l.cat !== 'Ropa')) + sub('Listas de ropa', LT.filter(l => l.cat === 'Ropa')) : `<div class="grid">${LT.map(carta).join('')}</div>`) : `<div class="grid">${LT.map(carta).join('')}</div>`)
       : `<div class="vacio"><b>${q ? 'Ninguna lista coincide.' : vacioT}</b>${q ? 'Prueba con otro nombre o movimiento.' : 'Cuando el encargado te mande una, aparece aquí sola.'}</div>`;
   }
   // Recolección: agrupadas por tienda y separadas por categoría
@@ -529,7 +540,7 @@ const hoyR = t => new Date(ms(t)).toDateString() === new Date().toDateString();
 // Sesiones de ropa que cuentan en Gestión: las de hoy y las de otros días que aún tienen piezas por procesar
 const ropaG = () => (RSES || []).filter(s => s.n > 0 && (hoyR(s.creada) || s.n - (s.ok || 0) > 0));
 const ropaStall = s => s.n - (s.ok || 0) > 0 && ms(s.act) && Date.now() - ms(s.act) > minSinAvance() * 60000;
-function ropaWatch() { if (!RW && api.watchRopa) RW = api.watchRopa(v => { if (v) { RSES = v; if (vista === 'tablero') dTablero(); } }); }
+function ropaWatch() { if (!RW && api.watchRopa) RW = api.watchRopa(v => { if (v) { RSES = v; if (vista === 'tablero') dTablero(); else if (vista === 'mias') dMias(); } }); }
 function gTabs() {
   const L = LISTAS || [], cu = k => L.filter(l => modDe(l) === k).length;
   const RG = ropaG(), rp = RG.reduce((a, s) => a + s.n - (s.ok || 0), 0);
