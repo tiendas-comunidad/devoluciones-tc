@@ -1612,3 +1612,13 @@ body.arrastra .drop svg{animation:llsalta 1s ease-in-out infinite}
 .cau-o i.on{opacity:1}
 .cau-t{flex:none;font-size:12.5px;font-variant-numeric:tabular-nums;opacity:.8}
 .cau-v{flex:none;border:0;border-radius:10px;padding:2px 7px;background:color-mix(in srgb,currentColor 15%,transparent);color:inherit;font:700 11.5px var(--txt);cursor:pointer}
+/* respuesta pegada a la caja de texto (como WhatsApp) */
+.conv .crep{margin:0 10px -6px;padding:8px 8px 14px 8px;border:0;border-radius:22px 22px 0 0;background:color-mix(in srgb,var(--card) 92%,var(--hd));box-shadow:0 -2px 12px rgba(1,15,45,.06);position:relative;z-index:1;gap:8px;align-items:center}
+.conv .crep .cq{flex:1;min-width:0;margin:0;padding:6px 10px;border-radius:12px;border-left:4px solid #8E5BE8;background:color-mix(in srgb,#8E5BE8 10%,var(--hd))}
+.conv .crep .cq.yo{border-left-color:var(--ac);background:color-mix(in srgb,var(--ac) 10%,var(--hd))}
+.conv .crep .cq b{color:#8E5BE8;font-size:13px}.conv .crep .cq.yo b{color:var(--ac)}
+.conv .crep .cq span{display:block;font-size:13.5px;color:var(--mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crimg{flex:none;width:44px;height:44px;border-radius:10px;object-fit:cover}.crimg.stk{object-fit:contain}
+.conv .crep .crx{align-self:flex-start;width:32px;height:32px;padding:0;display:grid;place-items:center}
+.conv:has(#crep:not([hidden])) .cin2 .cpill{border-top-left-radius:10px;border-top-right-radius:10px}
+.conv .crep.cambia .cq{animation:mvPop .3s var(--mv-rebote)}

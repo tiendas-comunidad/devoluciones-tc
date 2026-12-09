@@ -430,11 +430,15 @@ export function crearChat(cx) {
   }
   const previa = m => m.texto || (m.llamada ? (m.llamada.tipo === 'video' ? '📹 Videollamada' : '📞 Llamada') : m.audio ? '🎤 Nota de voz' : m.encuesta ? '📊 ' + m.encuesta.p : m.ubic ? '📍 Ubicación' : m.contacto ? '👤 ' + m.contacto.nombre : m.foto ? '📷 Foto' : m.video ? '🎥 Video' : m.archivo ? '📎 ' + m.archivo.nombre : m.lista ? '📋 ' + m.lista.titulo : '');
   function responder(m) {
-    RESP = { id: m.id, de: m.de, deNombre: m.deNombre || persona(m.de).nombre, texto: previa(m).slice(0, 120) };
+    RESP = { id: m.id, de: m.de, deNombre: m.deNombre || persona(m.de).nombre, texto: previa(m).slice(0, 120), ...(m.foto ? { foto: m.foto.id } : m.sticker ? { stk: 1 } : {}) };
     const r = $('crep'); if (!r) return;
-    r.innerHTML = `<div class="cq"><b>${esc(RESP.de === yo().uid ? 'Tú' : RESP.deNombre)}</b><span>${esc(RESP.texto)}</span></div><button type="button" class="lk mo" id="crx" aria-label="Cancelar respuesta">✕</button>`;
+    const yoMismo = RESP.de === yo().uid, ta = $('ctx'), foco = document.activeElement === ta;
+    // la respuesta se pega arriba de la caja de texto (como WhatsApp); si ya había una, se cambia con un pequeño salto
+    r.innerHTML = `<div class="cq${yoMismo ? ' yo' : ''}"><b>${esc(yoMismo ? 'Tú' : RESP.deNombre)}</b><span>${esc(RESP.texto || (RESP.foto ? '📷 Foto' : ''))}</span></div>${RESP.foto ? `<img class="crimg" src="${esc(api.urlFoto(RESP.foto))}" alt="">` : m.sticker ? `<img class="crimg stk" src="${esc(m.sticker.src)}" alt="">` : ''}<button type="button" class="lk mo crx" id="crx" aria-label="Cancelar respuesta">✕</button>`;
+    if (!r.hidden) { r.classList.remove('cambia'); void r.offsetWidth; r.classList.add('cambia'); }
     r.hidden = false; $('crx').onclick = () => { RESP = null; r.hidden = true; };
-    $('ctx').focus();
+    try { navigator.vibrate && navigator.vibrate(12); } catch (z) {}
+    if (!foco) ta.focus({ preventScroll: true });
   }
   function vConv(cid) {
     cidAbierto = cid; MSG = null; vistoHasta = 0; RESP = null; BUS = ''; NMSG = 120; HAYMAS = false; NUEVOS = 0; SEL = null; PEND = [];
