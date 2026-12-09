@@ -40,6 +40,22 @@ function barra(r) {
   return `<div class="barra" role="img" aria-label="Ubicado ${r?.U || 0}, Bodega ${r?.B || 0}, No ubicado ${r?.N || 0}, faltan ${r?.pend || 0} de ${t} piezas">` +
     `<i class="u" style="width:${w(r?.U || 0)}%"></i><i class="b" style="width:${w(r?.B || 0)}%"></i><i class="n" style="width:${w(r?.N || 0)}%"></i></div>`;
 }
+// Estado de una lista para pintar su tarjeta: sin iniciar, en curso, sin avance o completa
+const estadoL = (l, para) => { const r = l.res || {}; return r.tot && !r.pend ? 'ok' : para ? 'para' : r.pend < r.tot ? 'curso' : 'sin'; };
+const pctL = l => { const r = l.res || {}; return r.tot ? Math.round((r.tot - r.pend) / r.tot * 100) : 0; };
+// Hoja que sube desde abajo (detalle de una lista, etc.)
+function hojaApp(html, alAbrir) {
+  const bg = document.createElement('div'), h = document.createElement('div'); bg.className = 'hojabg'; h.className = 'hoja'; h.setAttribute('role', 'dialog');
+  h.innerHTML = `<div class="hjm" aria-hidden="true"></div>${html}`;
+  document.body.append(bg, h); requestAnimationFrame(() => { bg.classList.add('on'); h.classList.add('on'); });
+  const cierra = () => { h.classList.remove('on'); bg.classList.remove('on'); h.style.transform = ''; setTimeout(() => { h.remove(); bg.remove(); }, 260); removeEventListener('hashchange', cierra); };
+  bg.onclick = cierra; addEventListener('hashchange', cierra);
+  let y0 = 0, dy = 0;
+  h.addEventListener('touchstart', e => { if (h.scrollTop > 0) { y0 = -1; return; } y0 = e.touches[0].clientY; dy = 0; h.style.transition = 'none'; }, { passive: true });
+  h.addEventListener('touchmove', e => { if (y0 < 0) return; dy = Math.max(0, e.touches[0].clientY - y0); h.style.transform = `translateY(${dy}px)`; }, { passive: true });
+  h.addEventListener('touchend', () => { h.style.transition = ''; if (y0 >= 0 && dy > 90) cierra(); else h.style.transform = ''; y0 = 0; });
+  if (alAbrir) alAbrir(h, cierra); return cierra;
+}
 const falta = r => (r && r.pend > 0 ? `<span class="fal">Faltan <b>${nf(r.pend)}</b> ${pl(r.pend, 'pieza', 'piezas')}</span>` : `<span class="ok">${ic('ok', 18)}</span><span class="ok">Completa</span>`);
 const linkLista = id => `lista.html?id=${encodeURIComponent(id)}${dq}`;
 // Chat del equipo (ver chat.js)
@@ -124,6 +140,13 @@ api.onAuth(me => {
   pintar();
 });
 addEventListener('hashchange', pintar);
+// El encabezado se esconde al bajar y vuelve al subir (en celular)
+{ let y0 = 0, tk = false;
+  addEventListener('scroll', () => { if (tk) return; tk = true; requestAnimationFrame(() => { tk = false;
+    const y = scrollY, b = document.body, d = y - y0;
+    if (y < 60 || d < -6) b.classList.remove('topoculto'); else if (d > 6 && y > 120) b.classList.add('topoculto');
+    b.classList.toggle('topsombra', y > 4); if (Math.abs(d) > 6) y0 = y; }); }, { passive: true });
+  addEventListener('hashchange', () => document.body.classList.remove('topoculto')); }
 // Lo que se guardó sin señal (fotos de defectos, avisos) se manda solo al volver la señal.
 addEventListener('online', () => { if (api.procesarPendientes) api.procesarPendientes(); });
 try { const m = sessionStorage.getItem('tc:aviso'); if (m) { sessionStorage.removeItem('tc:aviso'); setTimeout(() => toast(m), 600); } } catch (e) {}
@@ -434,9 +457,9 @@ function dMias() {
   if (enLinea() && api.precargar) LISTAS.forEach(l => api.precargar(l.id));
   const L = LISTAS.filter(l => !q || [l.mov, l.titulo, l.key].some(x => String(x || '').toLowerCase().includes(q)))
     .sort((a, b) => (ms(b.creada) || 0) - (ms(a.creada) || 0));
-  const carta = l => `<a class="li${NV.has(l.id) ? ' nueva' : ''}" href="${linkLista(l.id)}" data-lid="${esc(l.id)}">
-      ${NV.has(l.id) ? '<span class="tg nv">Nueva</span>' : ''}<div class="lt"><b>${esc(titulo(l))}</b><span class="fe">${esc(fechaCorta(l.fecha))}</span></div>${tagApoyo(l)}
-      <div class="ln">${nf(l.ids)} ${pl(l.ids, 'ID', 'IDs')} · ${nf(l.res?.tot)} ${pl(l.res?.tot, 'pieza', 'piezas')}${l.nfotos ? ' · con fotos' : ''}</div>
+  const carta = l => `<a class="li lcard est-${estadoL(l)}${NV.has(l.id) ? ' nueva' : ''}" href="${linkLista(l.id)}" data-lid="${esc(l.id)}">
+      ${NV.has(l.id) ? '<span class="tg nv">Nueva</span>' : ''}<div class="lt"><b>${esc(titulo(l))}</b><span class="pct">${pctL(l)}<small>%</small></span></div>${tagApoyo(l)}
+      <div class="ln">${nf(l.ids)} ${pl(l.ids, 'ID', 'IDs')} · ${nf(l.res?.tot)} ${pl(l.res?.tot, 'pieza', 'piezas')}${l.nfotos ? ' · con fotos' : ''} · ${esc(fechaCorta(l.fecha))}</div>
       ${barra(l.res)}<div class="est">${falta(l.res)}</div></a>`;
   // Secciones por tipo de lista: Devolución (Calzado / Ropa), Recolección Boutique y Recolección Pedidos
   const tipoDe = l => l.tipo === 'rec' ? 'bou' : l.tipo === 'ped' ? 'ped' : 'dev';
@@ -468,9 +491,24 @@ function dMias() {
 function vTablero() {
   main.innerHTML = `<section class="wrap"><div id="terr"></div>
     <div class="thead"><div><h1>Gestión</h1><p class="sub sal">${esc(saludo(llamame()))}</p></div></div>
-    <div id="stats" class="stats"></div><div id="tlink"></div><div id="grupos" class="grupos"></div>
+    <div id="hist" class="hist" role="list" aria-label="Quién está trabajando"></div><div id="stats" class="stats anillos"></div><div id="tlink"></div><div id="grupos" class="grupos"></div>
     <p class="mas"><a href="#archivadas">Ver listas archivadas</a></p></section>`;
-  $('grupos').onclick = e => { const b = e.target.closest('[data-mas]'); if (b) menuLista(b.dataset.mas); };
+  $('grupos').onclick = e => { const b = e.target.closest('[data-mas]'); if (b) { menuLista(b.dataset.mas); return; } const d = e.target.closest('[data-det]'); if (d) detalleLista(d.dataset.det); };
+  $('hist').onclick = e => { const h = e.target.closest('[data-g]'); if (!h) return; const s = document.querySelector(`.grupo[data-g="${CSS.escape(h.dataset.g)}"]`); if (s) { s.scrollIntoView({ behavior: 'smooth', block: 'start' }); s.classList.remove('resalta'); void s.offsetWidth; s.classList.add('resalta'); } };
+}
+// Anillos de avance con el número al centro: el anillo se llena y el número cuenta hasta su valor
+function anillos(box, X) {
+  if (!box.querySelector('.anl')) box.innerHTML = X.map(x => `<div class="anl ${x.cl || ''}" data-k="${x.k}"><svg viewBox="0 0 44 44" aria-hidden="true"><circle class="anf" cx="22" cy="22" r="18"/><circle class="anv" cx="22" cy="22" r="18" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg><b data-v="0">0</b><span></span></div>`).join('');
+  const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  X.forEach(x => {
+    const el = box.querySelector(`[data-k="${x.k}"]`); if (!el) return;
+    el.className = 'anl ' + (x.cl || ''); el.querySelector('span').textContent = x.t; el.setAttribute('aria-label', x.v + ' ' + x.t);
+    requestAnimationFrame(() => { el.querySelector('.anv').style.strokeDashoffset = String(100 - Math.max(0, Math.min(100, x.p * 100))); });
+    const b = el.querySelector('b'), de = +b.dataset.v || 0, a = x.v; if (de === a) return; b.dataset.v = a;
+    if (quieto) { b.textContent = nf(a); return; }
+    const t0 = performance.now(), d = 700, paso = t => { const k = Math.min(1, (t - t0) / d), e = 1 - Math.pow(1 - k, 3); b.textContent = nf(Math.round(de + (a - de) * e)); if (k < 1) requestAnimationFrame(paso); };
+    requestAnimationFrame(paso);
+  });
 }
 function dTablero() {
   $('terr').innerHTML = errBox();
@@ -485,9 +523,18 @@ function dTablero() {
   avisarSinAvance();
   const pend = LISTAS.reduce((s, l) => s + (l.res?.pend || 0), 0);
   const ahora = new Set(LISTAS.filter(vivo).map(l => l.asignado)).size;
-  $('stats').innerHTML = `<div><b>${nf(LISTAS.length)}</b><span>${pl(LISTAS.length, 'lista activa', 'listas activas')}</span></div>` +
-    `<div><b>${nf(pend)}</b><span>${pl(pend, 'pieza por revisar', 'piezas por revisar')}</span></div>` +
-    `<div class="${ahora ? 'vivo' : ''}"><b>${ahora}</b><span>${pl(ahora, 'persona marcando ahora', 'personas marcando ahora')}</span></div>`;
+  const tot = LISTAS.reduce((s, l) => s + (l.res?.tot || 0), 0), emp = LISTAS.filter(l => l.res && l.res.pend < l.res.tot).length, con = new Set(LISTAS.map(l => l.asignado)).size;
+  anillos($('stats'), [
+    { k: 'l', v: LISTAS.length, p: LISTAS.length ? emp / LISTAS.length : 0, t: pl(LISTAS.length, 'lista activa', 'listas activas') },
+    { k: 'p', v: pend, p: tot ? (tot - pend) / tot : 0, t: pl(pend, 'pieza por revisar', 'piezas por revisar') },
+    { k: 'a', v: ahora, p: con ? ahora / con : 0, t: pl(ahora, 'persona marcando', 'personas marcando'), cl: ahora ? 'vivo' : '' },
+  ]);
+  // "historias": cada quien con lista, con un aro de color según su avance (verde y latiendo si está marcando)
+  const P = new Map(); LISTAS.forEach(l => { const k = l.asignado || ''; const x = P.get(k) || { uid: k, n: l.asignadoNombre || 'Sin asignar', tot: 0, pend: 0, u: 0 }; x.tot += l.res?.tot || 0; x.pend += l.res?.pend || 0; x.u = Math.max(x.u, ms(l.ult) || 0); P.set(k, x); });
+  const HS = [...P.values()].sort((a, b) => (Date.now() - b.u < 6e5) - (Date.now() - a.u < 6e5) || b.u - a.u);
+  $('hist').hidden = !HS.length;
+  $('hist').innerHTML = HS.map(x => { const pu = (USU || []).find(u => u.uid === x.uid) || { nombre: x.n }, pc = x.tot ? Math.round((x.tot - x.pend) / x.tot * 100) : 0, on = Date.now() - x.u < 10 * 60000;
+    return `<button type="button" class="hi${on ? ' on' : ''}" role="listitem" data-g="${esc(x.uid)}" style="--p:${pc}" aria-label="${esc(pu.nombre)}: ${pc}%${on ? ', marcando ahora' : ''}"><span class="hia">${avatar(pu, 58)}</span><small>${esc(String(pu.nombre).split(' ')[0])}</small><em>${pc}%</em></button>`; }).join('');
   LISTAS.forEach(l => { if (!l.t0 && l.res && l.res.pend < l.res.tot && !RELL.has(l.id)) { RELL.add(l.id); api.rellenarTiempo(l.id).catch(() => {}); } });
   if (!LISTAS.length) {
     $('grupos').innerHTML = `<div class="vacio"><b>No hay listas activas.</b>Créala en <a href="#recibir">Generación</a>.</div>`;
@@ -501,7 +548,7 @@ function dTablero() {
   $('grupos').innerHTML = grupos.map(g => {
     const on = Date.now() - g.u < 10 * 60000;
     const pu = (USU || []).find(u => u.uid === g.uid) || { nombre: g.n };
-    return `<section class="grupo"><header>${avatar(pu, 34)}<h2>${esc(g.n)}</h2><span class="act${on ? ' on' : ''}">${on ? 'Marcando ahora' : g.u ? 'Última marca ' + hace(g.u) : 'Sin marcas todavía'}</span></header>
+    return `<section class="grupo" data-g="${esc(g.uid)}"><header>${avatar(pu, 34)}<h2>${esc(g.n)}</h2><span class="act${on ? ' on' : ''}">${on ? 'Marcando ahora' : g.u ? 'Última marca ' + hace(g.u) : 'Sin marcas todavía'}</span></header>
       <div class="grid">${g.ls.sort((a, b) => (ms(b.creada) || 0) - (ms(a.creada) || 0)).map(cartaJefe).join('')}</div></section>`;
   }).join('');
 }
@@ -527,10 +574,22 @@ async function notificar(t, cuerpo, hash, tag) {
 }
 function cartaJefe(l) {
   const r = l.res || {}, para = r.pend > 0 && ms(l.ult) && Date.now() - ms(l.ult) > minSinAvance() * 60000;
-  return `<article class="li lc2${para ? ' stall' : ''}"><a class="cov" href="${linkLista(l.id)}" aria-label="Abrir ${esc(titulo(l))}"></a>
-    ${para ? `<div class="stl">Sin avance desde hace ${dur(Date.now() - ms(l.ult))}</div>` : ''}<div class="lt"><b>${esc(titulo(l))}</b><span class="fe">${nf(r.tot)} pz</span><button class="mas" type="button" data-mas="${esc(l.id)}" aria-label="Más opciones" title="Más opciones">⋯</button></div>${tagApoyo(l)}
-    ${barra(r)}<div class="ln2">${falta(r)}${tiempo(l, false)}</div>${r.U || r.B || r.N ? cifrasDe(r, l.id, l.tipo) : ''}
+  const pu = (USU || []).find(u => u.uid === l.asignado) || { nombre: l.asignadoNombre || '?' };
+  return `<article class="li lc2 lcard est-${estadoL(l, para)}${para ? ' stall' : ''}"><button type="button" class="cov" data-det="${esc(l.id)}" aria-label="Ver detalle de ${esc(titulo(l))}"></button>
+    ${para ? `<div class="stl">Sin avance desde hace ${dur(Date.now() - ms(l.ult))}</div>` : ''}<div class="lt">${avatar(pu, 30)}<b>${esc(titulo(l))}</b><span class="pct">${pctL(l)}<small>%</small></span><button class="mas" type="button" data-mas="${esc(l.id)}" aria-label="Más opciones" title="Más opciones">⋯</button></div>
+    ${barra(r)}<div class="ln2">${falta(r)}<span class="fe">${nf(r.tot)} pz</span></div>
   </article>`;
+}
+// Detalle de una lista (Gestión): sube desde abajo con su avance, cifras, tiempos y acciones
+function detalleLista(id) {
+  const l = (LISTAS || []).find(x => x.id === id); if (!l) return; const r = l.res || {}, pu = (USU || []).find(u => u.uid === l.asignado) || { nombre: l.asignadoNombre || '—' };
+  const para = r.pend > 0 && ms(l.ult) && Date.now() - ms(l.ult) > minSinAvance() * 60000, p = pctL(l);
+  hojaApp(`<div class="dlh"><div class="dlr" style="--p:${p}"><b>${p}<small>%</small></b></div><div><h2>${esc(titulo(l))}</h2><p class="sub">${avatar(pu, 22)} ${esc(pu.nombre)}</p>${tagApoyo(l)}</div></div>
+    <div class="dlb">${barra(r)}<div class="ln2">${falta(r)}<span class="fe">${nf(l.ids || 0)} IDs · ${nf(r.tot)} pz</span></div>${para ? `<div class="stl dls">Sin avance desde hace ${dur(Date.now() - ms(l.ult))}</div>` : ''}
+    ${r.U || r.B || r.N ? cifrasDe(r, l.id, l.tipo) : ''}<div class="dlt">${tiempo(l, false)}</div></div>
+    <div class="dla"><a class="btn pri" href="${linkLista(l.id)}">Abrir lista</a><button class="btn" type="button" data-x="mas">Pasar, archivar o borrar</button></div>`, (h, cierra) => {
+    h.querySelector('[data-x="mas"]').onclick = () => { cierra(); setTimeout(() => menuLista(id), 200); };
+  });
 }
 function menuLista(id) {
   const l = (LISTAS || []).find(x => x.id === id); if (!l) return;

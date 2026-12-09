@@ -1323,3 +1323,89 @@ dialog[open]::backdrop{animation:mvFondo .25s ease}
 .hjo:active{background:var(--hd)}.hjo span{display:grid;place-items:center;width:28px;color:var(--mu)}
 .hjf{padding:10px 16px 4px}
 @media (prefers-reduced-motion:reduce){.hoja,.hojabg{transition:none}.hjst img{animation:none}}
+
+/* ================= Estilo general: esquinas redondas, sombras suaves (9A) y más contraste (9B) ================= */
+:root{--r-card:20px;--r-ctl:14px;--sh1:0 1px 2px rgba(1,15,45,.05),0 6px 18px rgba(1,15,45,.06);--sh2:0 10px 30px rgba(1,15,45,.12)}
+:root:not([data-theme="dark"]){--bg:#F1F3F7;--mu:#4E596A;--bd:#CBD2DC;--bd2:#E6EAF0;--hd:#EEF1F5}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#080B11;--card:#141922;--hd:#1B2230;--bd:#333B4C;--bd2:#222A38;--mu:#A3ACBA;--sh1:0 1px 2px rgba(0,0,0,.4),0 6px 18px rgba(0,0,0,.25);--sh2:0 10px 30px rgba(0,0,0,.45)}}
+:root[data-theme="dark"]{--bg:#080B11;--card:#141922;--hd:#1B2230;--bd:#333B4C;--bd2:#222A38;--mu:#A3ACBA;--sh1:0 1px 2px rgba(0,0,0,.4),0 6px 18px rgba(0,0,0,.25);--sh2:0 10px 30px rgba(0,0,0,.45)}
+.li,.stats div,.alta,.pp,.rc,.perf,.pset,.rres,.rcol,.menu,.olcard,.invc,.gcard,.gbx,.grupo .li,.avt{border-radius:var(--r-card)!important;border-color:transparent!important;box-shadow:var(--sh1)!important}
+.lc2 .cov{border-radius:var(--r-card)}
+.vacio{border-radius:var(--r-card)}
+.btn,label.f input,.srch input,.tema,.pue input,.son,.gcard select,.pgl input,.sfr input,.dvr input{border-radius:var(--r-ctl)}
+dialog{border-radius:26px;box-shadow:var(--sh2)}
+.chip{transition:background-color .2s,color .2s,border-color .2s,transform .18s var(--mv-rebote)}
+/* lo importante con el color de la marca; lo demás neutro */
+.btn:not(.pri):not(.dan){border-color:var(--bd2);background:var(--card);box-shadow:0 1px 2px rgba(1,15,45,.06)}
+.sub,.nota{color:var(--mu)}
+h1{letter-spacing:-.005em}
+
+/* ================= Encabezado delgado que se esconde al bajar y vuelve al subir (1A) ================= */
+@media (max-width:899px){
+  .top{padding-top:calc(6px + env(safe-area-inset-top));transition:transform .3s var(--mv-sale),box-shadow .3s;will-change:transform;background:color-mix(in srgb,var(--card) 92%,transparent);backdrop-filter:saturate(1.5) blur(12px);-webkit-backdrop-filter:saturate(1.5) blur(12px)}
+  .top .tr{padding-bottom:6px}
+  .brand img{height:28px}
+  .bn{font-size:14px}
+  .top .who .lk{padding:8px 6px}
+  .top .me .av{width:32px!important;height:32px!important}
+  body.topoculto .top{transform:translateY(-105%);box-shadow:none}
+  body.topsombra:not(.topoculto) .top{box-shadow:0 6px 20px rgba(1,15,45,.1)}
+}
+@media (prefers-reduced-motion:reduce){.top{transition:none}}
+/* ================= Gestión: anillos de avance (2A) e "historias" del equipo (2C) ================= */
+.stats.anillos{grid-template-columns:repeat(3,minmax(0,1fr))}
+.anl{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;padding:14px 8px 12px!important;background:var(--card);border-radius:var(--r-card);box-shadow:var(--sh1)}
+.anl svg{width:84px;height:84px;transform:rotate(-90deg)}
+.anl circle{fill:none;stroke-width:4.2;stroke-linecap:round}
+.anl .anf{stroke:var(--hd)}
+.anl .anv{stroke:var(--ac);transition:stroke-dashoffset 1s var(--mv-sale)}
+.anl[data-k=p] .anv{stroke:var(--S)}
+.anl.vivo .anv{stroke:var(--S)}
+.anl b{position:absolute;top:14px;left:0;right:0;height:84px;display:grid;place-items:center;font:700 28px/1 var(--lab)!important;color:var(--ink)}
+.anl span{margin-top:8px!important;font-size:13px!important;line-height:1.2}
+.anl.vivo b{color:var(--S)}
+@media (max-width:420px){.anl svg{width:70px;height:70px}.anl b{height:70px;font-size:23px!important}}
+.hist{display:flex;gap:14px;overflow-x:auto;scrollbar-width:none;margin:-4px -16px 16px;padding:4px 16px 6px}
+.hist::-webkit-scrollbar{display:none}
+.hi{flex:none;display:flex;flex-direction:column;align-items:center;gap:4px;width:74px;border:0;background:none;color:var(--tx);cursor:pointer;padding:0}
+.hia{display:grid;place-items:center;width:70px;height:70px;border-radius:50%;padding:4px;background:conic-gradient(var(--ac) calc(var(--p) * 1%),var(--bd2) 0);transition:transform .2s var(--mv-rebote)}
+.hia .av{box-shadow:0 0 0 3px var(--bg)}
+.hi.on .hia{background:conic-gradient(var(--S) calc(var(--p) * 1%),color-mix(in srgb,var(--S) 25%,var(--bd2)) 0);animation:mvLate 1.8s ease-in-out infinite}
+@keyframes mvLate{0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--S) 45%,transparent)}50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--S) 0%,transparent)}}
+.hi:active .hia{transform:scale(.92)}
+.hi small{font-size:12.5px;font-weight:650;max-width:74px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hi em{font-style:normal;font-size:11.5px;color:var(--mu);margin-top:-4px}
+.grupo.resalta{animation:mvResalta 1.4s ease-out;border-radius:var(--r-card)}
+@media (prefers-reduced-motion:reduce){.hi.on .hia{animation:none}.anl .anv{transition:none}}
+/* ================= Tarjetas de listas: barra gruesa con %, color por estado, detalle que sube (3ABC) ================= */
+.lcard{position:relative;overflow:hidden}
+.lcard::before{content:'';position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--pend)}
+.lcard.est-curso::before{background:var(--ac)}.lcard.est-para::before{background:var(--B)}.lcard.est-ok::before{background:var(--S)}
+.lcard.est-ok{background:linear-gradient(135deg,color-mix(in srgb,var(--S) 9%,var(--card)),var(--card) 60%)}
+.lcard.est-para{background:linear-gradient(135deg,color-mix(in srgb,var(--B) 12%,var(--card)),var(--card) 60%)}
+.lcard.est-curso{background:linear-gradient(135deg,color-mix(in srgb,var(--ac) 7%,var(--card)),var(--card) 60%)}
+.lcard .lt{align-items:center;gap:10px}
+.lcard .lt b{flex:1;min-width:0}
+.lcard .pct{margin-left:auto;font:700 30px/1 var(--lab);color:var(--ink);white-space:nowrap}
+.lcard .pct small{font-size:15px;margin-left:1px;color:var(--mu)}
+.lcard.est-ok .pct{color:var(--S)}.lcard.est-para .pct{color:var(--Bk)}
+.lcard .barra,.dlb .barra{height:16px;border-radius:9px;margin-top:12px;box-shadow:inset 0 1px 2px rgba(1,15,45,.12)}
+.lcard .barra i,.dlb .barra i{transition:width .8s var(--mv-sale)}
+.lcard .lt .av{flex:none}
+.lc2.lcard .ln2{justify-content:space-between}
+.lc2.lcard .ln2 .fe{color:var(--mu);font-size:13.5px}
+.lc2 .cov{border:0;background:none;padding:0;cursor:pointer}
+/* al entrar a la pantalla, las barras se llenan desde la izquierda */
+@keyframes mvBarra{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+.mv-tab .lcard .barra,.mv-regresa .lcard .barra,.mv-entra .lcard .barra,.hoja.on .dlb .barra{animation:mvBarra .9s var(--mv-sale) both}
+/* detalle de la lista */
+.dlh{display:flex;align-items:center;gap:16px;padding:14px 20px 6px}
+.dlh h2{font-size:24px}.dlh .sub{display:flex;align-items:center;gap:6px;margin-top:4px}
+.dlr{flex:none;width:86px;height:86px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--S) calc(var(--p) * 1%),var(--hd) 0);animation:mvPop .45s var(--mv-rebote)}
+.dlr b{display:grid;place-items:center;width:68px;height:68px;border-radius:50%;background:var(--card);font:700 24px/1 var(--lab);color:var(--ink)}
+.dlr small{font-size:12px}
+.dlb{padding:4px 20px 8px}.dls{margin:10px 0 0!important;border-radius:12px!important}
+.dlt{margin-top:8px;color:var(--mu);font-size:14px}
+.dla{display:flex;flex-direction:column;gap:8px;padding:10px 20px 4px}.dla .btn{width:100%;text-align:center;justify-content:center}
+@media (prefers-reduced-motion:reduce){.lcard .barra,.dlb .barra{animation:none!important}.dlr{animation:none}}
+.dlr b{display:flex;align-items:center;justify-content:center;gap:1px}
