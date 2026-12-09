@@ -646,12 +646,16 @@ const cifrasDe = (r, id, tipo) => {
   return `<div class="cifras${id ? ' lk3' : ''}">${c('U', 'u', rc ? 'Surtido' : 'Ubicado', r.U)}${c('B', 'b', rc ? 'Solicitado' : 'Bodega', r.B)}${c('N', 'n', rc ? 'No encontrado' : 'No ubicado', r.N)}</div>`;
 };
 let FTJ = 'dev', FTC = '';
+let FVIS = (() => { try { return localStorage.getItem('tc:fvis') || 't'; } catch (e) { return 't'; } })();
 function vFinalizadas() {
   main.innerHTML = `<section class="wrap"><div id="terr2"></div>
     <div class="thead"><div><h1>Finalizadas</h1></div></div>
-    <div class="gtabs" id="ftip" role="tablist" aria-label="Tipo de lista"></div>
-    <p class="nota" style="margin:6px 0 0">Se muestran las terminadas en los últimos 60 días (y las que tienen bodegas por consolidar). Las anteriores están en Reportes y en Buscar ID.</p>
-    <div id="cons" class="cons"></div><div id="tlist" class="grid"></div></section>`;
+    <div class="filtros"><div class="gtabs" id="ftip" role="tablist" aria-label="Tipo de lista"></div>
+    <div class="fvis" role="radiogroup" aria-label="Ver como"><button type="button" class="chip" data-fv="t" aria-pressed="${FVIS === 't'}">Tarjetas</button><button type="button" class="chip" data-fv="l" aria-pressed="${FVIS === 'l'}">Tabla</button></div></div>
+    <div id="fsum"></div>
+    <div id="cons" class="cons"></div><div id="tlist" class="grid"></div>
+    <p class="nota" style="margin:14px 0 0">Se muestran las terminadas en los últimos 60 días (y las que tienen bodegas por consolidar). Las anteriores están en Reportes y en Buscar ID.</p></section>`;
+  document.querySelector('.fvis').onclick = e => { const b = e.target.closest('[data-fv]'); if (!b) return; FVIS = b.dataset.fv; try { localStorage.setItem('tc:fvis', FVIS); } catch (x) {} document.querySelectorAll('.fvis [data-fv]').forEach(x => x.setAttribute('aria-pressed', x === b)); dFinalizadas(); };
   $('ftip').onclick = e => { const b = e.target.closest('[data-tt]'); if (!b) return; FTJ = b.dataset.tt; dFinalizadas(); };
   $('cons').onclick = e => {
     const c = e.target.closest('[data-pa]'); if (c && CONS && CONS.estado === 'elegir') { CONS.para = c.dataset.pa; dFinalizadas(); return; }
@@ -730,9 +734,26 @@ function dFinalizadas() {
   cb.hidden = !cb.innerHTML || FTJ !== 'dev';   // consolidar bodegas: solo devoluciones
   $('ftip').innerHTML = TIPOS.map(([k, t]) => { const n = T.filter(l => tipoL(l) === k).length; return `<button type="button" role="tab" data-tt="${k}" aria-selected="${FTJ === k}" aria-label="${k === 'dev' ? t : 'Recolección ' + t}">${k === 'dev' ? '' : '<small>Recolección</small>'}${t}${n ? ` <span class="mtn">${n}</span>` : ''}</button>`; }).join('');
   const TV = T.filter(l => tipoL(l) === FTJ);
+  // resumen de los últimos 7 días (tarjetas que se deslizan)
+  { const sem = TV.filter(l => Date.now() - ms(l.terminada) < 7 * 864e5), E = ETQ(FTJ), s = k => sem.reduce((x, l) => x + (l.res?.[k] || 0), 0), pz = s('tot');
+    const quien = new Map(); sem.forEach(l => quien.set(l.asignadoNombre || '—', (quien.get(l.asignadoNombre || '—') || 0) + (l.res?.tot || 0)));
+    const top = [...quien.entries()].sort((x, y) => y[1] - x[1])[0], pc = k => pz ? Math.round(s(k) / pz * 100) : 0;
+    const C = sem.length ? [`<article class="rsc r1"><small>Esta semana</small><b>${nf(sem.length)}</b><span>${pl(sem.length, 'lista finalizada', 'listas finalizadas')} · ${nf(pz)} piezas</span></article>`,
+      top ? `<article class="rsc r2"><small>Quien más terminó</small><b>${esc(String(top[0]).split(' ')[0])}</b><span>${nf(top[1])} piezas en 7 días</span></article>` : '',
+      pz ? `<article class="rsc r4"><small>Resultado de la semana</small><div class="rscd"><i style="--u:${pc('U')};--b:${pc('B')}"></i><ul><li class="u">${E[0]} <b>${pc('U')}%</b></li><li class="b">${E[1]} <b>${pc('B')}%</b></li><li class="n">${E[2]} <b>${pc('N')}%</b></li></ul></div></article>` : ''].filter(Boolean) : [];
+    const fs = $('fsum'); const h = C.length ? `<div class="rsum" id="fsc">${C.join('')}</div><div class="rdots" id="fdots">${C.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : '';
+    if (fs.dataset.h !== h) { fs.innerHTML = h; fs.dataset.h = h; const sc = $('fsc'); if (sc) sc.onscroll = () => { const k = Math.round(sc.scrollLeft / (sc.firstElementChild.offsetWidth + 12)); $('fdots').querySelectorAll('i').forEach((x, i) => x.classList.toggle('on', i === k)); }; } }
+  box.classList.toggle('grid', FVIS !== 'l');
+  if (FVIS === 'l' && TV.length && !sel) {
+    const E = ETQ(FTJ);
+    box.innerHTML = `<div class="rtw"><table class="rtb"><thead><tr><th><button type="button">Lista</button></th><th><button type="button">Colaborador</button></th><th><button type="button">Piezas</button></th><th><button type="button">${E[0]}</button></th><th><button type="button">${E[1]}</button></th><th><button type="button">${E[2]}</button></th><th><button type="button">Terminó</button></th></tr></thead><tbody>
+      ${TV.map(l => { const r = l.res || {}; return `<tr data-href="${linkLista(l.id)}"><td><b>${esc(titulo(l))}</b>${l.porConsolidar ? ' <span class="tg pc">Bodegas</span>' : ''}</td><td>${esc((l.asignadoNombre || '').split(' ').slice(0, 2).join(' '))}</td><td class="num">${nf(r.tot)}</td><td class="num u">${nf(r.U)}</td><td class="num b">${nf(r.B)}</td><td class="num n">${nf(r.N)}</td><td class="num">${esc(hace(ms(l.terminada)) || '')}</td></tr>`; }).join('')}</tbody></table></div>`;
+    box.querySelectorAll('tr[data-href]').forEach(t => t.onclick = () => { location.href = t.dataset.href; });
+    return;
+  }
   const estadoB = l => tipoL(l) !== 'dev' ? '' : l.porConsolidar ? '<span class="tg pc">Bodegas por consolidar</span>'
     : l.consolidadaNombre ? `<span class="tg hc">Bodegas en ${esc(l.consolidadaNombre)}</span>` : '<span class="tg hc">Sin bodegas</span>';
-  box.innerHTML = TV.length ? TV.map(l => { const r = l.res || {}, puede = sel && l.porConsolidar, on = puede && CONS.sel.has(l.id); return `<article class="li lc2${puede ? ' selc' : ''}${on ? ' on' : ''}">${puede ? '' : `<a class="cov" href="${linkLista(l.id)}" aria-label="Abrir ${esc(titulo(l))}"></a>`}
+  box.innerHTML = TV.length ? TV.map(l => { const r = l.res || {}, puede = sel && l.porConsolidar, on = puede && CONS.sel.has(l.id); return `<article class="li lc2 lcard est-${l.porConsolidar ? 'para' : 'ok'}${puede ? ' selc' : ''}${on ? ' on' : ''}">${puede ? '' : `<a class="cov" href="${linkLista(l.id)}" aria-label="Abrir ${esc(titulo(l))}"></a>`}
       ${puede ? `<label class="selk"><input type="checkbox" data-sel="${esc(l.id)}"${on ? ' checked' : ''}> Juntar sus ${nf(r.B)} ${pl(r.B, 'pieza', 'piezas')} de bodega</label>` : ''}
       <div class="lt"><b>${esc(titulo(l))}</b><span class="fe">${esc((l.asignadoNombre || '').split(' ')[0])} · ${hace(ms(l.terminada)) || ''}</span>${l.consolidada ? '' : `<button class="mas" type="button" data-regm="${esc(l.id)}" aria-label="Más opciones" title="Más opciones">⋯</button>`}</div>${tagApoyo(l)}${estadoB(l)}
       ${barra(r)}<div class="ln2"><span class="fal"><b>${nf(r.tot)}</b> ${pl(r.tot, 'pieza', 'piezas')}</span>${tiempo(l, true)}</div>${cifrasDe(r, l.id, l.tipo)}</article>`; }).join('')
@@ -1138,11 +1159,11 @@ const tipoC = k => k === 'bou' ? 'rec' : k === 'ped' ? 'ped' : '';   // para los
 const ETQ = k => k === 'dev' ? ['Ubicado', 'Bodega', 'No ubicado'] : ['Surtido', 'Solicitado', 'No encontrado'];
 const tabsTipo = (id, sel) => `<div class="gtabs" id="${id}" role="tablist" aria-label="Tipo de lista">${TIPOS.map(([k, t]) => `<button type="button" role="tab" data-tt="${k}" aria-selected="${sel === k}" aria-label="${k === 'dev' ? t : 'Recolección ' + t}">${k === 'dev' ? '' : '<small>Recolección</small>'}${t}</button>`).join('')}</div>`;
 function vReportes() {
-  main.innerHTML = `<section class="wrap"><div class="thead"><div><h1>Reportes</h1></div>
-    <div class="acc"><button class="btn" type="button" id="rxl">${ic('baja', 18)}Excel</button></div></div>
-    ${tabsTipo('rtip', REP.tipo)}
-    <div class="chips scr" id="rper" role="radiogroup" aria-label="Periodo" style="margin-top:10px">${PERS.map(([k, n]) => `<button class="chip" type="button" data-p="${k}" aria-pressed="${REP.per === k}">${n}</button>`).join('')}</div>
-    <div id="rbody" style="margin-top:16px"><div class="cargando"><span class="spin"></span>Cargando…</div></div></section>`;
+  main.innerHTML = `<section class="wrap reps"><div class="thead"><div><h1>Reportes</h1></div></div>
+    <div class="filtros">${tabsTipo('rtip', REP.tipo)}
+    <div class="chips scr" id="rper" role="radiogroup" aria-label="Periodo" style="margin-top:8px">${PERS.map(([k, n]) => `<button class="chip" type="button" data-p="${k}" aria-pressed="${REP.per === k}">${n}</button>`).join('')}</div></div>
+    <div id="rbody" style="margin-top:14px"><div class="cargando"><span class="spin"></span>Cargando…</div></div>
+    <button class="fabxl" type="button" id="rxl">${ic('baja', 20)}Excel</button></section>`;
   $('rper').onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; const antes = REP.per; REP.per = b.dataset.p; $('rper').querySelectorAll('[data-p]').forEach(x => x.setAttribute('aria-pressed', x === b)); if (REP.cargado && (REP.cargado === 'todo' || (REP.per !== 'todo' && iniPer(REP.per) >= iniPer(REP.cargado)))) pintaRep(); else cargar(); };
   const cargar = async () => { $('rbody').innerHTML = '<div class="cargando"><span class="spin"></span>Cargando…</div>'; try { REP.L = await api.todasListas(REP.per === 'todo' ? 0 : iniPer(REP.per)); REP.cargado = REP.per; pintaRep(); } catch (e) { $('rbody').innerHTML = `<div class="aviso err">${esc(e.message)}</div>`; } };
   $('rtip').onclick = e => { const b = e.target.closest('[data-tt]'); if (!b) return; REP.tipo = b.dataset.tt; $('rtip').querySelectorAll('[data-tt]').forEach(x => x.setAttribute('aria-selected', x === b)); pintaRep(); };
@@ -1165,26 +1186,55 @@ function datosRep() {
   return { T, per, tot: { n: T.length, pz: sum('pz'), U: sum('U'), B: sum('B'), N: sum('N'), pzh: act > 60000 ? pzT / (act / 3600000) : 0, prom: conT ? sum('tot') / conT : 0 },
     act: (LISTAS || []).filter(l => tipoL(l) === REP.tipo) };
 }
+let REPORD = { k: 't', d: -1 };
 function pintaRep() {
   const box = $('rbody'); if (!box || !REP.L) return;
   const { T, per, tot, act } = datosRep(), mx = Math.max(1, ...per.map(p => p.pz));
   const n1 = x => x ? (Math.round(x * 10) / 10).toLocaleString('es-MX') : '—';
   const usu = uid => (USU || []).find(u => u.uid === uid);
-  box.innerHTML = `<div class="stats st4">
-      <div><b>${nf(tot.n)}</b><span>${pl(tot.n, 'lista terminada', 'listas terminadas')}</span></div>
-      <div><b>${nf(tot.pz)}</b><span>piezas revisadas</span></div>
-      <div><b>${n1(tot.pzh)}</b><span>piezas por hora (promedio)</span></div>
-      <div><b>${tot.prom ? dur(tot.prom) : '—'}</b><span>tiempo promedio por lista</span></div></div>
-    ${tot.pz ? `<div class="rres">${barra({ tot: tot.pz, U: tot.U, B: tot.B, N: tot.N })}${cifrasDe(tot, '', tipoC(REP.tipo))}</div>` : ''}
-    <h2 class="h2s" style="margin-top:22px">Por colaborador</h2>
-    ${per.length ? `<div class="rtab">${per.map(p => `<article class="rcol">
+  const E = ETQ(REP.tipo), pc = x => tot.pz ? Math.round(x / tot.pz * 100) : 0;
+  // --- B: resumen en tarjetas que se deslizan ---
+  const mejor = per[0], dias = new Map();
+  T.forEach(l => { const d = new Date(ms(l.terminada)); d.setHours(0, 0, 0, 0); dias.set(+d, (dias.get(+d) || 0) + (l.res?.tot || 0)); });
+  const fuerte = [...dias.entries()].sort((x, y) => y[1] - x[1])[0];
+  const cards = [
+    `<article class="rsc r1"><small>Resumen del periodo</small><b>${nf(tot.pz)}</b><span>piezas revisadas en ${nf(tot.n)} ${pl(tot.n, 'lista', 'listas')}</span><em>${n1(tot.pzh)} piezas/hora · ${tot.prom ? dur(tot.prom) : '—'} por lista</em></article>`,
+    mejor ? `<article class="rsc r2"><small>Quien más revisó</small><div class="rscp">${avatar(usu(mejor.uid) || { nombre: mejor.nombre }, 54)}<div><b>${esc(String(mejor.nombre).split(' ')[0])}</b><span>${nf(mejor.pz)} piezas · ${nf(mejor.n)} ${pl(mejor.n, 'lista', 'listas')}</span></div></div><em>${n1(mejor.pzh)} piezas por hora</em></article>` : '',
+    fuerte ? `<article class="rsc r3"><small>El día más fuerte</small><b>${new Date(fuerte[0]).toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'short' })}</b><span>${nf(fuerte[1])} piezas revisadas</span></article>` : '',
+    tot.pz ? `<article class="rsc r4"><small>Resultado</small><div class="rscd"><i style="--u:${pc(tot.U)};--b:${pc(tot.B)}"></i><ul><li class="u">${E[0]} <b>${pc(tot.U)}%</b></li><li class="b">${E[1]} <b>${pc(tot.B)}%</b></li><li class="n">${E[2]} <b>${pc(tot.N)}%</b></li></ul></div></article>` : '',
+  ].filter(Boolean);
+  // --- A: gráfica por día (o por hora si es "Hoy") ---
+  let ini = iniPer(REP.per) || (T.length ? Math.min(...T.map(l => ms(l.terminada))) : Date.now());
+  const porHora = REP.per === 'hoy' || Date.now() - ini < 864e5; if (porHora) { const d0 = new Date(); d0.setHours(0, 0, 0, 0); ini = +d0; } else { const d0 = new Date(ini); d0.setHours(0, 0, 0, 0); ini = +d0; }
+  const nB = porHora ? 24 : Math.max(2, Math.min(62, Math.ceil((Date.now() - ini) / 864e5)));
+  const B = Array(nB).fill(0);
+  T.forEach(l => { const t = ms(l.terminada); const k = porHora ? new Date(t).getHours() : Math.floor((t - ini) / 864e5); if (k >= 0 && k < nB) B[k] += l.res?.tot || 0; });
+  const mB = Math.max(1, ...B), W = 320, H = 120, px = i => (i / (nB - 1)) * W, py = v => H - 8 - (v / mB) * (H - 20);
+  const lin = B.map((v, i) => `${i ? 'L' : 'M'}${px(i).toFixed(1)},${py(v).toFixed(1)}`).join(' ');
+  const etq = i => porHora ? i + ':00' : new Date(ini + i * 864e5).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' });
+  const graf = tot.pz ? `<div class="rgraf"><div class="rgt"><b>Piezas ${porHora ? 'por hora' : 'por día'}</b><small>máximo ${nf(mB)}</small></div>
+    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="rgg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="var(--ac)" stop-opacity=".35"/><stop offset="1" stop-color="var(--ac)" stop-opacity="0"/></linearGradient></defs>
+    <path class="rga" d="${lin} L${W},${H} L0,${H} Z" fill="url(#rgg)"/><path class="rgl" d="${lin}" pathLength="100"/></svg>
+    <div class="rgx"><span>${etq(0)}</span><span>${etq(Math.floor((nB - 1) / 2))}</span><span>${etq(nB - 1)}</span></div></div>` : '';
+  // --- C: tabla limpia de las listas, se ordena tocando el encabezado ---
+  const val = { l: l => titulo(l).toLowerCase(), c: l => (l.asignadoNombre || '').toLowerCase(), p: l => l.res?.tot || 0, d: l => ms(l.t0) ? ms(l.t1) - ms(l.t0) : 0, t: l => ms(l.terminada) };
+  const TO = [...T].sort((x, y) => { const a1 = val[REPORD.k](x), b1 = val[REPORD.k](y); return (a1 > b1 ? 1 : a1 < b1 ? -1 : 0) * REPORD.d; });
+  const th = (k, t) => `<th><button type="button" data-ord="${k}" aria-sort="${REPORD.k === k ? (REPORD.d > 0 ? 'ascending' : 'descending') : 'none'}">${t}${REPORD.k === k ? (REPORD.d > 0 ? ' ↑' : ' ↓') : ''}</button></th>`;
+  box.innerHTML = (cards.length ? `<div class="rsum" id="rsum">${cards.join('')}</div><div class="rdots" id="rdots">${cards.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : '')
+    + graf
+    + `<h2 class="h2s" style="margin-top:22px">Por colaborador</h2>`
+    + (per.length ? `<div class="rtab">${per.map((p, i) => `<article class="rcol" style="--d:${i * 60}ms">
       <header>${avatar(usu(p.uid) || { nombre: p.nombre }, 40)}<div><b>${esc(p.nombre)}</b><small>${nf(p.n)} ${pl(p.n, 'lista', 'listas')} · ${nf(p.pz)} piezas</small></div></header>
       <div class="rbar"><i style="width:${Math.round(p.pz / mx * 100)}%"></i></div>
       <dl><div><dt>Piezas/hora</dt><dd>${n1(p.pzh)}</dd></div><div><dt>Promedio por lista</dt><dd>${p.prom ? dur(p.prom) : '—'}</dd></div><div><dt>Tiempo activo</dt><dd>${p.act ? dur(p.act) : '—'}</dd></div>
-      <div><dt>${ETQ(REP.tipo)[0]}</dt><dd class="u">${nf(p.U)}</dd></div><div><dt>${ETQ(REP.tipo)[1]}</dt><dd class="b">${nf(p.B)}</dd></div><div><dt>${ETQ(REP.tipo)[2]}</dt><dd class="n">${nf(p.N)}</dd></div></dl></article>`).join('')}</div>`
-    : `<div class="vacio"><b>No hay listas terminadas en este periodo.</b>Elige otro periodo arriba.</div>`}
-    ${act.length ? `<p class="nota mas">En curso ahora: ${act.length} ${pl(act.length, 'lista activa', 'listas activas')} con ${nf(act.reduce((s, l) => s + (l.res?.pend || 0), 0))} piezas por revisar (se cuentan cuando las terminen).</p>` : ''}
-    ${T.length ? `<h2 class="h2s" style="margin-top:22px">Listas del periodo</h2><div class="pl">${T.map(l => `<a class="pp lk2" href="${linkLista(l.id)}"><div class="pn"><b>${esc(titulo(l))}</b><small>${esc(l.asignadoNombre || '')} · ${hora(ms(l.terminada))} · ${nf(l.res?.tot)} pz${ms(l.t0) ? ' · ' + dur(ms(l.t1) - ms(l.t0)) : ''}</small></div><span class="btn sm">Ver</span></a>`).join('')}</div>` : ''}`;
+      <div><dt>${E[0]}</dt><dd class="u">${nf(p.U)}</dd></div><div><dt>${E[1]}</dt><dd class="b">${nf(p.B)}</dd></div><div><dt>${E[2]}</dt><dd class="n">${nf(p.N)}</dd></div></dl></article>`).join('')}</div>`
+    : `<div class="vacio"><b>No hay listas terminadas en este periodo.</b>Elige otro periodo arriba.</div>`)
+    + (act.length ? `<p class="nota mas">En curso ahora: ${act.length} ${pl(act.length, 'lista activa', 'listas activas')} con ${nf(act.reduce((s, l) => s + (l.res?.pend || 0), 0))} piezas por revisar (se cuentan cuando las terminen).</p>` : '')
+    + (T.length ? `<h2 class="h2s" style="margin-top:22px">Listas del periodo</h2><div class="rtw"><table class="rtb"><thead><tr>${th('l', 'Lista')}${th('c', 'Colaborador')}${th('p', 'Piezas')}${th('d', 'Tiempo')}${th('t', 'Terminó')}</tr></thead><tbody>
+      ${TO.map(l => `<tr data-href="${linkLista(l.id)}"><td><b>${esc(titulo(l))}</b></td><td>${esc((l.asignadoNombre || '').split(' ').slice(0, 2).join(' '))}</td><td class="num">${nf(l.res?.tot)}</td><td class="num">${ms(l.t0) ? dur(ms(l.t1) - ms(l.t0)) : '—'}</td><td class="num">${hora(ms(l.terminada))}</td></tr>`).join('')}</tbody></table></div>` : '');
+  const rs = $('rsum'); if (rs) rs.onscroll = () => { const k = Math.round(rs.scrollLeft / (rs.firstElementChild.offsetWidth + 12)); $('rdots').querySelectorAll('i').forEach((x, i) => x.classList.toggle('on', i === k)); };
+  box.querySelectorAll('[data-ord]').forEach(b => b.onclick = () => { const k = b.dataset.ord; REPORD = { k, d: REPORD.k === k ? -REPORD.d : (k === 'l' || k === 'c' ? 1 : -1) }; pintaRep(); });
+  box.querySelectorAll('tr[data-href]').forEach(t => t.onclick = () => { location.href = t.dataset.href; });
 }
 async function excel() {
   if (!REP.L) return;
