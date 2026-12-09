@@ -238,17 +238,17 @@ export function crearGeneracion(cx) {
   }
   function htmlBases() {
     return `<section class="gcard" id="gbases"><div class="gh"><span class="gn">⚙</span><div><h2>Bases</h2><p class="sub">Solo jefe y administradores. Todo se guarda en la nube de la app y lo usan todos.</p></div></div>
-      <div class="gb"><div class="gbt"><b>🔄 Actualización diaria</b><span id="gas">—</span></div>
+      <div class="gb"><div class="gbtit"><b>🔄 Actualización diaria</b><span id="gas">—</span></div>
         <label class="btn" style="width:100%"><input type="file" id="gall" multiple accept=".json,.txt,.tsv,.dat" hidden>${cx.ic('sub', 18)}Actualizar con los archivos de la tarea diaria</label>
         <p class="nota">Elige juntos base_ubp.json, base_curvas.json, el inventario (.txt) y los paquetes de fotos (.dat); cada uno se guarda donde va.</p></div>
-      <div class="gb"><div class="gbt"><b>📚 DOMMY</b><span id="gdi">Revisando…</span></div>
+      <div class="gb"><div class="gbtit"><b>📚 DOMMY</b><span id="gdi">Revisando…</span></div>
         <label class="btn" style="width:100%"><input type="file" id="gdf" accept=".xlsx,.xls,.ods,.csv" hidden>${cx.ic('sub', 18)}Cargar DOMMY</label>
         <label class="tog" style="margin-top:10px"><input type="checkbox" id="gmerge" checked><span><b>Combinar con el DOMMY actual</b><small>Actualiza los IDs repetidos, agrega los nuevos y conserva los que ya no vienen. Si lo quitas, se reemplaza completo.</small></span></label>
         <div class="row" id="gdcfg" hidden><label class="f">Columna del ID<select id="gdid"></select></label><label class="f">Columna de sustitutos<select id="gdsub"></select></label></div>
         <p class="err" id="gde" role="alert"></p></div>
-      <div class="gb"><div class="gbt"><b>📍 Ubicaciones del portal</b><span id="gui">—</span></div><button class="btn" type="button" id="gudl">${cx.ic('baja', 18)}Descargar respaldo (Excel)</button></div>
-      <div class="gb"><div class="gbt"><b>📏 Curvas por talla</b><span id="gci">—</span></div></div>
-      <div class="gb"><div class="gbt"><b>📷 Fotos en la nube</b><span id="gfi">—</span></div>
+      <div class="gb"><div class="gbtit"><b>📍 Ubicaciones del portal</b><span id="gui">—</span></div><button class="btn" type="button" id="gudl">${cx.ic('baja', 18)}Descargar respaldo (Excel)</button></div>
+      <div class="gb"><div class="gbtit"><b>📏 Curvas por talla</b><span id="gci">—</span></div></div>
+      <div class="gb"><div class="gbtit"><b>📷 Fotos en la nube</b><span id="gfi">—</span></div>
         <label class="btn" style="width:100%"><input type="file" id="gff" multiple hidden>${cx.ic('sub', 18)}Subir paquete de fotos (.dat)</label>
         <p class="nota">Los paquetes están en tu carpeta Descargas (fotos_….dat). Puedes elegir varios a la vez. Cada foto se sube una sola vez y queda para todos; la tarea diaria sube sola las nuevas.</p></div>
     </section>`;

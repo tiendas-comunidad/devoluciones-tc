@@ -699,7 +699,7 @@ button.bn2{border:0;background:none;padding:0;cursor:pointer;font:inherit;font-s
 .gt tr.sub td{background:var(--Bt)}.gt tr.nf td{background:var(--Nt)}
 .gsw{display:inline-block;width:11px;height:11px;border-radius:3px;margin:0 5px -1px 0}.gsw.sub{background:var(--Bt);border:1px solid var(--B)}.gsw.nf{background:var(--Nt);border:1px solid var(--N)}
 .gb{border-top:1px solid var(--bd2);padding:14px 0 4px}.gb:first-of-type{border-top:0}
-.gbt{display:flex;flex-direction:column;gap:2px;margin-bottom:10px}.gbt b{font-size:16px}.gbt span{color:var(--mu);font-size:14px}
+.gbtit{display:flex;flex-direction:column;gap:2px;margin-bottom:10px}.gbtit b{font-size:16px}.gbtit span{color:var(--mu);font-size:14px;overflow-wrap:anywhere}
 .gmas{margin:10px 0}.gmas summary{cursor:pointer;color:var(--ac);font-weight:650;padding:8px 0}
 /* Generación: pestañas */
 .gtabs{display:flex;gap:6px;margin:14px 0 4px;padding:4px;border-radius:14px;background:var(--hd);border:1px solid var(--bd2);overflow-x:auto;scrollbar-width:none}
