@@ -441,7 +441,7 @@ export function crearChat(cx) {
     if (!foco) ta.focus({ preventScroll: true });
   }
   function vConv(cid) {
-    cidAbierto = cid; MSG = null; vistoHasta = 0; RESP = null; BUS = ''; NMSG = 120; HAYMAS = false; NUEVOS = 0; SEL = null; PEND = [];
+    cidAbierto = cid; MSG = null; vistoHasta = 0; RESP = null; BUS = ''; NMSG = 60; HAYMAS = false; NUEVOS = 0; SEL = null; PEND = []; OPT.clear(); RAW = null;
     cargarPend(cid);
     escuchar(cid);
     document.body.classList.add('enconv');
@@ -512,7 +512,11 @@ export function crearChat(cx) {
       if (teniaFoco) ta.focus({ preventScroll: true });
       $('cemo').hidden = true; $('cmenl').hidden = true; micVis();
       const c0 = chatDe(cid), menc = c0 && c0.tipo === 'grupo' ? (c0.miembros || []).filter(u => u !== yo().uid && t.includes('@' + persona(u).nombre.split(' ')[0])) : [];
-      try { await api.enviarMsg(cid, { texto: t, ...(resp ? { resp } : {}), ...(menc.length ? { menc } : {}) }); } catch (err) { toast(err.message); ta.value = t; micVis(); }
+      const id = nuevoId(), me0 = yo();
+      OPT.set(id, { id, de: me0.uid, deNombre: me0.nombre, texto: t, t: Date.now(), pend: true, ...(resp ? { resp } : {}) });
+      if (RAW) { MSG = mezcla(); const bx = $('cmsgs'); if (bx) bx.scrollTop = bx.scrollHeight; dConv(cid); }
+      try { await api.enviarMsg(cid, { id, texto: t, ...(resp ? { resp } : {}), ...(menc.length ? { menc } : {}) }); }
+      catch (err) { OPT.delete(id); if (RAW) { MSG = mezcla(); dConv(cid); } toast(err.message); ta.value = t; micVis(); }
     };
     ['cff', 'cfv', 'cfg', 'cfa'].forEach(k => { $(k).onchange = () => { const f = $(k).files[0]; $(k).value = ''; if (f) previaArchivo(cid, f); }; });
     $('cfo').onclick = () => $('cff').click();
@@ -597,10 +601,15 @@ export function crearChat(cx) {
     clearInterval(vConv.t); vConv.t = setInterval(() => { if (cidAbierto === cid) dConv(cid); else clearInterval(vConv.t); }, 30000);
     dConv(cid);
   }
-  let NMSG = 120, HAYMAS = false, NUEVOS = 0, ULTID = '';
+  let NMSG = 60, HAYMAS = false, NUEVOS = 0, ULTID = '';
+  // Mensajes que acabo de mandar: se ven al instante, sin esperar a que el teléfono o el servidor los confirmen
+  // (llevan el mismo id que tendrán guardados, así que al llegar no parpadean).
+  const OPT = new Map(); let RAW = null;
+  const nuevoId = () => { const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789', r = crypto.getRandomValues(new Uint8Array(20)); return [...r].map(x => A[x % 62]).join(''); };
+  const mezcla = () => { const v = RAW || []; if (!OPT.size) return RAW; const ids = new Set(v.map(m => m.id)); for (const k of [...OPT.keys()]) if (ids.has(k)) OPT.delete(k); return v.concat([...OPT.values()]); };
   function escuchar(cid) {
     if (paraMsgs) paraMsgs();
-    paraMsgs = api.watchMsgs(cid, (v, mas) => { MSG = v; HAYMAS = !!mas; dConv(cid); }, err => { const m = $('cmsgs'); if (m) m.innerHTML = `<div class="aviso err">${esc(err)}</div>`; }, NMSG);
+    paraMsgs = api.watchMsgs(cid, (v, mas) => { RAW = v; MSG = mezcla(); HAYMAS = !!mas; dConv(cid); }, err => { const m = $('cmsgs'); if (m) m.innerHTML = `<div class="aviso err">${esc(err)}</div>`; }, NMSG);
   }
   // Pone los mensajes sin rehacer los que no cambiaron (así un video que se está viendo no se reinicia).
   // animar: los mensajes que aparecen después de abrir el chat entran con movimiento.
@@ -1217,9 +1226,9 @@ export function crearChat(cx) {
     inp.onchange = async () => {
       const f = inp.files[0]; if (!f) return;
       try {
-        const bm = await createImageBitmap(f), lado = Math.min(bm.width, bm.height), cv = document.createElement('canvas'); cv.width = cv.height = 320;
-        cv.getContext('2d').drawImage(bm, (bm.width - lado) / 2, (bm.height - lado) / 2, lado, lado, 0, 0, 320, 320);
-        await api.editarGrupo(c.id, { foto: cv.toDataURL('image/jpeg', 0.82) }); toast('Foto del grupo cambiada.');
+        const bm = await createImageBitmap(f), lado = Math.min(bm.width, bm.height), cv = document.createElement('canvas'); cv.width = cv.height = 192;   // chica: va dentro del chat y se manda a todos con cada cambio
+        cv.getContext('2d').drawImage(bm, (bm.width - lado) / 2, (bm.height - lado) / 2, lado, lado, 0, 0, 192, 192);
+        await api.editarGrupo(c.id, { foto: cv.toDataURL('image/jpeg', 0.8) }); toast('Foto del grupo cambiada.');
       } catch (e) { toast('No se pudo usar esa imagen.'); }
     };
     inp.click();

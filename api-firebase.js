@@ -7,8 +7,7 @@ import {
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, getDocs, getDocsFromCache, getDocFromCache,
   setDoc, updateDoc, deleteDoc, collection, query, where, onSnapshot, serverTimestamp, writeBatch, waitForPendingWrites,
-  addDoc, orderBy, limit, deleteField, arrayUnion, arrayRemove, increment, documentId, Timestamp,
-} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+  addDoc, orderBy, limit, deleteField, arrayUnion, arrayRemove, increment, documentId, Timestamp, disableNetwork, enableNetwork } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { FIREBASE, DOMINIO } from './config.js';
 import { PUSH } from './avisos.js';
 import { tiempoDe, partir, gruposFotos, resumen, errTxt, consolidar, nombreBodegas, diaClave, gzB64, unGzB64, cacheGet, cachePut } from './comun.js';
@@ -21,6 +20,20 @@ export const demo = false;
 const app = initializeApp(FIREBASE);
 const auth = getAuth(app);
 const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }), experimentalAutoDetectLongPolling: true });
+// Con datos móviles la conexión se muere sin avisar cuando la app queda en segundo plano, y Firestore tardaba hasta
+// un minuto en darse cuenta (los mensajes "no llegaban"). Al volver a la app o recuperar señal se reconecta de inmediato.
+let ocultoDesde = 0, reconectando = false;
+async function reconectar() {
+  if (reconectando) return; reconectando = true;
+  try { await disableNetwork(db); await enableNetwork(db); } catch (e) {} finally { reconectando = false; }
+}
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { ocultoDesde = Date.now(); return; }
+    if (ocultoDesde && Date.now() - ocultoDesde > 15000) reconectar(); ocultoDesde = 0;
+  });
+  addEventListener('online', () => reconectar());
+}
 const correo = u => String(u).trim().toLowerCase() + '@' + DOMINIO;
 const lista = id => doc(db, 'listas', id);
 const sub = (id, n) => collection(db, 'listas', id, n);
@@ -572,7 +585,7 @@ export async function enviarMsg(cid, m) {
   if (m.prog) x.prog = true;
   // mensajes temporales: se borran solos (regla TTL de Firestore sobre "exp")
   const temp = +((CHT[cid] || {}).temp || 0); if (temp > 0) x.exp = Timestamp.fromMillis(Date.now() + temp * 1000);
-  const b = writeBatch(db), ref = doc(collection(db, 'chats', cid, 'msgs'));
+  const b = writeBatch(db), ref = m.id ? doc(db, 'chats', cid, 'msgs', String(m.id)) : doc(collection(db, 'chats', cid, 'msgs'));
   b.set(ref, x);
   b.update(doc(db, 'chats', cid), { ult: { texto: resumenMsg(m).slice(0, 120), de: ME.uid, deNombre: ME.nombre, t: serverTimestamp() }, ['leido.' + ME.uid]: serverTimestamp(), n: increment(1), ['ln.' + ME.uid]: (CHN[cid] || 0) + 1 });
   // eventos que vienen: se guardan en el chat para que todos reciban el recordatorio
