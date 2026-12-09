@@ -1516,24 +1516,35 @@ export function crearChat(cx) {
     g.drawImage(b, (b.width - lado) / 2, (b.height - lado) / 2, lado, lado, 20, 18, 280, 280); g.restore();
     return aSrc(c);
   }
+  // Crear sticker: cámara, solo texto o una foto de la galería → editor (recorte automático, texto, lápiz, emojis)
+  function crearSticker(cid) {
+    const b = (k, ic, t) => `<label class="hjcb" data-k="${k}">${k === 'txt' ? '' : `<input type="file" accept="image/*"${k === 'cam' ? ' capture="environment"' : ''} hidden>`}<span>${ic}</span>${t}</label>`;
+    hoja(`<h3 class="hjt">Crear sticker</h3><div class="hjcr">${b('cam', '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 8h3l1.5-2.5h7L17 8h3a1 1 0 0 1 1 1v9.5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.3" r="3.6"/></svg>', 'Cámara')}${b('txt', '<b style="font-size:21px">Aa</b>', 'Texto')}${b('gal', IC2.gal, 'Galería')}</div>
+      <p class="hjsub">Con una foto, el objeto se recorta solo. Luego le puedes poner texto, dibujar o agregar emojis.</p>`, (h, cierra) => {
+      const abre = foto => { cierra(); import('./stickers.js').then(m => m.editorSticker({ foto, toast, emojis: EMOJIS, misStk, alListo: src => { guardaStk(src); api.enviarMsg(cid, { sticker: { src } }).catch(err => toast(err.message)); } })).catch(() => toast('No se pudo abrir el editor.')); };
+      h.querySelectorAll('input[type=file]').forEach(i => i.onchange = () => { const f = i.files[0]; if (f) abre(f); });
+      h.querySelector('[data-k="txt"]').onclick = () => abre(null);
+    });
+  }
   function stickers(cid, ir) {
+    if (ir === 'crear') return crearSticker(cid);
     const d = $('dlg'); let tab = ir === 'crear' || ir === 'mios' ? 'mios' : favStk().length ? 'fav' : misStk().length ? 'mios' : 'frases';
     const pinta = () => {
       const L = tab === 'fav' ? favStk() : tab === 'mios' ? misStk() : FRASES.map(f => stkFrase(f, colorAc()));
       d.innerHTML = `<div class="dh"><h2>Stickers</h2></div><div class="db">
         <div class="chips stab" role="tablist">${favStk().length ? `<button type="button" class="chip" role="tab" data-t="fav" aria-selected="${tab === 'fav'}" aria-pressed="${tab === 'fav'}">⭐ Favoritos</button>` : ''}<button type="button" class="chip" role="tab" data-t="mios" aria-selected="${tab === 'mios'}" aria-pressed="${tab === 'mios'}">Mis stickers</button><button type="button" class="chip" role="tab" data-t="frases" aria-selected="${tab === 'frases'}" aria-pressed="${tab === 'frases'}">Frases</button></div>
-        <div class="sgr">${tab === 'mios' ? `<label class="snew"><input type="file" accept="image/*" hidden id="stf"><span>＋</span><small>De una foto</small></label>` : ''}${L.map(x => `<button type="button" class="sit" data-s="${esc(x)}"><img src="${esc(x)}" alt="Sticker"></button>`).join('')}</div>
+        <div class="sgr">${tab === 'mios' ? `<button type="button" class="snew" id="stcr"><span>＋</span><small>Crear sticker</small></button>` : ''}${L.map(x => `<button type="button" class="sit" data-s="${esc(x)}"><img src="${esc(x)}" alt="Sticker"></button>`).join('')}</div>
         ${tab === 'frases' ? `<form class="sfr" id="sfr"><input id="sft" maxlength="40" placeholder="Escribe tu frase" autocomplete="off"><button class="btn pri sm">Crear</button></form>` : L.length ? '' : '<p class="nota">Crea stickers con tus fotos o guarda los que te manden (mantén presionado uno y elige “Guardar sticker”).</p>'}
         <div class="acc"><button class="btn" type="button" id="stx">Cerrar</button></div></div>`;
       $('stx').onclick = () => d.close();
       d.querySelector('.stab').onclick = e => { const b = e.target.closest('[data-t]'); if (b) { tab = b.dataset.t; pinta(); } };
       d.querySelector('.sgr').onclick = e => { const b = e.target.closest('[data-s]'); if (!b) return; d.close(); manda(b.dataset.s); };
-      if ($('stf')) $('stf').onchange = async () => { const f = $('stf').files[0]; if (!f) return; try { const src = await stkFoto(f); guardaStk(src); pinta(); } catch (err) { toast('No se pudo usar esa foto.'); } };
+      if ($('stcr')) $('stcr').onclick = () => { d.close(); crearSticker(cid); };
       if ($('sfr')) $('sfr').onsubmit = e => { e.preventDefault(); const t = $('sft').value.trim(); if (!t) return; const src = stkFrase(t, colorAc()); guardaStk(src); d.close(); manda(src); };
     };
     const manda = src => { if (src.length > 180000) { toast('Ese sticker pesa mucho.'); return; } if (tab === 'frases') guardaStk(src); api.enviarMsg(cid, { sticker: { src } }).catch(err => toast(err.message)); };
     pinta(); d.showModal();
-    if (ir === 'crear') setTimeout(() => { const f = $('stf'); if (f) f.click(); }, 50);
+    if (ir === 'crear') { d.close(); crearSticker(cid); }
   }
   function encuestaHTML(m, me) {
     const e = m.encuesta, V = m.votos || {}, mis = V[me.uid] || [], tot = Object.keys(V).length;
