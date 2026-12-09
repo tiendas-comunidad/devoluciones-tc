@@ -211,13 +211,26 @@ export function crearRopa(cx) {
   }
   // Empezar de nuevo: no se guarda nada hasta la primera prenda (así no quedan sesiones vacías)
   async function nueva() {
-    const s = ses();
-    if (s && s.estado === 'activa' && (ESC || []).length) {
-      if (!(await cx.confirmar('Empezar una sesión nueva', `La sesión actual (${pz((ESC || []).length)}) se cierra y queda guardada en tus sesiones anteriores.`, 'Empezar nueva', false))) return;
-      await api.ropaTerminar(SID).catch(e => toast(e.message));
+    const s = ses(), n = (ESC || []).length;
+    if (s && s.estado === 'activa' && n) {
+      const r = await preguntarNueva(n); if (!r) return;
+      if (r === 'borrar') await api.ropaDescartar(SID, ESC.map(y => y.eid)).catch(e => toast(e.message));
+      else await api.ropaTerminar(SID).catch(e => toast(e.message));
     }
     NUEVA = true; ULT = null; MIOS = []; abrirSes('');
     toast('Sesión nueva lista. Escanea la primera prenda.');
+    const mi = $('rmi'); if (mi) mi.focus();
+  }
+  // ¿Crear nueva sesión sin guardar? → 'borrar' (se descarta lo escaneado), 'guardar' (queda en sesiones anteriores) o null
+  function preguntarNueva(n) {
+    return new Promise(ok => {
+      const d = $('dlg');
+      d.innerHTML = `<div class="dh"><h2>¿Crear una sesión nueva sin guardar?</h2></div><div class="db"><p style="margin:0">La sesión actual tiene ${pz(n)} escaneadas. Si la descartas, se borra todo lo escaneado y no se puede recuperar.</p>
+        <div class="acc rnacc"><button class="btn" type="button" id="rnno">Cancelar</button><button class="btn" type="button" id="rnsi">Guardar y empezar nueva</button><button class="btn dan" type="button" id="rnbo">Empezar sin guardar</button></div></div>`;
+      const fin = v => { d.close(); ok(v); };
+      d.showModal(); $('rnno').onclick = () => fin(null); $('rnsi').onclick = () => fin('guardar'); $('rnbo').onclick = () => fin('borrar');
+      d.addEventListener('cancel', () => ok(null), { once: true });
+    });
   }
 
   // ---- celular: Por procesar (por ruta) y Procesado ----

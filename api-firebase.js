@@ -881,3 +881,6 @@ export async function ropaBorrar(sid) {   // solo sesiones vacías (lo hace el j
   const e = await getDocs(query(collection(db, 'ropa', sid, 'esc'), limit(1))); if (!e.empty) return;
   await deleteDoc(doc(db, 'ropa', sid));
 }
+export async function ropaDescartar(sid, eids) {   // nueva sesión sin guardar: se borra lo escaneado
+  for (let i = 0; i < eids.length; i += 400) { const b = writeBatch(db); eids.slice(i, i + 400).forEach(e => b.delete(doc(db, 'ropa', sid, 'esc', e))); if (i + 400 >= eids.length) b.update(doc(db, 'ropa', sid), { n: 0, ok: 0, estado: 'terminada', fin: serverTimestamp() }); await b.commit(); }
+}
