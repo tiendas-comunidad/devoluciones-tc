@@ -2,7 +2,7 @@
 // Código de cada prenda: ID + talla×2 (2 dígitos) + "$"  →  131258006$ = ID 1312580, talla 03.
 // Cada tanda se acomoda por ruta (pasillo, cara, tramo, nivel) con la misma base de ubicaciones que el calzado.
 import { esc } from './comun.js';
-import { sonido } from './escaner.js';
+import { sonido, escanear as camara, ICONO_ESCANER } from './escaner.js';
 import { crearMotor, mapaUBP, cargarXLSX } from './generacion.js';
 
 const RX = /^(\d{5,8})(\d{2})\$$/;
@@ -33,6 +33,7 @@ export function crearRopa(cx) {
   const { api, $, toast } = cx;
   let SES = null, ERR = '', SID = '', ESC = null, stopS = null, stopE = null, IDX = null, IDXF = '', MODO = '', TV = 0, UNO = null, VISTO = new Set();
   const BORRADAS = new Set();
+  let FLT = 'all', PSEL = null, ROBS = null;
   let QS = '', NUEVA = false, MIOS = [], ESCANER = 0, buf = [], ultK = 0, ULT = null, flashT = 0;
   const yo = () => cx.yo();
   const ses = () => (SES || []).find(s => s.id === SID) || null;
@@ -95,6 +96,7 @@ export function crearRopa(cx) {
     abrirSes(s ? s.id : '');
   }
   function abrirSes(id) {
+    if (id !== SID) { FLT = 'all'; PSEL = null; }
     if (stopE) stopE(); stopE = null; SID = id; ESC = null; TV = 0; VISTO = new Set(); MIOS = [];
     if (id) stopE = api.watchRopaEsc(id, (v, e) => { if (v) ESC = v; else ERR = e || ''; pintar(); });
     const b = $('rbody'); if (b) { b.innerHTML = ''; b.dataset.m = ''; } pintar();
@@ -118,6 +120,7 @@ export function crearRopa(cx) {
     const s = buf.map(x => x[0]).join(''), dt = buf.length > 1 ? (buf[buf.length - 1][1] - buf[0][1]) / (buf.length - 1) : 99;
     buf = [];
     if (s.length >= 6 && dt < 45 && !ESCANER) { ESCANER = 1; pintaEstado(); }
+    if (MODO === 'cel' && !(yo().jefe && !SID)) { enCel(s); return; }
     escanear(s);
   }
   async function escanear(raw) {
@@ -270,43 +273,131 @@ export function crearRopa(cx) {
   }
 
   // ---- celular: Por procesar (por ruta) y Procesado ----
+  // ---- celular (Acomodar): mismo sistema que la lista de calzado: avance, filtros, buscador con escáner, ubicación y ruta ----
+  const LUPA = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
+  const PIN = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
+  const pkDe = g => (g.L[0] || [])[0] || '';
+  const corto = pk => pk ? (/^\d+$/.test(pk) ? pk : pk.replace(/^(\D{3,4})\D*\s(\d+)$/, '$1 $2')) : 'S/U';
+  const tileP = k => { if (!k) return '<span class="rpa no"><i>Sin ubicación</i></span>'; const m = String(k).match(/^(.*?)\s*(\d+)$/); return m ? `<span class="rpa"><b>${esc(m[2].padStart(2, '0'))}</b>${m[1].trim() ? `<i>${esc(m[1].trim())}</i>` : ''}</span>` : `<span class="rpa tx"><i>${esc(k)}</i></span>`; };
+  const pasaQ = g => !QS || [g.id, g.c, g.d, ubiTxt(g.L), 'T' + g.ta].join(' ').toLowerCase().includes(QS);
+  const pasaP = g => PSEL === null || pkDe(g) === PSEL;
+  const SEGK = 'tc:ropa:seg', esSeg = () => lsG(SEGK, '') === '1', alternar = () => { const v = !esSeg(); lsS(SEGK, v ? '1' : ''); return v; };
+  // Un código leído en el celular: el de la prenda (ID+talla+$) o el de barras ya aprendido
+  const resolver = raw => { raw = String(raw || '').trim().replace(/\s+/g, ''); const x = leerCodigo(raw); if (x) return x;
+    if (ES_BARRAS(raw)) { const cb = raw.replace(/\$$/, ''), m = CODS.get(cb); if (m && m.id) return { c: cb, id: m.id, ta: m.ta }; if (m === undefined) return { cb }; return null; }
+    return /^\d{5,8}$/.test(raw) ? { id: raw } : null; };
+  const pideCodigo = async cb => { if (!api.codigo) return null; let m = null; try { m = await api.codigo(cb); } catch (e) {} CODS.set(cb, m); return m; };
+  function marcaCodigo(x) {
+    const G = grupos().filter(g => g.id === x.id && (!x.ta || g.ta === x.ta));
+    if (!G.length) { sonido('no'); return { tipo: 'no', txt: `${x.id}${x.ta ? ' T ' + x.ta : ''} no está en esta sesión` }; }
+    const g = G.find(g => g.ok < g.e.length); if (!g) { sonido('ya'); return { tipo: 'ya', txt: `${x.id} ya estaba procesada` }; }
+    const y = g.e.find(z => !z.ok); acomodar(y.eid, true); sonido('ok');
+    const c = cuenta(); return { tipo: 'ok', txt: `✓ ${g.id} · T ${g.ta} · Ubicado${g.e.length > 1 ? ` ${g.ok + 1} de ${g.e.length}` : ''}`, fin: c.pend - 1 <= 0 };
+  }
+  function enSeguido(raw) {
+    const x = resolver(raw);
+    if (x && x.cb) { pideCodigo(x.cb).then(m => { if (m && m.id) toast(marcaCodigo({ id: m.id, ta: m.ta }).txt); else toast(`Código ${x.cb} sin registrar: escanéalo una vez en la computadora.`); }); return { tipo: 'ya', txt: 'Revisando el código…' }; }
+    if (!x) { sonido('no'); return { tipo: 'no', txt: `«${raw}» no es un código de prenda` }; }
+    return marcaCodigo(x);
+  }
+  // Buscar lo escaneado: deja el ID en el buscador y resalta la tarjeta
+  async function buscarCodigo(raw) {
+    let x = resolver(raw);
+    if (x && x.cb) { const m = await pideCodigo(x.cb); x = m && m.id ? { id: m.id, ta: m.ta } : null; if (!x) { sonido('no'); toast(`Código ${raw} sin registrar: escanéalo una vez en la computadora.`); return; } }
+    if (!x) { sonido('no'); toast(`«${raw}» no es un código de prenda.`); return; }
+    const g = grupos().find(g => g.id === x.id && (!x.ta || g.ta === x.ta)) || grupos().find(g => g.id === x.id);
+    sonido(g ? 'ok' : 'no');
+    if (!g) { toast(`${x.id} no está en esta sesión.`); return; }
+    QS = x.id.toLowerCase(); FLT = g.ok < g.e.length ? FLT === 'ok' ? 'all' : FLT : 'all'; PSEL = null; const q = $('rq2'); if (q) q.value = x.id; pintar();
+    setTimeout(() => { const e = document.querySelector(`#rcards .rcd[data-k="${CSS.escape(g.k)}"]`); if (e) { e.scrollIntoView({ block: 'center', behavior: RM() ? 'auto' : 'smooth' }); e.classList.remove('hit'); void e.offsetWidth; e.classList.add('hit'); } }, 60);
+  }
+  const enCel = raw => { if (esSeg()) { const r = enSeguido(raw); toast(r.txt); } else buscarCodigo(raw); };
+  async function escaneoCel() {
+    const c = await camara('Apunta al código de la prenda', { seguido: esSeg, onSeguido: enSeguido, alternar, segTxt: 'Cada prenda se marca como Ubicado', aviso: r => toast(r.txt) });
+    if (c) buscarCodigo(c);
+  }
+  function hojaUbic() {
+    const G = grupos(), M = new Map(); G.forEach(g => { const k = pkDe(g); if (!M.has(k)) M.set(k, []); M.get(k).push(g); });
+    const it = (k, X, lab, tile) => { const n = X.reduce((a, g) => a + g.e.length, 0), f = X.reduce((a, g) => a + g.e.length - g.ok, 0);
+      return `<button type="button" class="rpit" ${k === null ? 'data-all="1"' : `data-p="${esc(k)}"`} aria-pressed="${PSEL === k}">${tile}<span class="rpin2"><b>${esc(lab)}</b><small>${X.length} ${X.length === 1 ? 'ID' : 'IDs'} · ${pz(n)}</small></span><span class="rpst${f ? '' : ' ok'}">${f ? `Faltan ${f}` : '✓ Listo'}</span></button>`; };
+    const np = [...M.keys()].filter(Boolean).length;
+    const d = document.createElement('div'); d.className = 'rpsh-w';
+    d.innerHTML = `<div class="rpbg"></div><div class="rpsh" role="dialog" aria-label="Ubicación"><div class="rpshd"><div><b>Ubicación</b><small>${np} ${np === 1 ? 'pasillo' : 'pasillos'} en la sesión · ${G.length} IDs</small></div><button type="button" class="rpx" aria-label="Cerrar">✕</button></div>
+      <div class="rplist">${it(null, G, 'Todos los pasillos', '<span class="rpa all"><i>Todos</i></span>')}${[...M.entries()].map(([k, X]) => it(k, X, pasLabel(k), tileP(k))).join('')}</div></div>`;
+    document.body.appendChild(d);
+    const cierra = () => { d.remove(); removeEventListener('keydown', esc1); }, esc1 = e => { if (e.key === 'Escape') cierra(); };
+    addEventListener('keydown', esc1);
+    d.querySelector('.rpbg').onclick = cierra; d.querySelector('.rpx').onclick = cierra;
+    d.querySelector('.rplist').onclick = e => { const x = e.target.closest('[data-p],[data-all]'); if (!x) return; PSEL = x.dataset.all ? null : x.dataset.p; cierra(); pintar(); window.scrollTo({ top: 0, behavior: RM() ? 'auto' : 'smooth' }); };
+    const sel = d.querySelector('[aria-pressed=true]'); if (sel) sel.scrollIntoView({ block: 'nearest' });
+  }
   function pCel(b) {
     if (!SID) { b.dataset.m = ''; b.innerHTML = `<div class="rvac"><b>Todavía no hay prendas escaneadas</b><span>Escanea en la computadora con tu mismo usuario: lo que escanees aparece aquí al instante, ordenado por ruta.</span>${hist()}</div>`; enlazarHist(b); return; }
     if (b.dataset.m !== 'cel') {
       b.dataset.m = 'cel';
-      b.innerHTML = `<div class="rcel"><div class="rtop2"><div id="rcnt"></div><button class="btn sm" type="button" id="rxls2">Excel</button></div>
-        <label class="rbus"><span aria-hidden="true">⌕</span><input id="rq2" type="search" placeholder="Buscar ID o descripción" autocomplete="off" aria-label="Buscar prenda"></label>
+      b.innerHTML = `<div class="rcel"><div class="rctl" id="rctl">
+          <div class="rpgr"><div class="rring" aria-hidden="true"><svg viewBox="0 0 44 44"><circle class="rb" cx="22" cy="22" r="18"/><circle class="rv" id="rrv" cx="22" cy="22" r="18" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg><b id="rpct">0%</b></div><div class="rpin"><b id="rpcap"></b><small id="rpmeta"></small></div><button class="btn sm" type="button" id="rxls2">Excel</button></div>
+          <div class="rchips" id="rchips"></div>
+          <div class="rsrow"><div class="rsrch">${LUPA}<input id="rq2" type="search" placeholder="Buscar ID" aria-label="Buscar ID" autocomplete="off" spellcheck="false" inputmode="search"><button type="button" class="rsesc" id="rsesc" aria-label="Escanear código de la prenda">${ICONO_ESCANER}</button></div>
+            <button class="rpbtn" id="rpb" type="button" aria-haspopup="dialog" aria-pressed="false">${PIN}<span id="rpbl">Ubicación</span></button></div>
+          <div class="ruta2" id="rruta" role="navigation" aria-label="Ruta de pasillos"></div>
+          <div class="rfbar" id="rfbar" hidden><span id="rfdesc"></span><button type="button" id="rfclr">✕ Quitar filtros</button></div></div>
         <button class="btn pri big runob" type="button" id="runob">Ubicar una por una</button>
-        <h2 class="rh2" id="rhp">Por procesar</h2><div class="ruta2" id="rruta"></div><div id="rcards"></div>
+        <h2 class="rh2" id="rhp">Por procesar</h2><div id="rcards"></div>
         <details class="rproc" id="rproc"><summary id="rhk">Procesado</summary><div id="rok"></div></details><div id="rhist"></div></div>`;
       $('runob').onclick = () => unaPorUna();
-      $('rq2').oninput = () => { QS = $('rq2').value.trim().toLowerCase(); pintar(); };
+      $('rq2').value = QS; $('rq2').oninput = () => { QS = $('rq2').value.trim().toLowerCase(); pintar(); };
       $('rxls2').onclick = () => excel(ses());
+      $('rsesc').onclick = escaneoCel; $('rpb').onclick = hojaUbic;
+      $('rfclr').onclick = () => { FLT = 'all'; PSEL = null; QS = ''; $('rq2').value = ''; pintar(); };
+      $('rchips').onclick = e => { const x = e.target.closest('[data-f]'); if (!x) return; FLT = FLT === x.dataset.f ? 'all' : x.dataset.f; pintar(); };
       b.querySelector('.rcel').onclick = e => { const x = e.target.closest('[data-ok]'); if (x) acomodar(x.dataset.ok, x.dataset.si === '1'); };
-      $('rruta').onclick = e => { const x = e.target.closest('[data-rp]'); if (!x) return; const g = document.querySelector(`#rcards .rgp[data-pk="${CSS.escape(x.dataset.rp)}"]`); if (g) window.scrollTo({ top: g.getBoundingClientRect().top + scrollY - 70, behavior: RM() ? 'auto' : 'smooth' }); };
+      $('rruta').onclick = e => { const x = e.target.closest('[data-rp]'); if (!x) return; const g = document.querySelector(`#rcards .rgp[data-pk="${CSS.escape(x.dataset.rp)}"]`); if (g) window.scrollTo({ top: g.getBoundingClientRect().top + scrollY - ($('rctl').offsetHeight + 8), behavior: RM() ? 'auto' : 'smooth' }); };
+      // Barra fija: al bajar se encoge (como en la lista de calzado) y los encabezados de pasillo se pegan debajo
+      const ctl = $('rctl');
+      if (ROBS) ROBS.disconnect(); ROBS = new ResizeObserver(() => { if (!document.body.contains(ctl)) return; const t = document.getElementById('top'), th = t && t.offsetHeight && getComputedStyle(t).position === 'sticky' ? t.offsetHeight : 0; document.documentElement.style.setProperty('--rtop', th + 'px'); document.documentElement.style.setProperty('--rctlh', ctl.offsetHeight + 'px'); }); ROBS.observe(ctl);
+      const sc = () => { if (!document.body.contains(ctl)) { removeEventListener('scroll', sc); return; } ctl.classList.toggle('mini', scrollY > 140);
+        // la ruta marca el pasillo que se está viendo
+        const lim = ctl.getBoundingClientRect().bottom + 30; let cur = null; document.querySelectorAll('#rcards .rgp').forEach(g => { if (g.getBoundingClientRect().top <= lim) cur = g.dataset.pk; });
+        const rr = $('rruta'); if (rr) { const fst = rr.querySelector('[data-rp]'); rr.querySelectorAll('[data-rp]').forEach(x => { const on = cur === null ? x === fst : x.dataset.rp === cur; if (on !== x.classList.contains('cur')) { x.classList.toggle('cur', on); if (on) rr.scrollTo({ left: Math.max(0, x.offsetLeft - 40), behavior: RM() ? 'auto' : 'smooth' }); } }); } };
+      addEventListener('scroll', sc, { passive: true }); sc();
     }
-    const c = cuenta(), s = ses();
-    const ch = contadores() + `<small class="rviv">${s && s.estado === 'activa' ? '<i class="rvivo"></i>en vivo' : 'sesión terminada'}${s && s.de !== yo().uid ? ' · ' + esc(s.deNombre) : ''}</small>`;
-    if ($('rcnt').dataset.h !== ch) { $('rcnt').innerHTML = ch; $('rcnt').dataset.h = ch; }
-    const G = grupos().filter(g => !QS || [g.id, g.c, g.d, ubiTxt(g.L)].join(' ').toLowerCase().includes(QS)), PEN = G.filter(g => g.ok < g.e.length), OK = G.filter(g => g.ok > 0);
-    $('runob').hidden = !PEN.length; $('runob').textContent = `Ubicar una por una (${pz(c.pend)})`;
-    $('rhp').textContent = `Por procesar · ${pz(c.pend)}`; $('rhk').textContent = `Procesado · ${pz(c.ok)}`;
-    const P = []; PEN.forEach(g => { const pk = (g.L[0] || [])[0] || ''; let p = P.find(x => x.pk === pk); if (!p) P.push(p = { pk, G: [] }); p.G.push(g); });
-    const rh = P.length > 1 ? P.map((p, j) => (j ? '<span class="rsep">›</span>' : '') + `<button type="button" class="rp${j === 0 ? ' cur' : ''}" data-rp="${esc(p.pk)}">${esc(p.pk ? (/^\d+$/.test(p.pk) ? p.pk : p.pk.replace(/^(\D{3,4})\D*\s(\d+)$/, '$1 $2')) : 'S/U')}</button>`).join('') : '';
-    if ($('rruta').dataset.h !== rh) { $('rruta').innerHTML = rh; $('rruta').dataset.h = rh; }
+    const c = cuenta(), s = ses(), all = grupos();
+    const pc = c.n ? Math.round(c.ok / c.n * 100) : 0;
+    $('rpct').textContent = pc + '%'; $('rrv').style.strokeDashoffset = String(100 - pc); $('rrv').classList.toggle('ok', c.n > 0 && !c.pend);
+    $('rpcap').textContent = c.n ? `${c.ok} de ${pz(c.n)} procesadas` : 'Sin prendas todavía';
+    const meta = `${s && s.estado === 'activa' ? '<i class="rvivo"></i>en vivo' : 'sesión terminada'}${s && s.de !== yo().uid ? ' · ' + esc(s.deNombre) : ''}${c.pend ? ` · faltan ${pz(c.pend)}` : c.n ? ' · ✓ todo procesado' : ''}`;
+    if ($('rpmeta').dataset.h !== meta) { $('rpmeta').innerHTML = meta; $('rpmeta').dataset.h = meta; }
+    const nSin = all.filter(g => !pkDe(g)).reduce((a, g) => a + g.e.length - g.ok, 0), nRep = all.filter(g => g.e.length > 1).length;
+    const tile = (k, t, v, cl) => `<button type="button" class="rtile ${cl}" data-f="${k}" aria-pressed="${FLT === k}"><b>${v}</b><span>${t}</span></button>`;
+    const chH = tile('pend', 'Pendientes', c.pend, 'pp') + tile('ok', 'Procesado', c.ok, 'pk') + tile('rep', 'Repetidas', nRep, 'rp2') + tile('sin', 'Sin ubicar', nSin, 'su');
+    if ($('rchips').dataset.h !== chH) { $('rchips').innerHTML = chH; $('rchips').dataset.h = chH; }
+    $('rpbl').textContent = PSEL === null ? 'Ubicación' : PSEL ? pasLabel(PSEL) : 'Sin ubicación'; $('rpb').setAttribute('aria-pressed', String(PSEL !== null));
+    const fd = [PSEL !== null && (PSEL ? pasLabel(PSEL) : 'Sin ubicación'), { pend: 'Por procesar', ok: 'Procesado', rep: 'Repetidas', sin: 'Sin ubicación' }[FLT], QS && `Búsqueda “${QS}”`].filter(Boolean);
+    $('rfbar').hidden = !fd.length; $('rfdesc').textContent = fd.length ? 'Filtrando: ' + fd.join(' · ') : '';
+    const G = all.filter(g => pasaQ(g) && pasaP(g) && (FLT !== 'rep' || g.e.length > 1) && (FLT !== 'sin' || !pkDe(g)));
+    const PEN = FLT === 'ok' ? [] : G.filter(g => g.ok < g.e.length), OK = FLT === 'pend' || FLT === 'sin' ? [] : G.filter(g => g.ok > 0);
+    $('runob').hidden = !c.pend; $('runob').textContent = `Ubicar una por una (${pz(c.pend)})`;
+    $('rhp').hidden = FLT === 'ok'; $('rcards').hidden = FLT === 'ok';
+    $('rhp').textContent = `Por procesar · ${pz(PEN.reduce((a, g) => a + g.e.length - g.ok, 0))}`; $('rhk').textContent = `Procesado · ${pz(OK.reduce((a, g) => a + g.ok, 0))}`;
+    $('rproc').hidden = FLT === 'pend' || FLT === 'sin'; if (FLT === 'ok') $('rproc').open = true;
+    const P = []; PEN.forEach(g => { const pk = pkDe(g); let p = P.find(x => x.pk === pk); if (!p) P.push(p = { pk, G: [] }); p.G.push(g); });
+    const rh = P.length > 1 ? P.map((p, j) => (j ? '<span class="rsep">›</span>' : '') + `<button type="button" class="rp${j === 0 ? ' cur' : ''}" data-rp="${esc(p.pk)}">${esc(corto(p.pk))}</button>`).join('') : '';
+    if ($('rruta').dataset.h !== rh) { $('rruta').innerHTML = rh; $('rruta').dataset.h = rh; } $('rruta').hidden = !rh;
+    const filtrando = !!(QS || PSEL !== null || FLT !== 'all');
     const cardsH = P.map(p => `<section class="rgp" data-pk="${esc(p.pk)}"><div class="rgh"><b>${esc(pasLabel(p.pk))}</b><span>${pz(p.G.reduce((a, g) => a + g.e.length - g.ok, 0))}</span></div>` +
       p.G.map(g => { const falta = g.e.length - g.ok, sig = g.e.find(y => !y.ok);
         return `<article class="rcd${VISTO.size && !VISTO.has(g.k) ? ' nuevo' : ''}" data-k="${esc(g.k)}">${locHTML(g.L)}<div class="rci"><div class="rcl"><b>${esc(g.id)}</b><span class="rta">T ${esc(g.ta)}</span>${falta > 1 ? `<span class="rx">×${falta}</span>` : ''}</div><small>${esc(g.d || '')}</small><button type="button" class="rbok" data-ok="${esc(sig.eid)}" data-si="1">Ubicado${falta > 1 ? ` <i>1 de ${falta}</i>` : ''}</button></div></article>`; }).join('') + '</section>').join('')
-      || (QS ? '<p class="vacio">Nada por procesar coincide con la búsqueda.</p>' : `<div class="rlisto">✓ Todo procesado${c.n ? '' : '. Escanea en la computadora y aquí aparece.'}</div>`);
+      || (filtrando ? '<p class="vacio">Nada por procesar con estos filtros.</p>' : `<div class="rlisto">✓ Todo procesado${c.n ? '' : '. Escanea en la computadora y aquí aparece.'}</div>`);
     const box = $('rcards');
     if (box.dataset.h !== cardsH) {
       const antes = new Map([...box.querySelectorAll('.rcd')].map(e => [e.dataset.k, e.getBoundingClientRect().top]));
       box.innerHTML = cardsH; box.dataset.h = cardsH;
       if (!RM() && antes.size) box.querySelectorAll('.rcd').forEach(e => { const y0 = antes.get(e.dataset.k); if (y0 == null) return; const dy = y0 - e.getBoundingClientRect().top; if (Math.abs(dy) > 2) e.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.22,1,.36,1)' }); });
-      VISTO = new Set(G.map(g => g.k));
+      VISTO = new Set(all.map(g => g.k));
     }
     const okH = OK.sort((a, b) => b.tok - a.tok).map(g => { const ult = [...g.e].reverse().find(y => y.ok);
-      return `<div class="rokr"><span class="rokc">✓</span><b>${esc(g.id)}</b><span class="rta">T ${esc(g.ta)}</span>${g.ok > 1 ? `<span class="rx">×${g.ok}</span>` : ''}<small>${esc(ubiTxt(g.L))} · ${hora(g.tok)}</small><button type="button" class="lk" data-ok="${esc(ult.eid)}" data-si="0" aria-label="Regresar ${esc(g.id)} a por procesar">Deshacer</button></div>`; }).join('') || '<p class="vacio">Aquí se van juntando las prendas que marques como Ubicado.</p>';
+      return `<div class="rokr"><span class="rokc">✓</span><b>${esc(g.id)}</b><span class="rta">T ${esc(g.ta)}</span>${g.ok > 1 ? `<span class="rx">×${g.ok}</span>` : ''}<small>${esc(ubiTxt(g.L))} · ${hora(g.tok)}</small><button type="button" class="lk" data-ok="${esc(ult.eid)}" data-si="0" aria-label="Regresar ${esc(g.id)} a por procesar">Deshacer</button></div>`; }).join('') || `<p class="vacio">${filtrando ? 'Nada procesado con estos filtros.' : 'Aquí se van juntando las prendas que marques como Ubicado.'}</p>`;
     if ($('rok').dataset.h !== okH) { $('rok').innerHTML = okH; $('rok').dataset.h = okH; }
     const hh = hist(); if ($('rhist').dataset.h !== hh) { $('rhist').innerHTML = hh; $('rhist').dataset.h = hh; enlazarHist($('rhist')); }
     if (UNO) pintaUno();
