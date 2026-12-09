@@ -323,7 +323,7 @@ export function crearRopa(cx) {
     QS = x.id.toLowerCase(); FLT = g.ok < g.e.length ? FLT === 'ok' ? 'all' : FLT : 'all'; PSEL = null; const q = $('rq2'); if (q) q.value = x.id; pintar();
     setTimeout(() => { const e = document.querySelector(`#rcards .rcd[data-k="${CSS.escape(g.k)}"]`); if (e) { e.scrollIntoView({ block: 'center', behavior: RM() ? 'auto' : 'smooth' }); e.classList.remove('hit'); void e.offsetWidth; e.classList.add('hit'); } }, 60);
   }
-  const enCel = raw => { if (esSeg()) { const r = enSeguido(raw); toast(r.txt); } else buscarCodigo(raw); };
+  const enCel = raw => { if (UNO && UNO.g) { unoEscaneo(raw); return; } if (esSeg()) { const r = enSeguido(raw); toast(r.txt); } else buscarCodigo(raw); };
   async function escaneoCel() {
     const c = await camara('Apunta al código de la prenda', { seguido: esSeg, onSeguido: enSeguido, alternar, segTxt: 'Cada prenda se marca como Ubicado', aviso: r => toast(r.txt) });
     if (c) buscarCodigo(c);
@@ -424,24 +424,65 @@ export function crearRopa(cx) {
   function enlazarHist(el) { el.querySelectorAll('[data-ses]').forEach(x => { x.onclick = () => { abrirSes(x.dataset.ses); window.scrollTo(0, 0); }; }); }
 
   // Una por una: la ubicación en grande, Ubicado y pasa a la siguiente de la ruta
-  function unaPorUna() { UNO = { salt: new Set(), tot: cuenta().pend }; pintaUno(); }
+  function unaPorUna() { UNO = { salt: new Set(), tot: cuenta().pend, hechas: [], ok0: cuenta().ok }; pintaUno(); }
+  // Ubicar una por una: una prenda a la vez en orden de ruta, con su ubicación grande, la ruta, lo que sigue y escáner para confirmar
+  async function unoMarca(g) {
+    const ids = g.e.filter(y => !y.ok).map(y => y.eid); if (!ids.length) return;
+    UNO.hechas.push(ids); const o = document.querySelector('.runo'); if (o) { o.classList.remove('rbien'); void o.offsetWidth; o.classList.add('rbien'); }
+    try { await api.ropaAcomodar(SID, ids, true); try { navigator.vibrate && navigator.vibrate(30); } catch (e) {} sonido('ok'); } catch (e) { toast(e.message); }
+  }
+  async function unoDeshacer() { const ids = UNO && UNO.hechas.pop(); if (!ids) return; try { await api.ropaAcomodar(SID, ids, false); sonido('ya'); } catch (e) { toast(e.message); } }
+  function unoEscaneo(raw) {
+    const g = UNO && UNO.g; if (!g) return;
+    const fin = x => { if (!x) { sonido('no'); toast(`«${raw}» no es un código de prenda.`); return; }
+      if (x.id === g.id && (!x.ta || x.ta === g.ta)) { unoMarca(g); return; }
+      sonido('no'); toast(`No es esta prenda: escaneaste ${x.id}${x.ta ? ' T ' + x.ta : ''}. Busca la ${g.id} T ${g.ta}.`); };
+    const x = resolver(raw);
+    if (x && x.cb) pideCodigo(x.cb).then(m => fin(m && m.id ? { id: m.id, ta: m.ta } : null)); else fin(x);
+  }
   function pintaUno() {
-    const cola = grupos().filter(g => g.ok < g.e.length && !UNO.salt.has(g.k)), c = cuenta();
+    const todas = grupos().filter(g => g.ok < g.e.length), cola = todas.filter(g => !UNO.salt.has(g.k)), c = cuenta();
     let o = document.querySelector('.runo');
     if (!cola.length) {
-      if (o) { o.innerHTML = `<div class="runc fin"><div class="rfo">✓</div><h2>${c.pend ? 'Revisa las que saltaste' : 'Todo procesado'}</h2><p>${pz(c.ok)} procesado${c.pend ? ' · ' + pz(c.pend) + ' por procesar' : ''}.</p><button class="btn pri big" type="button" id="runx">Listo</button></div>`; o.querySelector('#runx').onclick = cerrarUno; try { navigator.vibrate && navigator.vibrate([30, 50, 60]); } catch (e) {} }
+      UNO.g = null;
+      if (o) { const hoy = c.ok - (UNO.ok0 || 0); o.innerHTML = `<div class="runc fin"><div class="rfo">✓</div><h2>${c.pend ? 'Revisa las que saltaste' : 'Todo procesado'}</h2><p>${hoy > 0 ? `Acomodaste ${pz(hoy)} en esta vuelta. ` : ''}${pz(c.ok)} procesado${c.pend ? ' · ' + pz(c.pend) + ' por procesar' : ''}.</p>${c.pend ? '<button class="btn big" type="button" id="runr">Ver las saltadas</button>' : ''}<button class="btn pri big" type="button" id="runx">Listo</button></div>`;
+        o.querySelector('#runx').onclick = cerrarUno; const rr = o.querySelector('#runr'); if (rr) rr.onclick = () => { UNO.salt = new Set(); pintaUno(); };
+        try { navigator.vibrate && navigator.vibrate([30, 50, 60]); } catch (e) {} }
       return;
     }
     if (!o) { o = document.createElement('div'); o.className = 'runo'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true'); o.setAttribute('aria-label', 'Ubicar una por una'); document.body.appendChild(o); }
-    const g = cola[0], falta = g.e.length - g.ok, tot = Math.max(UNO.tot, c.pend), hechos = tot - c.pend, k0 = o.dataset.k;
-    o.dataset.k = g.k;
-    o.innerHTML = `<div class="runc"><div class="runh"><button type="button" class="lk" id="runx" aria-label="Cerrar">✕</button><b>Por procesar: ${pz(c.pend)}</b><span>Procesado: ${pz(c.ok)}</span></div>
+    const g = cola[0], sig = cola[1], falta = g.e.length - g.ok, tot = Math.max(UNO.tot, c.pend), hechos = Math.max(0, tot - c.pend), k0 = o.dataset.k;
+    UNO.g = g; o.dataset.k = g.k;
+    const p = g.L[0] || [], pk = p[0] || '', num = /^\d+$/.test(pk) ? pk : (String(pk).match(/\d+$/) || [''])[0], tipo = pk ? (num ? pasLabel(pk).slice(0, pasLabel(pk).length - num.length).trim() : pasLabel(pk)) : '';
+    const enPas = todas.filter(x => ((x.L[0] || [])[0] || '') === pk).reduce((a, x) => a + x.e.length - x.ok, 0);
+    // ruta: pasillos pendientes en orden, con el actual marcado
+    const R = [], AL = grupos(); AL.forEach(x => { const k = (x.L[0] || [])[0] || ''; if (!R.includes(k)) R.push(k); });
+    const listo = k => !todas.some(x => ((x.L[0] || [])[0] || '') === k);
+    const ri = R.indexOf(pk), ruta = R.map((k, j) => `<span class="rur${j === ri ? ' on' : listo(k) ? ' ya' : ''}">${esc(corto(k))}</span>`).join('<i>›</i>');
+    const celda = (t, v) => `<div class="ruce${v ? '' : ' vac'}"><small>${t}</small><b>${esc(v || '—')}</b></div>`;
+    const desc = String(g.d || '').split('·').map(x => x.trim()).filter(Boolean);
+    const cod = g.e.find(y => !y.ok) || g.e[0];
+    o.innerHTML = `<div class="runc">
+      <div class="runh"><button type="button" class="lk" id="runx" aria-label="Cerrar">✕</button><div class="runt"><b>Prenda ${hechos + 1} de ${tot}</b><small>${pz(c.ok)} procesado · ${pz(c.pend)} por procesar${UNO.salt.size ? ` · ${UNO.salt.size} saltada${UNO.salt.size > 1 ? 's' : ''}` : ''}</small></div><button type="button" class="lk rund" id="rund"${UNO.hechas.length ? '' : ' hidden'}>↶ Deshacer</button></div>
       <div class="runp"><i style="width:${tot ? hechos / tot * 100 : 0}%"></i></div>
-      <div class="runb${k0 && k0 !== g.k && !RM() ? ' sig' : ''}">${locHTML(g.L, true)}<div class="rinfo"><b>${esc(g.id)}</b><span class="rta big">Talla ${esc(g.ta)}</span>${falta > 1 ? `<span class="rx big">×${falta}</span>` : ''}<small>${esc(g.d || '')}</small>${g.L.length > 1 ? `<p class="rotr">También en: ${g.L.slice(1).map(p => esc([pasLabel(p[0]), p[1], p[2], p[3]].filter(Boolean).join(' '))).join(' · ')}</p>` : ''}</div></div>
-      <div class="runa"><button class="btn big" type="button" id="runs">Saltar</button><button class="btn pri big" type="button" id="runk">Ubicado${falta > 1 ? ` (${falta})` : ''}</button></div></div>`;
+      ${R.length > 1 ? `<div class="rurt" aria-label="Ruta de pasillos">${ruta}</div>` : ''}
+      <div class="runb${k0 && k0 !== g.k && !RM() ? ' sig' : ''}">
+        ${pk ? `<div class="rubig"><div class="runm"><small>${esc(tipo || 'Pasillo')}</small><b>${esc(num || pk)}</b><em>${enPas > 1 ? `${pz(enPas)} aquí` : 'Última aquí'}</em></div>
+          <div class="rucs">${celda('Cara', p[1])}${celda('Tramo', p[2])}${celda('Nivel', p[3])}</div></div>`
+          : `<div class="rubig sin"><b>Sin ubicación</b><span>Este ID no está en la base de ubicaciones. Déjala en la mesa de pendientes o avisa al encargado.</span></div>`}
+        ${g.L.length > 1 ? `<p class="rotr">📍 También en: ${g.L.slice(1).map(q => esc([pasLabel(q[0]), q[1] && 'Cara ' + q[1], q[2] && 'Tramo ' + q[2], q[3] && 'Nivel ' + q[3]].filter(Boolean).join(' · '))).join('  |  ')}</p>` : ''}
+        <div class="rupr"><div class="rupi"><b>${esc(g.id)}</b><span class="rta big">Talla ${esc(g.ta)}</span>${falta > 1 ? `<span class="rx big">×${falta}</span>` : ''}</div>
+          ${desc.length ? `<div class="rudc">${desc.map((x, j) => `<span${j === 0 ? ' class="m"' : ''}>${esc(x)}</span>`).join('')}</div>` : '<small class="rusd">Sin descripción en la base</small>'}
+          <code>${esc(codigoTxt(cod))}</code></div>
+        <div class="rusg">${sig ? `<small>Sigue</small><span>${esc(ubiTxt(sig.L))}</span><b>${esc(sig.id)} · T ${esc(sig.ta)}</b>` : '<small>Sigue</small><span>Es la última de la ruta 🎉</span>'}</div>
+      </div>
+      <button type="button" class="ruesc" id="rues">${ICONO_ESCANER}<span>Escanea la etiqueta para confirmar</span></button>
+      <div class="runa"><button class="btn big" type="button" id="runs">Saltar</button><button class="btn pri big" type="button" id="runk">✓ Ubicado${falta > 1 ? ` (${falta})` : ''}</button></div></div>`;
     o.querySelector('#runx').onclick = cerrarUno;
+    o.querySelector('#rund').onclick = unoDeshacer;
     o.querySelector('#runs').onclick = () => { UNO.salt.add(g.k); pintaUno(); };
-    o.querySelector('#runk').onclick = async () => { const ids = g.e.filter(y => !y.ok).map(y => y.eid); try { await api.ropaAcomodar(SID, ids, true); try { navigator.vibrate && navigator.vibrate(30); } catch (e) {} sonido('ok'); } catch (e) { toast(e.message); } };
+    o.querySelector('#runk').onclick = () => unoMarca(g);
+    o.querySelector('#rues').onclick = async () => { const v = await camara(`Escanea la ${g.id} T ${g.ta}`); if (v) unoEscaneo(v); };
   }
   function cerrarUno() { UNO = null; const o = document.querySelector('.runo'); if (o) o.remove(); }
 
