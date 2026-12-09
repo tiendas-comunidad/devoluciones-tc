@@ -5,7 +5,8 @@ import { esc } from './comun.js';
 import { sonido } from './escaner.js';
 import { crearMotor, mapaUBP, cargarXLSX } from './generacion.js';
 
-const RX = /^(\d{3,})(\d{2})\$$/;
+const RX = /^(\d{5,8})(\d{2})\$$/;
+const ES_BARRAS = c => /^\d{8,14}\$?$/.test(c);   // código de barras de la etiqueta (ej. 2939724423207): no trae el ID
 const coll = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
 const LSEC = /^(PASILLO PRINCIPAL|OFERTA CALZADO|OUTLET)$/i;
 const lrank = p => !p ? 3 : /^\d+$/.test(p) ? 0 : (LSEC.test(p) ? 2 : 1);
@@ -32,7 +33,7 @@ export function crearRopa(cx) {
   const { api, $, toast } = cx;
   let SES = null, ERR = '', SID = '', ESC = null, stopS = null, stopE = null, IDX = null, IDXF = '', MODO = '', TV = 0, UNO = null, VISTO = new Set();
   const BORRADAS = new Set();
-  let NUEVA = false, MIOS = [], ESCANER = 0, buf = [], ultK = 0, ULT = null, flashT = 0;
+  let QS = '', NUEVA = false, MIOS = [], ESCANER = 0, buf = [], ultK = 0, ULT = null, flashT = 0;
   const yo = () => cx.yo();
   const ses = () => (SES || []).find(s => s.id === SID) || null;
 
@@ -118,7 +119,15 @@ export function crearRopa(cx) {
     escanear(s);
   }
   async function escanear(raw) {
-    const x = leerCodigo(raw);
+    raw = String(raw || '').trim().replace(/\s+/g, '');
+    let x = leerCodigo(raw);
+    // Código de barras de la etiqueta: se busca en los códigos que la app ya aprendió; si es nuevo, se pregunta una vez.
+    if (!x && ES_BARRAS(raw)) {
+      const cb = raw.replace(/\$$/, ''); let m = CODS.get(cb);
+      if (m === undefined && api.codigo) { try { m = await api.codigo(cb); } catch (e) { m = null; } CODS.set(cb, m); }
+      if (m && m.id) x = { c: cb, id: m.id, ta: m.ta };
+      else { sonido('ya'); aprender(cb); return; }
+    }
     if (!x) { sonido('no'); flash({ tipo: 'no', titulo: 'Código no válido', sub: raw ? `Leí «${raw}». Debe ser ID + talla + $, como 131258006$.` : '' }); return; }
     if (yo().jefe && !SID) { flash({ tipo: 'no', titulo: 'Elige una sesión', sub: 'El escaneo lo hace el colaborador desde su usuario.' }); sonido('no'); return; }
     if (!SID || (ses() && ses().estado !== 'activa')) { const id = await api.ropaNueva(); NUEVA = false; abrirSes(id); await new Promise(r => setTimeout(r, 60)); }
@@ -136,6 +145,28 @@ export function crearRopa(cx) {
     const y = eid ? ESC.find(z => z.eid === eid) : ESC[ESC.length - 1]; if (!y) return;
     await api.ropaDeshacer(SID, y.eid, !!y.ok).catch(e => toast(e.message));
     sonido('ya'); flash({ tipo: 'des', titulo: 'Se quitó la última', id: y.id, ta: y.ta, L: locsDe(y), d: y.d });
+  }
+  // Aprender un código de barras nuevo: ID y talla de la etiqueta, una sola vez (queda para todos)
+  const CODS = new Map();
+  function aprender(cb) {
+    ULT = null; const e = $('rult'); if (!e) { toast('Código nuevo: escanéalo en la computadora para registrarlo.'); return; }
+    e.className = 'rult mini ya rapr';
+    e.innerHTML = `<form id="rapf" class="rapf" autocomplete="off"><div><em>Código nuevo: ${esc(cb)}</em><span>Escribe el ID y la talla que trae la etiqueta. Solo se pide una vez; después este código se reconoce solo.</span></div>
+      <label>ID<input id="rapi" inputmode="numeric" pattern="\\d{5,8}" required placeholder="1213754"></label><label>Talla<input id="rapt" required placeholder="7" maxlength="5"></label>
+      <button class="btn pri" type="submit">Guardar y agregar</button><button class="btn" type="button" id="rapx">Omitir</button></form>`;
+    $('rapi').focus();
+    $('rapx').onclick = () => { ULT = null; pintaUlt(false); const mi = $('rmi'); if (mi) mi.focus(); };
+    $('rapf').onsubmit = async ev => {
+      ev.preventDefault();
+      const id = $('rapi').value.trim().replace(/\D/g, ''), t0 = $('rapt').value.trim().replace(',', '.').toUpperCase();
+      if (!/^\d{5,8}$/.test(id)) { toast('El ID son 7 números, como 1213754.'); return; }
+      if (!t0) { toast('Escribe la talla.'); return; }
+      const ta = /^\d+(\.\d)?$/.test(t0) ? (t0.includes('.') ? t0 : t0.padStart(2, '0')) : t0;
+      try { if (api.guardarCodigo) await api.guardarCodigo(cb, { id, ta }); } catch (err) { toast(err.message); return; }
+      CODS.set(cb, { id, ta }); toast('Código guardado.');
+      const mi = $('rmi'); if (mi) mi.focus();
+      escanear(cb);
+    };
   }
   function flash(o) { ULT = { ...o, t: Date.now() }; pintaUlt(true); }
 
@@ -180,7 +211,9 @@ export function crearRopa(cx) {
         <form id="rman" class="rcod" autocomplete="off"><label for="rmi">Código:</label><input id="rmi" placeholder="Da clic aquí y escanea" autocomplete="off" spellcheck="false" aria-describedby="rult"><button class="btn pri" type="submit">Agregar</button></form>
         <div class="rult" id="rult" aria-live="polite"></div>
         <div class="racc"><button class="btn" type="button" id="rdes">Deshacer última <kbd>Ctrl Z</kbd></button><button class="btn" type="button" id="rxls">Excel</button><button class="btn" type="button" id="rnew">＋ Nueva sesión</button></div>
+        <label class="rbus"><span aria-hidden="true">⌕</span><input id="rq" type="search" placeholder="Buscar ID, código o descripción" autocomplete="off" aria-label="Buscar en lo escaneado"></label>
         <div class="rtabw"><table class="rotab"><thead><tr><th>#</th><th>Id Art</th><th>Talla</th><th>Código</th><th>Ubicación</th><th>Descripción</th><th>Estado</th></tr></thead><tbody id="rlist"></tbody></table></div></div>`;
+      $('rq').oninput = () => { QS = $('rq').value.trim().toLowerCase(); pintar(); };
       $('rdes').onclick = deshacer; $('rxls').onclick = () => excel(ses()); $('rnew').onclick = nueva;
       const mi = $('rmi');
       $('rman').onsubmit = e => { e.preventDefault(); const v = mi.value.trim(); mi.value = ''; if (v) escanear(v.endsWith('$') ? v : v + '$'); mi.focus(); };
@@ -192,8 +225,8 @@ export function crearRopa(cx) {
     pintaEstado();
     const ch = contadores(); if ($('rcnt').dataset.h !== ch) { $('rcnt').innerHTML = ch; $('rcnt').dataset.h = ch; }
     const s = ses(); $('rdes').disabled = !s || s.estado !== 'activa' || s.de !== yo().uid || !(ESC || []).length; $('rnew').hidden = yo().jefe;
-    const L = [...(ESC || [])].reverse();
-    const h = L.map((y, i) => `<tr class="${y.ok ? 'ok' : ''}${i === 0 ? ' ult' : ''}"><td>${L.length - i}</td><td><b>${esc(y.id)}</b></td><td>${esc(y.ta)}</td><td class="mono">${esc(y.c)}</td><td>${esc(ubiTxt(locsDe(y)))}</td><td>${esc(y.d || '')}</td><td>${y.ok ? '<span class="rst ok">Procesado</span>' : '<span class="rst">Por procesar</span>'}</td></tr>`).join('') || '<tr><td colspan="7" class="vacio">Da clic en Código y escanea. Cada prenda aparece aquí y en el celular.</td></tr>';
+    const L0 = [...(ESC || [])].reverse(), L = QS ? L0.filter(y => [y.id, y.c, y.d, ubiTxt(locsDe(y))].join(' ').toLowerCase().includes(QS)) : L0;
+    const h = L.map((y, i) => `<tr class="${y.ok ? 'ok' : ''}${i === 0 ? ' ult' : ''}"><td>${L.length - i}</td><td><b>${esc(y.id)}</b></td><td>${esc(y.ta)}</td><td class="mono">${esc(y.c)}</td><td>${esc(ubiTxt(locsDe(y)))}</td><td>${esc(y.d || '')}</td><td>${y.ok ? '<span class="rst ok">Procesado</span>' : '<span class="rst">Por procesar</span>'}</td></tr>`).join('') || `<tr><td colspan="7" class="vacio">${QS ? 'Nada coincide con la búsqueda.' : 'Da clic en Código y escanea. Cada prenda aparece aquí y en el celular.'}</td></tr>`;
     if ($('rlist').dataset.h !== h) { $('rlist').innerHTML = h; $('rlist').dataset.h = h; }
   }
   function pintaEstado() {
@@ -239,10 +272,12 @@ export function crearRopa(cx) {
     if (b.dataset.m !== 'cel') {
       b.dataset.m = 'cel';
       b.innerHTML = `<div class="rcel"><div class="rtop2"><div id="rcnt"></div><button class="btn sm" type="button" id="rxls2">Excel</button></div>
+        <label class="rbus"><span aria-hidden="true">⌕</span><input id="rq2" type="search" placeholder="Buscar ID o descripción" autocomplete="off" aria-label="Buscar prenda"></label>
         <button class="btn pri big runob" type="button" id="runob">Ubicar una por una</button>
         <h2 class="rh2" id="rhp">Por procesar</h2><div class="ruta2" id="rruta"></div><div id="rcards"></div>
         <details class="rproc" id="rproc"><summary id="rhk">Procesado</summary><div id="rok"></div></details><div id="rhist"></div></div>`;
       $('runob').onclick = () => unaPorUna();
+      $('rq2').oninput = () => { QS = $('rq2').value.trim().toLowerCase(); pintar(); };
       $('rxls2').onclick = () => excel(ses());
       b.querySelector('.rcel').onclick = e => { const x = e.target.closest('[data-ok]'); if (x) acomodar(x.dataset.ok, x.dataset.si === '1'); };
       $('rruta').onclick = e => { const x = e.target.closest('[data-rp]'); if (!x) return; const g = document.querySelector(`#rcards .rgp[data-pk="${CSS.escape(x.dataset.rp)}"]`); if (g) window.scrollTo({ top: g.getBoundingClientRect().top + scrollY - 70, behavior: RM() ? 'auto' : 'smooth' }); };
@@ -250,7 +285,7 @@ export function crearRopa(cx) {
     const c = cuenta(), s = ses();
     const ch = contadores() + `<small class="rviv">${s && s.estado === 'activa' ? '<i class="rvivo"></i>en vivo' : 'sesión terminada'}${s && s.de !== yo().uid ? ' · ' + esc(s.deNombre) : ''}</small>`;
     if ($('rcnt').dataset.h !== ch) { $('rcnt').innerHTML = ch; $('rcnt').dataset.h = ch; }
-    const G = grupos(), PEN = G.filter(g => g.ok < g.e.length), OK = G.filter(g => g.ok > 0);
+    const G = grupos().filter(g => !QS || [g.id, g.c, g.d, ubiTxt(g.L)].join(' ').toLowerCase().includes(QS)), PEN = G.filter(g => g.ok < g.e.length), OK = G.filter(g => g.ok > 0);
     $('runob').hidden = !PEN.length; $('runob').textContent = `Ubicar una por una (${pz(c.pend)})`;
     $('rhp').textContent = `Por procesar · ${pz(c.pend)}`; $('rhk').textContent = `Procesado · ${pz(c.ok)}`;
     const P = []; PEN.forEach(g => { const pk = (g.L[0] || [])[0] || ''; let p = P.find(x => x.pk === pk); if (!p) P.push(p = { pk, G: [] }); p.G.push(g); });
@@ -259,7 +294,7 @@ export function crearRopa(cx) {
     const cardsH = P.map(p => `<section class="rgp" data-pk="${esc(p.pk)}"><div class="rgh"><b>${esc(pasLabel(p.pk))}</b><span>${pz(p.G.reduce((a, g) => a + g.e.length - g.ok, 0))}</span></div>` +
       p.G.map(g => { const falta = g.e.length - g.ok, sig = g.e.find(y => !y.ok);
         return `<article class="rcd${VISTO.size && !VISTO.has(g.k) ? ' nuevo' : ''}" data-k="${esc(g.k)}">${locHTML(g.L)}<div class="rci"><div class="rcl"><b>${esc(g.id)}</b><span class="rta">T ${esc(g.ta)}</span>${falta > 1 ? `<span class="rx">×${falta}</span>` : ''}</div><small>${esc(g.d || '')}</small><button type="button" class="rbok" data-ok="${esc(sig.eid)}" data-si="1">Ubicado${falta > 1 ? ` <i>1 de ${falta}</i>` : ''}</button></div></article>`; }).join('') + '</section>').join('')
-      || `<div class="rlisto">✓ Todo procesado${c.n ? '' : '. Escanea en la computadora y aquí aparece.'}</div>`;
+      || (QS ? '<p class="vacio">Nada por procesar coincide con la búsqueda.</p>' : `<div class="rlisto">✓ Todo procesado${c.n ? '' : '. Escanea en la computadora y aquí aparece.'}</div>`);
     const box = $('rcards');
     if (box.dataset.h !== cardsH) {
       const antes = new Map([...box.querySelectorAll('.rcd')].map(e => [e.dataset.k, e.getBoundingClientRect().top]));

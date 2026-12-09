@@ -1813,3 +1813,16 @@ body.arrastra .drop svg{animation:llsalta 1s ease-in-out infinite}
 .rokr .lk{margin-left:auto;font-size:13px}
 .rokc{width:22px;height:22px;border-radius:50%;background:var(--S);color:#fff;display:grid;place-items:center;font-size:13px;font-weight:800}
 .rnacc{flex-wrap:wrap}
+
+.rbus{display:flex;align-items:center;gap:8px;min-height:46px;padding:0 14px;border-radius:12px;background:var(--hd);border:1.5px solid transparent;margin:12px 0 0}
+.rbus:focus-within{border-color:var(--ac);background:var(--card)}
+.rbus span{font-size:20px;color:var(--mu)}
+.rbus input{flex:1;min-width:0;border:0;background:transparent;color:var(--tx);font:500 16px var(--txt);outline:0;min-height:44px}
+.rcel .rbus{margin:0 0 12px}
+.rapf{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;width:100%}
+.rapf>div{flex:1 1 100%;display:flex;flex-direction:column;gap:3px}
+.rapf em{font-style:normal;font:700 20px/1.1 var(--lab);letter-spacing:.02em;color:var(--Bk)}
+.rapf>div span{color:var(--mu);font-size:14px}
+.rapf label{display:flex;flex-direction:column;gap:4px;font-weight:700;font-size:13px;color:var(--mu)}
+.rapf input{min-height:46px;padding:0 12px;border-radius:10px;border:1.5px solid var(--bd);background:var(--card);color:var(--tx);font:700 20px var(--lab);width:170px}
+.rapf label:nth-of-type(2) input{width:90px}

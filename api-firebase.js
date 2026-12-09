@@ -884,3 +884,6 @@ export async function ropaBorrar(sid) {   // solo sesiones vacías (lo hace el j
 export async function ropaDescartar(sid, eids) {   // nueva sesión sin guardar: se borra lo escaneado
   for (let i = 0; i < eids.length; i += 400) { const b = writeBatch(db); eids.slice(i, i + 400).forEach(e => b.delete(doc(db, 'ropa', sid, 'esc', e))); if (i + 400 >= eids.length) b.update(doc(db, 'ropa', sid), { n: 0, ok: 0, estado: 'terminada', fin: serverTimestamp() }); await b.commit(); }
 }
+// Códigos de barras de las etiquetas de ropa que la app aprendió: codigos/<código> {id, ta, por, t}
+export async function codigo(c) { try { const d = await getDoc(doc(db, 'codigos', String(c))); return d.exists() ? d.data() : null; } catch (e) { return null; } }
+export async function guardarCodigo(c, x) { try { await setDoc(doc(db, 'codigos', String(c)), { id: String(x.id), ta: String(x.ta), por: ME.uid, t: serverTimestamp() }); } catch (e) { falla(e); } }

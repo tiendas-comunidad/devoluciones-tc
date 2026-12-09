@@ -384,3 +384,6 @@ export async function previa(url) { await espera(300); let h = ''; try { h = new
 export async function transcribir(id) { await espera(700); return { texto: 'Texto de prueba de la nota de voz: ya acomodé las piezas del pasillo 17.' }; }
 export async function ropaBorrar(sid) { const r = ropas()[sid]; if (r && !Object.keys(r.esc || {}).length) { delete ropas()[sid]; guardar(); } }
 export async function ropaDescartar(sid) { delete ropas()[sid]; guardar(); }
+const CODD = () => (DB.codigos = DB.codigos || {});
+export async function codigo(c) { await base(); return CODD()[c] || null; }
+export async function guardarCodigo(c, x) { await base(); CODD()[c] = { id: x.id, ta: x.ta }; guardar(); }
