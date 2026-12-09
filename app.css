@@ -1305,3 +1305,4 @@ dialog[open]::backdrop{animation:mvFondo .25s ease}
 .cllm2 .cllt b{font-size:15.5px}.cllm2 .cllt small{font-size:13.5px;opacity:.78;font-weight:650}
 .cllm2.per .cllc{color:#FF6B6B}.cllm2.per .cllt small{color:#FF8A8A;opacity:1}
 .conv .bm:not(.yo) .cllm2.per .cllc{color:#C42121}.conv .bm:not(.yo) .cllm2.per .cllt small{color:#C42121}
+@media (max-width:899px){.nis:has(.nit:nth-child(5)) .nit[aria-current=page]{flex-grow:3.2}.nit[aria-current=page] .nl{overflow:visible;text-overflow:clip}}
