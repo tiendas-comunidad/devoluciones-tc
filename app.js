@@ -1153,7 +1153,7 @@ function dRecibir() {
   const box = $('rl'); if (!box) return;
   const P = (USU || []).filter(u => u.activo).sort((a, b) => a.nombre.localeCompare(b.nombre));
   const tot = D => { let t = 0; const qi = D.c.findIndex(c => String(c).trim().toLowerCase() === 'piezas'); D.r.forEach(r => { t += qi >= 0 ? parseFloat(r[qi]) || 0 : 1; }); return Math.round(t * 100) / 100; };
-  box.innerHTML = RECIB.map(it => {
+  const html = RECIB.map(it => {
     const D = it.D, nfo = it.nfo, p = P.find(u => u.uid === it.para);
     const cab = `<div class="lt"><b>${esc(D.b || D.t || 'Lista')}</b><span class="fe">${esc(fechaCorta(D.d))}</span></div>
       <div class="ln">${nf(D.r.length)} ${pl(D.r.length, 'ID', 'IDs')} · ${nf(tot(D))} piezas · ${nfo ? `${nf(nfo)} fotos` : 'sin fotos'} · ${it.origen === 'artefacto' ? 'desde el artefacto' : esc(it.origen)}</div>`;
@@ -1171,6 +1171,8 @@ function dRecibir() {
       <button class="btn pri big" type="button" data-env="${it.k}"${p ? '' : ' disabled'}>${p ? `Enviar a ${esc(p.nombre)}` : 'Elige a quién'}</button>
       <p style="margin:10px 0 0"><button class="lk" type="button" data-qu="${it.k}">Descartar</button></p></div>`;
   }).join('');
+  // solo se vuelve a pintar si algo cambió (si no, la vista previa parpadea con su animación cada vez que llegan datos)
+  if (box.dataset.h !== html) { box.innerHTML = html; box.dataset.h = html; }
   $('rmsg').hidden = RECIB.length > 0 && !RECIB.every(x => x.estado === 'enviada');
 }
 async function enviar(it) {

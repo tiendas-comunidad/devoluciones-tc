@@ -31,6 +31,7 @@ const ordenLoc = (a, b) => { const x = a[0] || [], y = b[0] || [];
 // cx: { api, $, toast, yo(), confirmar(tit, txt, si, dan), avatar(u, z) }
 export function crearRopa(cx) {
   const { api, $, toast } = cx;
+  const TACTIL = (() => { try { return matchMedia('(pointer: coarse)').matches; } catch (e) { return false; } })();   // en el celular no se abre el teclado solo
   let SES = null, ERR = '', SID = '', ESC = null, stopS = null, stopE = null, IDX = null, IDXF = '', MODO = '', TV = 0, UNO = null, VISTO = new Set();
   const BORRADAS = new Set();
   let FLT = 'all', PSEL = null, ROBS = null;
@@ -181,7 +182,7 @@ export function crearRopa(cx) {
       const ta = /^\d+(\.\d)?$/.test(t0) ? (t0.includes('.') ? t0 : t0.padStart(2, '0')) : t0;
       try { if (api.guardarCodigo) await api.guardarCodigo(cb, { id, ta }); } catch (err) { toast(err.message); return; }
       CODS.set(cb, { id, ta }); toast('Código guardado.');
-      const mi = $('rmi'); if (mi) mi.focus();
+      const mi = $('rmi'); if (mi && !TACTIL) mi.focus();
       escanear(cb);
     };
   }
@@ -230,14 +231,14 @@ export function crearRopa(cx) {
         <div class="rult" id="rult" aria-live="polite"></div>
         <div class="racc"><button class="btn" type="button" id="rdes">Deshacer última <kbd>Ctrl Z</kbd></button><button class="btn" type="button" id="rxls">Excel</button><button class="btn" type="button" id="rtxt">TXT</button><button class="btn" type="button" id="rnew">＋ Nueva sesión</button></div>
         <label class="rbus"><span aria-hidden="true">⌕</span><input id="rq" type="search" placeholder="Buscar ID, código o descripción" autocomplete="off" aria-label="Buscar en lo escaneado"></label>
-        <div class="rtabw"><table class="rotab"><thead><tr><th>#</th><th>Id Art</th><th>Talla</th><th>Código</th><th>Ubicación</th><th>Descripción</th><th>Estado</th></tr></thead><tbody id="rlist"></tbody></table></div></div>`;
+        <div class="rotabw"><table class="rotab"><thead><tr><th>#</th><th>Id Art</th><th>Talla</th><th>Código</th><th>Ubicación</th><th>Descripción</th><th>Estado</th></tr></thead><tbody id="rlist"></tbody></table></div></div>`;
       $('rq').oninput = () => { QS = $('rq').value.trim().toLowerCase(); pintar(); };
       $('rdes').onclick = deshacer; $('rxls').onclick = () => excel(ses()); $('rtxt').onclick = () => txt(ses()); $('rnew').onclick = nueva;
       const mi = $('rmi');
       $('rman').onsubmit = e => { e.preventDefault(); const v = mi.value.trim(); mi.value = ''; if (v) escanear(v.endsWith('$') ? v : v + '$'); mi.focus(); };
       // el escáner escribe el código y termina en $ (o Enter): se agrega solo
       mi.addEventListener('input', () => { if (mi.value.trim().endsWith('$')) { const v = mi.value.trim(); mi.value = ''; if (!ESCANER) { ESCANER = 1; pintaEstado(); } escanear(v); } });
-      setTimeout(() => mi.focus(), 50);
+      if (!TACTIL) setTimeout(() => mi.focus(), 50);
       pintaUlt(false);
     }
     pintaEstado();
@@ -270,7 +271,7 @@ export function crearRopa(cx) {
     }
     NUEVA = true; ULT = null; MIOS = []; abrirSes('');
     toast('Sesión nueva lista. Escanea la primera prenda.');
-    const mi = $('rmi'); if (mi) mi.focus();
+    const mi = $('rmi'); if (mi && !TACTIL) mi.focus();
   }
   // ¿Crear nueva sesión sin guardar? → 'borrar' (se descarta lo escaneado), 'guardar' (queda en sesiones anteriores) o null
   function preguntarNueva(n) {
@@ -441,47 +442,61 @@ export function crearRopa(cx) {
     if (x && x.cb) pideCodigo(x.cb).then(m => fin(m && m.id ? { id: m.id, ta: m.ta } : null)); else fin(x);
   }
   function pintaUno() {
-    const todas = grupos().filter(g => g.ok < g.e.length), cola = todas.filter(g => !UNO.salt.has(g.k)), c = cuenta();
+    const cola = grupos().filter(g => g.ok < g.e.length), c = cuenta();
     let o = document.querySelector('.runo');
-    if (!cola.length) {
+    // posición: se queda en la misma prenda; si ya se procesó, pasa a la que tomó su lugar
+    let i = UNO.k ? cola.findIndex(g => g.k === UNO.k) : -1; if (i < 0) i = Math.min(UNO.i || 0, cola.length - 1);
+    if (i >= 0 && UNO.salt.has(cola[i].k) && !UNO.nav) { const j = cola.findIndex((g, n) => n > i && !UNO.salt.has(g.k)); const j2 = j >= 0 ? j : cola.findIndex(g => !UNO.salt.has(g.k)); i = j2; }
+    if (!cola.length || i < 0) {
       UNO.g = null;
       if (o) { const hoy = c.ok - (UNO.ok0 || 0); o.innerHTML = `<div class="runc fin"><div class="rfo">✓</div><h2>${c.pend ? 'Revisa las que saltaste' : 'Todo procesado'}</h2><p>${hoy > 0 ? `Acomodaste ${pz(hoy)} en esta vuelta. ` : ''}${pz(c.ok)} procesado${c.pend ? ' · ' + pz(c.pend) + ' por procesar' : ''}.</p>${c.pend ? '<button class="btn big" type="button" id="runr">Ver las saltadas</button>' : ''}<button class="btn pri big" type="button" id="runx">Listo</button></div>`;
-        o.querySelector('#runx').onclick = cerrarUno; const rr = o.querySelector('#runr'); if (rr) rr.onclick = () => { UNO.salt = new Set(); pintaUno(); };
+        o.querySelector('#runx').onclick = cerrarUno; const rr = o.querySelector('#runr'); if (rr) rr.onclick = () => { UNO.salt = new Set(); UNO.k = ''; UNO.i = 0; pintaUno(); };
         try { navigator.vibrate && navigator.vibrate([30, 50, 60]); } catch (e) {} }
       return;
     }
     if (!o) { o = document.createElement('div'); o.className = 'runo'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true'); o.setAttribute('aria-label', 'Ubicar una por una'); document.body.appendChild(o); }
-    const g = cola[0], sig = cola[1], falta = g.e.length - g.ok, tot = Math.max(UNO.tot, c.pend), hechos = Math.max(0, tot - c.pend), k0 = o.dataset.k;
-    UNO.g = g; o.dataset.k = g.k;
-    const p = g.L[0] || [], pk = p[0] || '', num = /^\d+$/.test(pk) ? pk : (String(pk).match(/\d+$/) || [''])[0], tipo = pk ? (num ? pasLabel(pk).slice(0, pasLabel(pk).length - num.length).trim() : pasLabel(pk)) : '';
-    const enPas = todas.filter(x => ((x.L[0] || [])[0] || '') === pk).reduce((a, x) => a + x.e.length - x.ok, 0);
-    // ruta: pasillos pendientes en orden, con el actual marcado
-    const R = [], AL = grupos(); AL.forEach(x => { const k = (x.L[0] || [])[0] || ''; if (!R.includes(k)) R.push(k); });
-    const listo = k => !todas.some(x => ((x.L[0] || [])[0] || '') === k);
-    const ri = R.indexOf(pk), ruta = R.map((k, j) => `<span class="rur${j === ri ? ' on' : listo(k) ? ' ya' : ''}">${esc(corto(k))}</span>`).join('<i>›</i>');
-    const celda = (t, v) => `<div class="ruce${v ? '' : ' vac'}"><small>${t}</small><b>${esc(v || '—')}</b></div>`;
+    UNO.nav = false;
+    const g = cola[i], sig = cola.slice(i + 1).find(x => !UNO.salt.has(x.k)), falta = g.e.length - g.ok, k0 = o.dataset.k;
+    UNO.g = g; UNO.k = g.k; UNO.i = i; o.dataset.k = g.k;
+    const tot = Math.max(UNO.tot, c.pend), hechos = Math.max(0, tot - c.pend);
+    const p = g.L[0] || [], pk = p[0] || '', num = /^\d+$/.test(pk) ? pk : (String(pk).match(/\d+$/) || [''])[0], tipo = pk ? (num ? pasLabel(pk).slice(0, pasLabel(pk).length - num.length).trim() : '') : '';
+    const enPas = cola.filter(x => ((x.L[0] || [])[0] || '') === pk).reduce((a, x) => a + x.e.length - x.ok, 0);
+    const AL = grupos(), R = []; AL.forEach(x => { const k = (x.L[0] || [])[0] || ''; if (!R.includes(k)) R.push(k); });
+    const listo = k => !cola.some(x => ((x.L[0] || [])[0] || '') === k), ri = R.indexOf(pk);
+    const ruta = R.map((k, j) => `<span class="rur${j === ri ? ' on' : listo(k) ? ' ya' : ''}">${esc(corto(k))}</span>`).join('<i>›</i>');
+    const cel = [['Cara', p[1]], ['Tramo', p[2]], ['Nivel', p[3]]].filter(x => x[1]);
+    const largo = v => String(v).length > 3 ? ' lg' : '';
+    const loc = pk ? `<section class="u2loc"><div class="u2lh"><span>Ubicación principal</span><em>${enPas > 1 ? `${pz(enPas)} en este pasillo` : 'Última en este pasillo'}</em></div>
+        <div class="u2lr" style="grid-template-columns:minmax(0,1.35fr) repeat(${cel.length},minmax(0,1fr))"><div class="u2lp"><small>${esc(tipo || (num ? 'Pasillo' : 'Ubicación'))}</small><b class="${num ? '' : 'tx'}">${esc(num || pasLabel(pk))}</b></div>${cel.map(x => `<div><small>${x[0]}</small><b class="${largo(x[1])}">${esc(x[1])}</b></div>`).join('')}</div></section>`
+      : `<section class="u2loc sin"><div class="u2lh"><span>Sin ubicación</span></div><p>Este ID no está en la base de ubicaciones. Déjala en la mesa de pendientes o avisa al encargado.</p></section>`;
+    const otras = g.L.slice(1).map(q => `<div class="u2ol"><b>${esc(pasLabel(q[0]))}</b>${[['Cara', q[1]], ['Tramo', q[2]], ['Nivel', q[3]]].filter(x => x[1]).map(x => `<span><small>${x[0]}</small>${esc(x[1])}</span>`).join('')}</div>`).join('');
     const desc = String(g.d || '').split('·').map(x => x.trim()).filter(Boolean);
-    const cod = g.e.find(y => !y.ok) || g.e[0];
-    o.innerHTML = `<div class="runc">
-      <div class="runh"><button type="button" class="lk" id="runx" aria-label="Cerrar">✕</button><div class="runt"><b>Prenda ${hechos + 1} de ${tot}</b><small>${pz(c.ok)} procesado · ${pz(c.pend)} por procesar${UNO.salt.size ? ` · ${UNO.salt.size} saltada${UNO.salt.size > 1 ? 's' : ''}` : ''}</small></div><button type="button" class="lk rund" id="rund"${UNO.hechas.length ? '' : ' hidden'}>↶ Deshacer</button></div>
+    const cod = codigoTxt(g.e.find(y => !y.ok) || g.e[0]);
+    const BK = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
+    o.innerHTML = `<div class="runc u2">
+      <div class="u2top"><button type="button" class="u2back" id="runx">${BK}<path d="m15 18-6-6 6-6"/></svg>Lista</button>
+        <div class="u2nav"><button type="button" id="u2p" aria-label="Anterior"${i ? '' : ' disabled'}>${BK}<path d="m15 18-6-6 6-6"/></svg></button><b>${i + 1} / ${cola.length}</b><button type="button" id="u2n" aria-label="Siguiente"${i < cola.length - 1 ? '' : ' disabled'}>${BK}<path d="m9 18 6-6-6-6"/></svg></button></div>
+        <div class="u2pen"><b>${c.pend.toLocaleString("es-MX")}</b><small>pendientes</small></div><button type="button" class="u2sc" id="rues" aria-label="Escanear la etiqueta para confirmar">${ICONO_ESCANER}</button></div>
       <div class="runp"><i style="width:${tot ? hechos / tot * 100 : 0}%"></i></div>
-      ${R.length > 1 ? `<div class="rurt" aria-label="Ruta de pasillos">${ruta}</div>` : ''}
       <div class="runb${k0 && k0 !== g.k && !RM() ? ' sig' : ''}">
-        ${pk ? `<div class="rubig"><div class="runm"><small>${esc(tipo || 'Pasillo')}</small><b>${esc(num || pk)}</b><em>${enPas > 1 ? `${pz(enPas)} aquí` : 'Última aquí'}</em></div>
-          <div class="rucs">${celda('Cara', p[1])}${celda('Tramo', p[2])}${celda('Nivel', p[3])}</div></div>`
-          : `<div class="rubig sin"><b>Sin ubicación</b><span>Este ID no está en la base de ubicaciones. Déjala en la mesa de pendientes o avisa al encargado.</span></div>`}
-        ${g.L.length > 1 ? `<p class="rotr">📍 También en: ${g.L.slice(1).map(q => esc([pasLabel(q[0]), q[1] && 'Cara ' + q[1], q[2] && 'Tramo ' + q[2], q[3] && 'Nivel ' + q[3]].filter(Boolean).join(' · '))).join('  |  ')}</p>` : ''}
-        <div class="rupr"><div class="rupi"><b>${esc(g.id)}</b><span class="rta big">Talla ${esc(g.ta)}</span>${falta > 1 ? `<span class="rx big">×${falta}</span>` : ''}</div>
-          ${desc.length ? `<div class="rudc">${desc.map((x, j) => `<span${j === 0 ? ' class="m"' : ''}>${esc(x)}</span>`).join('')}</div>` : '<small class="rusd">Sin descripción en la base</small>'}
-          <code>${esc(codigoTxt(cod))}</code></div>
+        ${loc}${otras ? `<section class="u2otr"><h4>Otras ubicaciones</h4>${otras}</section>` : ''}
+        <section class="u2id"><div class="u2idm"><small>ID</small><div class="u2idr"><b>${esc(g.id)}</b><button type="button" class="u2cp" id="u2cp" aria-label="Copiar ID"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button></div>
+          <p>${desc.length ? `<b>${esc(desc[0])}</b> ${esc(desc.slice(1).join(', '))}` : '<span class="u2sd">Sin descripción en la base</span>'}</p></div>
+          <div class="u2pz"><small>${falta > 1 ? 'Piezas' : 'Pieza'}</small><b>${falta}</b></div></section>
+        <section class="u2g"><div><small>Talla</small><b>${esc(g.ta)}</b></div><div><small>Código de la etiqueta</small><b class="u2cod">${esc(cod)}</b></div></section>
+        ${R.length > 1 ? `<section class="u2rt"><small>Ruta</small><div class="rurt">${ruta}</div></section>` : ''}
         <div class="rusg">${sig ? `<small>Sigue</small><span>${esc(ubiTxt(sig.L))}</span><b>${esc(sig.id)} · T ${esc(sig.ta)}</b>` : '<small>Sigue</small><span>Es la última de la ruta 🎉</span>'}</div>
+        ${UNO.hechas.length ? '<button type="button" class="lk u2und" id="rund">↶ Deshacer el último Ubicado</button>' : ''}
       </div>
-      <button type="button" class="ruesc" id="rues">${ICONO_ESCANER}<span>Escanea la etiqueta para confirmar</span></button>
-      <div class="runa"><button class="btn big" type="button" id="runs">Saltar</button><button class="btn pri big" type="button" id="runk">✓ Ubicado${falta > 1 ? ` (${falta})` : ''}</button></div></div>`;
+      <div class="u2acts"><button class="u2b am" type="button" id="runs"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5l7 7-7 7M13 5l7 7-7 7"/></svg><span>Saltar</span></button>
+        <button class="u2b ok" type="button" id="runk"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12.5l5 5 10-11"/></svg><span>Ubicado${falta > 1 ? ` (${falta})` : ''}</span></button></div></div>`;
     o.querySelector('#runx').onclick = cerrarUno;
-    o.querySelector('#rund').onclick = unoDeshacer;
-    o.querySelector('#runs').onclick = () => { UNO.salt.add(g.k); pintaUno(); };
-    o.querySelector('#runk').onclick = () => unoMarca(g);
+    const und = o.querySelector('#rund'); if (und) und.onclick = unoDeshacer;
+    o.querySelector('#u2p').onclick = () => { UNO.k = cola[i - 1].k; UNO.nav = true; pintaUno(); };
+    o.querySelector('#u2n').onclick = () => { UNO.k = cola[i + 1].k; UNO.nav = true; pintaUno(); };
+    o.querySelector('#u2cp').onclick = () => { try { navigator.clipboard.writeText(g.id); toast('ID copiado'); } catch (e) {} };
+    o.querySelector('#runs').onclick = () => { UNO.salt.add(g.k); const j = cola.findIndex((x, n) => n > i && !UNO.salt.has(x.k)); const j2 = j >= 0 ? j : cola.findIndex(x => !UNO.salt.has(x.k)); if (j2 < 0) { UNO.i = -1; UNO.k = ''; } else { UNO.k = cola[j2].k; UNO.nav = true; } pintaUno(); };
+    o.querySelector('#runk').onclick = () => { UNO.k = ''; unoMarca(g); };
     o.querySelector('#rues').onclick = async () => { const v = await camara(`Escanea la ${g.id} T ${g.ta}`); if (v) unoEscaneo(v); };
   }
   function cerrarUno() { UNO = null; const o = document.querySelector('.runo'); if (o) o.remove(); }
