@@ -624,13 +624,13 @@ export function crearChat(cx) {
         const t = document.createElement('template'); t.innerHTML = h; const n = t.content.firstElementChild; n.dataset.k = k; n.dataset.h = h;
         if (el && el.tagName === n.tagName && !el.querySelector('video')) {
           // el mismo mensaje cambió (palomitas, reacción, edición): se cambia por dentro para no cortar su animación
-          const rx0 = new Set([...el.querySelectorAll('.creac [data-rx]')].map(b => b.dataset.rx)), ent = el.classList.contains('ent');
-          el.className = n.className; if (ent) el.classList.add('ent'); el.innerHTML = n.innerHTML; el.dataset.h = h;
+          const rx0 = new Set([...el.querySelectorAll('.creac [data-rx]')].map(b => b.dataset.rx)), ent = el.classList.contains('ent') && performance.now() - (+el.dataset.t0 || 0) < 90;
+          el.className = n.className; if (ent) el.classList.add('ent'); el.innerHTML = n.innerHTML; el.dataset.h = h;   // la palomita o el reloj cambian sin repetir la animación
           el.querySelectorAll('.creac [data-rx]').forEach(b => { if (!rx0.has(b.dataset.rx)) b.classList.add('pop'); });
           old.delete(k);
         } else {
           if (el) { el.replaceWith(n); old.delete(k); }
-          else if (animar && /^(m|p|d|esc):/.test(k)) { n.classList.add('ent'); setTimeout(() => n.classList.remove('ent'), 600); }
+          else if (animar && /^(m|p|d|esc):/.test(k)) { n.classList.add('ent'); n.dataset.t0 = performance.now(); setTimeout(() => n.classList.remove('ent'), 600); }
           el = n;
         }
       }

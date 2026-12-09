@@ -1520,6 +1520,9 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
   let habia = !!navigator.serviceWorker.controller;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!habia) { habia = true; return; }
+    // recién abierta y sin nada escrito: se actualiza sola; si ya la estás usando, solo avisa
+    const tx = document.querySelector('textarea,input[type=text],input[type=search]');
+    if (performance.now() < 20000 && !(tx && tx.value)) { location.reload(); return; }
     const t = document.createElement('button'); t.type = 'button'; t.className = 'nver'; t.innerHTML = '<b>Hay una versión nueva</b><span>Actualizar</span>';
     t.onclick = () => location.reload(); document.body.appendChild(t);
   });
