@@ -217,7 +217,8 @@ export function crearGeneracion(cx) {
 
   // ---- HTML de la página ----
   function html() {
-    return `<section class="gcard" id="gnew"><div class="gh"><span class="gn">1</span><div><h2>Nueva lista</h2><p class="sub">Sube el archivo de la devolución (IDs y piezas). La app la cruza con el DOMMY y las ubicaciones del portal.</p></div></div>
+    return `<ol class="gpasos" id="gpasos" data-p="1" aria-label="Pasos"><li data-n="1" class="ahora"><i>1</i>Subir</li><li data-n="2"><i>2</i>Revisar</li><li data-n="3"><i>3</i>Mandar</li><span class="gpl" aria-hidden="true"><b></b></span></ol>
+      <section class="gcard" id="gnew"><div class="gh"><span class="gn">1</span><div><h2>Nueva lista</h2><p class="sub">Sube el archivo de la devolución (IDs y piezas). La app la cruza con el DOMMY y las ubicaciones del portal.</p></div></div>
       <div id="gest" class="nota"></div>
       <label class="drop" id="gqd"><input type="file" id="gqf" accept=".xlsx,.xls,.ods,.csv" hidden>${cx.ic('sub', 26)}<b>Subir archivo de la devolución</b><span>Excel, Calc o CSV · o arrástralo aquí</span></label>
       <div id="gq" hidden>
@@ -378,7 +379,7 @@ export function crearGeneracion(cx) {
       await cargarBases();
       if (!DB) { $('gqi').textContent = ''; toast('Primero carga el DOMMY en Bases.'); return; }
       try {
-        Q = await leerArchivo(f); Q.name = f.name; $('gq').hidden = false;
+        Q = await leerArchivo(f); Q.name = f.name; $('gq').hidden = false; cx.paso && cx.paso(2);
         const guess = Q.headers.find(h => norm(h) === norm(DB.idCol)) || Q.headers.find(h => /id/i.test(h)) || Q.headers[0];
         llenar($('gqid'), Q.headers, guess);
         const qg = Q.headers.find(h => /pza|pieza|cant|qty|unid|conteo|cuenta|existencia|^pares?$/i.test(h)) || '';
@@ -395,7 +396,7 @@ export function crearGeneracion(cx) {
     $('gxl').onclick = () => ocupado($('gxl'), excel);
     $('gjpg').onclick = () => ocupado($('gjpg'), jpg);
     $('ghtml').onclick = () => ocupado($('ghtml'), htmlLista);
-    $('gsend').onclick = () => ocupado($('gsend'), async () => { const D = datos(await fotosPara(api, OUT)); cx.agregar(D, Q.name); toast('Lista lista para asignar: elige a quién se la mandas.'); });
+    $('gsend').onclick = () => ocupado($('gsend'), async () => { const D = datos(await fotosPara(api, OUT)); cx.agregar(D, Q.name); cx.paso && cx.paso(3); toast('Lista lista para asignar: elige a quién se la mandas.'); setTimeout(() => { const r = document.getElementById('rl'); if (r) r.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 150); });
     // bases
     $('gdf').onchange = async () => {
       const f = $('gdf').files[0]; $('gdf').value = ''; if (!f) return;

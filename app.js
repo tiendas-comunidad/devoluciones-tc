@@ -62,7 +62,7 @@ const linkLista = id => `lista.html?id=${encodeURIComponent(id)}${dq}`;
 const listasParaCompartir = () => [...(LISTAS || []).map(l => ({ id: l.id, titulo: titulo(l), sub: (ME.jefe ? (l.asignadoNombre || '') + ' · ' : '') + 'activa' })),
   ...((ME.jefe ? TERM : MIST) || []).map(l => ({ id: l.id, titulo: titulo(l), sub: (ME.jefe ? (l.asignadoNombre || '') + ' · ' : '') + 'finalizada' }))];
 const chat = crearChat({ api, $, esc, avatar, toast, ms, main, ME: () => ME, USU: () => USU, linkLista: id => linkLista(id), listasParaCompartir, notificar: (...x) => notificar(...x) });
-const GEN = crearGeneracion({ api, $, toast, ic: (k, z) => ic(k, z), agregar: (D, origen) => agregar(D, origen),
+const GEN = crearGeneracion({ api, $, toast, ic: (k, z) => ic(k, z), agregar: (D, origen) => agregar(D, origen), paso: n => pasoGen(n),
   usuarios: () => (USU || []).filter(u => u.activo).sort((a, b) => a.nombre.localeCompare(b.nombre)),
   asignar: async (D, p) => { if (!enLinea()) throw new Error('Sin internet: conéctate para mandar la lista.'); const nid = await api.crearLista(D, { uid: p.uid, nombre: p.nombre }); api.avisarPush(p.uid, 'Lista nueva', `${D.b} · ${nf(D.r.length)} IDs`, 'nueva-' + nid); return nid; } });
 let nChatAnt = 0;
@@ -1050,7 +1050,14 @@ function agregar(D, origen, id) {
   if (ruta() !== 'recibir') location.hash = 'recibir';
   pintar();
 }
+// Pasos de Generación con su línea de avance: 1 Subir, 2 Revisar, 3 Mandar
+function pasoGen(n) { const o = $('gpasos'); if (!o) return; o.dataset.p = n; o.querySelectorAll('li').forEach(li => { li.classList.toggle('hecho', +li.dataset.n < n); li.classList.toggle('ahora', +li.dataset.n === n); }); }
+// Arrastrar un archivo a la ventana: las zonas para soltar se iluminan
+addEventListener('dragenter', e => { if (e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files')) document.body.classList.add('arrastra'); });
+addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('arrastra'); });
+addEventListener('drop', () => document.body.classList.remove('arrastra')); addEventListener('dragend', () => document.body.classList.remove('arrastra'));
 function dRecibir() {
+  if (RECIB.some(x => x.estado !== 'enviada')) pasoGen(3);
   const box = $('rl'); if (!box) return;
   const P = (USU || []).filter(u => u.activo).sort((a, b) => a.nombre.localeCompare(b.nombre));
   const tot = D => { let t = 0; const qi = D.c.findIndex(c => String(c).trim().toLowerCase() === 'piezas'); D.r.forEach(r => { t += qi >= 0 ? parseFloat(r[qi]) || 0 : 1; }); return Math.round(t * 100) / 100; };
@@ -1061,8 +1068,13 @@ function dRecibir() {
     if (it.estado === 'enviada') return `<div class="rc">${cab}<div class="okc">${ic('ok', 22)}<span>Enviada a ${esc(it.a)}. Ya le aparece en su celular.</span></div>
       <div class="bts"><a class="btn sm" href="#">Ver en Gestión</a><button class="btn sm" type="button" data-qu="${it.k}">Quitar de aquí</button></div></div>`;
     if (it.estado === 'enviando') return `<div class="rc">${cab}<div class="prg"><i style="width:${Math.round((it.av || 0) * 100)}%"></i></div><p class="nota">Mandando a ${esc(p?.nombre || '')}…</p></div>`;
+    // vista previa: así le llega a la persona elegida (sus pasillos y su tarjeta)
+    const pi = D.c.findIndex(c => /^pasillo$/i.test(String(c).trim())), pas = pi >= 0 ? [...new Set(D.r.map(r => String(r[pi] ?? '').trim()).filter(Boolean))].sort((x, y) => x.localeCompare(y, 'es', { numeric: true })) : [];
+    const prev = p ? `<div class="rprev"><div class="rpq">Así le llega a ${esc(p.nombre.split(' ')[0])}</div><div class="rpm"><div class="rpmh">${avatar(p, 34)}<b>${esc(D.b || D.t || 'Lista')}</b><span class="pct">0<small>%</small></span></div>
+      <div class="barra"><i style="width:0"></i></div><div class="ln2"><span class="fal">Faltan <b>${nf(tot(D))}</b> piezas</span><span class="fe">${nf(D.r.length)} IDs</span></div>
+      ${pas.length ? `<div class="rpp">Recorre ${pas.length} ${pl(pas.length, 'pasillo', 'pasillos')}: ${pas.slice(0, 8).map(x => `<i>${esc(x)}</i>`).join('')}${pas.length > 8 ? '<i>…</i>' : ''}</div>` : ''}</div></div>` : '';
     return `<div class="rc">${cab}<div class="q">¿A quién se la mandas?</div>
-      <div class="chips">${P.length ? P.map(u => `<button class="chip" type="button" data-k="${it.k}" data-pa="${esc(u.uid)}" aria-pressed="${u.uid === it.para}">${esc(u.nombre)}</button>`).join('') : '<span class="nota">Primero agrega colaboradores en <a href="#personas">Colaboradores</a>.</span>'}</div>
+      <div class="chips rpers">${P.length ? P.map(u => `<button class="chip chav" type="button" data-k="${it.k}" data-pa="${esc(u.uid)}" aria-pressed="${u.uid === it.para}">${avatar(u, 26)}${esc(u.nombre.split(' ')[0])}</button>`).join('') : '<span class="nota">Primero agrega colaboradores en <a href="#personas">Colaboradores</a>.</span>'}</div>${prev}
       ${it.estado === 'error' ? `<p class="err">${esc(it.msg)}</p>` : ''}
       <button class="btn pri big" type="button" data-env="${it.k}"${p ? '' : ' disabled'}>${p ? `Enviar a ${esc(p.nombre)}` : 'Elige a quién'}</button>
       <p style="margin:10px 0 0"><button class="lk" type="button" data-qu="${it.k}">Descartar</button></p></div>`;
