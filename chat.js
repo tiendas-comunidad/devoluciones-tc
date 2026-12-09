@@ -89,6 +89,7 @@ export function crearChat(cx) {
       if (v) {
         for (const c of v) {
           const t = ms(c.ult && c.ult.t), antes = ultT.get(c.id) || 0; ultT.set(c.id, t);
+          if (c.ult && c.ult.de && c.ult.de !== yo().uid && t && t > ms((c.ent || {})[yo().uid]) && t > ms((c.leido || {})[yo().uid]) && api.entregado) api.entregado(c.id);
           if (c.ult && c.ult.de !== yo().uid && /^📞|^📹/.test(c.ult.texto || '') && /perdida/.test(c.ult.texto) && t && t > antes && !regLl().some(y => y.cid === c.id && Math.abs(y.t - t) < 90000))
             registrarLlamada({ cid: c.id, uid: c.ult.de, tipo: /📹/.test(c.ult.texto) ? 'video' : 'voz', dir: 'ent', estado: 'perdida', dur: 0, t });
           if (primera || !t || t <= antes || !c.ult || c.ult.de === yo().uid || silenciado(c)) continue;
@@ -170,8 +171,7 @@ export function crearChat(cx) {
   function filaChat(c) {
     const me = yo(), u = c.ult || {}, n = cuantos(c), grupo = c.tipo === 'grupo';
     const vacio = ms(mio(c, 'borrado')) >= ms(u.t), mioUlt = u.de === me.uid && !vacio;
-    const leidoTodos = Math.min(...(c.miembros || []).filter(x => x !== me.uid).map(x => ms((c.leido || {})[x]) || 0));
-    const tk = mioUlt && u.t ? (ms(u.t) <= leidoTodos ? '<i class="tk lei" title="Leído">✓✓</i>' : '<i class="tk" title="Enviado">✓</i>') : '';
+    const tk = mioUlt && u.t ? palomita(ms(u.t), marcas(c)) : '';
     const quien = grupo && u.de && !mioUlt ? String(u.deNombre || '').split(' ')[0] + ': ' : '';
     const prev = vacio ? '' : (u.texto || (grupo ? (c.miembros || []).length + ' miembros' : ''));
     const p = grupo ? null : otroDe(c);
@@ -406,8 +406,21 @@ export function crearChat(cx) {
       } catch (err) { toast('No se pudo usar esa imagen.'); }
     };
   }
+  // Privacidad: solo jefes y administradores pueden ocultar sus palomitas azules o su "en línea"; es recíproco (si la ocultas, tampoco ves la de los demás)
+  const priv = u => { const p = u === yo().uid ? yo() : persona(u); const x = (DIR || []).find(d => d.uid === u); return (x && x.priv) || (p && p.priv) || {}; };
+  const sinLect = u => priv(u).lect === false || priv(yo().uid).lect === false;
+  // palomitas: ✓ enviado, ✓✓ gris llegó, ✓✓ azul leído
+  function marcas(c) {
+    const me = yo(), otros = c ? (c.miembros || []).filter(u => u !== me.uid) : [];
+    if (!otros.length) return { lei: 0, ent: 0 };
+    const lei = Math.min(...otros.map(u => sinLect(u) ? 0 : ms((c.leido || {})[u]) || 0));
+    const ent = Math.min(...otros.map(u => Math.max(ms((c.ent || {})[u]) || 0, ms((c.leido || {})[u]) || 0)));
+    return { lei, ent };
+  }
+  const palomita = (t, M) => t <= M.lei ? '<i class="tk lei" title="Leído">✓✓</i>' : t <= M.ent ? '<i class="tk ent" title="Entregado">✓✓</i>' : '<i class="tk" title="Enviado">✓</i>';
   // "en línea" / "últ. vez…"
   function enLinea(p) {
+    if (p && (priv(p.uid).visto === false || priv(yo().uid).visto === false)) return '';
     const t = ms(p && p.visto); if (!t) return '';
     if (Date.now() - t < 150000) return 'en línea';
     const d = new Date(t), h = new Date(), hr = d.toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' });
@@ -627,7 +640,7 @@ export function crearChat(cx) {
     if (INFO === cid) pintaInfo(cid);
     if (!MSG) return;
     const box = $('cmsgs'), abajo = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
-    const otros = c ? (c.miembros || []).filter(u => u !== me.uid) : [], leidoTodos = otros.length ? Math.min(...otros.map(u => ms((c.leido || {})[u]) || 0)) : 0;
+    const MK = marcas(c);
     const favs = new Set(mio(c, 'fav') || []);
     let L = visibles(c); const total = L.length;
     if (BUS) L = L.filter(m => String(m.texto || (m.archivo && m.archivo.nombre) || '').toLowerCase().includes(BUS));
@@ -674,7 +687,7 @@ export function crearChat(cx) {
       const solo = !m.borrado && !m.texto && !m.unaVez && (m.foto || m.video), stk = !m.borrado && m.sticker;
       const R0 = Object.entries(m.reac || {}), RC = new Map(); R0.forEach(([u, e]) => RC.set(e, (RC.get(e) || 0) + 1));
       const reac = !m.borrado && R0.length ? `<div class="creac">${[...RC].map(([e, n]) => `<button type="button" class="${(m.reac || {})[me.uid] === e ? 'mia' : ''}" data-rx="${esc(e)}" aria-label="Reacción ${esc(e)}">${esc(e)}${n > 1 ? `<small>${n}</small>` : ''}</button>`).join('')}</div>` : '';
-      const tick = propio && !m.borrado ? (m.pend || !m.t ? '<i class="tk" title="Enviando">🕓</i>' : ms(m.t) <= leidoTodos ? '<i class="tk lei" title="Leído">✓✓</i>' : '<i class="tk" title="Enviado">✓</i>') : '';
+      const tick = propio && !m.borrado ? (m.pend || !m.t ? '<i class="tk" title="Enviando">🕓</i>' : palomita(ms(m.t), MK)) : '';
       const meta = `${m.exp ? '<i class="ctemp" title="Mensaje temporal">⏱</i> ' : ''}${m.prog && !m.borrado ? '<i class="ctemp" title="Mensaje programado">🕓</i> ' : ''}${favs.has(m.id) ? '⭐ ' : ''}${m.editado && !m.borrado ? 'Editado · ' : ''}${new Date(t).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' })}${tick}`;
       const esp = Math.round(meta.replace(/<[^>]+>/g, '').length * 6.4 + (tick ? 16 : 0) + 14);
       cuerpo = cuerpo.replace('@ESP@', esp);
@@ -721,7 +734,7 @@ export function crearChat(cx) {
       edita && { i: 'lapiz', t: 'Editar', f: () => editar(cid, m) },
     ];
     L.push({ i: 'borrar', t: 'Borrar para mí', dan: true, f: () => api.listaChat(cid, 'oc', mid, true).then(() => toast('Mensaje borrado para ti.')) });
-    if (propio && !m.borrado) L.push({ i: 'borrar', t: 'Borrar para todos', dan: true, f: () => api.borrarParaTodos(cid, mid).then(() => toast('Mensaje borrado para todos.')) });
+    if (propio && !m.borrado) L.push({ i: 'borrar', t: 'Borrar para todos', dan: true, f: () => api.borrarParaTodos(cid, mid, esUlt(mid)).then(() => toast('Mensaje borrado para todos.')) });
     menuPop(a, L.filter(Boolean), m.borrado ? null : { mia, f: e => api.reaccionar(cid, mid, mia === e ? null : e) });
   }
   // ---- Mensajes temporales ----
@@ -784,6 +797,7 @@ export function crearChat(cx) {
       { i: 'borrar', t: 'Borrar', dan: true, f: () => api.borrarProgramado(id).then(() => toast('Mensaje programado borrado.')) },
     ]);
   }
+  const esUlt = mid => { const L = MSG || []; return !!L.length && L[L.length - 1].id === mid; };
   function editar(cid, m) {
     const d = $('dlg');
     d.innerHTML = `<div class="dh"><h2>Editar mensaje</h2><p class="sub">Puedes editarlo durante 15 minutos después de mandarlo.</p></div><form class="db" id="edf">
@@ -989,6 +1003,7 @@ export function crearChat(cx) {
       <div class="sons" data-cg="sonido">${SONIDOS.map(([k, n]) => `<button type="button" class="son" data-v="${k}" aria-pressed="${pref('sonido', 'clasico') === k}">${n}</button>`).join('')}</div>
       ${tg('cvib', 'Vibrar con mensajes nuevos', 'Solo en celulares que lo permiten (Android).', pref('vibrar', '1') === '1')}
       ${tg('cson2', 'Sonido suave dentro del chat abierto', 'Un “pop” cuando te escriben en el chat que tienes abierto.', pref('sonidoabierto', '1') === '1')}
+      ${yo().jefe ? `<div class="q">Privacidad (solo jefes y administradores)</div>${tg('cplect', 'Confirmaciones de lectura', 'Si la apagas, nadie ve las palomitas azules de tus lecturas y tú tampoco ves las de los demás.', priv(yo().uid).lect !== false)}${tg('cpvis', 'En línea y última vez', 'Si la apagas, nadie ve cuándo estás en línea y tú tampoco lo ves de los demás.', priv(yo().uid).visto !== false)}` : ''}
       ${TC() ? '' : '<p class="nota">Con la app cerrada, el aviso usa el sonido del celular. Para cambiarlo: Ajustes del celular → Notificaciones → Chrome → Sonido.</p>'}</div>
       ${TC() ? `<div class="pset"><div class="q" style="margin-top:4px">Avisos con la app cerrada</div><p class="sub" style="margin-top:0">Elige cualquier sonido de tu celular. Cada chat puede tener el suyo (en la info del chat → Sonido de este chat).</p>
         <button class="btn" type="button" data-and="mensajes" style="width:100%">🔔 Sonido de mensajes</button>
@@ -1011,6 +1026,8 @@ export function crearChat(cx) {
     root.querySelector('#cvib').onchange = e => { setPref('vibrar', e.target.checked ? '1' : '0'); if (e.target.checked) try { navigator.vibrate && navigator.vibrate([60, 40, 60]); } catch (x) {} };
     root.querySelector('#cson2').onchange = e => { setPref('sonidoabierto', e.target.checked ? '1' : '0'); if (e.target.checked) tono('pop'); };
     root.querySelector('#cfond').onclick = elegirFondo;
+    const pv = () => ({ lect: !!(root.querySelector('#cplect') || {}).checked, visto: !!(root.querySelector('#cpvis') || {}).checked });
+    ['cplect', 'cpvis'].forEach(id => { const x = root.querySelector('#' + id); if (x) x.onchange = () => api.privacidad(pv()).then(() => toast('Privacidad guardada.')).catch(err => toast(err.message)); });
     const T = TC(); if (!T) return;
     root.querySelectorAll('[data-and]').forEach(b => b.onclick = () => T.abrirSonido({ canal: b.dataset.and }));
     T.ajustes({}).then(r => { const x = root.querySelector('#cocu'); if (x) x.checked = !!r.ocultar; }).catch(() => {});
@@ -1276,7 +1293,7 @@ export function crearChat(cx) {
           ${todosMios ? '<button class="btn dan pri" type="button" id="sbt">Borrar para todos</button>' : ''}<button class="btn dan" type="button" id="sbm">Borrar para mí</button><button class="btn" type="button" id="sbx">Cancelar</button></div></div>`;
         d.showModal(); $('sbx').onclick = () => d.close();
         $('sbm').onclick = async () => { d.close(); for (const m of M) await api.listaChat(cid, 'oc', m.id, true).catch(() => {}); toast('Borrados para ti.'); };
-        if ($('sbt')) $('sbt').onclick = async () => { d.close(); for (const m of M) await api.borrarParaTodos(cid, m.id).catch(() => {}); toast('Borrados para todos.'); };
+        if ($('sbt')) $('sbt').onclick = async () => { d.close(); for (const m of M) await api.borrarParaTodos(cid, m.id, esUlt(m.id)).catch(() => {}); toast('Borrados para todos.'); };
       }
       SEL = null; pintaSel(cid); $('cmsgs').dataset.h = ''; dConv(cid);
     };
@@ -1309,11 +1326,12 @@ export function crearChat(cx) {
   function infoMsg(cid, m) {
     const c = chatDe(cid); if (!c) return;
     const t = ms(m.t), otros = (c.miembros || []).filter(u => u !== yo().uid), hora = x => x ? new Date(x).toLocaleString('es-MX', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '';
-    const leyeron = otros.filter(u => ms((c.leido || {})[u]) >= t), falta = otros.filter(u => !leyeron.includes(u));
+    const leyeron = otros.filter(u => !sinLect(u) && ms((c.leido || {})[u]) >= t), lleg = otros.filter(u => !leyeron.includes(u) && Math.max(ms((c.ent || {})[u]) || 0, ms((c.leido || {})[u]) || 0) >= t), falta = otros.filter(u => !leyeron.includes(u) && !lleg.includes(u));
     const d = $('dlg');
     d.innerHTML = `<div class="dh"><h2>Info del mensaje</h2><p class="sub">Enviado ${esc(hora(t))}</p></div><div class="db">
       <div class="q">✓✓ Leído por ${leyeron.length}</div>${leyeron.map(u => `<div class="imem">${avatar(persona(u), 36)}<span><b>${esc(persona(u).nombre)}</b><small>${esc(hora(ms(c.leido[u])))}</small></span></div>`).join('') || '<p class="nota">Nadie todavía.</p>'}
-      ${falta.length ? `<div class="q">✓ Entregado, sin leer · ${falta.length}</div>${falta.map(u => `<div class="imem">${avatar(persona(u), 36)}<span><b>${esc(persona(u).nombre)}</b></span></div>`).join('')}` : ''}
+      ${lleg.length ? `<div class="q">✓✓ Le llegó · ${lleg.length}</div>${lleg.map(u => `<div class="imem">${avatar(persona(u), 36)}<span><b>${esc(persona(u).nombre)}</b>${sinLect(u) ? '<small>No muestra cuándo lee</small>' : ''}</span></div>`).join('')}` : ''}
+      ${falta.length ? `<div class="q">✓ Enviado, todavía no le llega · ${falta.length}</div>${falta.map(u => `<div class="imem">${avatar(persona(u), 36)}<span><b>${esc(persona(u).nombre)}</b></span></div>`).join('')}` : ''}
       <div class="sep"></div><button class="btn" type="button" id="imx" style="width:100%">Cerrar</button></div>`;
     d.showModal(); $('imx').onclick = () => d.close();
   }

@@ -605,8 +605,14 @@ export async function mandarProgramados(L) {
   }
 }
 export async function editarMsg(cid, mid, texto) { try { await updateDoc(doc(db, 'chats', cid, 'msgs', mid), { texto: String(texto).slice(0, 4000), editado: serverTimestamp() }); } catch (e) { falla(e); } }
-export async function borrarParaTodos(cid, mid) {
-  try { await updateDoc(doc(db, 'chats', cid, 'msgs', mid), { borrado: true, texto: deleteField(), foto: deleteField(), video: deleteField(), archivo: deleteField(), lista: deleteField(), resp: deleteField() }); } catch (e) { falla(e); }
+export async function borrarParaTodos(cid, mid, ultimo) {
+  try {
+    const b = writeBatch(db);
+    b.update(doc(db, 'chats', cid, 'msgs', mid), { borrado: true, texto: deleteField(), foto: deleteField(), video: deleteField(), archivo: deleteField(), lista: deleteField(), resp: deleteField(), audio: deleteField(), sticker: deleteField(), encuesta: deleteField(), ubic: deleteField(), contacto: deleteField(), evento: deleteField() });
+    // si era el último, en la lista de chats también se ve que se eliminó
+    if (ultimo) b.update(doc(db, 'chats', cid), { 'ult.texto': '🚫 Se eliminó un mensaje' });
+    await rapido(b.commit());
+  } catch (e) { falla(e); }
 }
 export async function leerMsgs(cid, ids) {
   const out = [];
@@ -627,6 +633,11 @@ export async function subirFoto(blob, op) {
   return j;
 }
 // "En línea": cada persona marca la hora en que tiene la app abierta (cada 90 s).
+// Doble palomita gris: el mensaje ya llegó a mi celular (se marca al recibir la lista de chats)
+const entT = {};
+export function entregado(cid) { if (!ME || Date.now() - (entT[cid] || 0) < 5000) return; entT[cid] = Date.now(); updateDoc(doc(db, 'chats', cid), { ['ent.' + ME.uid]: serverTimestamp() }).catch(() => {}); }
+// Privacidad (solo jefes y administradores): {lect: false} quita las palomitas azules, {visto: false} quita "en línea / últ. vez"
+export async function privacidad(x) { try { await updateDoc(doc(db, 'directorio', ME.uid), { priv: x }); } catch (e) { falla(e); } }
 export function latido() { if (ME) updateDoc(doc(db, 'directorio', ME.uid), { visto: serverTimestamp() }).catch(() => {}); }
 export async function espacioFotos() { return llamar('/espacio', {}); }
 

@@ -76,7 +76,7 @@ public class Avisos {
         if (body == null) body = "";
         if (body.startsWith("📞 Te está llamando") || body.startsWith("📹 Te está haciendo")) return;   // la llamada ya suena aparte
         canales(c);
-        if (tag != null && tag.startsWith("chat-")) { chat(c, tag.substring(5), title, body, url, false); return; }
+        if (tag != null && tag.startsWith("chat-")) { final String cid = tag.substring(5); try { Fs.entregado(c, cid); } catch (Exception e) { } chat(c, cid, title, body, url, false); return; }
         String canal = tag != null && tag.startsWith("sinav-") ? "sinavance" : (url != null && url.contains("lista") ? "listas" : "avisos");
         boolean ocultar = prefs(c).getBoolean("ocultar", false);
         NotificationCompat.Builder nb = new NotificationCompat.Builder(c, canal)

@@ -74,6 +74,15 @@ public class Fs {
         } catch (Exception e) {}
     }
 
+    // doble palomita gris: el mensaje ya llegó a este celular (aunque la app esté cerrada)
+    static void entregado(Context c, String cid) throws Exception {
+        String uid = Avisos.prefs(c).getString("uid", ""); if (uid.isEmpty()) return;
+        String tk = token(c);
+        JSONObject w = new JSONObject()
+            .put("transform", new JSONObject().put("document", DOCS + "chats/" + cid).put("fieldTransforms", new JSONArray().put(ahora("ent.`" + uid + "`"))));
+        pedir("https://firestore.googleapis.com/v1/" + DOCS.substring(0, DOCS.length() - 1) + ":commit", "POST", tk,
+            new JSONObject().put("writes", new JSONArray().put(w)).toString(), "application/json");
+    }
     static void leer(Context c, String cid) throws Exception {
         String uid = Avisos.prefs(c).getString("uid", "");
         String tk = token(c);

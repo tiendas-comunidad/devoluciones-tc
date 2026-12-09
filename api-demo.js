@@ -291,7 +291,7 @@ export async function cambiarProgramado(id, x) { pgS(pgG().map(p => p.id === id 
 export async function borrarProgramado(id) { pgS(pgG().filter(p => p.id !== id)); }
 export async function mandarProgramados(L) { for (const p of L || []) { if (p.cuando > Date.now() || !pgG().some(q => q.id === p.id)) continue; await borrarProgramado(p.id); await enviarMsg(p.cid, { texto: p.texto, ...(p.resp ? { resp: p.resp } : {}), prog: true }); } }
 export async function editarMsg(cid, mid, texto) { await base(); Object.assign(chats()[cid].msgs[mid], { texto, editado: Date.now() }); guardar(); }
-export async function borrarParaTodos(cid, mid) { await base(); const m = chats()[cid].msgs[mid]; ['texto', 'foto', 'video', 'archivo', 'lista', 'resp'].forEach(k => delete m[k]); m.borrado = true; guardar(); }
+export async function borrarParaTodos(cid, mid, ultimo) { await base(); const c = chats()[cid], m = c.msgs[mid]; ['texto', 'foto', 'video', 'archivo', 'lista', 'resp', 'audio', 'sticker', 'encuesta', 'ubic', 'contacto', 'evento'].forEach(k => delete m[k]); m.borrado = true; if (ultimo && c.ult) c.ult.texto = '🚫 Se eliminó un mensaje'; guardar(); }
 export async function leerMsgs(cid, ids) { await base(); const c = chats()[cid]; return ids.map(id => c.msgs[id] && { id, ...c.msgs[id] }).filter(Boolean); }
 export async function silenciarChat(cid, on) { await base(); const c = chats()[cid]; c.silencio = c.silencio || {}; c.silencio[ME.uid] = on === true || typeof on === 'number' ? on : false; guardar(); }
 export async function borrarMsg(cid, mid) { await base(); delete chats()[cid].msgs[mid]; guardar(); }
@@ -301,6 +301,8 @@ export async function subirFoto(blob) {
   return { id: url, bytes: blob.size };
 }
 export function latido() {}
+export async function entregado(cid) { await base(); const c = chats()[cid]; if (!c) return; c.ent = c.ent || {}; c.ent[ME.uid] = Date.now(); guardar(); }
+export async function privacidad(x) { await base(); try { const k = 'tc:demo:priv:' + ME.uid; localStorage.setItem(k, JSON.stringify(x)); } catch (e) {} }
 export async function espacioFotos() { return { bytes: 0, n: 0 }; }
 // ---- Lo guardado sin señal (en el modo de prueba todo es local) ----
 export async function reportarDefecto(lid, i, blob, info) {
