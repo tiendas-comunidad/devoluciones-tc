@@ -31,7 +31,8 @@ const ordenLoc = (a, b) => { const x = a[0] || [], y = b[0] || [];
 export function crearRopa(cx) {
   const { api, $, toast } = cx;
   let SES = null, ERR = '', SID = '', ESC = null, stopS = null, stopE = null, IDX = null, IDXF = '', MODO = '', TV = 0, UNO = null, VISTO = new Set();
-  let MIOS = [], ESCANER = 0, buf = [], ultK = 0, ULT = null, flashT = 0;
+  const BORRADAS = new Set();
+  let NUEVA = false, MIOS = [], ESCANER = 0, buf = [], ultK = 0, ULT = null, flashT = 0;
   const yo = () => cx.yo();
   const ses = () => (SES || []).find(s => s.id === SID) || null;
 
@@ -87,7 +88,7 @@ export function crearRopa(cx) {
   function elegir() {
     if (SID && SES.some(s => s.id === SID)) return;
     const mias = SES.filter(s => s.de === yo().uid && s.estado === 'activa');
-    const s = mias[0] || (yo().jefe ? null : SES.find(s => s.de === yo().uid));
+    const s = mias[0] || (yo().jefe || NUEVA ? null : SES.find(s => s.de === yo().uid && s.n > 0));
     abrirSes(s ? s.id : '');
   }
   function abrirSes(id) {
@@ -121,7 +122,7 @@ export function crearRopa(cx) {
     const x = leerCodigo(raw);
     if (!x) { sonido('no'); flash({ tipo: 'no', titulo: 'Código no válido', sub: raw ? `Leí «${raw}». Debe ser ID + talla + $, como 131258006$.` : '' }); return; }
     if (yo().jefe && !SID) { flash({ tipo: 'no', titulo: 'Elige una sesión', sub: 'El escaneo lo hace el colaborador desde su usuario.' }); sonido('no'); return; }
-    if (!SID || (ses() && ses().estado !== 'activa')) { const id = await api.ropaNueva(); abrirSes(id); await new Promise(r => setTimeout(r, 60)); }
+    if (!SID || (ses() && ses().estado !== 'activa')) { const id = await api.ropaNueva(); NUEVA = false; abrirSes(id); await new Promise(r => setTimeout(r, 60)); }
     const s = ses(), tanda = s ? s.tanda || 1 : 1, info = IDX && IDX.get(x.id), L = info ? info[0] : [], d = info ? info[1] : '';
     const rep = (ESC || []).filter(y => y.tanda === tanda && y.id === x.id && y.ta === x.ta).length;
     const eid = api.ropaEscanear(SID, { ...x, tanda, l: L, d });
@@ -230,13 +231,13 @@ export function crearRopa(cx) {
       if (!(await cx.confirmar('Empezar una sesión nueva', `La sesión actual (${(ESC || []).length} piezas en ${tandas().length} ${tandas().length === 1 ? 'tanda' : 'tandas'}) se termina y queda guardada en tus sesiones anteriores.`, 'Empezar nueva', false))) return;
       await api.ropaTerminar(SID).catch(e => toast(e.message));
     }
-    try {
-      const id = await api.ropaNueva(); ULT = null; MIOS = []; abrirSes(id);
-      toast('Sesión nueva lista. Escanea la primera prenda.');
-    } catch (e) { toast(e.message); }
+    // no se guarda nada hasta que se escanee la primera prenda (así no quedan sesiones vacías)
+    NUEVA = true; ULT = null; MIOS = []; abrirSes('');
+    toast('Sesión nueva lista. Escanea la primera prenda.');
   }
   async function terminar() {
     const s = ses(); if (!s) return;
+    if (!(ESC || []).length) { await api.ropaTerminar(SID).catch(() => {}); NUEVA = true; abrirSes(''); return; }
     if (!(await cx.confirmar('Terminar la sesión', `Se cierra con ${(ESC || []).length} piezas en ${tandas().length} tandas. Lo que escanees después empieza una sesión nueva.`, 'Terminar', false))) return;
     await api.ropaTerminar(SID).catch(e => toast(e.message)); toast('Sesión terminada.');
   }
@@ -290,7 +291,7 @@ export function crearRopa(cx) {
   }
   // Sesiones anteriores (mías) para abrirlas o bajar su Excel
   function hist() {
-    const L = (SES || []).filter(s => s.de === yo().uid && s.id !== SID).slice(0, 8); if (!L.length) return '';
+    const L = (SES || []).filter(s => s.de === yo().uid && s.id !== SID && s.n > 0).slice(0, 8); if (!L.length) return '';
     return `<h2 class="rh2">Sesiones anteriores</h2><div class="rhl">${L.map(s => `<button type="button" class="rhi" data-ses="${esc(s.id)}"><b>${new Date(ms(s.creada)).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })} · ${hora(s.creada)}</b><small>${s.n || 0} piezas · ${s.ok || 0} acomodadas · ${s.estado === 'activa' ? 'en curso' : 'terminada'}</small></button>`).join('')}</div>`;
   }
   function enlazarHist(el) { el.querySelectorAll('[data-ses]').forEach(x => { x.onclick = () => { abrirSes(x.dataset.ses); window.scrollTo(0, 0); }; }); }
@@ -320,7 +321,9 @@ export function crearRopa(cx) {
   // ---- jefe: avance de todas las sesiones ----
   function pJefe(b) {
     b.dataset.m = 'jefe';
-    const L = SES || [], act = L.filter(s => s.estado === 'activa');
+    // sesiones sin piezas: no se muestran; las terminadas (o abandonadas más de 12 h) se borran
+    (SES || []).filter(s => !s.n && (s.estado !== 'activa' || Date.now() - ms(s.act || s.creada) > 12 * 3600e3)).forEach(s => { if (api.ropaBorrar && !BORRADAS.has(s.id)) { BORRADAS.add(s.id); api.ropaBorrar(s.id).catch(() => {}); } });
+    const L = (SES || []).filter(s => s.n > 0), act = L.filter(s => s.estado === 'activa');
     const h = `<div class="rjx"><div class="rnum"><div><small>Sesiones en curso</small><b>${act.length}</b></div><div><small>Piezas hoy</small><b>${L.filter(s => new Date(ms(s.creada)).toDateString() === new Date().toDateString()).reduce((a, s) => a + (s.n || 0), 0)}</b></div></div>
       <p class="nota">Ubicaciones de ropa: ${IDX ? `${IDX.size.toLocaleString('es-MX')} IDs${IDXF ? ' · ' + esc(IDXF) : ''}` : 'cargando…'} <button class="lk" type="button" id="ridx">Actualizar ubicaciones de ropa</button></p>
       <div class="rjl">${L.map(s => { const p = s.n ? Math.round((s.ok || 0) / s.n * 100) : 0;

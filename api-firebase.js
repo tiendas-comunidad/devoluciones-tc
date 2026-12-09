@@ -877,3 +877,7 @@ export async function ropaTerminar(sid, si = true) { await rapido(updateDoc(doc(
 // ---- Vista previa de enlaces y texto de notas de voz (servicio de avisos) ----
 export async function previa(url) { const r = await llamar0('/previa', { url }); if (r && r.error) throw new Error(r.error); return r; }
 export async function transcribir(id) { const r = await llamar0('/transcribir', { id }); if (r && r.error) throw new Error(r.error); return r; }
+export async function ropaBorrar(sid) {   // solo sesiones vacías (lo hace el jefe)
+  const e = await getDocs(query(collection(db, 'ropa', sid, 'esc'), limit(1))); if (!e.empty) return;
+  await deleteDoc(doc(db, 'ropa', sid));
+}
