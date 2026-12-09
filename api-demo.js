@@ -324,7 +324,7 @@ export async function mandarArchivo(cid, blob, x) {
   const r = await subirFoto(blob), m = { texto: x.unaVez ? '' : x.texto || '' }; if (x.resp) m.resp = x.resp; if (x.unaVez) m.unaVez = true;
   if (x.tipo === 'foto') m.foto = { id: r.id, w: x.w || 0, h: x.h || 0, bytes: blob.size };
   else if (x.tipo === 'video') m.video = { id: r.id, bytes: blob.size, ct: x.ct || '' };
-  else if (x.tipo === 'audio') m.audio = { id: r.id, bytes: blob.size, dur: x.dur || 0 };
+  else if (x.tipo === 'audio') m.audio = { id: r.id, bytes: blob.size, dur: x.dur || 0, ...(x.onda ? { onda: x.onda } : {}) };
   else m.archivo = { id: r.id, nombre: x.nombre || 'archivo', bytes: blob.size, ct: x.ct || '' };
   await enviarMsg(cid, m); return { ok: true };
 }

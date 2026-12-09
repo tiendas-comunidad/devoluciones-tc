@@ -453,7 +453,9 @@ export function crearChat(cx) {
       <div class="crep" id="crep" hidden></div>
       <div class="cmenl" id="cmenl" hidden></div>
       <div class="cemo" id="cemo" hidden></div>
-      <div class="cgra" id="cgra" hidden><span class="crec"></span><b id="cgt">0:00</b><span class="cgs">Grabando nota de voz…</span><button type="button" class="btn sm" id="cgx">Cancelar</button><button type="button" class="btn pri sm" id="cgok">Enviar</button></div>
+      <div class="cgra" id="cgra" hidden><p class="cgh" id="cgh"></p><span class="cglk" id="cglk" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/></svg></span>
+        <div class="cgp"><button type="button" class="cgsq" id="cgst" aria-label="Detener"><i></i></button><canvas id="cgw" height="44"></canvas><b id="cgt">0:00</b></div>
+        <div class="cgb"><button type="button" class="cic" id="cgx" aria-label="Borrar nota de voz"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/></svg></button><span class="cgs" id="cgs"></span><button type="button" class="cgenv" id="cgok" aria-label="Enviar nota de voz">${ICO.enviar}</button></div></div>
       <div class="cbloq" id="cbloq">Solo los administradores pueden enviar mensajes</div>
       <form class="cin cin2" id="cin"><div class="cpill"><button class="ccam" type="button" id="cfo" aria-label="Tomar foto">${ICO.foto}</button><button class="cic cemj" type="button" id="cemb" aria-label="Emojis" aria-expanded="false">${ICO.emoji}</button><textarea id="ctx" rows="1" placeholder="Mensaje…" aria-label="Mensaje"></textarea>
         <span class="cics"><button class="cic cmic" type="button" id="cmic" aria-label="Grabar nota de voz">${ICO.mic}</button><button class="cic" type="button" id="cgal" aria-label="Galería">${IC2.gal}</button><button class="cic" type="button" id="cstk" aria-label="Stickers">${IC2.stk}</button><button class="cic" type="button" id="cad" aria-label="Más: documento, ubicación, encuesta…" aria-haspopup="menu">${IC2.mas}</button></span>
@@ -470,7 +472,19 @@ export function crearChat(cx) {
     $('cemb').onclick = () => { const p = $('cemo'); if (p.hidden) { p.innerHTML = EMOJIS.map(e => `<button type="button">${e}</button>`).join(''); } p.hidden = !p.hidden; $('cemb').setAttribute('aria-expanded', String(!p.hidden)); };
     $('cemo').onclick = e => { const b = e.target.closest('button'); if (!b) return; const a = ta.selectionStart ?? ta.value.length; ta.value = ta.value.slice(0, a) + b.textContent + ta.value.slice(ta.selectionEnd ?? a); ta.selectionStart = ta.selectionEnd = a + b.textContent.length; micVis(); };
     $('cmenl').onclick = e => { const b = e.target.closest('[data-mn]'); if (!b) return; const a = ta.selectionStart, ant = ta.value.slice(0, a).replace(/@[^\s@]*$/, '@' + b.dataset.mn + ' '); ta.value = ant + ta.value.slice(a); ta.selectionStart = ta.selectionEnd = ant.length; $('cmenl').hidden = true; ta.focus(); };
-    $('cmic').onclick = () => grabar(cid);
+    // micrófono: tocar = grabar sin manos; mantener = grabar mientras lo sostienes (← cancela, ↑ deja grabando sin manos)
+    { const mic = $('cmic'); let tP = 0, x0 = 0, y0 = 0, sost = false;
+      mic.addEventListener('pointerdown', e => { if (REC || REV) return; e.preventDefault(); x0 = e.clientX; y0 = e.clientY; sost = false; try { mic.setPointerCapture(e.pointerId); } catch (z) {}
+        tP = setTimeout(() => { sost = true; try { navigator.vibrate && navigator.vibrate(25); } catch (z) {} grabar(cid, 'sostener'); }, 220); });
+      mic.addEventListener('pointermove', e => { if (!sost || !REC || REC.modo !== 'sostener') return; const dx = e.clientX - x0, dy = e.clientY - y0;
+        const cg = $('cgra'); cg.style.setProperty('--dx', Math.min(0, dx) + 'px'); cg.style.setProperty('--dy', Math.min(0, dy) + 'px');
+        if (dx < -110) { pararGrabacion(true); toast('Nota de voz cancelada.'); sost = false; return; }
+        REC.bloq = dy < -70; cg.classList.toggle('bloq', REC.bloq); $('cgh').textContent = REC.bloq ? 'Suelta para seguir grabando sin manos' : 'Desliza ← para cancelar · suelta para enviar'; });
+      const suelta = () => { clearTimeout(tP); const cg = $('cgra'); if (cg) { cg.style.removeProperty('--dx'); cg.style.removeProperty('--dy'); }
+        if (!sost) { if (!REC && !REV) grabar(cid, 'libre'); return; } sost = false;
+        if (REC && REC.modo === 'sostener') { if (REC.bloq) { REC.modo = 'libre'; cg.classList.remove('bloq'); cg.classList.add('libre'); $('cgh').textContent = 'Toca enviar · o el cuadro para escucharla antes'; } else pararGrabacion(false); } };
+      mic.addEventListener('pointerup', suelta); mic.addEventListener('pointercancel', suelta);
+      mic.onclick = e => e.preventDefault(); }
     const conEnter = () => { const v = pref('enter'); return v ? v === '1' : !/Android|iPhone|iPad/i.test(navigator.userAgent); };
     ta.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && conEnter()) { e.preventDefault(); $('cin').requestSubmit(); } };
     $('cbq').oninput = () => { BUS = $('cbq').value.trim().toLowerCase(); $('cmsgs').dataset.h = ''; if (BUS && HAYMAS && NMSG < 2000) { NMSG = 2000; escuchar(cid); } dConv(cid); };
@@ -520,6 +534,7 @@ export function crearChat(cx) {
       const rx = e.target.closest('[data-rx]'); if (rx) { const bm2 = rx.closest('.bm'), m2 = (MSG || []).find(y => y.id === bm2.dataset.mid); if (m2) api.reaccionar(cid, m2.id, (m2.reac || {})[yo().uid] === rx.dataset.rx ? null : rx.dataset.rx).catch(err => toast(err.message)); return; }
       const un = e.target.closest('[data-unir]'); if (un) { LG.unirme(un.dataset.unir, chatDe(cid)); return; }
       const sk = e.target.closest('.cstk'); if (sk && !SEL) { hojaSticker(cid, sk.getAttribute('src')); return; }
+      const au = e.target.closest('.caud2'); if (au && !SEL) { notaVoz(au, e.target.closest('.cau-v')); return; }
       const uv = e.target.closest('[data-uv]'); if (uv) { verUnaVez(cid, uv.dataset.uv); return; }
       const pg = e.target.closest('[data-prog]'); if (pg) { menuProgramado(cid, pg.dataset.prog, pg.querySelector('.bb')); return; }
       const ev = e.target.closest('[data-ev]'); if (ev) { const bm3 = ev.closest('.bm'), m3 = (MSG || []).find(y => y.id === bm3.dataset.mid); if (m3) { const v = ev.dataset.ev; api.asistir(cid, m3.id, (m3.asisten || {})[yo().uid] === v ? null : v).catch(err => toast(err.message)); try { navigator.vibrate && navigator.vibrate(12); } catch (z) {} } return; }
@@ -668,7 +683,8 @@ export function crearChat(cx) {
         else if (m.foto) cuerpo += `<button type="button" class="cfoto" data-foto="${esc(m.foto.id)}"><img src="${esc(api.urlFoto(m.foto.id))}" alt="Foto" loading="lazy"${m.foto.w ? ` width="${m.foto.w}" height="${m.foto.h}"` : ''}></button>`;
         if (m.video && !m.unaVez) cuerpo += `<div class="cvid"><video src="${esc(api.urlFoto(m.video.id))}" controls playsinline preload="metadata"></video></div>`;
         if (m.archivo) cuerpo += `<a class="carch" href="${esc(api.urlFoto(m.archivo.id))}" target="_blank" rel="noopener" download="${esc(m.archivo.nombre)}">${ICO.doc}<span><b>${esc(m.archivo.nombre)}</b><small>${mb(m.archivo.bytes || 0)} · Abrir</small></span></a>`;
-        if (m.audio) cuerpo += `<div class="caud"><audio src="${esc(api.urlFoto(m.audio.id))}" controls preload="none"></audio>${m.audio.dur ? `<small>${durTxt(m.audio.dur)}</small>` : ''}</div>`;
+        if (m.audio) { const od = m.audio.onda || Array.from({ length: 40 }, (_, i) => (Math.abs(Math.sin((i + 1) * 1.7 + m.id.length)) * 7 + 2) | 0).join('');
+          cuerpo += `<div class="caud2" data-au="${esc(api.urlFoto(m.audio.id))}"><button type="button" class="cau-p" aria-label="Reproducir nota de voz"><i></i></button><span class="cau-o" aria-hidden="true">${[...od].map(v => `<i style="--h:${2 + (+v)}"></i>`).join('')}</span><small class="cau-t">${durTxt(m.audio.dur || 0)}</small><button type="button" class="cau-v" aria-label="Velocidad">1×</button></div>`; }
         if (m.ubic) cuerpo += `<a class="cubi" href="https://www.google.com/maps?q=${+m.ubic.lat},${+m.ubic.lng}" target="_blank" rel="noopener"><span class="cubm">📍</span><span><b>Ubicación</b><small>${(+m.ubic.lat).toFixed(5)}, ${(+m.ubic.lng).toFixed(5)}${m.ubic.acc ? ' · ±' + Math.round(m.ubic.acc) + ' m' : ''}</small><small class="cubl">Abrir en el mapa</small></span></a>`;
         if (m.contacto) { const pc = persona(m.contacto.uid); cuerpo += `<div class="ccon">${avatar(pc.nombre !== '—' ? pc : { nombre: m.contacto.nombre }, 44)}<span><b>${esc(m.contacto.nombre)}</b><small>${esc(m.contacto.puesto || '')}</small></span>${m.contacto.uid !== me.uid ? `<button type="button" class="btn sm" data-dm="${esc(m.contacto.uid)}">Mensaje</button>` : ''}</div>`; }
         if (m.encuesta) cuerpo += encuestaHTML(m, me);
@@ -1346,25 +1362,70 @@ export function crearChat(cx) {
   }
   // nota de voz
   let REC = null;
-  async function grabar(cid) {
-    if (REC) return;
+  // ---- Notas de voz: onda en vivo, revisar antes de mandar, mantener presionado ----
+  let REV = null;
+  const ondaDe = (cv, B, avance = -1) => {
+    if (!cv) return; const w = cv.clientWidth || 200, h = cv.height, x = cv.getContext('2d'), dpr = devicePixelRatio || 1;
+    if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.style.height = h + 'px'; } x.setTransform(dpr, 0, 0, 1, 0, 0); x.clearRect(0, 0, w, h);
+    const paso = 4.5, n = Math.floor(w / paso), V = avance < 0 ? B.slice(-n) : (() => { const R = []; for (let i = 0; i < n; i++) R.push(B[Math.floor(i * B.length / n)] || 0); return R; })();
+    V.forEach((v, i) => { const bh = Math.max(3, Math.min(h - 4, v * (h - 4))), px = (avance < 0 ? w - (V.length - i) * paso : i * paso); x.fillStyle = avance < 0 || i / V.length > avance ? 'rgba(255,255,255,.55)' : '#fff'; x.beginPath(); x.roundRect(px, (h - bh) / 2, 2.6, bh, 1.3); x.fill(); });
+  };
+  async function grabar(cid, modo = 'libre') {
+    if (REC || REV) return;
     if (!navigator.mediaDevices || !window.MediaRecorder) { toast('Este celular no permite grabar desde la app.'); return; }
-    let st; try { st = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch (e) { toast('La app no tiene permiso de usar el micrófono. Actívalo en los permisos del navegador.'); return; }
+    let st; try { st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); } catch (e) { toast('La app no tiene permiso de usar el micrófono. Actívalo en los permisos del navegador.'); return; }
     const tipo = ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm'].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
-    const mr = new MediaRecorder(st, tipo ? { mimeType: tipo } : undefined), partes = [], t0 = Date.now();
-    REC = { mr, st, t0, cid, cancel: false, iv: setInterval(() => { const g = $('cgt'); if (g) g.textContent = durTxt((Date.now() - t0) / 1000); if (Date.now() - t0 > 5 * 60000) pararGrabacion(false); }, 250) };
+    const mr = new MediaRecorder(st, tipo ? { mimeType: tipo } : undefined), partes = [], t0 = Date.now(), B = [];
+    let an = null, ac = null; try { ac = new (window.AudioContext || window.webkitAudioContext)(); const src = ac.createMediaStreamSource(st); an = ac.createAnalyser(); an.fftSize = 512; src.connect(an); } catch (e) {}
+    const buf = an ? new Uint8Array(an.fftSize) : null;
+    REC = { mr, st, t0, cid, modo, B, ac, fin: 'enviar', iv: setInterval(() => {
+      const g = $('cgt'); if (g) g.textContent = durTxt((Date.now() - t0) / 1000);
+      if (an) { an.getByteTimeDomainData(buf); let s2 = 0; for (const v of buf) s2 += (v - 128) * (v - 128); B.push(Math.min(1, Math.sqrt(s2 / buf.length) / 38)); } else B.push(0.2 + Math.random() * 0.4);
+      ondaDe($('cgw'), B); if (Date.now() - t0 > 5 * 60000) pararGrabacion(false); }, 90) };
     mr.ondataavailable = e => { if (e.data && e.data.size) partes.push(e.data); };
     mr.onstop = async () => {
-      const r = REC; REC = null; clearInterval(r.iv); r.st.getTracks().forEach(t => t.stop()); $('cgra') && ($('cgra').hidden = true); $('cin') && ($('cin').hidden = false);
-      const dur = (Date.now() - r.t0) / 1000; if (r.cancel || dur < 0.8) return;
-      const blob = new Blob(partes, { type: mr.mimeType || 'audio/webm' });
-      try { const x = await api.mandarArchivo(r.cid, blob, { tipo: 'audio', ct: blob.type, dur: Math.round(dur), nombre: 'nota-de-voz.' + (blob.type.includes('mp4') ? 'm4a' : 'webm') }); if (x && x.enCola) { toast('Sin señal: la nota de voz se manda al volver la señal.'); cargarPend(r.cid); } }
-      catch (err) { toast('No se pudo mandar la nota de voz: ' + err.message); }
+      const r = REC; REC = null; clearInterval(r.iv); r.st.getTracks().forEach(t => t.stop()); try { r.ac && r.ac.close(); } catch (e) {}
+      const dur = (Date.now() - r.t0) / 1000, blob = new Blob(partes, { type: mr.mimeType || 'audio/webm' });
+      if (r.fin === 'cancelar' || dur < 0.8) { cerrarGrab(); return; }
+      if (r.fin === 'revisar') { revisar(r.cid, blob, dur, r.B); return; }
+      cerrarGrab(); mandarAudio(r.cid, blob, dur, r.B);
     };
-    mr.start(); $('cin').hidden = true; $('cgra').hidden = false; $('cgt').textContent = '0:00';
-    $('cgx').onclick = () => pararGrabacion(true); $('cgok').onclick = () => pararGrabacion(false);
+    mr.start(200); const cg = $('cgra'); cg.hidden = false; cg.className = 'cgra ' + (modo === 'sostener' ? 'sost' : 'libre'); $('cin').classList.add('grabando');
+    $('cgt').textContent = '0:00'; $('cgs').textContent = ''; $('cgh').textContent = modo === 'sostener' ? 'Desliza ← para cancelar · suelta para enviar' : 'Toca enviar · o el cuadro para escucharla antes';
+    $('cgx').onclick = () => { if (REV) { REV.cierra(); return; } pararGrabacion(true); };
+    $('cgok').onclick = () => { if (REV) { const v = REV; REV.cierra(); mandarAudio(v.cid, v.blob, v.dur, v.B); return; } pararGrabacion(false); };
+    $('cgst').onclick = () => { if (REV) { REV.toca(); return; } if (REC) { REC.fin = 'revisar'; try { REC.mr.stop(); } catch (e) {} } };
   }
-  function pararGrabacion(cancelar) { if (!REC) return; REC.cancel = !!cancelar; try { REC.mr.stop(); } catch (e) {} }
+  function revisar(cid, blob, dur, B) {
+    const url = URL.createObjectURL(blob), au = new Audio(url), cg = $('cgra'); cg.className = 'cgra revisa'; $('cgh').textContent = 'Escúchala y mándala, o bórrala'; $('cgt').textContent = durTxt(dur);
+    let raf = 0; const pinta = () => { ondaDe($('cgw'), B, au.duration ? au.currentTime / au.duration : 0); if (!au.paused) raf = requestAnimationFrame(pinta); };
+    au.onended = () => { cg.classList.remove('suena'); cancelAnimationFrame(raf); pinta(); };
+    REV = { cid, blob, dur, B, toca: () => { if (au.paused) { au.play().catch(() => {}); cg.classList.add('suena'); pinta(); } else { au.pause(); cg.classList.remove('suena'); } },
+      cierra: () => { au.pause(); cancelAnimationFrame(raf); URL.revokeObjectURL(url); REV = null; cerrarGrab(); } };
+    pinta();
+  }
+  // reproductor de notas de voz: la onda se llena al avanzar; tocar la onda salta a ese punto; 1× / 1.5× / 2×
+  let AU = null;
+  function notaVoz(el, vel) {
+    if (vel) { const v = { '1×': 1.5, '1.5×': 2, '2×': 1 }[vel.textContent] || 1; vel.textContent = v + '×'; if (AU && AU.el === el) AU.a.playbackRate = v; return; }
+    if (AU && AU.el === el) { if (AU.a.paused) { AU.a.play().catch(() => {}); el.classList.add('suena'); } else { AU.a.pause(); el.classList.remove('suena'); } return; }
+    if (AU) { AU.a.pause(); AU.el.classList.remove('suena'); }
+    const a = new Audio(el.dataset.au), bars = [...el.querySelectorAll('.cau-o i')], t = el.querySelector('.cau-t'), total = t.textContent;
+    a.playbackRate = parseFloat(el.querySelector('.cau-v').textContent) || 1;
+    AU = { el, a }; el.classList.add('suena', 'carga');
+    const pinta = () => { const p = a.duration ? a.currentTime / a.duration : 0; const k = Math.round(p * bars.length); bars.forEach((b, i) => b.classList.toggle('on', i < k)); t.textContent = a.paused && !a.currentTime ? total : durTxt(a.currentTime); if (!a.paused) requestAnimationFrame(pinta); };
+    a.onplaying = () => { el.classList.remove('carga'); pinta(); };
+    a.onended = () => { el.classList.remove('suena'); bars.forEach(b => b.classList.remove('on')); t.textContent = total; if (AU && AU.el === el) AU = null; };
+    el.querySelector('.cau-o').onclick = ev => { ev.stopPropagation(); const r = ev.currentTarget.getBoundingClientRect(); if (a.duration) a.currentTime = a.duration * Math.max(0, Math.min(1, (ev.clientX - r.left) / r.width)); pinta(); };
+    a.play().catch(() => { el.classList.remove('suena', 'carga'); toast('No se pudo reproducir la nota de voz.'); });
+  }
+  function cerrarGrab() { const cg = $('cgra'); if (cg) { cg.hidden = true; cg.className = 'cgra'; } const ci = $('cin'); if (ci) ci.classList.remove('grabando'); }
+  const ondaTxt = B => { if (!B || !B.length) return ''; const n = 40, mx = Math.max(0.05, ...B); let o = ''; for (let i = 0; i < n; i++) { const a = Math.floor(i * B.length / n), b = Math.max(a + 1, Math.floor((i + 1) * B.length / n)); let v = 0; for (let k = a; k < b; k++) v = Math.max(v, B[k] || 0); o += Math.min(9, Math.round(v / mx * 9)); } return o; };
+  async function mandarAudio(cid, blob, dur, B) {
+    try { const x = await api.mandarArchivo(cid, blob, { tipo: 'audio', ct: blob.type, dur: Math.round(dur), onda: ondaTxt(B), nombre: 'nota-de-voz.' + (blob.type.includes('mp4') ? 'm4a' : 'webm') }); if (x && x.enCola) { toast('Sin señal: la nota de voz se manda al volver la señal.'); cargarPend(cid); } }
+    catch (err) { toast('No se pudo mandar la nota de voz: ' + err.message); }
+  }
+  function pararGrabacion(cancelar) { if (REV && cancelar) { REV.cierra(); return; } if (!REC) return; REC.fin = cancelar ? 'cancelar' : 'enviar'; try { REC.mr.stop(); } catch (e) {} }
   // ubicación
   function mandarUbicacion(cid) {
     if (!navigator.geolocation) { toast('Este celular no permite compartir la ubicación.'); return; }

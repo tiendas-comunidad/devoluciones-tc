@@ -1574,3 +1574,41 @@ body.arrastra .drop svg{animation:llsalta 1s ease-in-out infinite}
 .login label.f input{transition:box-shadow .2s,border-color .2s}
 .login label.f input:focus{box-shadow:0 0 0 4px color-mix(in srgb,var(--ac) 20%,transparent)}
 @media (prefers-reduced-motion:reduce){.arranque img,.arranque .bn,.arrb,.login .lg,.login h1,.login .sub,.login form,.login>.nota,.login .pista{animation:none!important}}
+/* ================= Nota de voz estilo Instagram ================= */
+@media(min-width:900px){.conv{position:relative}}
+.cgra{position:absolute;left:0;right:0;bottom:0;z-index:8;display:flex!important;flex-direction:column;gap:6px;padding:8px 10px calc(10px + env(safe-area-inset-bottom));background:var(--chbg,var(--bg));border:0!important;animation:mvSube .22s var(--mv-sale)}
+.cgra[hidden]{display:none!important}
+.cgh{position:absolute;left:0;right:0;top:-34px;margin:0;text-align:center;font-size:13px;font-weight:600;color:var(--mu);pointer-events:none}
+.cgp{display:flex;align-items:center;gap:10px;height:56px;padding:0 16px 0 8px;border-radius:28px;background:var(--blk);color:#fff;box-shadow:0 6px 18px color-mix(in srgb,var(--blk) 35%,transparent);transform:translateX(var(--dx,0));transition:transform .15s}
+.cgsq{flex:none;width:40px;height:40px;border:0;border-radius:50%;background:rgba(255,255,255,.18);display:grid;place-items:center;cursor:pointer}
+.cgsq i{display:block;width:13px;height:13px;border-radius:3px;background:#fff}
+.cgra.revisa .cgsq i{width:0;height:0;border-radius:0;background:none;border-style:solid;border-width:8px 0 8px 13px;border-color:transparent transparent transparent #fff;margin-left:3px}
+.cgra.revisa.suena .cgsq i{width:12px;height:14px;border:0;margin:0;background:linear-gradient(90deg,#fff 0 35%,transparent 35% 65%,#fff 65%)}
+#cgw{flex:1 1 0;width:0;min-width:0;height:44px;display:block}
+#cgt{flex:none;font-variant-numeric:tabular-nums;font-size:14px}
+.cgra:not(.revisa) #cgt::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:#FF5A5A;margin-right:7px;vertical-align:middle;animation:crecp 1s infinite}
+.cgb{display:flex;align-items:center;gap:8px;padding:0 4px}
+.cgb .cgs{flex:1}
+.cgenv{width:48px;height:48px;border:0;border-radius:50%;background:var(--blk);color:#fff;display:grid;place-items:center;cursor:pointer;transition:transform .18s var(--mv-rebote)}
+.cgenv:active{transform:scale(.9)}
+.cglk{position:absolute;right:16px;top:-92px;width:46px;height:62px;border-radius:23px;display:none;flex-direction:column;align-items:center;justify-content:flex-start;padding-top:10px;background:var(--card);color:var(--tx);box-shadow:var(--sh2);transform:translateY(var(--dy,0));transition:background .2s,color .2s}
+.cglk::after{content:'⌃';font-size:16px;line-height:1;margin-top:2px;opacity:.6}
+.cgra.sost .cglk{display:flex;animation:mvSube .25s var(--mv-rebote)}
+.cgra.sost.bloq .cglk{background:#E0245E;color:#fff}
+.cgra.sost .cgb{visibility:hidden}
+@media (prefers-reduced-motion:reduce){.cgra,.cglk{animation:none!important}}
+.cgra{align-items:stretch!important;justify-content:flex-end!important}
+/* reproductor de notas de voz */
+.caud2{display:flex;align-items:center;gap:10px;min-width:230px;padding:4px 2px 14px}
+.cau-p{flex:none;width:40px;height:40px;border:0;border-radius:50%;background:currentColor;display:grid;place-items:center;cursor:pointer;transition:transform .18s var(--mv-rebote)}
+.cau-p:active{transform:scale(.9)}
+.cau-p i{width:0;height:0;border-style:solid;border-width:7px 0 7px 12px;border-color:transparent transparent transparent var(--chin,#fff);margin-left:3px}
+.conv .bm.yo .cau-p i{border-left-color:var(--chyo,#011B51)}
+.caud2.suena .cau-p i{width:11px;height:13px;border:0;margin:0;background:linear-gradient(90deg,var(--chin,#fff) 0 35%,transparent 35% 65%,var(--chin,#fff) 65%)}
+.conv .bm.yo .caud2.suena .cau-p i{background:linear-gradient(90deg,var(--chyo) 0 35%,transparent 35% 65%,var(--chyo) 65%)}
+.caud2.carga .cau-p{animation:mvLate 1s infinite}
+.cau-o{flex:1;display:flex;align-items:center;gap:2px;height:32px;cursor:pointer}
+.cau-o i{flex:1;max-width:4px;min-width:2px;height:calc(var(--h) * 3px);border-radius:2px;background:currentColor;opacity:.35;transition:opacity .15s}
+.cau-o i.on{opacity:1}
+.cau-t{flex:none;font-size:12.5px;font-variant-numeric:tabular-nums;opacity:.8}
+.cau-v{flex:none;border:0;border-radius:10px;padding:2px 7px;background:color-mix(in srgb,currentColor 15%,transparent);color:inherit;font:700 11.5px var(--txt);cursor:pointer}

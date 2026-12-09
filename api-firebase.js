@@ -708,7 +708,7 @@ function msgCon(x, r, bytes) {
   const m = { texto: x.unaVez ? '' : x.texto || '' }; if (x.resp) m.resp = x.resp; if (x.unaVez) m.unaVez = true;
   if (x.tipo === 'foto') m.foto = { id: r.id, w: x.w || 0, h: x.h || 0, bytes };
   else if (x.tipo === 'video') m.video = { id: r.id, bytes, ct: x.ct || '' };
-  else if (x.tipo === 'audio') m.audio = { id: r.id, bytes, ct: x.ct || '', dur: x.dur || 0 };
+  else if (x.tipo === 'audio') m.audio = { id: r.id, bytes, ct: x.ct || '', dur: x.dur || 0, ...(x.onda ? { onda: String(x.onda).slice(0, 48) } : {}) };
   else m.archivo = { id: r.id, nombre: x.nombre || 'archivo', bytes, ct: x.ct || '' };
   return m;
 }
