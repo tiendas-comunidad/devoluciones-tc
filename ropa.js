@@ -184,6 +184,7 @@ export function crearRopa(cx) {
         <div class="rult" id="rult" aria-live="polite"></div>
         <div class="rnum"><div><small>Tanda</small><b id="rnt">1</b></div><div><small>Piezas en la tanda</small><b id="rnp">0</b></div><div><small>Total de la sesión</small><b id="rntot">0</b></div><div><small>Acomodadas</small><b id="rnok">0</b></div></div>
         <div class="racc">
+          <button class="btn pri rnew" type="button" id="rnew">＋ Nueva sesión</button>
           <button class="btn pri" type="button" id="rct">Cerrar tanda <kbd>F2</kbd></button>
           <button class="btn" type="button" id="rdes">Deshacer última <kbd>Ctrl Z</kbd></button>
           <button class="btn" type="button" id="rxls">Excel</button>
@@ -191,6 +192,7 @@ export function crearRopa(cx) {
           <form id="rman" class="rman"><input id="rmi" placeholder="Escribir código a mano: 131258006$" autocomplete="off" inputmode="text" aria-label="Escribir código a mano"><button class="btn" type="submit">Agregar</button></form>
         </div>
         <h2 class="rh2" id="rlt"></h2><div class="rlist" id="rlist"></div></div>`;
+      $('rnew').onclick = nueva;
       $('rct').onclick = cerrarTanda; $('rdes').onclick = deshacer; $('rxls').onclick = () => excel(ses());
       $('rfin').onclick = terminar;
       $('rman').onsubmit = e => { e.preventDefault(); const v = $('rmi').value.trim(); if (!v) return; $('rmi').value = ''; escanear(v.endsWith('$') ? v : v + '$'); };
@@ -200,6 +202,9 @@ export function crearRopa(cx) {
     const s = ses(), t = s ? s.tanda || 1 : 1, enT = (ESC || []).filter(y => y.tanda === t);
     $('rnt').textContent = t; $('rnp').textContent = enT.length; $('rntot').textContent = (ESC || []).length; $('rnok').textContent = (ESC || []).filter(y => y.ok).length;
     ['rct', 'rdes', 'rfin'].forEach(k => { $(k).disabled = !s || s.estado !== 'activa' || s.de !== yo().uid; });
+    // sesión terminada (o ninguna): el botón para empezar otra queda al frente
+    const fin = !s || s.estado !== 'activa'; $('rnew').classList.toggle('pri', fin); $('rct').classList.toggle('pri', !fin);
+    $('rnew').hidden = yo().jefe;
     $('rlt').textContent = `Tanda ${t} en orden de ruta`;
     const G = grupos(t), h = G.map(g => `<div class="rrow${g.ok === g.e.length ? ' ok' : ''}"><span class="rrp">${esc((g.L[0] || [])[0] ? pasLabel(g.L[0][0]) : 'Sin ubicación')}</span><b>${esc(g.id)}</b><span class="rta">T ${esc(g.ta)}</span>${g.e.length > 1 ? `<span class="rx">×${g.e.length}</span>` : ''}<small>${esc((g.L[0] || []).slice(1).filter(Boolean).join(' · '))}</small></div>`).join('') || '<p class="vacio">Escanea las prendas de esta tanda. Aparecen aquí ordenadas por ruta.</p>';
     if ($('rlist').dataset.h !== h) { $('rlist').innerHTML = h; $('rlist').dataset.h = h; }
@@ -217,6 +222,18 @@ export function crearRopa(cx) {
     e.innerHTML = (u.id ? `${locHTML(u.L || [], true)}<div class="rinfo">${u.titulo ? `<em>${esc(u.titulo)}</em>` : ''}<b>${esc(u.id)}</b><span class="rta big">Talla ${esc(u.ta)}</span>${u.rep > 1 ? `<span class="rx big">×${u.rep}</span>` : ''}<small>${esc(u.d || '')}</small></div>`
       : `<div class="rmsg"><b>${esc(u.titulo)}</b><span>${esc(u.sub || '')}</span></div>`);
     if (nuevo && !RM()) { e.classList.remove('rlate'); void e.offsetWidth; e.classList.add('rlate'); }
+  }
+  // Empezar de nuevo: sesión limpia (si la actual sigue abierta, primero se termina)
+  async function nueva() {
+    const s = ses();
+    if (s && s.estado === 'activa' && (ESC || []).length) {
+      if (!(await cx.confirmar('Empezar una sesión nueva', `La sesión actual (${(ESC || []).length} piezas en ${tandas().length} ${tandas().length === 1 ? 'tanda' : 'tandas'}) se termina y queda guardada en tus sesiones anteriores.`, 'Empezar nueva', false))) return;
+      await api.ropaTerminar(SID).catch(e => toast(e.message));
+    }
+    try {
+      const id = await api.ropaNueva(); ULT = null; MIOS = []; abrirSes(id);
+      toast('Sesión nueva lista. Escanea la primera prenda.');
+    } catch (e) { toast(e.message); }
   }
   async function terminar() {
     const s = ses(); if (!s) return;

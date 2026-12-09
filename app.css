@@ -1774,3 +1774,5 @@ body.arrastra .drop svg{animation:llsalta 1s ease-in-out infinite}
 .cau-x:disabled{opacity:.7}
 .cau-tx{margin:0 0 6px;padding:6px 10px;border-radius:10px;background:color-mix(in srgb,currentColor 7%,transparent);font-size:14px;line-height:1.35;font-style:italic;max-width:300px}
 @media(prefers-reduced-motion:reduce){.cprev.esq i,.cprev.esq b,.cprev.esq small{animation:none}}
+
+.racc .rnew{font-weight:800}
