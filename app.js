@@ -1522,13 +1522,17 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
   // La app abre con lo guardado en el teléfono (rápido aunque los datos móviles estén lentos); la versión nueva baja en
   // segundo plano y aquí se avisa para recargar cuando conviene.
   let habia = !!navigator.serviceWorker.controller;
+  let pendienteVer = false;
+  addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && pendienteVer) location.reload(); });
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!habia) { habia = true; return; }
     // recién abierta y sin nada escrito: se actualiza sola; si ya la estás usando, solo avisa
     const tx = document.querySelector('textarea,input[type=text],input[type=search]');
     if (performance.now() < 20000 && !(tx && tx.value)) { location.reload(); return; }
+    // si no la actualizan, se actualiza sola en cuanto salen de la app (al volver ya está la nueva)
+    pendienteVer = true;
     const t = document.createElement('button'); t.type = 'button'; t.className = 'nver'; t.innerHTML = '<b>Hay una versión nueva</b><span>Actualizar</span>';
     t.onclick = () => location.reload(); document.body.appendChild(t);
   });
-  navigator.serviceWorker.register('./sw.js').then(r => { addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') r.update().catch(() => {}); }); }).catch(() => {});
+  navigator.serviceWorker.register('./sw.js').then(r => { addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') r.update().catch(() => {}); }); setInterval(() => r.update().catch(() => {}), 20 * 60e3); }).catch(() => {});
 }
