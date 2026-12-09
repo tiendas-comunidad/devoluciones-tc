@@ -446,10 +446,42 @@ export function crearChat(cx) {
     let tx = 0, ty = 0, el = null, dx = 0;
     let lpm = 0;
     box.addEventListener('touchstart', e => { el = e.target.closest('.bm'); tx = e.touches[0].clientX; ty = e.touches[0].clientY; dx = 0;
-      clearTimeout(lpm); const b0 = el; if (b0 && b0.dataset.mid && !SEL) lpm = setTimeout(() => { if (dx < 8) { try { navigator.vibrate && navigator.vibrate(25); } catch (z) {} SEL = new Set(); togSel(cid, b0.dataset.mid); barraReac(cid, b0.dataset.mid); box.dataset.lp = '1'; } }, 480); }, { passive: true });
+      clearTimeout(lpm); const b0 = el; if (b0 && b0.dataset.mid && !SEL) lpm = setTimeout(() => { if (dx < 8) { try { navigator.vibrate && navigator.vibrate(25); } catch (z) {} SEL = new Set(); togSel(cid, b0.dataset.mid); barraReac(cid, b0.dataset.mid); box.dataset.lp = '1'; arrSel = { cid, ancla: b0.dataset.mid, y: ty, movido: false }; } }, 480); }, { passive: true });
+    // Después de mantener presionado, arrastrar el dedo selecciona varios (como Telegram); cerca de la orilla se desplaza solo
+    let arrSel = null, autoT = 0, autoV = 0, ultY = 0;
+    const filas = () => [...box.querySelectorAll('.bm[data-mid]')];
+    const marcarHasta = y => {
+      if (!arrSel || !SEL) return;
+      const r0 = box.getBoundingClientRect(), x = r0.left + r0.width / 2;
+      const yy = Math.max(r0.top + 2, Math.min(r0.bottom - 2, y));
+      let f = document.elementFromPoint(x, yy); f = f && f.closest('.bm[data-mid]');
+      if (!f) { const fs = filas(); f = fs.find(b => { const r = b.getBoundingClientRect(); return yy >= r.top && yy <= r.bottom; }); }
+      if (!f) return;
+      const fs = filas(), a = fs.findIndex(b => b.dataset.mid === arrSel.ancla), b = fs.indexOf(f); if (a < 0 || b < 0) return;
+      const [i, j] = a < b ? [a, b] : [b, a], nuevo = new Set(fs.slice(i, j + 1).map(e => e.dataset.mid));
+      if (nuevo.size === SEL.size && [...nuevo].every(m => SEL.has(m))) return;
+      SEL = nuevo;
+      fs.forEach(e => { const on = SEL.has(e.dataset.mid); e.classList.toggle('sel', on); const c = e.querySelector('.csel'); if (c) c.classList.toggle('on', on); });
+      try { navigator.vibrate && navigator.vibrate(8); } catch (z) {}
+      if (SEL.size !== 1) quitarBarra();
+      pintaSel(arrSel.cid);
+    };
+    const autoDesp = () => { cancelAnimationFrame(autoT); if (!arrSel || !autoV) return; box.scrollTop += autoV; marcarHasta(ultY); autoT = requestAnimationFrame(autoDesp); };
+    box.addEventListener('touchmove', e => {
+      if (!arrSel) return;
+      const y = e.touches[0].clientY; ultY = y;
+      if (!arrSel.movido && Math.abs(y - arrSel.y) < 10) return;
+      arrSel.movido = true; e.preventDefault();
+      const r0 = box.getBoundingClientRect(), zona = 70;
+      const v = y < r0.top + zona ? -Math.ceil((r0.top + zona - y) / 6) : y > r0.bottom - zona ? Math.ceil((y - (r0.bottom - zona)) / 6) : 0;
+      if (v && !autoV) { autoV = v; autoDesp(); } else autoV = v;
+      marcarHasta(y);
+    }, { passive: false });
+    const finArr = () => { setTimeout(() => { box.dataset.lp = ''; }, 450); if (arrSel && arrSel.movido) { arrSel = null; $('cmsgs').dataset.h = ''; dConv(cid); } arrSel = null; autoV = 0; cancelAnimationFrame(autoT); };
+    box.addEventListener('touchend', finArr); box.addEventListener('touchcancel', finArr);
     box.addEventListener('touchmove', () => clearTimeout(lpm), { passive: true });
     box.addEventListener('click', e => { if (box.dataset.lp === '1') { box.dataset.lp = ''; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
-    box.addEventListener('touchmove', e => { if (!el) return; const x = e.touches[0].clientX - tx, y = e.touches[0].clientY - ty; if (Math.abs(y) > 30 && dx < 10) { el = null; return; } dx = Math.max(0, Math.min(80, x)); el.style.transform = `translateX(${dx}px)`; el.classList.toggle('arr', dx > 55); }, { passive: true });
+    box.addEventListener('touchmove', e => { if (!el || arrSel) return; const x = e.touches[0].clientX - tx, y = e.touches[0].clientY - ty; if (Math.abs(y) > 30 && dx < 10) { el = null; return; } dx = Math.max(0, Math.min(80, x)); el.style.transform = `translateX(${dx}px)`; el.classList.toggle('arr', dx > 55); }, { passive: true });
     box.addEventListener('touchend', () => { clearTimeout(lpm); if (!el) return; const m = el; m.style.transform = ''; m.classList.remove('arr'); if (dx > 55) { const x = (MSG || []).find(y => y.id === m.dataset.mid); if (x) responder(x); } el = null; });
     clearInterval(vConv.t); vConv.t = setInterval(() => { if (cidAbierto === cid) dConv(cid); else clearInterval(vConv.t); }, 30000);
     dConv(cid);
@@ -587,6 +619,7 @@ export function crearChat(cx) {
   // En Android, el teclado se dibuja ENCIMA del chat y el chat se recorta al mismo tiempo (env(keyboard-inset-height)).
   // Antes la app se encogía primero y por un instante se veía blanco el hueco donde luego aparecía el teclado.
   function teclado(encima) {
+    if (window.tcNativa) return;
     try { if ('virtualKeyboard' in navigator) { navigator.virtualKeyboard.overlaysContent = !!encima; document.documentElement.classList.toggle('tecl-encima', !!encima); } } catch (e) {}
   }
   // Info del chat (como WhatsApp): se abre tocando el nombre arriba. Foto grande, multimedia y ajustes en renglones.
@@ -1025,7 +1058,9 @@ export function crearChat(cx) {
       try { navigator.vibrate && navigator.vibrate(15); } catch (z) {}
       SEL = null; quitarBarra(); pintaSel(cid); $('cmsgs').dataset.h = ''; dConv(cid);
     };
-    const fuera = () => { quitarBarra(); box.removeEventListener('scroll', fuera); };
+    // se quita sólo si de verdad se desplaza la conversación (el redibujo mueve el scroll unos píxeles)
+    const y0 = box.scrollTop, t0 = Date.now();
+    const fuera = () => { if (Date.now() - t0 < 450 || Math.abs(box.scrollTop - y0) < 40) return; quitarBarra(); box.removeEventListener('scroll', fuera); };
     box.addEventListener('scroll', fuera, { passive: true });
   }
   function pintaSel(cid) {

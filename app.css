@@ -1026,8 +1026,12 @@ html,body{overflow-x:clip;max-width:100%}
 /* selección más clara */
 .selm .bm{padding-left:46px;transition:background-color .18s}
 .selm .bm>.bb{max-width:min(74%,540px)}
-.bm.sel{background:color-mix(in srgb,var(--ac) 17%,transparent);box-shadow:0 0 0 100vmax color-mix(in srgb,var(--ac) 17%,transparent);clip-path:inset(0 -100vmax)}
-.bm.sel>.bb{box-shadow:0 0 0 2px color-mix(in srgb,var(--ac) 60%,transparent),0 2px 8px rgba(1,27,81,.18)}
+/* seleccionado como Telegram: una capa de color cubre todo el renglón, burbuja incluida */
+.bm.sel{background:none;box-shadow:none;clip-path:none}
+.selm .bm::before{content:'';position:absolute;top:0;bottom:0;left:-10px;right:-10px;background:color-mix(in srgb,var(--ac) 24%,transparent);opacity:0;transition:opacity .15s;pointer-events:none;z-index:3}
+.selm .bm.sel::before{opacity:1}
+.selm .bm .csel{z-index:4}
+
 .csel{left:12px;width:24px;height:24px;border:2px solid color-mix(in srgb,var(--mu) 70%,transparent);background:transparent;transition:background-color .15s,border-color .15s,transform .15s}
 .csel.on{background:var(--ac);border-color:var(--ac);transform:translateY(-50%) scale(1.08)}
 .csel.on::after{content:'';inset:auto;left:7px;top:3px;width:6px;height:11px;border:solid #fff;border-width:0 2.5px 2.5px 0;transform:rotate(45deg);display:block;position:absolute}
