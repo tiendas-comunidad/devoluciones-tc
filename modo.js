@@ -37,7 +37,27 @@
     st.textContent = BASE + (c ? tonos(c) : '');
     var m = document.querySelector('meta[name=theme-color]');
     if (m && m.content !== '#ffffff') m.content = c ? hasta(c, '#000000', '#ffffff', 4.8) : '#011B51';
+    barras();
   }
+  // App de Android: las barras del sistema (arriba y abajo) toman el color de lo que hay en pantalla
+  function aHex(s) { var x = String(s).match(/\d+(\.\d+)?/g); if (!x || x.length < 3 || (x.length > 3 && +x[3] === 0)) return ''; return '#' + x.slice(0, 3).map(function (n) { return ('0' + Math.round(+n).toString(16)).slice(-2); }).join(''); }
+  function fondoEn(y) {
+    var el = document.elementFromPoint(innerWidth / 2, y);
+    while (el) { var h = aHex(getComputedStyle(el).backgroundColor); if (h) return h; el = el.parentElement; }
+    return aHex(getComputedStyle(document.body).backgroundColor) || '#ffffff';
+  }
+  var esClaro = function (h) { var n = parseInt(h.slice(1), 16); return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 > 150; };
+  var tB = 0;
+  function barras() {
+    clearTimeout(tB); tB = setTimeout(function () {
+      var P = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Tc; if (!window.tcNativa || !P || !P.barras || !document.body) return;
+      var abajo = fondoEn(innerHeight - 2), arriba = fondoEn(2);
+      P.barras({ nav: abajo, estado: arriba, navClara: esClaro(abajo), estClara: esClaro(arriba) }).catch(function () {});
+    }, 120);
+  }
+  window.tcBarras = barras;
+  addEventListener('hashchange', function () { setTimeout(barras, 350); });
+  addEventListener('load', function () { setTimeout(barras, 600); });
 
   // ---- claro / oscuro ----
   function recorrer(reglas) {
@@ -53,6 +73,7 @@
     for (var i = 0; i < document.styleSheets.length; i++) { try { recorrer(document.styleSheets[i].cssRules); } catch (e) {} }
     de.style.colorScheme = modo === 'oscuro' ? 'dark' : modo === 'claro' ? 'light' : '';
     if (modo) de.dataset.modo = modo; else delete de.dataset.modo;
+    barras();
   }
   function pref(attr, v) { if (v) de.dataset[attr] = v; else delete de.dataset[attr]; }
 

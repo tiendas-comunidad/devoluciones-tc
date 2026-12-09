@@ -270,14 +270,26 @@ export async function borrarChat(cid) { await base(); delete chats()[cid]; guard
 export function watchMsgs(cid, cb) { return watch(() => { const c = chats()[cid]; return c ? Object.entries(c.msgs || {}).map(([id, m]) => ({ id, ...m })).sort((a, b) => a.t - b.t) : []; }, cb); }
 export async function enviarMsg(cid, m) {
   await base(); const c = chats()[cid]; const id = 'm' + uid(), t = Date.now();
-  c.msgs = c.msgs || {}; c.msgs[id] = { de: ME.uid, deNombre: ME.nombre, t, ...(m.texto ? { texto: m.texto } : {}), ...(m.foto ? { foto: m.foto } : {}), ...(m.lista ? { lista: m.lista } : {}), ...(m.video ? { video: m.video } : {}), ...(m.archivo ? { archivo: m.archivo } : {}), ...(m.resp ? { resp: m.resp } : {}), ...(m.audio ? { audio: m.audio } : {}), ...(m.encuesta ? { encuesta: m.encuesta } : {}), ...(m.ubic ? { ubic: m.ubic } : {}), ...(m.contacto ? { contacto: m.contacto } : {}), ...(m.llamada ? { llamada: m.llamada } : {}), ...(m.fwd ? { fwd: true } : {}), ...(m.menc ? { menc: m.menc } : {}) };
-  c.ult = { texto: m.llamada ? (m.llamada.estado === 'ok' ? '📞 Llamada' : '📞 Llamada perdida') : m.audio ? '🎤 Nota de voz' : m.encuesta ? '📊 ' + m.encuesta.p : m.ubic ? '📍 Ubicación' : m.contacto ? '👤 ' + m.contacto.nombre : m.foto ? '📷 Foto' : m.video ? '🎥 Video' : m.archivo ? '📎 ' + m.archivo.nombre : m.lista ? '📋 Lista ' + m.lista.titulo : m.texto, de: ME.uid, deNombre: ME.nombre, t }; c.leido = c.leido || {}; c.leido[ME.uid] = t; c.n = (c.n || 0) + 1; c.ln = c.ln || {}; c.ln[ME.uid] = c.n;
+  c.msgs = c.msgs || {}; c.msgs[id] = { de: ME.uid, deNombre: ME.nombre, t, ...(m.texto ? { texto: m.texto } : {}), ...(m.foto ? { foto: m.foto } : {}), ...(m.lista ? { lista: m.lista } : {}), ...(m.video ? { video: m.video } : {}), ...(m.archivo ? { archivo: m.archivo } : {}), ...(m.resp ? { resp: m.resp } : {}), ...(m.audio ? { audio: m.audio } : {}), ...(m.encuesta ? { encuesta: m.encuesta } : {}), ...(m.ubic ? { ubic: m.ubic } : {}), ...(m.contacto ? { contacto: m.contacto } : {}), ...(m.llamada ? { llamada: m.llamada } : {}), ...(m.fwd ? { fwd: true } : {}), ...(m.menc ? { menc: m.menc } : {}), ...(m.unaVez ? { unaVez: true } : {}), ...(m.evento ? { evento: m.evento } : {}), ...(m.sticker ? { sticker: m.sticker } : {}), ...(m.previa ? { previa: m.previa } : {}), ...(m.prog ? { prog: true } : {}), ...(c.temp ? { exp: t + c.temp * 1000 } : {}) };
+  if (m.evento) c.eventos = [...(c.eventos || []).filter(e => e.cuando > Date.now()), { mid: id, titulo: m.evento.titulo, cuando: +m.evento.cuando }].sort((a, b) => a.cuando - b.cuando).slice(0, 8);
+  c.ult = { texto: m.evento ? '📅 ' + m.evento.titulo : m.sticker ? '🏷️ Sticker' : m.unaVez ? '📷 Foto (una vista)' : m.llamada ? (m.llamada.estado === 'ok' ? '📞 Llamada' : '📞 Llamada perdida') : m.audio ? '🎤 Nota de voz' : m.encuesta ? '📊 ' + m.encuesta.p : m.ubic ? '📍 Ubicación' : m.contacto ? '👤 ' + m.contacto.nombre : m.foto ? '📷 Foto' : m.video ? '🎥 Video' : m.archivo ? '📎 ' + m.archivo.nombre : m.lista ? '📋 Lista ' + m.lista.titulo : m.texto, de: ME.uid, deNombre: ME.nombre, t }; c.leido = c.leido || {}; c.leido[ME.uid] = t; c.n = (c.n || 0) + 1; c.ln = c.ln || {}; c.ln[ME.uid] = c.n;
   guardar(); return id;
 }
 export async function leerChat(cid) { await base(); const c = chats()[cid]; if (!c) return; c.leido = c.leido || {}; c.leido[ME.uid] = Date.now(); if (c.nl) delete c.nl[ME.uid]; c.ln = c.ln || {}; c.ln[ME.uid] = c.n || 0; guardar(); }
 export async function ajusteChat(cid, campo, v) { await base(); const c = chats()[cid]; c[campo] = c[campo] || {}; if (v === undefined) delete c[campo][ME.uid]; else c[campo][ME.uid] = v; guardar(); }
 export async function listaChat(cid, campo, mid, si) { await base(); const c = chats()[cid]; c[campo] = c[campo] || {}; const L = new Set(c[campo][ME.uid] || []); if (si) L.add(mid); else L.delete(mid); c[campo][ME.uid] = [...L]; guardar(); }
 export async function fijarMsg(cid, m) { await base(); chats()[cid].fijado = m || null; guardar(); }
+export async function fijarMsgs(cid, L) { await base(); const c = chats()[cid]; c.fijados = (L || []).slice(0, 3); c.fijado = null; guardar(); }
+export async function tempChat(cid, seg) { await base(); chats()[cid].temp = +seg || 0; guardar(); }
+export async function asistir(cid, mid, v) { await base(); const m = chats()[cid].msgs[mid]; m.asisten = m.asisten || {}; if (v) m.asisten[ME.uid] = v; else delete m.asisten[ME.uid]; guardar(); }
+export async function marcarVisto(cid, mid) { await base(); const m = chats()[cid].msgs[mid]; m.vistos = m.vistos || {}; m.vistos[ME.uid] = true; guardar(); }
+const PGK = 'tc:demo:prog', pgG = () => { try { return JSON.parse(localStorage.getItem(PGK) || '[]'); } catch (e) { return []; } };
+const pgSubs = new Set(), pgS = v => { localStorage.setItem(PGK, JSON.stringify(v)); pgSubs.forEach(f => f()); };
+export function watchProgramados(cb) { const f = () => cb(pgG().filter(p => ME && p.de === ME.uid)); pgSubs.add(f); setTimeout(f, 30); return () => pgSubs.delete(f); }
+export async function programar(cid, x) { const id = 'pg' + uid(); pgS([...pgG(), { id, de: ME.uid, deNombre: ME.nombre, cid, texto: x.texto, cuando: +x.cuando, ...(x.resp ? { resp: x.resp } : {}) }]); return id; }
+export async function cambiarProgramado(id, x) { pgS(pgG().map(p => p.id === id ? { ...p, ...x } : p)); }
+export async function borrarProgramado(id) { pgS(pgG().filter(p => p.id !== id)); }
+export async function mandarProgramados(L) { for (const p of L || []) { if (p.cuando > Date.now() || !pgG().some(q => q.id === p.id)) continue; await borrarProgramado(p.id); await enviarMsg(p.cid, { texto: p.texto, ...(p.resp ? { resp: p.resp } : {}), prog: true }); } }
 export async function editarMsg(cid, mid, texto) { await base(); Object.assign(chats()[cid].msgs[mid], { texto, editado: Date.now() }); guardar(); }
 export async function borrarParaTodos(cid, mid) { await base(); const m = chats()[cid].msgs[mid]; ['texto', 'foto', 'video', 'archivo', 'lista', 'resp'].forEach(k => delete m[k]); m.borrado = true; guardar(); }
 export async function leerMsgs(cid, ids) { await base(); const c = chats()[cid]; return ids.map(id => c.msgs[id] && { id, ...c.msgs[id] }).filter(Boolean); }
@@ -307,7 +319,7 @@ export async function reaccionar(cid, mid, emoji) { await base(); const m = chat
 export async function votar(cid, mid, op) { await base(); const m = chats()[cid].msgs[mid]; m.votos = m.votos || {}; if (op && op.length) m.votos[ME.uid] = op; else delete m.votos[ME.uid]; guardar(); }
 export async function salirGrupo(cid) { await base(); const c = chats()[cid]; c.miembros = c.miembros.filter(u => u !== ME.uid); guardar(); }
 export async function mandarArchivo(cid, blob, x) {
-  const r = await subirFoto(blob), m = { texto: x.texto || '' }; if (x.resp) m.resp = x.resp;
+  const r = await subirFoto(blob), m = { texto: x.unaVez ? '' : x.texto || '' }; if (x.resp) m.resp = x.resp; if (x.unaVez) m.unaVez = true;
   if (x.tipo === 'foto') m.foto = { id: r.id, w: x.w || 0, h: x.h || 0, bytes: blob.size };
   else if (x.tipo === 'video') m.video = { id: r.id, bytes: blob.size, ct: x.ct || '' };
   else if (x.tipo === 'audio') m.audio = { id: r.id, bytes: blob.size, dur: x.dur || 0 };
@@ -324,11 +336,19 @@ const llW = (calc, cb) => { let u = ''; const f = () => { const v = calc(), c = 
 export const nuevaLlamadaId = () => 'll' + uid();
 export async function ponerLlamada(id, x) { const L = llG(); L[id] = { ...x, t: Date.now(), ice: [] }; llS(L); }
 export async function cambiarLlamada(id, x) { const L = llG(); if (!L[id]) return; for (const [k, v] of Object.entries(x)) L[id][k] = v === true && (k === 'inicio' || k === 'fin') ? Date.now() : v; llS(L); }
-export function watchLlamada(id, cb) { return llW(() => { const d = llG()[id]; if (!d) return null; const { ice, ...r } = d; return { id, ...r }; }, cb); }
+export function watchLlamada(id, cb) { return llW(() => { const d = llG()[id]; if (!d) return null; const { ice, pares, icg, ...r } = d; return { id, ...r }; }, cb); }
 export async function ponerIce(id, c) { const L = llG(); if (!L[id]) return; L[id].ice.push({ id: 'i' + uid(), de: ME.uid, c }); llS(L); }
 export function watchIce(id, cb) { return llW(() => (llG()[id] || {}).ice || [], cb); }
-export function watchEntrantes(cb) { return llW(() => ME ? Object.entries(llG()).filter(([, d]) => (d.sonando || []).includes(ME.uid)).map(([id, d]) => { const { ice, ...r } = d; return { id, ...r }; }) : [], cb); }
+export function watchEntrantes(cb) { return llW(() => ME ? Object.entries(llG()).filter(([, d]) => (d.sonando || []).includes(ME.uid)).map(([id, d]) => { const { ice, pares, icg, ...r } = d; return { id, ...r }; }) : [], cb); }
 export function avisarLlamada() {}
+export async function unirmeLlamada(id) { const L = llG(); const x = L[id]; if (!x) return; x.en = [...new Set([...(x.en || []), ME.uid])]; x.sonando = (x.sonando || []).filter(u => u !== ME.uid); llS(L); }
+export async function salirLlamada(id, ultimo) { const L = llG(); const x = L[id]; if (!x) return; x.en = (x.en || []).filter(u => u !== ME.uid); x.sonando = (x.sonando || []).filter(u => u !== ME.uid); if (ultimo) { x.estado = 'terminada'; x.sonando = []; } llS(L); }
+export async function leerLlamada(id) { const x = llG()[id]; if (!x) return null; const { ice, ...r } = x; return { id, ...r }; }
+export async function ponerPar(id, para, x) { const L = llG(); if (!L[id]) return; L[id].pares = L[id].pares || {}; L[id].pares[ME.uid + '_' + para] = { de: ME.uid, para, ...x }; llS(L); }
+export async function responderPar(id, de, answer) { const L = llG(); const p = L[id] && L[id].pares && L[id].pares[de + '_' + ME.uid]; if (!p) return; p.answer = answer; llS(L); }
+export function watchPares(id, cb) { return llW(() => Object.entries((llG()[id] || {}).pares || {}).filter(([, p]) => p.para === ME.uid || p.de === ME.uid).map(([k, p]) => ({ k, ...p })), cb); }
+export async function ponerIceG(id, para, c) { const L = llG(); if (!L[id]) return; (L[id].icg = L[id].icg || []).push({ id: 'g' + uid(), de: ME.uid, para, c }); llS(L); }
+export function watchIceG(id, cb) { return llW(() => ((llG()[id] || {}).icg || []).filter(x => x.para === ME.uid), cb); }
 export function finLlamadaAviso() {}
 export async function activarNativo() { return null; }
 export function quitarAvisosNativos() {}

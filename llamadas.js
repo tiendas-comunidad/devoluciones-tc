@@ -14,6 +14,7 @@ export function crearLlamadas(cx) {
     cam: '<rect x="3" y="6" width="13" height="12" rx="2.5"/><path d="m16 10.5 5-3v9l-5-3z"/>',
     camx: '<rect x="3" y="6" width="13" height="12" rx="2.5"/><path d="m16 10.5 5-3v9l-5-3zM3 3l18 18"/>',
     gira: '<path d="M4 8.5A8 8 0 0 1 18.5 6L20 7.5M20 3.5v4h-4M20 15.5A8 8 0 0 1 5.5 18L4 16.5M4 20.5v-4h4"/>',
+    pant: '<rect x="3" y="4" width="18" height="12.5" rx="2"/><path d="M8.5 20.5h7M12 16.5v4M9 10.5l3-3 3 3M12 7.5v6"/>',
     bocina: '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4.5 4.5 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/>',
   };
   cx.ICLL = { tel: svg(IC.tel, 22), video: svg(IC.cam, 22) };
@@ -57,6 +58,7 @@ export function crearLlamadas(cx) {
     const bar = document.getElementById('llbar');
     if (A.estado === 'entrante') bar.innerHTML = `<div class="llent">${boton('no', IC.colgar, 'Rechazar', 'rojo')}${boton('si', A.tipo === 'video' ? IC.cam : IC.tel, 'Contestar', 'verde')}</div>`;
     else bar.innerHTML = `<div class="llctl">${boton('mic', A.mudo ? IC.micx : IC.mic, A.mudo ? 'Activar micrófono' : 'Silenciar', '', A.mudo)}
+      ${puedePantalla() ? boton('pant', IC.pant, A.pant ? 'Dejar de compartir' : 'Compartir pantalla', '', !!A.pant) : ''}
       ${A.tipo === 'video' ? boton('cam', A.sinCam ? IC.camx : IC.cam, A.sinCam ? 'Prender cámara' : 'Apagar cámara', '', A.sinCam) + boton('gira', IC.gira, 'Voltear cámara') : boton('vid', IC.cam, 'Pasar a video')}
       ${boton('fin', IC.colgar, 'Colgar', 'rojo')}</div>`;
     bar.onclick = e => { const b = e.target.closest('[data-k]'); if (b) accion(b.dataset.k); };
@@ -106,7 +108,7 @@ export function crearLlamadas(cx) {
 
   // ---- llamar ----
   async function llamar(cid, otroUid, tipo = 'voz') {
-    if (A) { toast('Ya estás en una llamada.'); return; }
+    if (A || (cx.ocupadoG && cx.ocupadoG())) { toast('Ya estás en una llamada.'); return; }
     if (!window.RTCPeerConnection || !navigator.mediaDevices) { toast('Este celular no permite llamadas desde la app.'); return; }
     if (navigator.onLine === false) { toast('Sin señal: no se puede llamar ahorita.'); return; }
     const me = cx.yo();
@@ -154,10 +156,11 @@ export function crearLlamadas(cx) {
   // ---- recibir ----
   function entrantes(L) {
     for (const d of L) {
+      if (d.grupo) { if (cx.grupal) cx.grupal(d); continue; }
       if (A && A.id === d.id) continue;
       const edad = Date.now() - (d.t || 0);
       if (d.estado !== 'llamando' || edad > SONAR_MS + 10000) { api.cambiarLlamada(d.id, { sonando: [], ...(d.estado === 'llamando' ? { estado: 'perdida' } : {}) }).catch(() => {}); continue; }
-      if (A) { api.cambiarLlamada(d.id, { estado: 'ocupado', sonando: [] }).catch(() => {}); continue; }
+      if (A || (cx.ocupadoG && cx.ocupadoG())) { api.cambiarLlamada(d.id, { estado: 'ocupado', sonando: [] }).catch(() => {}); continue; }
       if (api.quitarAvisosNativos) api.quitarAvisosNativos();   // ya se ve la pantalla de llamada: quita el timbre del aviso
       A = { id: d.id, listo: true, cid: d.cid, tipo: d.tipo, yoLlamo: false, otro: cx.persona(d.de), estado: 'entrante', oferta: d.offer };
       api.cambiarLlamada(d.id, { recibida: true }).catch(() => {});
@@ -193,6 +196,31 @@ export function crearLlamadas(cx) {
         document.getElementById('lllv').classList.toggle('trasera', A.cara === 'environment'); } catch (e) { toast('No se pudo voltear la cámara.'); }
     }
     if (k === 'vid') cambiarAVideo();
+    if (k === 'pant') A.pant ? dejarPantalla() : compartirPantalla();
+  }
+  // Compartir pantalla (en computadora; los celulares no lo permiten desde el navegador)
+  const puedePantalla = () => !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia) && !/Android|iPhone|iPad/i.test(navigator.userAgent) && A && A.estado === 'activa';
+  async function renegociar() {
+    A.miReN = (A.miReN || 0) + 1; const of = await A.pc.createOffer(); await A.pc.setLocalDescription(of);
+    api.cambiarLlamada(A.id, { tipo: 'video', reoferta: { de: cx.yo().uid, n: A.miReN, sdp: { type: of.type, sdp: of.sdp } } }).catch(() => {});
+  }
+  async function compartirPantalla() {
+    if (!A || !A.pc) return; let s;
+    try { s = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: false }); } catch (e) { return; }
+    if (!A) { s.getTracks().forEach(t => t.stop()); return; }
+    const t = s.getVideoTracks()[0]; A.pant = t; t.contentHint = 'detail';
+    const snd = A.pc.getSenders().find(x => x.track && x.track.kind === 'video');
+    if (snd) { A.camAntes = snd.track; await snd.replaceTrack(t); }
+    else { A.local.addTrack(t); A.pc.addTrack(t, A.local); A.tipo = 'video'; A.pantNueva = true; await renegociar(); }
+    const lv = document.getElementById('lllv'); if (lv) { lv.srcObject = new MediaStream([t]); lv.play().catch(() => {}); lv.parentNode.classList.add('conlocal'); }
+    t.onended = dejarPantalla; pintar(); toast('Estás compartiendo tu pantalla.');
+  }
+  async function dejarPantalla() {
+    if (!A || !A.pant) return; const t = A.pant; A.pant = null; try { t.stop(); } catch (e) {}
+    const snd = A.pc.getSenders().find(x => x.track === t);
+    if (snd) await snd.replaceTrack(A.pantNueva ? null : (A.camAntes || null)).catch(() => {});
+    A.pantNueva = false; if (A.local && A.local.getVideoTracks().includes(t)) A.local.removeTrack(t);
+    ponLocal(); pintar();
   }
   // pasar de voz a video a media llamada
   async function cambiarAVideo() {
@@ -200,8 +228,7 @@ export function crearLlamadas(cx) {
     try {
       const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 1280 } } }), t = s.getVideoTracks()[0];
       A.local.addTrack(t); A.pc.addTrack(t, A.local); A.tipo = 'video'; pintar(); ponLocal();
-      A.miReN = (A.miReN || 0) + 1; const of = await A.pc.createOffer(); await A.pc.setLocalDescription(of);
-      api.cambiarLlamada(A.id, { tipo: 'video', reoferta: { de: cx.yo().uid, n: A.miReN, sdp: { type: of.type, sdp: of.sdp } } }).catch(() => {});
+      await renegociar();
     } catch (e) { toast('No se pudo prender la cámara.'); }
   }
   function colgar(motivo = 'terminada') {
@@ -213,12 +240,13 @@ export function crearLlamadas(cx) {
   }
   function terminar(est) {
     if (!A) return; const a = A; A = null;
-    pararTono(); clearTimeout(a.reloj0); clearInterval(a.reloj);
+    pararTono(); clearTimeout(a.reloj0); clearInterval(a.reloj); try { a.pant && a.pant.stop(); } catch (e) {}
     if (a.paraDoc) a.paraDoc(); if (a.paraIce) a.paraIce();
     try { a.pc && a.pc.close(); } catch (e) {}
     a.local && a.local.getTracks().forEach(t => t.stop());
     try { a.wake && a.wake.release(); } catch (e) {}
     const dur = a.t0 ? Math.round((Date.now() - a.t0) / 1000) : 0;
+    if (cx.registrar) cx.registrar({ cid: a.cid, uid: a.otro.uid, tipo: a.tipo, dir: a.yoLlamo ? 'sal' : 'ent', estado: dur ? 'ok' : a.yoLlamo ? 'sin' : 'perdida', dur, t: Date.now() });
     // quien llamó deja el registro en el chat (como WhatsApp): "Llamada de voz · 2:31" o "Llamada perdida"
     if (a.yoLlamo && !dur && api.finLlamadaAviso) api.finLlamadaAviso(a.cid, a.id);   // deja de sonar en el otro celular
     if (a.yoLlamo && api.borrarLlamada) setTimeout(() => api.borrarLlamada(a.id), 15000);   // da tiempo a que el otro vea que se colgó
@@ -231,5 +259,5 @@ export function crearLlamadas(cx) {
   // se escucha mientras la app está abierta
   function escuchar() { return api.watchEntrantes(entrantes); }
   addEventListener('beforeunload', () => { if (A) colgar(); });
-  return { llamar, escuchar, activa: () => !!A };
+  return { llamar, escuchar, activa: () => !!A, sonar: on => on ? tono('timbre') : pararTono() };
 }

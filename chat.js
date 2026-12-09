@@ -1,12 +1,18 @@
 // Chat del equipo: conversaciones 1 a 1 (cualquiera con cualquiera), grupos (los crea el encargado), fotos en calidad
 // original, compartir listas y avisos. Rutas: #chat (conversaciones) y #chat=<id> (una conversación).
 import { crearLlamadas } from './llamadas.js';
+import { crearGrupal } from './grupal.js';
 export function crearChat(cx) {
   const { api, $, esc, avatar, toast, ms } = cx;
   let CH = null, DIR = null, MSG = null, cidAbierto = '', paraMsgs = null, vistoHasta = 0;
   const yo = () => cx.ME();
-  const LLX = { api, esc, avatar, toast, yo: () => yo(), persona: u => persona(u) }, LL = crearLlamadas(LLX);
-  const llamar = (cid, tipo) => { const c = chatDe(cid); if (c && c.tipo !== 'grupo') LL.llamar(cid, otroDe(c).uid, tipo); };
+  const LLX = { api, esc, avatar, toast, yo: () => yo(), persona: u => persona(u), registrar: x => registrarLlamada(x), grupal: d => LG.entrante(d), ocupadoG: () => LG.activa() }, LL = crearLlamadas(LLX);
+  const LG = crearGrupal({ ...LLX, tono: on => LL.sonar(on), ocupado: () => LL.activa() });
+  // Registro de llamadas (en este celular): las que hiciste, las que contestaste y las perdidas
+  const regLl = () => { try { return JSON.parse(localStorage.getItem('tc:chat:llamadas') || '[]'); } catch (e) { return []; } };
+  function registrarLlamada(x) { try { const L = regLl().filter(y => !(y.cid === x.cid && Math.abs(y.t - x.t) < 60000 && y.dir === x.dir)); L.unshift(x); localStorage.setItem('tc:chat:llamadas', JSON.stringify(L.slice(0, 150))); } catch (e) {} if (VCH === 'llam') try { dChats(); } catch (e) {} }
+  let VCH = 'chats';
+  const llamar = (cid, tipo) => { const c = chatDe(cid); if (!c) return; if (c.tipo === 'grupo') { if ((c.miembros || []).length > 8) { toast('Las llamadas grupales son de hasta 8 personas.'); return; } LG.llamar(c, tipo); } else LL.llamar(cid, otroDe(c).uid, tipo); };
   const persona = uid => (DIR || []).find(p => p.uid === uid) || { uid, nombre: '—' };
   const mio = (c, campo) => (c && c[campo] ? c[campo][yo().uid] : undefined);
   const noLeido = c => !!((c.ult && c.ult.de && c.ult.de !== yo().uid && ms(c.ult.t) > ms((c.leido || {})[yo().uid])) || mio(c, 'nl'));
@@ -53,6 +59,7 @@ export function crearChat(cx) {
     doc: '<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>',
     nuevo: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>',
   };
+  const hace = t => { const s = Math.max(0, (Date.now() - t) / 1000); return s < 60 ? 'ahora' : s < 3600 ? Math.floor(s / 60) + ' min' : s < 86400 ? Math.floor(s / 3600) + ' h' : s < 604800 ? Math.floor(s / 86400) + ' d' : Math.floor(s / 604800) + ' sem'; };
   const horaCorta = t => { const d = new Date(t), h = new Date(); if (d.toDateString() === h.toDateString()) return d.toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' });
     const ay = new Date(h); ay.setDate(h.getDate() - 1); if (d.toDateString() === ay.toDateString()) return 'Ayer'; return d.toLocaleDateString('es-MX', { day: '2-digit', month: '2-digit' }); };
   const diaLargo = t => { const d = new Date(t), h = new Date(); if (d.toDateString() === h.toDateString()) return 'Hoy'; const ay = new Date(h); ay.setDate(h.getDate() - 1);
@@ -82,6 +89,8 @@ export function crearChat(cx) {
       if (v) {
         for (const c of v) {
           const t = ms(c.ult && c.ult.t), antes = ultT.get(c.id) || 0; ultT.set(c.id, t);
+          if (c.ult && c.ult.de !== yo().uid && /^📞|^📹/.test(c.ult.texto || '') && /perdida/.test(c.ult.texto) && t && t > antes && !regLl().some(y => y.cid === c.id && Math.abs(y.t - t) < 90000))
+            registrarLlamada({ cid: c.id, uid: c.ult.de, tipo: /📹/.test(c.ult.texto) ? 'video' : 'voz', dir: 'ent', estado: 'perdida', dur: 0, t });
           if (primera || !t || t <= antes || !c.ult || c.ult.de === yo().uid || silenciado(c)) continue;
           if (cidAbierto === c.id && !document.hidden) { if (pref('sonidoabierto', '1') === '1') tono('pop'); continue; }
           tono(sonidoDe(c.id));
@@ -92,7 +101,13 @@ export function crearChat(cx) {
       pintar();
     }));
     stop.push(api.watchDirectorio((v, e) => { if (v) DIR = v; sincronizar(); pintar(); }));
+    if (api.watchProgramados) {
+      stop.push(api.watchProgramados(L => { PROG = L || []; api.mandarProgramados(PROG); if (cidAbierto) { const b = $('cmsgs'); if (b) b.dataset.h = ''; dConv(cidAbierto); } }));
+      const ip = setInterval(() => { if (PROG.length) api.mandarProgramados(PROG); }, 20000); stop.push(() => clearInterval(ip));
+    }
+    const iev = setInterval(revisarEventos, 30000); stop.push(() => clearInterval(iev)); setTimeout(revisarEventos, 4000);
   }
+  let PROG = [];
   // el encargado mantiene el directorio (nombres, puestos y fotos) para que todos sepan con quién chatear
   let ultSync = '';
   function sincronizar() {
@@ -106,6 +121,11 @@ export function crearChat(cx) {
   // ---- lista de conversaciones (como WhatsApp) ----
   let verArch = false, FIL = 'todos';
   const cuantos = c => { if (!noLeido(c)) return 0; const k = (c.n || 0) - ms((c.ln || {})[yo().uid]); return k > 0 ? k : -1; };   // -1 = sin número
+  const IC2 = {
+    gal: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><circle cx="9" cy="9.5" r="1.7"/><path d="m4 17 5-4.5 4 3.5 2.5-2 4.5 3.5"/></svg>',
+    stk: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 12.5V7A3.5 3.5 0 0 0 17 3.5H7A3.5 3.5 0 0 0 3.5 7v10A3.5 3.5 0 0 0 7 20.5h5.5z"/><path d="M12.5 20.5a8 8 0 0 0 8-8h-4.5a3.5 3.5 0 0 0-3.5 3.5zM9 10h.01M15 10h.01"/></svg>',
+    mas: '<svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>',
+  };
   const ICL = {
     arch: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4" width="17" height="4.5" rx="1.2"/><path d="M5 8.5V19a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19V8.5M12 11.5v5M9.5 14l2.5 2.5 2.5-2.5"/></svg>',
     pin: '<svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8.5 3h7l-1.2 6.5 3.7 3.7H6l3.7-3.7z"/><path d="M11.2 13.2h1.6V21l-.8 1.2-.8-1.2z"/></svg>',
@@ -115,6 +135,7 @@ export function crearChat(cx) {
   };
   function vChats() {
     cx.main.innerHTML = `<section class="wrap narrow chats2"><div class="chtop"><h1 id="chtit">Chat</h1><button class="lk mo" type="button" id="chmn" aria-label="Más opciones">${ICO.mas}</button></div>
+      <div class="vch" role="tablist" aria-label="Chats o llamadas"><button type="button" role="tab" data-v="chats" aria-selected="${VCH === 'chats'}">Chats</button><button type="button" role="tab" data-v="llam" aria-selected="${VCH === 'llam'}">Llamadas</button><i class="vchi" aria-hidden="true"></i></div>
       <label class="chsr">${ICL.lupa}<input id="chq" type="search" placeholder="Buscar" aria-label="Buscar chat" autocomplete="off"></label>
       <div class="chips scr chf" id="chf" role="radiogroup" aria-label="Filtrar chats"></div>
       <div id="chl" class="chl2"></div>
@@ -127,6 +148,7 @@ export function crearChat(cx) {
       { i: 'ajustes', t: 'Ajustes de chat', f: () => { location.hash = 'perfil=chats'; } },
     ].filter(Boolean));
     $('chq').oninput = dChats;
+    document.querySelector('.vch').onclick = e => { const b = e.target.closest('[data-v]'); if (!b || b.dataset.v === VCH) return; VCH = b.dataset.v; document.querySelectorAll('.vch [data-v]').forEach(x => x.setAttribute('aria-selected', String(x.dataset.v === VCH))); $('chl').dataset.h = ''; $('chl').classList.add('mv-tab'); setTimeout(() => $('chl') && $('chl').classList.remove('mv-tab'), 300); dChats(); };
     $('chf').onclick = e => { const b = e.target.closest('[data-f]'); if (b) { FIL = b.dataset.f; dChats(); } };
     const box = $('chl');
     box.onclick = e => {
@@ -155,12 +177,15 @@ export function crearChat(cx) {
     const p = grupo ? null : otroDe(c);
     return `<div class="chi2${n ? ' nl' : ''}" data-ir="${esc(c.id)}" role="link" tabindex="0">
       <button type="button" class="cav" data-av="${esc(c.id)}" aria-label="Ver foto de ${esc(nombreChat(c))}">${avChat(c, 54)}${p && enLinea(p) === 'en línea' ? '<i class="onl" aria-label="En línea"></i>' : ''}</button>
-      <div class="chm"><div class="chr"><b>${esc(nombreChat(c))}</b><span class="cht">${u.t && !vacio ? horaCorta(ms(u.t)) : ''}</span></div>
-      <div class="chr"><small>${tk}${esc(quien + prev)}</small><span class="chic">${silenciado(c) ? `<i class="ici" title="Silenciado">${ICL.mute}</i>` : ''}${mio(c, 'fijo') ? `<i class="ici" title="Anclado">${ICL.pin}</i>` : ''}${n ? `<i class="cnb${n < 0 ? ' dot' : ''}" aria-label="Sin leer">${n > 0 ? (n > 99 ? '99+' : n) : ''}</i>` : ''}</span></div></div>
+      <div class="chm"><div class="chr"><b>${esc(nombreChat(c))}</b></div>
+      <div class="chr"><small>${tk}${n > 1 ? `<span class="chnv">${n > 9 ? '9+' : n} mensajes nuevos</span>` : esc(quien + prev)}${u.t && !vacio ? `<span class="cht"> · ${hace(ms(u.t))}</span>` : ''}</small></div></div>
+      <span class="chic">${silenciado(c) ? `<i class="ici" title="Silenciado">${ICL.mute}</i>` : ''}${mio(c, 'fijo') ? `<i class="ici" title="Anclado">${ICL.pin}</i>` : ''}${n ? `<i class="cnb dot" aria-label="${n > 0 ? n + ' sin leer' : 'Sin leer'}"></i>` : ''}</span>
       <button type="button" class="chx" data-cm="${esc(c.id)}" aria-label="Opciones de ${esc(nombreChat(c))}">⋯</button></div>`;
   }
   function dChats() {
     const box = $('chl'); if (!box) return;
+    const sec = box.closest('.chats2'); if (sec) sec.classList.toggle('enllam', VCH === 'llam');
+    if (VCH === 'llam') return dLlamadas(box);
     if (!CH || !DIR) { if (!box.querySelector('.esq')) box.innerHTML = '<div class="esq"><i class="ea"></i><span class="eb"><i></i><i></i></span></div>'.repeat(6); return; }
     const q = (($('chq') && $('chq').value) || '').trim().toLowerCase();
     const T = c => ms(c.ult && c.ult.t) || ms(c.creado);
@@ -179,6 +204,21 @@ export function crearChat(cx) {
     const L = orden(A.filter(F[FIL] ? F[FIL][1] : () => true)), nArch = R.filter(noLeido).length;
     ponLista(box, (R.length && FIL === 'todos' && !q ? `<button type="button" class="charc2" id="charc"><span class="iar">${ICL.arch}</span><b>Archivados</b><span class="cna">${nArch || R.length}</span></button>` : '')
       + (L.length ? L.map(filaChat).join('') : `<div class="vacio"><b>${q ? 'Ningún chat coincide.' : FIL !== 'todos' ? 'No hay chats en este filtro.' : 'Todavía no tienes conversaciones.'}</b>${q || FIL !== 'todos' ? '' : 'Toca el botón de abajo para escribirle a alguien del equipo.'}</div>`));
+  }
+  // Pestaña "Llamadas": registro con flechas (hecha, recibida, perdida) y botones para volver a llamar
+  function dLlamadas(box) {
+    if (!DIR) return; const me = yo();
+    const L = regLl().filter(x => (x.uid && x.uid !== me.uid) || x.grupo);
+    const fl = { sal: '<path d="M7 17 17 7M9 7h8v8"/>', ent: '<path d="M17 7 7 17M15 17H7V9"/>' };
+    const ic = (x) => `<svg class="llf ${x.estado === 'perdida' ? 'per' : x.dir}" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${fl[x.dir]}</svg>`;
+    const sub = x => (x.estado === 'perdida' ? 'Perdida' : x.estado === 'sin' ? 'Sin respuesta' : (x.dir === 'sal' ? 'Hecha' : 'Recibida') + ' · ' + durTxt(x.dur)) + ' · ' + horaCorta(x.t);
+    ponLista(box, `<button type="button" class="llnueva" id="lln"><span>${LLX.ICLL.tel}</span><b>Llamar a alguien</b></button>`
+      + (L.length ? L.map((x, i) => { const cg = x.grupo ? chatDe(x.cid) : null, p = cg ? { nombre: x.grupo } : persona(x.uid); return `<div class="chi2 llrow${x.estado === 'perdida' ? ' nl' : ''}" data-ir="${esc(x.cid)}" data-k="${i}" role="link" tabindex="0">
+        <span class="cav">${cg ? avChat(cg, 50) : avatar(p, 50)}</span><div class="chm"><div class="chr"><b>${esc(p.nombre)}</b></div><div class="chr"><small>${ic(x)} ${esc(sub(x))}</small></div></div>
+        <button type="button" class="lk mo llb2" data-ll="${esc(x.cid)}" data-tp="${x.tipo}" aria-label="${x.tipo === 'video' ? 'Videollamada' : 'Llamar'} a ${esc(p.nombre)}">${x.tipo === 'video' ? LLX.ICLL.video : LLX.ICLL.tel}</button></div>`; }).join('')
+      : '<div class="vacio"><b>Todavía no hay llamadas.</b>Aquí aparecen las que hagas y las que recibas en este celular.</div>'));
+    $('lln').onclick = () => elegirPersona(true);
+    box.querySelectorAll('[data-ll]').forEach(b => b.onclick = e => { e.stopPropagation(); llamar(b.dataset.ll, b.dataset.tp); });
   }
   // Pinta la lista de chats con movimiento: la primera vez entran escalonados; después, el chat que sube se desliza
   // a su nuevo lugar (y se ilumina un momento) y el número de no leídos brinca cuando cambia.
@@ -291,16 +331,18 @@ export function crearChat(cx) {
     d.showModal(); $('vx').onclick = () => d.close();
     $('vok').onclick = async () => { d.close(); try { await api.ajusteChat(cid, 'borrado', Date.now()); toast('Chat vaciado.'); } catch (e) { toast(e.message); } };
   }
-  function elegirPersona() {
+  function elegirPersona(paraLlamar) {
     const d = $('dlg'), me = yo();
     const P = (DIR || []).filter(p => p.uid !== me.uid && p.activo !== false).sort((a, b) => (b.jefe - a.jefe) || a.nombre.localeCompare(b.nombre));
-    d.innerHTML = `<div class="dh"><h2>Nuevo chat</h2><p class="sub">¿A quién le escribes?</p></div><div class="db">
+    d.innerHTML = `<div class="dh"><h2>${paraLlamar ? 'Llamar' : 'Nuevo chat'}</h2><p class="sub">${paraLlamar ? '¿A quién le llamas?' : '¿A quién le escribes?'}</p></div><div class="db">
       <div class="srch" style="margin:0 0 10px">${'<svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>'}<input id="pq" type="search" placeholder="Buscar" aria-label="Buscar persona" autocomplete="off"></div>
       <div class="pls" id="pls"></div><div class="sep"></div><button class="btn" type="button" id="pcer" style="width:100%">Cancelar</button></div>`;
     const pinta = () => { const q = $('pq').value.trim().toLowerCase();
-      $('pls').innerHTML = P.filter(p => !q || p.nombre.toLowerCase().includes(q)).map(p => `<button type="button" class="pli" data-u="${esc(p.uid)}">${avatar(p, 42)}<span><b>${esc(p.nombre)}</b><small>${esc(p.puesto || (p.jefe ? 'Encargado' : ''))}</small></span></button>`).join('') || '<p class="nota">Nadie coincide.</p>'; };
+      $('pls').innerHTML = P.filter(p => !q || p.nombre.toLowerCase().includes(q)).map(p => `<div class="pli${paraLlamar ? ' plll' : ''}" ${paraLlamar ? '' : `role="button" tabindex="0" data-u="${esc(p.uid)}"`}>${avatar(p, 42)}<span><b>${esc(p.nombre)}</b><small>${esc(p.puesto || (p.jefe ? 'Encargado' : ''))}</small></span>${paraLlamar ? `<button type="button" class="lk mo" data-lu="${esc(p.uid)}" data-tp="voz" aria-label="Llamar">${LLX.ICLL.tel}</button><button type="button" class="lk mo" data-lu="${esc(p.uid)}" data-tp="video" aria-label="Videollamada">${LLX.ICLL.video}</button>` : ''}</div>`).join('') || '<p class="nota">Nadie coincide.</p>'; };
     pinta(); d.showModal(); sinTeclado(); $('pq').oninput = pinta; $('pcer').onclick = () => d.close();
-    $('pls').onclick = async e => { const b = e.target.closest('[data-u]'); if (!b) return; d.close(); try { const cid = await api.abrirDM(b.dataset.u); location.hash = 'chat=' + cid; } catch (err) { toast(err.message); } };
+    $('pls').onkeydown = e => { const b = e.target.closest('[data-u]'); if (b && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); b.click(); } };
+    $('pls').onclick = async e => { const lu = e.target.closest('[data-lu]'); if (lu) { d.close(); try { const cid = await api.abrirDM(lu.dataset.lu); LL.llamar(cid, lu.dataset.lu, lu.dataset.tp); } catch (err) { toast(err.message); } return; }
+      const b = e.target.closest('[data-u]'); if (!b) return; d.close(); try { const cid = await api.abrirDM(b.dataset.u); location.hash = 'chat=' + cid; } catch (err) { toast(err.message); } };
   }
   function editorGrupo(c) {
     const d = $('dlg'), me = yo(), sel = new Set(c ? c.miembros.filter(u => u !== me.uid) : []);
@@ -400,8 +442,9 @@ export function crearChat(cx) {
       <div class="cemo" id="cemo" hidden></div>
       <div class="cgra" id="cgra" hidden><span class="crec"></span><b id="cgt">0:00</b><span class="cgs">Grabando nota de voz…</span><button type="button" class="btn sm" id="cgx">Cancelar</button><button type="button" class="btn pri sm" id="cgok">Enviar</button></div>
       <div class="cbloq" id="cbloq">Solo los administradores pueden enviar mensajes</div>
-      <form class="cin" id="cin"><div class="cpill"><button class="cic" type="button" id="cemb" aria-label="Emojis" aria-expanded="false">${ICO.emoji}</button><textarea id="ctx" rows="1" placeholder="Mensaje" aria-label="Mensaje"></textarea><button class="cic" type="button" id="cad" aria-label="Adjuntar" aria-haspopup="menu">${ICO.clip}</button><button class="cic cfoi" type="button" id="cfo" aria-label="Tomar foto">${ICO.foto}</button></div>
-        <button class="cbtn cmic" type="button" id="cmic" aria-label="Grabar nota de voz">${ICO.mic}</button><button class="cbtn cenv" id="cenv" aria-label="Enviar">${ICO.enviar}</button>
+      <form class="cin cin2" id="cin"><div class="cpill"><button class="ccam" type="button" id="cfo" aria-label="Tomar foto">${ICO.foto}</button><button class="cic cemj" type="button" id="cemb" aria-label="Emojis" aria-expanded="false">${ICO.emoji}</button><textarea id="ctx" rows="1" placeholder="Mensaje…" aria-label="Mensaje"></textarea>
+        <span class="cics"><button class="cic cmic" type="button" id="cmic" aria-label="Grabar nota de voz">${ICO.mic}</button><button class="cic" type="button" id="cgal" aria-label="Galería">${IC2.gal}</button><button class="cic" type="button" id="cstk" aria-label="Stickers">${IC2.stk}</button><button class="cic" type="button" id="cad" aria-label="Más: documento, ubicación, encuesta…" aria-haspopup="menu">${IC2.mas}</button></span>
+        <button class="cenv" id="cenv" aria-label="Enviar">${ICO.enviar}</button></div>
         <input type="file" id="cff" accept="image/*" capture="environment" hidden><input type="file" id="cfv" accept="video/*" capture="environment" hidden>
         <input type="file" id="cfg" accept="image/*,video/*" hidden><input type="file" id="cfa" hidden></form></section>`;
     ponFondo(); ajustaAlto();
@@ -409,6 +452,8 @@ export function crearChat(cx) {
     const micVis = () => { $('cin').classList.toggle('contxt', !!ta.value.trim()); };
     ta.oninput = () => { ta.style.height = 'auto'; ta.style.height = Math.min(140, ta.scrollHeight) + 'px'; micVis(); if (ta.value.trim() && api.escribiendo) api.escribiendo(cid); menciones(cid); };
     micVis();
+    // pegar una imagen o GIF (desde el teclado o el portapapeles) la manda como foto
+    ta.addEventListener('paste', e => { const f = [...((e.clipboardData && e.clipboardData.files) || [])].find(x => /^image\//.test(x.type)); if (f) { e.preventDefault(); previaArchivo(cid, f); } });
     $('cemb').onclick = () => { const p = $('cemo'); if (p.hidden) { p.innerHTML = EMOJIS.map(e => `<button type="button">${e}</button>`).join(''); } p.hidden = !p.hidden; $('cemb').setAttribute('aria-expanded', String(!p.hidden)); };
     $('cemo').onclick = e => { const b = e.target.closest('button'); if (!b) return; const a = ta.selectionStart ?? ta.value.length; ta.value = ta.value.slice(0, a) + b.textContent + ta.value.slice(ta.selectionEnd ?? a); ta.selectionStart = ta.selectionEnd = a + b.textContent.length; micVis(); };
     $('cmenl').onclick = e => { const b = e.target.closest('[data-mn]'); if (!b) return; const a = ta.selectionStart, ant = ta.value.slice(0, a).replace(/@[^\s@]*$/, '@' + b.dataset.mn + ' '); ta.value = ant + ta.value.slice(a); ta.selectionStart = ta.selectionEnd = ant.length; $('cmenl').hidden = true; ta.focus(); };
@@ -417,11 +462,18 @@ export function crearChat(cx) {
     ta.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && conEnter()) { e.preventDefault(); $('cin').requestSubmit(); } };
     $('cbq').oninput = () => { BUS = $('cbq').value.trim().toLowerCase(); $('cmsgs').dataset.h = ''; if (BUS && HAYMAS && NMSG < 2000) { NMSG = 2000; escuchar(cid); } dConv(cid); };
     $('cbx').onclick = () => { BUS = ''; $('cbq').value = ''; $('cbus').hidden = true; $('cmsgs').dataset.h = ''; dConv(cid); };
-    $('cfij').onclick = e => { if (e.target.closest('#cfx')) { api.fijarMsg(cid, null).catch(err => toast(err.message)); return; } const c = chatDe(cid); if (c && c.fijado) irA(c.fijado.id); };
+    // tocar la barra lleva al mensaje y pasa al siguiente fijado
+    $('cfij').onclick = e => { const c = chatDe(cid), FJ = fijadosDe(c), fj = FJ[FIJI]; if (!fj) return;
+      if (e.target.closest('#cfx')) { api.fijarMsgs(cid, FJ.filter(x => x.id !== fj.id)).then(() => toast('Mensaje desfijado.')).catch(err => toast(err.message)); return; }
+      irA(fj.id); if (FJ.length > 1) { FIJI = (FIJI + 1) % FJ.length; const t = $('cfij').querySelector('.cft'); if (t) t.classList.add('cambia'); setTimeout(() => dConv(cid), 160); } };
     // El teclado se queda abierto al mandar (como WhatsApp): tocar "Enviar" no le quita el foco al cuadro de texto.
     const quedaFoco = e => { if (document.activeElement === ta) e.preventDefault(); };
     $('cenv').addEventListener('pointerdown', quedaFoco); $('cenv').addEventListener('mousedown', quedaFoco); $('cenv').addEventListener('touchstart', quedaFoco, { passive: false });
-    $('cenv').addEventListener('touchend', e => { if (document.activeElement === ta) { e.preventDefault(); $('cin').requestSubmit(); } }, { passive: false });
+    // mantener presionado "Enviar" = programar el mensaje
+    let lpEnv = 0, lpEnvHecho = false;
+    $('cenv').addEventListener('touchstart', () => { lpEnvHecho = false; clearTimeout(lpEnv); lpEnv = setTimeout(() => { lpEnvHecho = true; try { navigator.vibrate && navigator.vibrate(25); } catch (z) {} menuPop($('cenv'), [{ i: 'reloj', t: 'Programar mensaje', f: () => programarDlg(cid) }]); }, 500); }, { passive: true });
+    $('cenv').addEventListener('contextmenu', e => { e.preventDefault(); if (!lpEnvHecho) menuPop($('cenv'), [{ i: 'reloj', t: 'Programar mensaje', f: () => programarDlg(cid) }]); });
+    $('cenv').addEventListener('touchend', e => { clearTimeout(lpEnv); if (lpEnvHecho) { e.preventDefault(); return; } if (document.activeElement === ta) { e.preventDefault(); $('cin').requestSubmit(); } }, { passive: false });
     $('cin').onsubmit = async e => {
       e.preventDefault(); const t = ta.value.trim(); if (!t) { ta.focus(); return; }
       const teniaFoco = document.activeElement === ta || document.activeElement === $('cenv');
@@ -433,6 +485,7 @@ export function crearChat(cx) {
     };
     ['cff', 'cfv', 'cfg', 'cfa'].forEach(k => { $(k).onchange = () => { const f = $(k).files[0]; $(k).value = ''; if (f) previaArchivo(cid, f); }; });
     $('cfo').onclick = () => $('cff').click();
+    $('cgal').onclick = () => $('cfg').click(); $('cstk').onclick = () => stickers(cid);
     $('cad').onclick = () => adjuntar(cid);
     $('chmenu').onclick = () => menuChat(cid);
     $('cll1').onclick = () => llamar(cid, 'voz'); $('cll2').onclick = () => llamar(cid, 'video');
@@ -452,6 +505,10 @@ export function crearChat(cx) {
       if (e.target.closest('[data-mas]')) { NMSG += 120; box.dataset.arriba = '1'; e.target.closest('[data-mas]').textContent = 'Cargando…'; escuchar(cid); return; }
       const bmS = e.target.closest('.bm'); if (SEL && bmS && bmS.dataset.mid) { e.preventDefault(); togSel(cid, bmS.dataset.mid); return; }
       const rx = e.target.closest('[data-rx]'); if (rx) { const bm2 = rx.closest('.bm'), m2 = (MSG || []).find(y => y.id === bm2.dataset.mid); if (m2) api.reaccionar(cid, m2.id, (m2.reac || {})[yo().uid] === rx.dataset.rx ? null : rx.dataset.rx).catch(err => toast(err.message)); return; }
+      const un = e.target.closest('[data-unir]'); if (un) { LG.unirme(un.dataset.unir, chatDe(cid)); return; }
+      const uv = e.target.closest('[data-uv]'); if (uv) { verUnaVez(cid, uv.dataset.uv); return; }
+      const pg = e.target.closest('[data-prog]'); if (pg) { menuProgramado(cid, pg.dataset.prog, pg.querySelector('.bb')); return; }
+      const ev = e.target.closest('[data-ev]'); if (ev) { const bm3 = ev.closest('.bm'), m3 = (MSG || []).find(y => y.id === bm3.dataset.mid); if (m3) { const v = ev.dataset.ev; api.asistir(cid, m3.id, (m3.asisten || {})[yo().uid] === v ? null : v).catch(err => toast(err.message)); try { navigator.vibrate && navigator.vibrate(12); } catch (z) {} } return; }
       const vo = e.target.closest('[data-vo]'); if (vo) { votarEn(cid, vo.closest('.bm').dataset.mid, +vo.dataset.vo); return; }
       const rl = e.target.closest('[data-rell]') || (e.target.closest('.cllm') && e.target.closest('.cllm').querySelector('[data-rell]')); if (rl) { llamar(cid, rl.dataset.rell); return; }
       const dm = e.target.closest('[data-dm]'); if (dm) { api.abrirDM(dm.dataset.dm).then(id => { location.hash = 'chat=' + id; }).catch(err => toast(err.message)); return; }
@@ -541,7 +598,12 @@ export function crearChat(cx) {
     }
     old.forEach(e => e.remove());
   }
-  const visibles = c => { const oc = new Set(mio(c, 'oc') || []), hasta = ms(mio(c, 'borrado')); return (MSG || []).filter(m => !oc.has(m.id) && !(hasta && ms(m.t) && ms(m.t) <= hasta)); };
+  const vencido = m => m.exp && (ms(m.exp) || +m.exp) < Date.now();
+  const visibles = c => { const oc = new Set(mio(c, 'oc') || []), hasta = ms(mio(c, 'borrado')); return (MSG || []).filter(m => !oc.has(m.id) && !(hasta && ms(m.t) && ms(m.t) <= hasta) && !vencido(m)); };
+  const fijadosDe = c => c ? (c.fijados && c.fijados.length ? c.fijados : c.fijado ? [c.fijado] : []) : [];
+  let FIJI = 0;
+  const TEMPS = [[0, 'Desactivados'], [86400, '24 horas'], [604800, '7 días'], [7776000, '90 días']];
+  const tempTxt = s => (TEMPS.find(x => x[0] === +s) || [0, s ? Math.round(s / 86400) + ' días' : 'Desactivados'])[1];
   const marca = (txt, q) => { const h = textoHTML(txt); if (!q) return h; const i = txt.toLowerCase().indexOf(q); if (i < 0) return h; return textoHTML(txt.slice(0, i)) + '<mark>' + esc(txt.slice(i, i + q.length)) + '</mark>' + textoHTML(txt.slice(i + q.length)); };
   function dConv(cid) {
     if (cid !== cidAbierto || !$('cmsgs')) return;
@@ -555,9 +617,10 @@ export function crearChat(cx) {
       const on = esc8.length || (c.tipo !== 'grupo' && enLinea(otroDe(c)) === 'en línea');
       const h = `${avChat(c, 38)}<div><b>${esc(nombreChat(c))}</b><small class="${on ? 'onl' : ''}">${esc(sub)}${esc8.length ? '<span class="tdots sm" aria-hidden="true"><i></i><i></i><i></i></span>' : ''}${silenciado(c) ? ' · 🔕' : ''}</small></div>`;
       if ($('chh').dataset.h !== h) { $('chh').innerHTML = h; $('chh').dataset.h = h; }
-      document.querySelectorAll('.cll').forEach(b => { b.hidden = c.tipo === 'grupo'; });
+      document.querySelectorAll('.cll').forEach(b => { b.hidden = c.tipo === 'grupo' && (c.miembros || []).length > 8; });
       const cv = document.querySelector('.conv'); if (cv) cv.classList.toggle('sololee', c.tipo === 'grupo' && !!c.soloAdmins && !esAdminG(c));
-      const fj = c.fijado, fh = fj ? `<span class="cfi">📌</span><div><b>${esc(fj.deNombre || 'Mensaje fijado')}</b><span>${esc(fj.texto || '')}</span></div><button type="button" class="lk mo" id="cfx" aria-label="Quitar mensaje fijado">✕</button>` : '';
+      const FJ = fijadosDe(c); if (FIJI >= FJ.length) FIJI = 0; const fj = FJ[FIJI];
+      const fh = fj ? `<span class="cfbar" aria-hidden="true">${FJ.map((_, i) => `<i class="${i === FIJI ? 'on' : ''}"></i>`).join('')}</span><span class="cfi">📌</span><div class="cft" data-fi="${FIJI}"><b>${FJ.length > 1 ? `Fijado ${FIJI + 1} de ${FJ.length}` : esc(fj.deNombre || 'Mensaje fijado')}</b><span>${esc(fj.texto || '')}</span></div><button type="button" class="lk mo" id="cfx" aria-label="Quitar este mensaje fijado">✕</button>` : '';
       const cf = $('cfij'); if (cf.dataset.h !== fh) { cf.innerHTML = fh; cf.dataset.h = fh; cf.hidden = !fj; }
     }
     if (INFO === cid) pintaInfo(cid);
@@ -573,7 +636,9 @@ export function crearChat(cx) {
     if (HAYMAS && !BUS) items.push(['mas', `<div class="cmas"><button type="button" class="btn sm" data-mas="1">Cargar mensajes anteriores</button></div>`]);
     for (let ix = 0; ix < L.length; ix++) {
       const m = L[ix], t = ms(m.t) || Date.now(), dd = diaLargo(t), sig = L[ix + 1];
-      if (dd !== dia) { dia = dd; ant = ''; items.push(['d:' + dd, `<div class="cdia"><span>${esc(dd)}</span></div>`]); }
+      const hm = new Date(t).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' }), prevM = L[ix - 1];
+      if (dd !== dia) { dia = dd; ant = ''; items.push(['d:' + dd, `<div class="cdia"><span>${esc(dd)} · ${esc(hm)}</span></div>`]); }
+      else if (prevM && t - (ms(prevM.t) || t) > 45 * 60000) { ant = ''; items.push(['h:' + m.id, `<div class="cdia chora"><span>${esc(hm)}</span></div>`]); }
       const propio = m.de === me.uid, grupo = c && c.tipo === 'grupo', nom = !propio && grupo && ant !== m.de;
       // mensajes seguidos de la misma persona van juntos; solo el último lleva "colita"
       const sigue = ant === m.de, ultimo = !sig || sig.de !== m.de || diaLargo(ms(sig.t) || Date.now()) !== dd;
@@ -583,28 +648,39 @@ export function crearChat(cx) {
       else {
         if (m.fwd) cuerpo += '<div class="cfwd">↪ Reenviado</div>';
         if (m.resp) cuerpo += `<div class="cq" data-ir=""${esc(m.resp.id)}"><b>${esc(m.resp.de === me.uid ? 'Tú' : m.resp.deNombre || persona(m.resp.de).nombre)}</b><span>${esc(m.resp.texto || '')}</span></div>`;
-        if (m.foto) cuerpo += `<button type="button" class="cfoto" data-foto="${esc(m.foto.id)}"><img src="${esc(api.urlFoto(m.foto.id))}" alt="Foto" loading="lazy"${m.foto.w ? ` width="${m.foto.w}" height="${m.foto.h}"` : ''}></button>`;
-        if (m.video) cuerpo += `<div class="cvid"><video src="${esc(api.urlFoto(m.video.id))}" controls playsinline preload="metadata"></video></div>`;
+        if (m.sticker) cuerpo += `<img class="cstk" src="${esc(m.sticker.src)}" alt="Sticker" draggable="false">`;
+        if (m.unaVez) { const visto = propio ? Object.keys(m.vistos || {}).some(u => u !== me.uid) : !!(m.vistos || {})[me.uid];
+          cuerpo += `<button type="button" class="c1v${visto ? ' visto' : ''}" ${!propio && !visto ? `data-uv="${esc(m.id)}"` : 'disabled'}><span class="c1i" aria-hidden="true">1</span><span><b>${m.video ? 'Video' : 'Foto'}</b><small>${visto ? 'Abierta' : propio ? 'Una sola vista' : 'Toca para ver una vez'}</small></span></button>`; }
+        else if (m.foto) cuerpo += `<button type="button" class="cfoto" data-foto="${esc(m.foto.id)}"><img src="${esc(api.urlFoto(m.foto.id))}" alt="Foto" loading="lazy"${m.foto.w ? ` width="${m.foto.w}" height="${m.foto.h}"` : ''}></button>`;
+        if (m.video && !m.unaVez) cuerpo += `<div class="cvid"><video src="${esc(api.urlFoto(m.video.id))}" controls playsinline preload="metadata"></video></div>`;
         if (m.archivo) cuerpo += `<a class="carch" href="${esc(api.urlFoto(m.archivo.id))}" target="_blank" rel="noopener" download="${esc(m.archivo.nombre)}">${ICO.doc}<span><b>${esc(m.archivo.nombre)}</b><small>${mb(m.archivo.bytes || 0)} · Abrir</small></span></a>`;
         if (m.audio) cuerpo += `<div class="caud"><audio src="${esc(api.urlFoto(m.audio.id))}" controls preload="none"></audio>${m.audio.dur ? `<small>${durTxt(m.audio.dur)}</small>` : ''}</div>`;
         if (m.ubic) cuerpo += `<a class="cubi" href="https://www.google.com/maps?q=${+m.ubic.lat},${+m.ubic.lng}" target="_blank" rel="noopener"><span class="cubm">📍</span><span><b>Ubicación</b><small>${(+m.ubic.lat).toFixed(5)}, ${(+m.ubic.lng).toFixed(5)}${m.ubic.acc ? ' · ±' + Math.round(m.ubic.acc) + ' m' : ''}</small><small class="cubl">Abrir en el mapa</small></span></a>`;
         if (m.contacto) { const pc = persona(m.contacto.uid); cuerpo += `<div class="ccon">${avatar(pc.nombre !== '—' ? pc : { nombre: m.contacto.nombre }, 44)}<span><b>${esc(m.contacto.nombre)}</b><small>${esc(m.contacto.puesto || '')}</small></span>${m.contacto.uid !== me.uid ? `<button type="button" class="btn sm" data-dm="${esc(m.contacto.uid)}">Mensaje</button>` : ''}</div>`; }
         if (m.encuesta) cuerpo += encuestaHTML(m, me);
-        if (m.llamada) { const ll = m.llamada, vid = ll.tipo === 'video', ok = ll.estado === 'ok';
-          const tit = ok ? (vid ? 'Videollamada' : 'Llamada de voz') : propio ? (ll.estado === 'rechazada' ? 'No contestó' : 'Sin respuesta') : (vid ? 'Videollamada perdida' : 'Llamada perdida');
-          cuerpo += `<div class="cllm"><span class="cllic${ok ? '' : propio ? ' sin' : ' per'}">${vid ? LLX.ICLL.video : LLX.ICLL.tel}</span><span class="cllt"><b>${tit}</b><small>${ok ? durTxt(ll.dur) : 'Toca para llamar'}</small></span><button type="button" class="lk mo" data-rell="${vid ? 'video' : 'voz'}" aria-label="Volver a llamar">${vid ? LLX.ICLL.video : LLX.ICLL.tel}</button></div>`; }
+        if (m.evento) cuerpo += eventoHTML(m, me);
+        if (m.llamada && m.llamada.estado === 'grupal') { const vid = m.llamada.tipo === 'video';
+          cuerpo += `<div class="cllm"><span class="cllic">${vid ? LLX.ICLL.video : LLX.ICLL.tel}</span><span class="cllt"><b>${vid ? 'Videollamada grupal' : 'Llamada grupal'}</b><small>${propio ? 'Empezaste una llamada' : 'Toca para unirte'}</small></span><button type="button" class="btn sm pri" data-unir="${esc(m.llamada.id)}">Unirme</button></div>`; }
+        else if (m.llamada) { const ll = m.llamada, vid = ll.tipo === 'video', ok = ll.estado === 'ok';
+          // registro de llamada: flecha hacia afuera (la hice) o hacia adentro (la recibí); toda la burbuja vuelve a llamar
+          const tit = vid ? 'Videollamada' : 'Llamada de voz', d = Math.round(ll.dur || 0);
+          const sub = ok ? (d < 60 ? d + ' s' : Math.round(d / 60) + ' min') : propio ? (ll.estado === 'rechazada' ? 'Rechazada' : 'Sin respuesta') : 'Perdida';
+          const fl = propio ? '<path d="M14.5 4.5h5v5M19.5 4.5 13.5 10.5"/>' : '<path d="M13.5 5.5v5h5M13.5 10.5l6-6"/>';
+          cuerpo += `<button type="button" class="cllm2${ok ? '' : propio ? ' sin' : ' per'}" data-rell="${vid ? 'video' : 'voz'}" aria-label="Volver a llamar"><span class="cllc"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${vid ? '<rect x="2.5" y="8" width="11" height="10" rx="2"/><path d="m13.5 11.5 4-2.5v8l-4-2.5"/>' : '<path d="M5 6.5h3l1.5 3.8-1.9 1.2a9 9 0 0 0 5 5l1.2-1.9 3.7 1.5v3a1.3 1.3 0 0 1-1.4 1.3A14 14 0 0 1 3.7 7.9 1.3 1.3 0 0 1 5 6.5z"/>'}${fl}</svg></span><span class="cllt"><b>${tit}</b><small>${sub}</small></span></button>`; }
         if (m.lista) cuerpo += `<a class="clist" href="${cx.linkLista(m.lista.id)}">${ICO.lista}<span><b>${esc(m.lista.titulo)}</b><small>Abrir lista</small></span></a>`;
         if (m.texto) cuerpo += `<div class="ctxt">${marca(m.texto, BUS)}<span class="bsp" style="width:@ESP@px"></span></div>`;
       }
-      const solo = !m.borrado && !m.texto && (m.foto || m.video);
+      const solo = !m.borrado && !m.texto && !m.unaVez && (m.foto || m.video), stk = !m.borrado && m.sticker;
       const R0 = Object.entries(m.reac || {}), RC = new Map(); R0.forEach(([u, e]) => RC.set(e, (RC.get(e) || 0) + 1));
       const reac = !m.borrado && R0.length ? `<div class="creac">${[...RC].map(([e, n]) => `<button type="button" class="${(m.reac || {})[me.uid] === e ? 'mia' : ''}" data-rx="${esc(e)}" aria-label="Reacción ${esc(e)}">${esc(e)}${n > 1 ? `<small>${n}</small>` : ''}</button>`).join('')}</div>` : '';
       const tick = propio && !m.borrado ? (m.pend || !m.t ? '<i class="tk" title="Enviando">🕓</i>' : ms(m.t) <= leidoTodos ? '<i class="tk lei" title="Leído">✓✓</i>' : '<i class="tk" title="Enviado">✓</i>') : '';
-      const meta = `${favs.has(m.id) ? '⭐ ' : ''}${m.editado && !m.borrado ? 'Editado · ' : ''}${new Date(t).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' })}${tick}`;
+      const meta = `${m.exp ? '<i class="ctemp" title="Mensaje temporal">⏱</i> ' : ''}${m.prog && !m.borrado ? '<i class="ctemp" title="Mensaje programado">🕓</i> ' : ''}${favs.has(m.id) ? '⭐ ' : ''}${m.editado && !m.borrado ? 'Editado · ' : ''}${new Date(t).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' })}${tick}`;
       const esp = Math.round(meta.replace(/<[^>]+>/g, '').length * 6.4 + (tick ? 16 : 0) + 14);
       cuerpo = cuerpo.replace('@ESP@', esp);
-      items.push(['m:' + m.id, `<div class="bm${propio ? ' yo' : ''}${sigue ? ' sigue' : ''}${ultimo ? ' cola' : ''}${SEL && SEL.has(m.id) ? ' sel' : ''}" data-mid="${esc(m.id)}">${nom ? `<button type="button" class="bn2" data-pu="${esc(m.de)}">${esc(m.deNombre || persona(m.de).nombre)}</button>` : ''}<div class="bb${solo ? ' med' : ''}">${cuerpo}<span class="bt2">${meta}</span></div>${reac}<i class="rsw" aria-hidden="true">↩</i></div>`]);
+      items.push(['m:' + m.id, `<div class="bm${propio ? ' yo' : ''}${sigue ? ' sigue' : ''}${ultimo ? ' cola' : ''}${SEL && SEL.has(m.id) ? ' sel' : ''}" data-mid="${esc(m.id)}">${nom ? `<button type="button" class="bn2" data-pu="${esc(m.de)}">${esc(m.deNombre || persona(m.de).nombre)}</button>` : ''}${!propio && ultimo ? `<span class="bav">${avatar(persona(m.de), 28)}</span>` : ''}<div class="bb${solo ? ' med' : ''}${stk ? ' stk' : ''}">${cuerpo}<span class="bt2">${meta}</span></div>${reac}<i class="rsw" aria-hidden="true">↩</i></div>`]);
     }
+    if (c && c.temp && !BUS) items.unshift(['temp:' + c.temp, `<div class="cdia ctmp"><span>⏱ Mensajes temporales: se borran después de ${esc(tempTxt(c.temp))}</span></div>`]);
+    PROG.filter(p => p.cid === cid).sort((a, b) => a.cuando - b.cuando).forEach(p => items.push(['prog:' + p.id + ':' + p.cuando, `<div class="bm yo cprog" data-prog="${esc(p.id)}"><div class="bb"><div class="ctxt">${textoHTML(p.texto)}</div><span class="bt2">🕓 ${esc(cuandoTxt(p.cuando))}</span></div></div>`]));
     if (escr.length && !BUS) items.push(['esc:' + escr.join(','), `<div class="bm tecl" aria-label="Escribiendo"><div class="bb"><span class="tdots"><i></i><i></i><i></i></span></div></div>`]);
     PEND.forEach(x => items.push(['p:' + x.k, `<div class="bm yo"><div class="bb pend"><div class="ctxt">⏳ ${esc(x.tipo === 'audio' ? 'Nota de voz' : x.tipo === 'foto' ? 'Foto' : x.tipo === 'video' ? 'Video' : x.nombre || 'Archivo')}${x.texto ? ': ' + esc(x.texto) : ''}</div><small class="cpend">Sin señal: se manda sola al volver la señal</small></div></div>`]));
     html = items.map(x => x[1]).join('');
@@ -625,22 +701,87 @@ export function crearChat(cx) {
   }
   function accionesMsg(cid, mid, a) {
     const m = (MSG || []).find(x => x.id === mid), c = chatDe(cid); if (!m || !c) return;
-    const propio = m.de === yo().uid, fav = (mio(c, 'fav') || []).includes(mid), fijo = c.fijado && c.fijado.id === mid;
+    const propio = m.de === yo().uid, fav = (mio(c, 'fav') || []).includes(mid), FJ = fijadosDe(c), fijo = FJ.some(x => x.id === mid);
     const edita = propio && m.texto && !m.borrado && Date.now() - ms(m.t) < 15 * 60000;
     const mia = (m.reac || {})[yo().uid];
     const L = m.borrado ? [] : [
       { i: 'resp', t: 'Responder', f: () => responder(m) },
-      { i: 'fwd', t: 'Reenviar', f: () => reenviar([m]) },
+      !m.unaVez && { i: 'fwd', t: 'Reenviar', f: () => reenviar([m]) },
       { i: 'leido', t: 'Seleccionar', f: () => { SEL = new Set(); togSel(cid, mid); } },
       propio && { i: 'info', t: 'Info del mensaje', f: () => infoMsg(cid, m) },
+      m.sticker && { i: 'star', t: 'Guardar sticker', f: () => { guardaStk(m.sticker.src); toast('Guardado en tus stickers.'); } },
       m.texto && { i: 'copiar', t: 'Copiar', f: async () => { try { await navigator.clipboard.writeText(m.texto); toast('Copiado.'); } catch (e) { toast('No se pudo copiar.'); } } },
       { i: 'star', t: fav ? 'Quitar de destacados' : 'Destacar', f: () => api.listaChat(cid, 'fav', mid, !fav).then(() => toast(fav ? 'Quitado de destacados.' : 'Mensaje destacado ⭐')) },
-      { i: 'pin', t: fijo ? 'Dejar de fijar' : 'Fijar en el chat', f: () => api.fijarMsg(cid, fijo ? null : { id: mid, texto: previa(m).slice(0, 120), deNombre: m.deNombre || persona(m.de).nombre }) },
+      { i: 'pin', t: fijo ? 'Dejar de fijar' : 'Fijar en el chat', f: () => {
+        if (fijo) return api.fijarMsgs(cid, FJ.filter(x => x.id !== mid)).then(() => toast('Mensaje desfijado.'));
+        const nv = [...FJ, { id: mid, texto: previa(m).slice(0, 120), deNombre: m.deNombre || persona(m.de).nombre }];
+        return api.fijarMsgs(cid, nv.slice(-3)).then(() => { FIJI = Math.min(nv.length, 3) - 1; toast(nv.length > 3 ? 'Fijado. Se quitó el fijado más viejo (máximo 3).' : 'Mensaje fijado.'); });
+      } },
       edita && { i: 'lapiz', t: 'Editar', f: () => editar(cid, m) },
     ];
     L.push({ i: 'borrar', t: 'Borrar para mí', dan: true, f: () => api.listaChat(cid, 'oc', mid, true).then(() => toast('Mensaje borrado para ti.')) });
     if (propio && !m.borrado) L.push({ i: 'borrar', t: 'Borrar para todos', dan: true, f: () => api.borrarParaTodos(cid, mid).then(() => toast('Mensaje borrado para todos.')) });
     menuPop(a, L.filter(Boolean), m.borrado ? null : { mia, f: e => api.reaccionar(cid, mid, mia === e ? null : e) });
+  }
+  // ---- Mensajes temporales ----
+  const puedeTemp = c => c && (c.tipo !== 'grupo' || esAdminG(c));
+  function elegirTemp(cid) {
+    const c = chatDe(cid), d = $('dlg'), act = +(c && c.temp || 0);
+    d.innerHTML = `<div class="dh"><h2>Mensajes temporales</h2><p class="sub">Los mensajes nuevos de este chat se borran solos para todos después del tiempo que elijas. Los que ya estaban no cambian.</p></div><div class="db">
+      <div class="sons">${TEMPS.map(([v, t]) => `<button type="button" class="son" data-v="${v}" aria-pressed="${act === v}">${t}</button>`).join('')}</div>
+      <div class="acc"><button class="btn" type="button" id="tpx">Cerrar</button></div></div>`;
+    d.showModal(); $('tpx').onclick = () => d.close();
+    d.querySelector('.sons').onclick = e => { const b = e.target.closest('[data-v]'); if (!b) return; const v = +b.dataset.v; d.close();
+      api.tempChat(cid, v).then(() => { api.enviarMsg(cid, { texto: v ? `⏱ Activé los mensajes temporales: se borran después de ${tempTxt(v)}.` : '⏱ Desactivé los mensajes temporales.' }).catch(() => {}); toast(v ? 'Mensajes temporales activados.' : 'Mensajes temporales desactivados.'); }).catch(err => toast(err.message)); };
+  }
+  // ---- Foto o video de una sola vista ----
+  function verUnaVez(cid, mid) {
+    const m = (MSG || []).find(x => x.id === mid); if (!m || !(m.foto || m.video)) return;
+    const v = document.createElement('div'); v.className = 'gal uv'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-label', 'Foto de una sola vista');
+    const src = api.urlFoto((m.foto || m.video).id);
+    v.innerHTML = `<header class="gtop"><button type="button" class="gbt" data-g="x" aria-label="Cerrar">${SVGX}</button><div class="gti"><b>${esc(m.deNombre || persona(m.de).nombre)}</b><small>Una sola vista · al cerrarla ya no se puede abrir</small></div><span class="c1i grande" aria-hidden="true">1</span></header>
+      <div class="gtr uvm">${m.foto ? `<img src="${esc(src)}" alt="" draggable="false">` : `<video src="${esc(src)}" autoplay playsinline controlslist="nodownload noplaybackrate" disablepictureinpicture></video>`}</div>`;
+    v.oncontextmenu = e => e.preventDefault();
+    document.body.appendChild(v); requestAnimationFrame(() => v.classList.add('on'));
+    const cierra = () => { v.classList.remove('on'); setTimeout(() => v.remove(), 170); api.marcarVisto(cid, mid); document.removeEventListener('keydown', tecla); };
+    const tecla = e => { if (e.key === 'Escape') cierra(); };
+    document.addEventListener('keydown', tecla);
+    v.querySelector('[data-g="x"]').onclick = cierra;
+  }
+  // ---- Mensajes programados ----
+  const cuandoTxt = t => { const d = new Date(t), hoy = new Date(), man = new Date(Date.now() + 864e5), h = d.toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' });
+    return d.toDateString() === hoy.toDateString() ? 'Hoy ' + h : d.toDateString() === man.toDateString() ? 'Mañana ' + h : d.toLocaleDateString('es-MX', { weekday: 'short', day: 'numeric', month: 'short' }) + ' ' + h; };
+  const aLocal = t => { const d = new Date(t - new Date(t).getTimezoneOffset() * 60000); return d.toISOString().slice(0, 16); };
+  function programarDlg(cid, p) {
+    const ta = $('ctx'), d = $('dlg'), texto0 = p ? p.texto : (ta && ta.value.trim()) || '';
+    const a9 = (dias, h = 9) => { const x = new Date(); x.setDate(x.getDate() + dias); x.setHours(h, 0, 0, 0); return +x; };
+    const lunes = () => { const x = new Date(); const k = (8 - x.getDay()) % 7 || 7; x.setDate(x.getDate() + k); x.setHours(9, 0, 0, 0); return +x; };
+    const rap = [['En 1 hora', Date.now() + 36e5], ['Hoy 6:00 p. m.', a9(0, 18)], ['Mañana 9:00', a9(1)], ['Lunes 9:00', lunes()]].filter(x => x[1] > Date.now() + 60000);
+    d.innerHTML = `<div class="dh"><h2>${p ? 'Cambiar mensaje programado' : 'Programar mensaje'}</h2><p class="sub">Se manda solo a la hora que elijas${api.demo ? '' : ', aunque tengas la app cerrada'}.</p></div><form class="db" id="pgf">
+      <textarea id="pgt" class="edt" rows="3" placeholder="Escribe el mensaje" required>${esc(texto0)}</textarea>
+      <div class="chips pgr">${rap.map(([t, v]) => `<button type="button" class="chip" data-t="${v}">${t}</button>`).join('')}</div>
+      <label class="pgl">Fecha y hora<input type="datetime-local" id="pgc" required value="${aLocal(p ? p.cuando : rap.length ? rap[0][1] : Date.now() + 36e5)}" min="${aLocal(Date.now())}"></label>
+      <p class="err" id="pge"></p>
+      <div class="acc"><button class="btn" type="button" id="pgx">Cancelar</button><button class="btn pri">${p ? 'Guardar' : 'Programar'}</button></div></form>`;
+    d.showModal(); $('pgx').onclick = () => d.close();
+    d.querySelector('.pgr').onclick = e => { const b = e.target.closest('[data-t]'); if (!b) return; $('pgc').value = aLocal(+b.dataset.t); d.querySelectorAll('.pgr .chip').forEach(x => x.setAttribute('aria-pressed', String(x === b))); };
+    $('pgf').onsubmit = async e => {
+      e.preventDefault(); const texto = $('pgt').value.trim(), cuando = +new Date($('pgc').value);
+      if (!texto) { $('pge').textContent = 'Escribe el mensaje.'; return; }
+      if (!cuando || cuando < Date.now() + 30000) { $('pge').textContent = 'Elige una hora que todavía no pase.'; return; }
+      try {
+        if (p) await api.cambiarProgramado(p.id, { texto, cuando }); else { await api.programar(cid, { texto, cuando, ...(RESP ? { resp: RESP } : {}) }); if (ta && ta.value.trim() === texto0) { ta.value = ''; ta.dispatchEvent(new Event('input')); } RESP = null; const cr = $('crep'); if (cr) cr.hidden = true; }
+        d.close(); toast((p ? 'Cambiado: ' : 'Programado: ') + cuandoTxt(cuando));
+      } catch (err) { $('pge').textContent = err.message; }
+    };
+  }
+  function menuProgramado(cid, id, a) {
+    const p = PROG.find(x => x.id === id); if (!p) return;
+    menuPop(a, [
+      { i: 'enviar', t: 'Mandar ahora', f: () => api.mandarProgramados([{ ...p, cuando: 0 }]) },
+      { i: 'lapiz', t: 'Cambiar texto u hora', f: () => programarDlg(cid, p) },
+      { i: 'borrar', t: 'Borrar', dan: true, f: () => api.borrarProgramado(id).then(() => toast('Mensaje programado borrado.')) },
+    ]);
   }
   function editar(cid, m) {
     const d = $('dlg');
@@ -677,6 +818,9 @@ export function crearChat(cx) {
     lupa: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
     media: '<rect x="3.5" y="3.5" width="17" height="17" rx="3"/><circle cx="9" cy="9" r="1.8"/><path d="m4 17 5-5 4 4 2.5-2.5L20 18"/>',
     info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
+    reloj: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4.2l2.6 1.6M9.5 2.5h5"/>',
+    temp: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/><path d="M12 3.5V2M20.5 12H22"/>',
+    enviar: '<path d="M4 12 20 4l-5 16-3.5-6.5z"/><path d="m11.5 13.5 4-4"/>',
     resp: '<path d="M9.5 6 4 11.5 9.5 17"/><path d="M4.5 11.5H14a6 6 0 0 1 6 6V19"/>',
     copiar: '<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
     lapiz: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
@@ -706,7 +850,7 @@ export function crearChat(cx) {
     if (!c) { cerrarInfo(); return; }
     const me = yo(), grupo = c.tipo === 'grupo', o = grupo ? null : otroDe(c);
     const L = visibles(c).filter(m => !m.borrado), med = L.filter(m => m.foto || m.video || m.archivo || m.lista || /https?:\/\//.test(m.texto || ''));
-    const fotos = L.filter(m => m.foto).slice(-8).reverse(), nfav = (mio(c, 'fav') || []).length, h = hastaSil(c);
+    const fotos = L.filter(m => m.foto && !m.unaVez).slice(-8).reverse(), nfav = (mio(c, 'fav') || []).length, h = hastaSil(c);
     const silTxt = !silenciado(c) ? 'Desactivado' : h ? 'Hasta ' + new Date(h).toLocaleString('es-MX', { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : 'Siempre';
     const sn = pref('sonido:' + cid), sonTxt = sn ? (SONIDOS.find(x => x[0] === sn) || [, 'Personalizado'])[1] : 'Igual que los demás';
     const fila = (id, ic, t, sub, der = '', cl = '') => `<button type="button" class="irow${cl}" id="${id}"><span class="iic">${iic(ic)}</span><span class="itx"><b>${t}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${der}</button>`;
@@ -729,6 +873,7 @@ export function crearChat(cx) {
         ${fila('i2', 'bell', 'Silenciar avisos', silTxt)}
         ${fila('i3', 'nota', 'Sonido de este chat', sonTxt)}
         ${fila('i4', 'fondo', 'Fondo del chat', 'Para todos tus chats en este celular')}
+        ${puedeTemp(c) || c.temp ? fila('i13', 'temp', 'Mensajes temporales', c.temp ? 'Se borran después de ' + tempTxt(c.temp) : 'Desactivados') : ''}
       </div>
       <div class="isec">
         ${fila('i5', 'pin', 'Anclar chat', 'Aparece hasta arriba de tus chats', sw(!!mio(c, 'fijo')))}
@@ -772,6 +917,7 @@ export function crearChat(cx) {
     $('i2').onclick = () => silenciado(c) ? api.silenciarChat(cid, false).then(() => toast('Avisos activados.')).catch(e => toast(e.message)) : elegirSilencio(cid);
     $('i3').onclick = () => sonidoChat(cid);
     $('i4').onclick = elegirFondo;
+    if ($('i13')) $('i13').onclick = () => puedeTemp(c) ? elegirTemp(cid) : toast('Solo los administradores del grupo lo cambian.');
     $('i5').onclick = () => api.ajusteChat(cid, 'fijo', mio(c, 'fijo') ? undefined : true).catch(e => toast(e.message));
     $('i6').onclick = () => api.ajusteChat(cid, 'archivado', mio(c, 'archivado') ? undefined : true).catch(e => toast(e.message));
     $('i9').onclick = () => api.ajusteChat(cid, 'favorito', mio(c, 'favorito') ? undefined : true).catch(e => toast(e.message));
@@ -794,9 +940,11 @@ export function crearChat(cx) {
       { i: 'media', t: 'Fotos, videos y archivos', f: () => multimedia(cid) },
       { i: 'star', t: 'Mensajes destacados', f: () => destacados(cid) },
       { i: 'bell', t: silenciado(c) ? 'Activar avisos' : 'Silenciar avisos', f: () => silenciado(c) ? api.silenciarChat(cid, false).then(() => toast('Avisos activados.')) : elegirSilencio(cid) },
+      { i: 'reloj', t: 'Programar mensaje', f: () => programarDlg(cid) },
+      puedeTemp(c) && { i: 'temp', t: 'Mensajes temporales', f: () => elegirTemp(cid) },
       { i: 'fondo', t: 'Fondo del chat', f: elegirFondo },
       { i: 'mas2', t: 'Más', sub: mas },
-    ]);
+    ].filter(Boolean));
   }
   const TC = () => window.tcNativa && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Tc;
   function sonidoChat(cid) {
@@ -822,7 +970,7 @@ export function crearChat(cx) {
   }
   function multimedia(cid) {
     const c = chatDe(cid), L = visibles(c).filter(m => !m.borrado), d = $('dlg');
-    const fotos = L.filter(m => m.foto || m.video), arch = L.filter(m => m.archivo || m.lista), links = L.filter(m => /https?:\/\//.test(m.texto || ''));
+    const fotos = L.filter(m => (m.foto || m.video) && !m.unaVez), arch = L.filter(m => m.archivo || m.lista), links = L.filter(m => /https?:\/\//.test(m.texto || ''));
     d.innerHTML = `<div class="dh"><h2>Fotos, videos y archivos</h2><p class="sub">De los últimos mensajes de este chat.</p></div><div class="db">
       ${fotos.length ? `<div class="q">Fotos y videos · ${fotos.length}</div><div class="mgr">${fotos.map(m => m.foto ? `<button type="button" data-foto="${esc(m.foto.id)}"><img src="${esc(api.urlFoto(m.foto.id))}" alt="" loading="lazy"></button>` : `<a href="${esc(api.urlFoto(m.video.id))}" target="_blank" rel="noopener" class="mvid">🎥</a>`).join('')}</div>` : ''}
       ${arch.length ? `<div class="q">Archivos y listas · ${arch.length}</div>${arch.map(m => m.archivo ? `<a class="carch" href="${esc(api.urlFoto(m.archivo.id))}" target="_blank" rel="noopener">${ICO.doc}<span><b>${esc(m.archivo.nombre)}</b><small>${mb(m.archivo.bytes || 0)}</small></span></a>` : `<a class="clist" href="${cx.linkLista(m.lista.id)}">${ICO.lista}<span><b>${esc(m.lista.titulo)}</b><small>Abrir lista</small></span></a>`).join('')}` : ''}
@@ -881,6 +1029,8 @@ export function crearChat(cx) {
     ['con', 'Contacto', '#1E7FD6', '<circle cx="12" cy="8.5" r="3.6"/><path d="M5 20c0-3.6 3.1-6.2 7-6.2s7 2.6 7 6.2"/>'],
     ['enc', 'Encuesta', '#C99300', '<path d="M5 20V10M12 20V4M19 20v-7"/>'],
     ['lis', 'Lista', '#011B51', '<rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="M8 8h8M8 12h8M8 16h5"/>'],
+    ['eve', 'Evento', '#0E8A8A', '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M8 14h3"/>'],
+    ['stk', 'Sticker', '#E0457B', '<path d="M20 12.5V6.5A2.5 2.5 0 0 0 17.5 4h-11A2.5 2.5 0 0 0 4 6.5v11A2.5 2.5 0 0 0 6.5 20h6z"/><path d="M12.5 20a7.5 7.5 0 0 0 7.5-7.5h-5a2.5 2.5 0 0 0-2.5 2.5zM9 10h.01M15 10h.01M9 14.5c1.5 1 3 1 4 .5"/>'],
   ];
   function cerrarAdj() { const s0 = document.querySelector('.ajsh'); if (!s0) return; s0.classList.remove('on'); setTimeout(() => s0.remove(), 160); const b0 = $('cad'); if (b0) b0.setAttribute('aria-expanded', 'false'); }
   function adjuntar(cid) {
@@ -899,7 +1049,7 @@ export function crearChat(cx) {
       const k = b.dataset.a, abre = { doc: 'cfa', cam: 'cff', gal: 'cfg', vid: 'cfv' }[k];
       if (abre) $(abre).click();   // tiene que ser en el mismo toque para que el celular abra la cámara o los archivos
       cerrarAdj();
-      if (k === 'ubi') mandarUbicacion(cid); else if (k === 'con') mandarContacto(cid); else if (k === 'enc') crearEncuesta(cid); else if (k === 'lis') compartirLista(cid);
+      if (k === 'ubi') mandarUbicacion(cid); else if (k === 'con') mandarContacto(cid); else if (k === 'enc') crearEncuesta(cid); else if (k === 'lis') compartirLista(cid); else if (k === 'eve') crearEvento(cid); else if (k === 'stk') stickers(cid);
     };
   }
   addEventListener('hashchange', cerrarAdj);
@@ -914,15 +1064,17 @@ export function crearChat(cx) {
       : `<div class="pfdoc">${ICO.doc}<b>${esc(file.name || 'archivo')}</b><small>${mb(file.size)}</small></div>`;
     v.innerHTML = `<header class="gtop"><button type="button" class="gbt" data-g="x" aria-label="Cancelar">${SVGX}</button><div class="gti"><b>${esc(chatDe(cid) ? nombreChat(chatDe(cid)) : '')}</b><small>${tipo === 'archivo' ? 'Archivo' : tipo === 'foto' ? 'Foto' : 'Video'} · ${mb(file.size)} · calidad original</small></div></header>
       <div class="pfm">${vista}</div>
-      <form class="pfbar" novalidate><input id="pfc" placeholder="Agrega un comentario…" autocomplete="off" aria-label="Comentario"><button class="gsend" aria-label="Enviar">${ICO.enviar}</button></form><p class="pferr" id="pfe" role="alert"></p>`;
+      <form class="pfbar" novalidate>${tipo !== 'archivo' ? '<button type="button" class="p1v" id="p1v" aria-pressed="false" aria-label="Una sola vista" title="Una sola vista">1</button>' : ''}<input id="pfc" placeholder="Agrega un comentario…" autocomplete="off" aria-label="Comentario"><button class="gsend" aria-label="Enviar">${ICO.enviar}</button></form><p class="pferr" id="pfe" role="alert"></p>`;
     document.body.appendChild(v); requestAnimationFrame(() => v.classList.add('on'));
     const cierra = () => { v.classList.remove('on'); setTimeout(() => v.remove(), 160); URL.revokeObjectURL(url); };
     v.querySelector('[data-g="x"]').onclick = cierra;
     v.onkeydown = e => { if (e.key === 'Escape') cierra(); };
+    let unaVez = false;
+    if ($('p1v')) $('p1v').onclick = () => { unaVez = !unaVez; $('p1v').setAttribute('aria-pressed', String(unaVez)); $('pfc').disabled = unaVez; $('pfc').placeholder = unaVez ? 'Una sola vista: sin comentario' : 'Agrega un comentario…'; toast(unaVez ? 'Se podrá ver una sola vez.' : 'Se verá normal.'); };
     v.querySelector('form').onsubmit = async e => {
       e.preventDefault(); const bt = v.querySelector('.gsend'); if (bt.disabled) return; bt.disabled = true; bt.classList.add('sub');
       try {
-        const x = { tipo, nombre: file.name || '', ct: file.type || '', texto: $('pfc').value.trim() }; if (RESP) { x.resp = RESP; RESP = null; $('crep').hidden = true; }
+        const x = { tipo, nombre: file.name || '', ct: file.type || '', texto: unaVez ? '' : $('pfc').value.trim(), ...(unaVez ? { unaVez: true } : {}) }; if (RESP) { x.resp = RESP; RESP = null; $('crep').hidden = true; }
         if (tipo === 'foto') { try { const b = await createImageBitmap(file); x.w = b.width; x.h = b.height; b.close && b.close(); } catch (z) {} }
         const r = await api.mandarArchivo(cid, file, x);
         cierra();
@@ -939,7 +1091,7 @@ export function crearChat(cx) {
     sig: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>',
   };
   const filtra = (c, L) => { const oc = new Set(mio(c, 'oc') || []), hasta = ms(mio(c, 'borrado')); return L.filter(m => !oc.has(m.id) && !(hasta && ms(m.t) && ms(m.t) <= hasta)); };
-  const aMedia = L => L.filter(m => !m.borrado && (m.foto || m.video)).map(m => ({ k: m.id, fid: (m.foto || m.video).id, src: api.urlFoto((m.foto || m.video).id), tipo: m.foto ? 'foto' : 'video', m }));
+  const aMedia = L => L.filter(m => !m.borrado && !m.unaVez && (m.foto || m.video)).map(m => ({ k: m.id, fid: (m.foto || m.video).id, src: api.urlFoto((m.foto || m.video).id), tipo: m.foto ? 'foto' : 'video', m }));
   function verFoto(id, mid) {
     const cid = cidAbierto, c = chatDe(cid);
     let L = c ? aMedia(visibles(c)) : [];
@@ -1130,7 +1282,7 @@ export function crearChat(cx) {
   }
   // reenviar uno o varios mensajes a otros chats o personas
   function reenviar(M) {
-    M = M.filter(m => !m.borrado); if (!M.length) return;
+    M = M.filter(m => !m.borrado && !m.unaVez); if (!M.length) { toast('Las fotos de una sola vista no se reenvían.'); return; }
     const d = $('dlg'), me = yo(), sel = new Set();
     const chats = [...(CH || [])].sort((a, b) => ms(b.ult && b.ult.t) - ms(a.ult && a.ult.t));
     const conDM = new Set(chats.filter(c => c.tipo !== 'grupo').map(c => (c.miembros || []).find(u => u !== me.uid)));
@@ -1227,6 +1379,87 @@ export function crearChat(cx) {
       if (o.length < 2) { $('ene').textContent = 'Pon al menos dos opciones.'; return; }
       d.close(); try { await api.enviarMsg(cid, { encuesta: { p, o, multi: $('enm').checked } }); } catch (err) { toast(err.message); }
     };
+  }
+  // ---- Eventos: tarjeta con fecha, "Voy / No voy" y recordatorio 15 minutos antes ----
+  function crearEvento(cid) {
+    const d = $('dlg'), m9 = new Date(); m9.setDate(m9.getDate() + 1); m9.setHours(9, 0, 0, 0);
+    d.innerHTML = `<div class="dh"><h2>Nuevo evento</h2><p class="sub">A todos les llega un recordatorio 15 minutos antes.</p></div><form class="db" id="evf" novalidate>
+      <label class="f">Qué<input id="evt" maxlength="80" autocomplete="off" placeholder="Inventario de temporada"></label>
+      <label class="pgl">Cuándo<input type="datetime-local" id="evc" value="${aLocal(+m9)}" min="${aLocal(Date.now())}"></label>
+      <label class="f">Dónde (opcional)<input id="evl" maxlength="80" autocomplete="off" placeholder="Bodega Veracruz"></label>
+      <label class="f">Nota (opcional)<input id="evn" maxlength="200" autocomplete="off"></label>
+      <p class="err" id="eve"></p><div class="acc"><button class="btn" type="button" id="evx">Cancelar</button><button class="btn pri">Mandar</button></div></form>`;
+    d.showModal(); $('evx').onclick = () => d.close();
+    $('evf').onsubmit = async e => {
+      e.preventDefault(); const titulo = $('evt').value.trim(), cuando = +new Date($('evc').value);
+      if (!titulo) { $('eve').textContent = 'Escribe de qué es el evento.'; return; }
+      if (!cuando || cuando < Date.now()) { $('eve').textContent = 'Elige una fecha que todavía no pase.'; return; }
+      d.close(); try { await api.enviarMsg(cid, { evento: { titulo, cuando, lugar: $('evl').value.trim(), nota: $('evn').value.trim() } }); } catch (err) { toast(err.message); }
+    };
+  }
+  function eventoHTML(m, me) {
+    const e = m.evento, A = m.asisten || {}, mio2 = A[me.uid], d = new Date(+e.cuando), paso = +e.cuando < Date.now();
+    const si = Object.keys(A).filter(u => A[u] === 'si'), no = Object.keys(A).filter(u => A[u] === 'no');
+    const nombres = L => L.map(u => esc(u === me.uid ? 'Tú' : persona(u).nombre.split(' ')[0])).join(', ');
+    return `<div class="cev${paso ? ' paso' : ''}"><div class="cevf"><small>${d.toLocaleDateString('es-MX', { month: 'short' }).replace('.', '')}</small><b>${d.getDate()}</b><small>${d.toLocaleDateString('es-MX', { weekday: 'short' }).replace('.', '')}</small></div>
+      <div class="cevt"><b>${esc(e.titulo)}</b><small>🕘 ${d.toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' })}${e.lugar ? ' · 📍 ' + esc(e.lugar) : ''}</small>${e.nota ? `<span>${esc(e.nota)}</span>` : ''}</div></div>
+      ${paso ? '<small class="cevn">Ya pasó</small>' : `<div class="cevb"><button type="button" class="${mio2 === 'si' ? 'on' : ''}" data-ev="si">✓ Voy</button><button type="button" class="${mio2 === 'no' ? 'on no' : ''}" data-ev="no">No voy</button></div>`}
+      ${si.length || no.length ? `<small class="cevn">${si.length ? `Van: ${nombres(si)}` : ''}${si.length && no.length ? ' · ' : ''}${no.length ? `No van: ${nombres(no)}` : ''}</small>` : ''}`;
+  }
+  // recordatorio con la app abierta (con la app cerrada lo manda el servicio)
+  function revisarEventos() {
+    if (!CH) return; const ahora = Date.now();
+    for (const c of CH) for (const e of c.eventos || []) {
+      if (e.cuando - ahora > 15 * 60000 || e.cuando < ahora - 60000) continue;
+      const k = 'ev:' + e.mid; if (pref(k)) continue; setPref(k, '1');
+      const txt = `${e.titulo} · ${new Date(e.cuando).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' })}`;
+      tono('pop'); toast('📅 Recordatorio: ' + txt); if (cx.notificar) cx.notificar('📅 ' + e.titulo, 'Empieza a las ' + new Date(e.cuando).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' }) + ' · ' + nombreChat(c), '#chat=' + encodeURIComponent(c.id), 'ev-' + e.mid);
+    }
+  }
+  // ---- Stickers propios: de una foto (recorte redondo con borde blanco) o de una frase (etiqueta de la marca) ----
+  const STK_K = 'stickers', FRASES = ['¡Listo!', 'Gracias', 'Voy', 'En camino', 'Ya llegó 📦', 'Buen día', 'Revisando…', '¡Excelente!', 'Un momento', 'Va 👍'];
+  const misStk = () => { try { return JSON.parse(pref(STK_K, '[]')); } catch (e) { return []; } };
+  const guardaStk = src => { const L = misStk().filter(x => x !== src); L.unshift(src); setPref(STK_K, JSON.stringify(L.slice(0, 40))); };
+  const colorAc = () => getComputedStyle(document.documentElement).getPropertyValue('--blk').trim() || '#011B51';
+  const lienzo = () => { const c = document.createElement('canvas'); c.width = c.height = 320; return [c, c.getContext('2d')]; };
+  const aSrc = c => { const w = c.toDataURL('image/webp', 0.86); return w.startsWith('data:image/webp') ? w : c.toDataURL('image/png'); };
+  function stkFrase(t, color) {
+    const [c, g] = lienzo(), fam = getComputedStyle(document.body).fontFamily;
+    g.translate(160, 160); g.rotate(-0.07);
+    let fs = 64, L; const ajusta = () => { g.font = `800 ${fs}px ${fam}`; const pal = t.split(' '); L = ['']; for (const p of pal) { const n = (L[L.length - 1] + ' ' + p).trim(); if (g.measureText(n).width > 230 && L[L.length - 1]) L.push(p); else L[L.length - 1] = n; } };
+    ajusta(); while ((L.length * fs * 1.1 > 200 || L.some(x => g.measureText(x).width > 250)) && fs > 26) { fs -= 4; ajusta(); }
+    const h = L.length * fs * 1.12 + 56, w = Math.min(290, Math.max(...L.map(x => g.measureText(x).width)) + 64);
+    const caja = (pad, r) => { g.beginPath(); g.roundRect(-w / 2 - pad, -h / 2 - pad, w + pad * 2, h + pad * 2, r + pad); };
+    g.shadowColor = 'rgba(1,27,81,.35)'; g.shadowBlur = 14; g.shadowOffsetY = 5; g.fillStyle = '#fff'; caja(9, 26); g.fill();
+    g.shadowColor = 'transparent'; g.fillStyle = color; caja(0, 26); g.fill();
+    g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    L.forEach((x, i) => g.fillText(x, 0, (i - (L.length - 1) / 2) * fs * 1.12 + 2));
+    return aSrc(c);
+  }
+  async function stkFoto(file) {
+    const b = await createImageBitmap(file), [c, g] = lienzo(), lado = Math.min(b.width, b.height);
+    g.save(); g.shadowColor = 'rgba(1,27,81,.35)'; g.shadowBlur = 14; g.shadowOffsetY = 5; g.fillStyle = '#fff'; g.beginPath(); g.arc(160, 158, 146, 0, 7); g.fill(); g.restore();
+    g.save(); g.beginPath(); g.arc(160, 158, 134, 0, 7); g.clip();
+    g.drawImage(b, (b.width - lado) / 2, (b.height - lado) / 2, lado, lado, 26, 24, 268, 268); g.restore();
+    return aSrc(c);
+  }
+  function stickers(cid) {
+    const d = $('dlg'); let tab = misStk().length ? 'mios' : 'frases';
+    const pinta = () => {
+      const L = tab === 'mios' ? misStk() : FRASES.map(f => stkFrase(f, colorAc()));
+      d.innerHTML = `<div class="dh"><h2>Stickers</h2></div><div class="db">
+        <div class="chips stab" role="tablist"><button type="button" class="chip" role="tab" data-t="mios" aria-selected="${tab === 'mios'}" aria-pressed="${tab === 'mios'}">Mis stickers</button><button type="button" class="chip" role="tab" data-t="frases" aria-selected="${tab === 'frases'}" aria-pressed="${tab === 'frases'}">Frases</button></div>
+        <div class="sgr">${tab === 'mios' ? `<label class="snew"><input type="file" accept="image/*" hidden id="stf"><span>＋</span><small>De una foto</small></label>` : ''}${L.map(x => `<button type="button" class="sit" data-s="${esc(x)}"><img src="${esc(x)}" alt="Sticker"></button>`).join('')}</div>
+        ${tab === 'frases' ? `<form class="sfr" id="sfr"><input id="sft" maxlength="40" placeholder="Escribe tu frase" autocomplete="off"><button class="btn pri sm">Crear</button></form>` : L.length ? '' : '<p class="nota">Crea stickers con tus fotos o guarda los que te manden (mantén presionado uno y elige “Guardar sticker”).</p>'}
+        <div class="acc"><button class="btn" type="button" id="stx">Cerrar</button></div></div>`;
+      $('stx').onclick = () => d.close();
+      d.querySelector('.stab').onclick = e => { const b = e.target.closest('[data-t]'); if (b) { tab = b.dataset.t; pinta(); } };
+      d.querySelector('.sgr').onclick = e => { const b = e.target.closest('[data-s]'); if (!b) return; d.close(); manda(b.dataset.s); };
+      if ($('stf')) $('stf').onchange = async () => { const f = $('stf').files[0]; if (!f) return; try { const src = await stkFoto(f); guardaStk(src); pinta(); } catch (err) { toast('No se pudo usar esa foto.'); } };
+      if ($('sfr')) $('sfr').onsubmit = e => { e.preventDefault(); const t = $('sft').value.trim(); if (!t) return; const src = stkFrase(t, colorAc()); guardaStk(src); d.close(); manda(src); };
+    };
+    const manda = src => { if (src.length > 180000) { toast('Ese sticker pesa mucho.'); return; } if (tab === 'frases') guardaStk(src); api.enviarMsg(cid, { sticker: { src } }).catch(err => toast(err.message)); };
+    pinta(); d.showModal();
   }
   function encuestaHTML(m, me) {
     const e = m.encuesta, V = m.votos || {}, mis = V[me.uid] || [], tot = Object.keys(V).length;

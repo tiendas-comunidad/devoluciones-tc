@@ -45,7 +45,7 @@ const linkLista = id => `lista.html?id=${encodeURIComponent(id)}${dq}`;
 // Chat del equipo (ver chat.js)
 const listasParaCompartir = () => [...(LISTAS || []).map(l => ({ id: l.id, titulo: titulo(l), sub: (ME.jefe ? (l.asignadoNombre || '') + ' · ' : '') + 'activa' })),
   ...((ME.jefe ? TERM : MIST) || []).map(l => ({ id: l.id, titulo: titulo(l), sub: (ME.jefe ? (l.asignadoNombre || '') + ' · ' : '') + 'finalizada' }))];
-const chat = crearChat({ api, $, esc, avatar, toast, ms, main, ME: () => ME, USU: () => USU, linkLista: id => linkLista(id), listasParaCompartir });
+const chat = crearChat({ api, $, esc, avatar, toast, ms, main, ME: () => ME, USU: () => USU, linkLista: id => linkLista(id), listasParaCompartir, notificar: (...x) => notificar(...x) });
 const GEN = crearGeneracion({ api, $, toast, ic: (k, z) => ic(k, z), agregar: (D, origen) => agregar(D, origen),
   usuarios: () => (USU || []).filter(u => u.activo).sort((a, b) => a.nombre.localeCompare(b.nombre)),
   asignar: async (D, p) => { if (!enLinea()) throw new Error('Sin internet: conéctate para mandar la lista.'); const nid = await api.crearLista(D, { uid: p.uid, nombre: p.nombre }); api.avisarPush(p.uid, 'Lista nueva', `${D.b} · ${nf(D.r.length)} IDs`, 'nueva-' + nid); return nid; } });
@@ -217,7 +217,7 @@ function top() {
     const act0 = (nv.querySelector('.nit[aria-current=page]') || { getAttribute: () => '' }).getAttribute('href');
     nv.innerHTML = nav; nv.dataset.h = nav;
     // la pastilla del activo se estira si cambió de pestaña; un número nuevo brinca
-    const a1 = nv.querySelector('.nit[aria-current=page]'); if (a1 && dots0.size && a1.getAttribute('href') !== act0) a1.querySelector('.nic').classList.add('mv');
+    const a1 = nv.querySelector('.nit[aria-current=page]'); if (a1 && dots0.size && a1.getAttribute('href') !== act0) a1.classList.add('mv');
     nv.querySelectorAll('.nit').forEach(a => { const d = a.querySelector('.dot'); if (d && dots0.size && dots0.get(a.getAttribute('href')) !== d.textContent) d.classList.add('pop'); }); $('modo2').onclick = () => cambiarModo(oscuro() ? 'claro' : 'oscuro'); $('salir2').onclick = salir; }
 }
 // Pregunta con el cuadro de la app (no con la ventanita del navegador). Regresa true si toca el botón principal.

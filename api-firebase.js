@@ -7,7 +7,7 @@ import {
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, getDocs, getDocsFromCache,
   setDoc, updateDoc, deleteDoc, collection, query, where, onSnapshot, serverTimestamp, writeBatch, waitForPendingWrites,
-  addDoc, orderBy, limit, deleteField, arrayUnion, arrayRemove, increment, documentId,
+  addDoc, orderBy, limit, deleteField, arrayUnion, arrayRemove, increment, documentId, Timestamp,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { FIREBASE, DOMINIO } from './config.js';
 import { PUSH } from './avisos.js';
@@ -508,8 +508,9 @@ export async function sincronizarDirectorio(gente, actual) {
 }
 export function watchChats(cb) {
   return onSnapshot(query(collection(db, 'chats'), where('miembros', 'array-contains', ME.uid)),
-    s => cb(s.docs.map(d => { const x = { id: d.id, ...d.data() }; CHN[d.id] = x.n || 0; return x; })), e => cb(null, errTxt(e)));
+    s => cb(s.docs.map(d => { const x = { id: d.id, ...d.data() }; CHN[d.id] = x.n || 0; CHT[d.id] = x; return x; })), e => cb(null, errTxt(e)));
 }
+const CHT = {};
 const CHN = {};   // cuántos mensajes lleva cada chat (para contar los no leídos)
 export async function abrirDM(otro) {
   const cid = [ME.uid, otro].sort().join('_'), ref = doc(db, 'chats', cid);
@@ -548,7 +549,7 @@ export function watchMsgs(cid, cb, err, n = 120) {   // pend: todavía no llega 
   return onSnapshot(query(collection(db, 'chats', cid, 'msgs'), orderBy('t', 'desc'), limit(n)), { includeMetadataChanges: true },
     s => cb(s.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }), pend: d.metadata.hasPendingWrites })).reverse(), s.size >= n), e => err && err(errTxt(e)));
 }
-const resumenMsg = m => m.llamada ? (m.llamada.estado === 'ok' ? (m.llamada.tipo === 'video' ? '📹 Videollamada' : '📞 Llamada de voz') : (m.llamada.tipo === 'video' ? '📹 Videollamada perdida' : '📞 Llamada perdida')) : m.audio ? '🎤 Nota de voz' : m.encuesta ? '📊 ' + m.encuesta.p : m.ubic ? '📍 Ubicación' : m.contacto ? '👤 ' + m.contacto.nombre : m.foto ? '📷 Foto' + (m.texto ? ': ' + m.texto : '') : m.video ? '🎥 Video' + (m.texto ? ': ' + m.texto : '') : m.archivo ? '📎 ' + m.archivo.nombre : m.lista ? '📋 Lista ' + m.lista.titulo : (m.texto || '');
+const resumenMsg = m => m.evento ? '📅 ' + m.evento.titulo : m.sticker ? '🏷️ Sticker' : m.unaVez ? (m.video ? '🎥 Video (una vista)' : '📷 Foto (una vista)') : m.llamada ? (m.llamada.estado === 'ok' ? (m.llamada.tipo === 'video' ? '📹 Videollamada' : '📞 Llamada de voz') : (m.llamada.tipo === 'video' ? '📹 Videollamada perdida' : '📞 Llamada perdida')) : m.audio ? '🎤 Nota de voz' : m.encuesta ? '📊 ' + m.encuesta.p : m.ubic ? '📍 Ubicación' : m.contacto ? '👤 ' + m.contacto.nombre : m.foto ? '📷 Foto' + (m.texto ? ': ' + m.texto : '') : m.video ? '🎥 Video' + (m.texto ? ': ' + m.texto : '') : m.archivo ? '📎 ' + m.archivo.nombre : m.lista ? '📋 Lista ' + m.lista.titulo : (m.texto || '');
 export async function enviarMsg(cid, m) {
   const x = { de: ME.uid, deNombre: ME.nombre, t: serverTimestamp() };
   if (m.texto) x.texto = String(m.texto).slice(0, 4000);
@@ -557,12 +558,18 @@ export async function enviarMsg(cid, m) {
   if (m.video) x.video = m.video;
   if (m.archivo) x.archivo = m.archivo;
   if (m.resp) x.resp = m.resp;
-  for (const k of ['audio', 'encuesta', 'ubic', 'contacto', 'llamada']) if (m[k]) x[k] = m[k];
+  for (const k of ['audio', 'encuesta', 'ubic', 'contacto', 'llamada', 'evento', 'sticker', 'previa']) if (m[k]) x[k] = m[k];
   if (m.fwd) x.fwd = true;
   if (m.menc && m.menc.length) x.menc = m.menc.slice(0, 30);
+  if (m.unaVez && (m.foto || m.video)) x.unaVez = true;
+  if (m.prog) x.prog = true;
+  // mensajes temporales: se borran solos (regla TTL de Firestore sobre "exp")
+  const temp = +((CHT[cid] || {}).temp || 0); if (temp > 0) x.exp = Timestamp.fromMillis(Date.now() + temp * 1000);
   const b = writeBatch(db), ref = doc(collection(db, 'chats', cid, 'msgs'));
   b.set(ref, x);
   b.update(doc(db, 'chats', cid), { ult: { texto: resumenMsg(m).slice(0, 120), de: ME.uid, deNombre: ME.nombre, t: serverTimestamp() }, ['leido.' + ME.uid]: serverTimestamp(), n: increment(1), ['ln.' + ME.uid]: (CHN[cid] || 0) + 1 });
+  // eventos que vienen: se guardan en el chat para que todos reciban el recordatorio
+  if (m.evento) { const prox = [...(((CHT[cid] || {}).eventos) || []).filter(e => e.cuando > Date.now()), { mid: ref.id, titulo: String(m.evento.titulo).slice(0, 80), cuando: +m.evento.cuando }].sort((a, b) => a.cuando - b.cuando).slice(0, 8); b.update(doc(db, 'chats', cid), { eventos: prox }); }
   await rapido(b.commit()).catch(e => falla(e));
   if (!(m.llamada && m.llamada.estado === 'ok')) llamar('/mensaje', { cid, texto: resumenMsg(m).slice(0, 160), nombre: ME.nombre }).catch(() => {});
   return ref.id;
@@ -573,6 +580,30 @@ export function leerChat(cid) { return updateDoc(doc(db, 'chats', cid), { ['leid
 export function ajusteChat(cid, campo, v) { return updateDoc(doc(db, 'chats', cid), { [campo + '.' + ME.uid]: v === undefined ? deleteField() : v }).catch(e => falla(e)); }
 export function listaChat(cid, campo, mid, si) { return updateDoc(doc(db, 'chats', cid), { [campo + '.' + ME.uid]: si ? arrayUnion(mid) : arrayRemove(mid) }).catch(e => falla(e)); }
 export function fijarMsg(cid, m) { return updateDoc(doc(db, 'chats', cid), { fijado: m || null }).catch(e => falla(e)); }
+// Hasta 3 mensajes fijados por chat (L = [{id, texto, deNombre}])
+export function fijarMsgs(cid, L) { return updateDoc(doc(db, 'chats', cid), { fijados: (L || []).slice(0, 3), fijado: null }).catch(e => falla(e)); }
+// Mensajes temporales del chat: segundos (0 = desactivado)
+export function tempChat(cid, seg) { return updateDoc(doc(db, 'chats', cid), { temp: +seg || 0 }).catch(e => falla(e)); }
+// Foto o video de una sola vista: al cerrarla se marca como vista
+export async function asistir(cid, mid, v) { try { await rapido(updateDoc(doc(db, 'chats', cid, 'msgs', mid), { ['asisten.' + ME.uid]: v || deleteField() })); } catch (e) { falla(e); } }
+export function marcarVisto(cid, mid) { return updateDoc(doc(db, 'chats', cid, 'msgs', mid), { ['vistos.' + ME.uid]: true }).catch(() => {}); }
+// Mensajes programados: programados/<id> {de, cid, texto, resp?, cuando (ms)}. Los manda la app (o el servicio si está cerrada).
+export function watchProgramados(cb) {
+  return onSnapshot(query(collection(db, 'programados'), where('de', '==', ME.uid)), s => cb(s.docs.map(d => ({ id: d.id, ...d.data() }))), () => cb([]));
+}
+export async function programar(cid, x) {
+  try { const r = await addDoc(collection(db, 'programados'), { de: ME.uid, deNombre: ME.nombre, cid, texto: String(x.texto).slice(0, 4000), cuando: +x.cuando, ...(x.resp ? { resp: x.resp } : {}), creado: serverTimestamp() }); return r.id; } catch (e) { falla(e); }
+}
+export async function cambiarProgramado(id, x) { try { await updateDoc(doc(db, 'programados', id), x); } catch (e) { falla(e); } }
+export async function borrarProgramado(id) { try { await deleteDoc(doc(db, 'programados', id)); } catch (e) { falla(e); } }
+// Manda los que ya tocan (se borra primero para que no salga doble si dos pestañas lo intentan)
+const mandando = new Set();
+export async function mandarProgramados(L) {
+  for (const p of L || []) {
+    if (p.cuando > Date.now() || mandando.has(p.id)) continue; mandando.add(p.id);
+    try { await deleteDoc(doc(db, 'programados', p.id)); await enviarMsg(p.cid, { texto: p.texto, ...(p.resp ? { resp: p.resp } : {}), prog: true }); } catch (e) {} finally { setTimeout(() => mandando.delete(p.id), 60000); }
+  }
+}
 export async function editarMsg(cid, mid, texto) { try { await updateDoc(doc(db, 'chats', cid, 'msgs', mid), { texto: String(texto).slice(0, 4000), editado: serverTimestamp() }); } catch (e) { falla(e); } }
 export async function borrarParaTodos(cid, mid) {
   try { await updateDoc(doc(db, 'chats', cid, 'msgs', mid), { borrado: true, texto: deleteField(), foto: deleteField(), video: deleteField(), archivo: deleteField(), lista: deleteField(), resp: deleteField() }); } catch (e) { falla(e); }
@@ -663,14 +694,14 @@ export async function salirGrupo(cid) {
 // Fotos, videos, archivos y notas de voz del chat. Sin señal se guardan en el celular y se mandan al volver.
 // x = {tipo: 'foto'|'video'|'archivo'|'audio', nombre, ct, w, h, dur, texto, resp}
 function msgCon(x, r, bytes) {
-  const m = { texto: x.texto || '' }; if (x.resp) m.resp = x.resp;
+  const m = { texto: x.unaVez ? '' : x.texto || '' }; if (x.resp) m.resp = x.resp; if (x.unaVez) m.unaVez = true;
   if (x.tipo === 'foto') m.foto = { id: r.id, w: x.w || 0, h: x.h || 0, bytes };
   else if (x.tipo === 'video') m.video = { id: r.id, bytes, ct: x.ct || '' };
   else if (x.tipo === 'audio') m.audio = { id: r.id, bytes, ct: x.ct || '', dur: x.dur || 0 };
   else m.archivo = { id: r.id, nombre: x.nombre || 'archivo', bytes, ct: x.ct || '' };
   return m;
 }
-const nombreDe = x => x.tipo === 'foto' ? null : { nombre: x.nombre || (x.tipo === 'audio' ? 'nota-de-voz.webm' : x.tipo === 'video' ? 'video.mp4' : 'archivo') };
+const nombreDe = x => x.unaVez ? { dias: 14, ...(x.tipo === 'foto' ? {} : { nombre: 'video.mp4' }) } : x.tipo === 'foto' ? null : { nombre: x.nombre || (x.tipo === 'audio' ? 'nota-de-voz.webm' : x.tipo === 'video' ? 'video.mp4' : 'archivo') };
 export async function mandarArchivo(cid, blob, x) {
   if (!sinSenal()) {
     try { const r = await subirFoto(blob, nombreDe(x)); await enviarMsg(cid, msgCon(x, r, blob.size)); return { ok: true }; }
@@ -714,6 +745,20 @@ export function watchEntrantes(cb) {
       .map(d => { const x = d.data({ serverTimestamps: 'estimate' }); return { id: d.id, ...x, t: msDe(x.t) }; })),
     e => console.warn('llamadas:', e && e.message));
 }
+// ---- Llamadas grupales (malla: cada quien se conecta directo con cada uno) ----
+// llamadas/<id> {grupo: true, en: [quienes están dentro]}; pares/<de>_<para> {offer, answer}; icg/<auto> {de, para, c}
+export async function unirmeLlamada(id) { await updateDoc(doc(db, 'llamadas', id), { en: arrayUnion(ME.uid), sonando: arrayRemove(ME.uid) }); }
+export async function salirLlamada(id, ultimo) { try { await updateDoc(doc(db, 'llamadas', id), { en: arrayRemove(ME.uid), sonando: arrayRemove(ME.uid), ...(ultimo ? { estado: 'terminada', sonando: [] } : {}) }); } catch (e) {} }
+export async function leerLlamada(id) { try { const d = await getDoc(doc(db, 'llamadas', id)); return d.exists() ? { id, ...d.data() } : null; } catch (e) { return null; } }
+export async function ponerPar(id, para, x) { await setDoc(doc(db, 'llamadas', id, 'pares', ME.uid + '_' + para), { de: ME.uid, para, ...x }); }
+export async function responderPar(id, de, answer) { await updateDoc(doc(db, 'llamadas', id, 'pares', de + '_' + ME.uid), { answer }); }
+export function watchPares(id, cb) {   // las que me mandan a mí y las que yo mandé (para ver las respuestas)
+  const a = onSnapshot(query(collection(db, 'llamadas', id, 'pares'), where('para', '==', ME.uid)), s => cb(s.docs.map(d => ({ k: d.id, ...d.data() }))), () => {});
+  const b = onSnapshot(query(collection(db, 'llamadas', id, 'pares'), where('de', '==', ME.uid)), s => cb(s.docs.map(d => ({ k: d.id, ...d.data() }))), () => {});
+  return () => { a(); b(); };
+}
+export async function ponerIceG(id, para, c) { await addDoc(collection(db, 'llamadas', id, 'icg'), { de: ME.uid, para, c }); }
+export function watchIceG(id, cb) { return onSnapshot(query(collection(db, 'llamadas', id, 'icg'), where('para', '==', ME.uid)), s => cb(s.docs.map(d => ({ id: d.id, ...d.data() }))), () => {}); }
 export function avisarLlamada(cid, tipo, id) {
   llamar0('/mensaje', { cid, texto: tipo === 'video' ? '📹 Te está haciendo una videollamada' : '📞 Te está llamando', nombre: ME.nombre }).catch(() => {});
   if (id) llamar0('/llamada', { cid, id, nombre: ME.nombre, video: tipo === 'video' }).catch(() => {});   // timbre en la app de Android aunque esté cerrada

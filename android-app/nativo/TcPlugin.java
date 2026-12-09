@@ -70,6 +70,24 @@ public class TcPlugin extends Plugin {
         } catch (Exception e) { return null; }
     }
 
+    // Colores de las barras de Android (arriba y abajo) para que sigan el tema y el modo de la app
+    @PluginMethod
+    public void barras(PluginCall call) {
+        final String nav = call.getString("nav"), est = call.getString("estado");
+        final boolean navClara = Boolean.TRUE.equals(call.getBoolean("navClara", false)), estClara = Boolean.TRUE.equals(call.getBoolean("estClara", false));
+        getActivity().runOnUiThread(() -> {
+            try {
+                android.view.Window w = getActivity().getWindow();
+                if (nav != null) { int c = android.graphics.Color.parseColor(nav); w.setNavigationBarColor(c); w.getDecorView().setBackgroundColor(c); }
+                if (est != null) w.setStatusBarColor(android.graphics.Color.parseColor(est));
+                if (Build.VERSION.SDK_INT >= 29) { w.setNavigationBarContrastEnforced(false); w.setStatusBarContrastEnforced(false); }
+                androidx.core.view.WindowInsetsControllerCompat ic = new androidx.core.view.WindowInsetsControllerCompat(w, w.getDecorView());
+                ic.setAppearanceLightNavigationBars(navClara); ic.setAppearanceLightStatusBars(estClara);
+            } catch (Exception e) { }
+            call.resolve();
+        });
+    }
+
     @PluginMethod
     public void pendiente(PluginCall call) {
         JSObject o = new JSObject();
