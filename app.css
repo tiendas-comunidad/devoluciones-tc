@@ -1067,8 +1067,9 @@ html,body{overflow-x:clip;max-width:100%}
 .mv-regresa{animation:mvRegresa .28s var(--mv-sale) both}
 .mv-tab{animation:mvTab .26s var(--mv-sale) both}
 /* mensajes que llegan: los míos suben desde la caja de texto, los de los demás entran desde su lado */
-@keyframes mvMio{0%{transform:translate3d(0,26px,0) scale(.86);opacity:0}60%{opacity:1}100%{transform:none;opacity:1}}
-@keyframes mvOtro{0%{transform:translate3d(-18px,8px,0) scale(.94);opacity:0}100%{transform:none;opacity:1}}
+/* el mensaje nuevo crece desde su esquina de abajo y nunca se sale del fondo: si se movía hacia abajo, el chat brincaba al enviar */
+@keyframes mvMio{0%{transform:scale(.72);opacity:0}55%{opacity:1}100%{transform:none;opacity:1}}
+@keyframes mvOtro{0%{transform:translate3d(-14px,0,0) scale(.9);opacity:0}100%{transform:none;opacity:1}}
 @keyframes mvAparece{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:none}}
 .conv .bm.ent>.bb,.conv .bm.ent>.creac{animation:mvOtro .3s var(--mv-sale) both;transform-origin:left bottom}
 .conv .bm.yo.ent>.bb,.conv .bm.yo.ent>.creac{animation:mvMio .34s var(--mv-rebote) both;transform-origin:right bottom}
