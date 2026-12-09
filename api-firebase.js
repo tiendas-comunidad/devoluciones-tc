@@ -591,7 +591,7 @@ export async function enviarMsg(cid, m) {
   // eventos que vienen: se guardan en el chat para que todos reciban el recordatorio
   if (m.evento) { const prox = [...(((CHT[cid] || {}).eventos) || []).filter(e => e.cuando > Date.now()), { mid: ref.id, titulo: String(m.evento.titulo).slice(0, 80), cuando: +m.evento.cuando }].sort((a, b) => a.cuando - b.cuando).slice(0, 8); b.update(doc(db, 'chats', cid), { eventos: prox }); }
   await rapido(b.commit()).catch(e => falla(e));
-  if (!(m.llamada && m.llamada.estado === 'ok')) llamar('/mensaje', { cid, texto: resumenMsg(m).slice(0, 160), nombre: ME.nombre }).catch(() => {});
+  if (!(m.llamada && m.llamada.estado === 'ok')) llamar('/mensaje', { cid, texto: resumenMsg(m).slice(0, 160), nombre: ME.nombre, ...(x.exp ? { mid: ref.id, exp: x.exp.toMillis() } : {}) }).catch(() => {});
   // el servicio de avisos recuerda el evento 15 min antes aunque nadie tenga la app abierta
   if (m.evento) llamar0('/evento', { cid, mid: ref.id, titulo: String(m.evento.titulo).slice(0, 80), cuando: +m.evento.cuando }).catch(() => {});
   return ref.id;
