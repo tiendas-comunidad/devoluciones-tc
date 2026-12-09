@@ -801,6 +801,7 @@ function vPersonas() {
     <div class="srch" style="margin:0 0 14px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="pq" type="search" placeholder="Buscar persona" aria-label="Buscar colaborador" autocomplete="off"></div>
     <div id="pl"></div></section>`;
   $('pq').oninput = dPersonas;
+  $('pl').onclick = e => { const b = e.target.closest('[data-msg]'); if (b) { e.preventDefault(); chat.escribirA(b.dataset.msg).catch(err => toast(err.message)); } };
 }
 function dPersonas() {
   $('perr').innerHTML = errBox();
@@ -810,9 +811,22 @@ function dPersonas() {
   const P = [...USU].filter(u => !q || [u.nombre, u.nomina, u.puesto, u.usuario].some(x => String(x || '').toLowerCase().includes(q))).sort((a, b) => a.nombre.localeCompare(b.nombre));
   const fila = u => { const k = n(u.uid); return `<a class="mrow prow${u.activo ? '' : ' off'}" href="#persona=${esc(u.uid)}">${avatar(u, 44)}<span class="mt"><b>${esc(u.nombre)}</b><small>${esc(u.puesto || 'Colaborador')}${u.nomina ? ' · ' + esc(u.nomina) : ''}</small>${ADM.includes(u.uid) ? '<span class="adm">Administrador</span>' : ''}</span>${u.activo ? (k ? `<span class="mval"><span class="cnt">${k}</span>${pl(k, 'lista', 'listas')}</span>` : '') : '<span class="mval">Desactivado</span>'}<span class="chev" aria-hidden="true">›</span></a>`; };
   const A = P.filter(u => u.activo), I = P.filter(u => !u.activo);
+  // tarjeta de cada quien: foto grande (punto verde si está en línea), su avance de hoy y botón para escribirle
+  const hoy0 = (() => { const d = new Date(); d.setHours(0, 0, 0, 0); return +d; })();
+  const tarjeta = u => {
+    const act = (LISTAS || []).filter(l => l.asignado === u.uid), tot = act.reduce((s, l) => s + (l.res?.tot || 0), 0), pend = act.reduce((s, l) => s + (l.res?.pend || 0), 0);
+    const hechasHoy = (TERM || []).filter(l => l.asignado === u.uid && ms(l.terminada) >= hoy0).reduce((s, l) => s + (l.res?.tot || 0), 0);
+    const hoy = hechasHoy + act.filter(l => ms(l.ult) >= hoy0).reduce((s, l) => s + ((l.res?.tot || 0) - (l.res?.pend || 0)), 0);
+    const p = tot ? Math.round((tot - pend) / tot * 100) : 0, el = chat.enLinea ? chat.enLinea(u.uid) : '', on = el === 'en línea', marc = act.some(vivo);
+    return `<article class="eqc${marc ? ' marca' : ''}"><a class="cov" href="#persona=${esc(u.uid)}" aria-label="Ver a ${esc(u.nombre)}"></a>
+      <div class="eqa">${avatar(u, 66)}${on ? '<i class="eqon" title="En línea"></i>' : ''}</div><b>${esc(u.nombre.split(' ').slice(0, 2).join(' '))}</b><small>${esc(u.puesto || 'Colaborador')}</small>
+      ${ADM.includes(u.uid) ? '<span class="adm">Administrador</span>' : ''}
+      <div class="eqh"><span class="eqr" style="--p:${p}" title="Avance de sus listas"><em>${act.length ? p + '%' : '—'}</em></span><span><b>${nf(hoy)}</b><small>piezas hoy</small></span><span><b>${act.length}</b><small>${pl(act.length, 'lista', 'listas')}</small></span></div>
+      ${marc ? '<span class="eqm">● Marcando ahora</span>' : ''}<button type="button" class="btn sm eqmsg" data-msg="${esc(u.uid)}">💬 Mensaje</button></article>`;
+  };
   $('pl').innerHTML = !USU.length ? '<div class="vacio"><b>Todavía no hay colaboradores.</b>Toca + Agregar para dar de alta a quienes van a llenar listas.</div>'
     : !P.length ? '<div class="vacio"><b>Nadie coincide.</b>Prueba con otro nombre o nómina.</div>'
-    : (A.length ? `<div class="q2">Activos · ${A.length}</div><nav class="menu">${A.map(fila).join('')}</nav>` : '')
+    : (A.length ? `<div class="q2">Activos · ${A.length}</div><div class="eqg">${A.map(tarjeta).join('')}</div>` : '')
       + (I.length ? `<details class="desact"${q ? ' open' : ''}><summary>Desactivados · ${I.length}</summary><nav class="menu">${I.map(fila).join('')}</nav></details>` : '');
 }
 // Agregar colaborador (pantalla propia)
@@ -1379,9 +1393,15 @@ function vPerfil(sec) {
   const pinta = () => {
     const sel = ME.color || 'azul', libre = /^#/.test(sel);
     const op = (grupo, val, items) => `<div class="temas seg2" role="radiogroup" data-g="${grupo}">${items.map(([k, n]) => `<button type="button" role="radio" class="tema" data-v="${k}" aria-checked="${val === k}">${n}</button>`).join('')}</div>`;
-    const cab = `<div class="perf"><button class="avb big" type="button" id="pf" aria-label="Cambiar mi foto">${avatar(ME, sec ? 64 : 96)}<span class="cam" aria-hidden="true">+</span></button>
+    const mes0 = (() => { const d = new Date(); d.setDate(1); d.setHours(0, 0, 0, 0); return +d; })();
+    const TM = (ME.jefe ? (TERM || []) : (MIST || [])).filter(l => ms(l.terminada) >= mes0), pzM = TM.reduce((s, l) => s + (l.res?.tot || 0), 0), ubM = TM.reduce((s, l) => s + (l.res?.U || 0), 0);
+    const portada = !sec ? `<div class="pport"><div class="ppc" aria-hidden="true"></div><button class="avb ppav" type="button" id="pf" aria-label="Cambiar mi foto">${avatar(ME, 112)}<span class="cam" aria-hidden="true">+</span></button>
+      <h2>${esc(ME.nombre)}</h2>${ME.puesto || ME.jefe ? `<span class="pto">${esc(ME.puesto || (ME.delegado ? 'Administrador' : 'Jefe Operativo'))}</span>` : ''}<small class="ppu">${ME.nomina ? `Nómina ${esc(ME.nomina)} · ` : ''}Usuario: ${esc(verUsu(ME))}</small>
+      <div class="ppn"><div><b>${nf(TM.length)}</b><span>${ME.jefe ? 'listas terminadas' : pl(TM.length, 'lista terminada', 'listas terminadas')}</span></div><div><b>${nf(pzM)}</b><span>piezas</span></div><div><b>${pzM ? Math.round(ubM / pzM * 100) + '%' : '—'}</b><span>${ME.jefe ? 'ubicado' : 'ubicadas'}</span></div></div>
+      <p class="ppm">En ${new Date().toLocaleDateString('es-MX', { month: 'long' })}${ME.jefe ? ', de todo el equipo' : ''}</p></div>` : '';
+    const cab = sec ? `<div class="perf"><button class="avb big" type="button" id="pf" aria-label="Cambiar mi foto">${avatar(ME, 64)}<span class="cam" aria-hidden="true">+</span></button>
         <div><b>${esc(ME.nombre)}</b>${ME.puesto || ME.jefe ? `<span class="pto">${esc(ME.puesto || (ME.delegado ? 'Administrador' : 'Jefe Operativo'))}</span>` : ''}<small>${ME.nomina ? `Nómina ${esc(ME.nomina)} · ` : ''}Usuario: ${esc(verUsu(ME))}</small>
-        ${sec === 'datos' ? `<button class="btn sm" type="button" id="pf2">${ME.foto ? 'Cambiar foto' : 'Agregar foto'}</button>` : ''}</div></div>`;
+        ${sec === 'datos' ? `<button class="btn sm" type="button" id="pf2">${ME.foto ? 'Cambiar foto' : 'Agregar foto'}</button>` : ''}</div></div>` : portada;
     const idi = window.tcIdioma && window.tcIdioma() === 'en' ? 'English' : 'Español';
     const modoTxt = { claro: 'Claro', oscuro: 'Oscuro' }[window.tcModo ? window.tcModo() : ''] || 'Automático';
     const notTxt = !('Notification' in window) ? 'No disponibles' : Notification.permission === 'granted' ? 'Activados' : Notification.permission === 'denied' ? 'Bloqueados' : 'Desactivados';

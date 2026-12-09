@@ -1601,5 +1601,5 @@ export function crearChat(cx) {
       }
     };
   }
-  return { alEntrar, noLeidos, vChats, dChats, vConv, dConv, alSalirConv, abierto: () => cidAbierto, ajustesHTML, ajustesBind, compartirEntrante };
+  return { alEntrar, noLeidos, vChats, dChats, vConv, dConv, alSalirConv, abierto: () => cidAbierto, ajustesHTML, ajustesBind, compartirEntrante, enLinea: uid => enLinea(persona(uid)), escribirA: async uid => { location.hash = 'chat=' + encodeURIComponent(await api.abrirDM(uid)); } };
 }

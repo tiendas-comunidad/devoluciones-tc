@@ -1532,3 +1532,45 @@ body.arrastra .drop svg{animation:llsalta 1s ease-in-out infinite}
 .rpp{margin-top:8px;font-size:13px;color:var(--mu);display:flex;flex-wrap:wrap;gap:4px;align-items:center}
 .rpp i{font-style:normal;font-weight:700;color:var(--tx);background:var(--hd);border-radius:8px;padding:1px 7px}
 @media (prefers-reduced-motion:reduce){body.arrastra .drop,body.arrastra .drop svg,.rprev{animation:none}.gpl b,.gpasos li i{transition:none}}
+/* ================= Equipo y Perfil (7ABC) ================= */
+.eqg{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:12px}
+.eqc{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;gap:2px;padding:16px 10px 12px;background:var(--card);border-radius:var(--r-card);box-shadow:var(--sh1);animation:mvFila .35s var(--mv-sale) both;transition:transform .2s var(--mv-rebote)}
+.eqc:active{transform:scale(.97)}
+.eqc .cov{position:absolute;inset:0;z-index:1;border-radius:inherit}
+.eqc .eqmsg,.eqc .adm{position:relative;z-index:2}
+.eqa{position:relative;margin-bottom:6px}
+.eqc.marca .eqa .av{box-shadow:0 0 0 3px var(--card),0 0 0 6px var(--S)}
+.eqon{position:absolute;right:2px;bottom:2px;width:16px;height:16px;border-radius:50%;background:#22C55E;box-shadow:0 0 0 3px var(--card)}
+.eqc>b{font-size:15.5px;line-height:1.2}.eqc>small{color:var(--mu);font-size:12.5px}
+.eqh{display:flex;align-items:center;justify-content:center;gap:10px;margin:10px 0 8px;width:100%}
+.eqh>span:not(.eqr){display:flex;flex-direction:column;line-height:1.1}.eqh b{font:700 19px/1 var(--lab);color:var(--ink)}.eqh small{font-size:11px;color:var(--mu)}
+.eqr{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:50%;background:conic-gradient(var(--S) calc(var(--p) * 1%),var(--hd) 0)}
+.eqr em{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--card);font-style:normal;font-size:11px;font-weight:800}
+.eqm{font-size:12px;font-weight:700;color:var(--S);margin-bottom:6px}
+.eqmsg{width:100%;justify-content:center}
+.pport{position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;margin:0 0 16px;padding:0 16px 18px;background:var(--card);border-radius:28px;box-shadow:var(--sh1);overflow:hidden}
+.ppc{align-self:stretch;height:110px;margin:0 -16px;background:radial-gradient(120% 140% at 20% 0%,color-mix(in srgb,var(--ac) 70%,#fff) 0%,var(--blk) 55%,color-mix(in srgb,var(--blk) 70%,#000) 100%)}
+.ppav{margin-top:-60px;border-radius:50%;padding:5px;background:var(--card);animation:mvPop .45s var(--mv-rebote)}
+.pport h2{margin-top:8px;font-size:26px}.pport .pto{margin-top:6px}.ppu{display:block;color:var(--mu);margin-top:4px;font-size:13.5px}
+.ppn{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:100%;margin-top:16px}
+.ppn div{padding:12px 4px;border-radius:16px;background:var(--hd)}.ppn b{display:block;font:700 26px/1 var(--lab);color:var(--ink)}.ppn span{font-size:12px;color:var(--mu)}
+.ppm{margin:8px 0 0;font-size:12.5px;color:var(--mu)}
+@media (prefers-reduced-motion:reduce){.eqc,.ppav{animation:none}}
+.eqc .eqmsg{margin-top:auto}
+/* ================= Arranque y entrada (8C) ================= */
+.arranque{min-height:80dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
+.arranque img{height:76px;border-radius:12px;animation:mvLogo .9s var(--mv-rebote) both}
+@media(prefers-color-scheme:dark){.arranque img{background:#fff;padding:4px 8px}}
+.arranque .bn{font-size:22px;text-align:center;animation:mvFila .6s .25s var(--mv-sale) both}
+.arrb{display:block;width:120px;height:4px;border-radius:2px;margin-top:10px;background:linear-gradient(90deg,transparent,var(--ac),transparent) 0 0/60% 100% no-repeat,var(--hd);animation:mvCarga 1.1s ease-in-out infinite,mvFondo .4s .4s both}
+@keyframes mvLogo{0%{transform:scale(.4) rotate(-8deg);opacity:0}60%{transform:scale(1.08) rotate(2deg);opacity:1}100%{transform:none}}
+@keyframes mvCarga{0%{background-position:-80% 0,0 0}100%{background-position:180% 0,0 0}}
+/* el logo llega primero y luego el formulario sube suave */
+.login .lg{animation:mvLogoL .8s var(--mv-rebote) both}
+@keyframes mvLogoL{0%{transform:translateY(28vh) scale(1.35);opacity:0}45%{opacity:1}100%{transform:none}}
+.login h1,.login .sub,.login form,.login>.nota,.login .pista{animation:mvSubeL .55s var(--mv-sale) both}
+.login h1{animation-delay:.45s}.login .sub{animation-delay:.52s}.login form{animation-delay:.6s}.login>.nota{animation-delay:.7s}.login .pista{animation-delay:.8s}
+@keyframes mvSubeL{from{transform:translateY(26px);opacity:0}to{transform:none;opacity:1}}
+.login label.f input{transition:box-shadow .2s,border-color .2s}
+.login label.f input:focus{box-shadow:0 0 0 4px color-mix(in srgb,var(--ac) 20%,transparent)}
+@media (prefers-reduced-motion:reduce){.arranque img,.arranque .bn,.arrb,.login .lg,.login h1,.login .sub,.login form,.login>.nota,.login .pista{animation:none!important}}
