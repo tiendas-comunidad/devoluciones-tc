@@ -1306,3 +1306,20 @@ dialog[open]::backdrop{animation:mvFondo .25s ease}
 .cllm2.per .cllc{color:#FF6B6B}.cllm2.per .cllt small{color:#FF8A8A;opacity:1}
 .conv .bm:not(.yo) .cllm2.per .cllc{color:#C42121}.conv .bm:not(.yo) .cllm2.per .cllt small{color:#C42121}
 @media (max-width:899px){.nis:has(.nit:nth-child(5)) .nit[aria-current=page]{flex-grow:3.2}.nit[aria-current=page] .nl{overflow:visible;text-overflow:clip}}
+/* ---- Hoja que sube desde abajo ---- */
+.hojabg{position:fixed;inset:0;z-index:180;background:rgba(6,10,20,.5);opacity:0;transition:opacity .25s}
+.hojabg.on{opacity:1}
+.hoja{position:fixed;left:0;right:0;bottom:0;z-index:181;max-height:88dvh;overflow:auto;background:var(--card);color:var(--tx);border-radius:28px 28px 0 0;padding:10px 0 calc(14px + env(safe-area-inset-bottom));
+  box-shadow:0 -10px 40px rgba(1,15,45,.25);transform:translateY(105%);transition:transform .34s var(--mv-sale)}
+.hoja.on{transform:none}
+@media (min-width:700px){.hoja{left:50%;right:auto;width:520px;margin-left:-260px}}
+.hjm{width:42px;height:5px;border-radius:3px;background:var(--bd);margin:0 auto 6px}
+.hjx{position:absolute;left:14px;top:18px;width:42px;height:42px;border:0;border-radius:50%;background:none;color:var(--tx);display:grid;place-items:center;cursor:pointer}
+.hjst{display:flex;justify-content:center;padding:18px 16px 6px}
+.hjst img,.hjst canvas{width:min(220px,56vw);height:min(220px,56vw);object-fit:contain;animation:mvPop .4s var(--mv-rebote)}
+.hjsub{margin:4px 16px 10px;text-align:center;color:var(--mu);font-size:14px}
+.hjl{border-top:1px solid var(--bd2);padding-top:6px}
+.hjo{display:flex;align-items:center;gap:22px;width:100%;min-height:58px;padding:0 24px;border:0;background:none;color:var(--tx);font:600 17px var(--txt);text-align:left;cursor:pointer;transition:background .2s}
+.hjo:active{background:var(--hd)}.hjo span{display:grid;place-items:center;width:28px;color:var(--mu)}
+.hjf{padding:10px 16px 4px}
+@media (prefers-reduced-motion:reduce){.hoja,.hojabg{transition:none}.hjst img{animation:none}}

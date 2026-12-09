@@ -506,6 +506,7 @@ export function crearChat(cx) {
       const bmS = e.target.closest('.bm'); if (SEL && bmS && bmS.dataset.mid) { e.preventDefault(); togSel(cid, bmS.dataset.mid); return; }
       const rx = e.target.closest('[data-rx]'); if (rx) { const bm2 = rx.closest('.bm'), m2 = (MSG || []).find(y => y.id === bm2.dataset.mid); if (m2) api.reaccionar(cid, m2.id, (m2.reac || {})[yo().uid] === rx.dataset.rx ? null : rx.dataset.rx).catch(err => toast(err.message)); return; }
       const un = e.target.closest('[data-unir]'); if (un) { LG.unirme(un.dataset.unir, chatDe(cid)); return; }
+      const sk = e.target.closest('.cstk'); if (sk && !SEL) { hojaSticker(cid, sk.getAttribute('src')); return; }
       const uv = e.target.closest('[data-uv]'); if (uv) { verUnaVez(cid, uv.dataset.uv); return; }
       const pg = e.target.closest('[data-prog]'); if (pg) { menuProgramado(cid, pg.dataset.prog, pg.querySelector('.bb')); return; }
       const ev = e.target.closest('[data-ev]'); if (ev) { const bm3 = ev.closest('.bm'), m3 = (MSG || []).find(y => y.id === bm3.dataset.mid); if (m3) { const v = ev.dataset.ev; api.asistir(cid, m3.id, (m3.asisten || {})[yo().uid] === v ? null : v).catch(err => toast(err.message)); try { navigator.vibrate && navigator.vibrate(12); } catch (z) {} } return; }
@@ -1419,6 +1420,61 @@ export function crearChat(cx) {
   // ---- Stickers propios: de una foto (recorte redondo con borde blanco) o de una frase (etiqueta de la marca) ----
   const STK_K = 'stickers', FRASES = ['¡Listo!', 'Gracias', 'Voy', 'En camino', 'Ya llegó 📦', 'Buen día', 'Revisando…', '¡Excelente!', 'Un momento', 'Va 👍'];
   const misStk = () => { try { return JSON.parse(pref(STK_K, '[]')); } catch (e) { return []; } };
+  const favStk = () => { try { return JSON.parse(pref('stkfav', '[]')); } catch (e) { return []; } };
+  const togFavStk = src => { const L = favStk(), ya = L.includes(src); setPref('stkfav', JSON.stringify(ya ? L.filter(x => x !== src) : [src, ...L].slice(0, 30))); return !ya; };
+  // Hoja que sube desde abajo (se cierra tocando afuera, con la X o deslizándola hacia abajo)
+  function hoja(html, alAbrir) {
+    const bg = document.createElement('div'); bg.className = 'hojabg';
+    const h = document.createElement('div'); h.className = 'hoja'; h.setAttribute('role', 'dialog');
+    h.innerHTML = `<div class="hjm" aria-hidden="true"></div><button type="button" class="hjx" aria-label="Cerrar">${SVGX}</button>${html}`;
+    document.body.append(bg, h); requestAnimationFrame(() => { bg.classList.add('on'); h.classList.add('on'); });
+    const cierra = () => { h.classList.remove('on'); bg.classList.remove('on'); h.style.transform = ''; setTimeout(() => { h.remove(); bg.remove(); }, 260); removeEventListener('hashchange', cierra); };
+    bg.onclick = cierra; h.querySelector('.hjx').onclick = cierra; addEventListener('hashchange', cierra);
+    let y0 = 0, dy = 0;
+    h.addEventListener('touchstart', e => { if (h.scrollTop > 0) { y0 = -1; return; } y0 = e.touches[0].clientY; dy = 0; h.style.transition = 'none'; }, { passive: true });
+    h.addEventListener('touchmove', e => { if (y0 < 0) return; dy = Math.max(0, e.touches[0].clientY - y0); h.style.transform = `translateY(${dy}px)`; }, { passive: true });
+    h.addEventListener('touchend', () => { h.style.transition = ''; if (y0 >= 0 && dy > 90) cierra(); else h.style.transform = ''; y0 = 0; });
+    if (alAbrir) alAbrir(h, cierra);
+    return cierra;
+  }
+  function hojaSticker(cid, src) {
+    const fav = favStk().includes(src), mio2 = misStk().includes(src);
+    const op = (k, ic, t) => `<button type="button" class="hjo" data-o="${k}"><span>${ic}</span>${t}</button>`;
+    const I = {
+      star: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>',
+      starOn: '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>',
+      add: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3.5" y="6.5" width="13" height="13" rx="3"/><path d="M8 3.5h9.5a3 3 0 0 1 3 3V16M10 13h0M17 16v5M14.5 18.5h5"/></svg>',
+      edit: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/></svg>',
+      nuevo: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12.5V7A3.5 3.5 0 0 0 16.5 3.5h-9A3.5 3.5 0 0 0 4 7v9.5A3.5 3.5 0 0 0 7.5 20H12z"/><path d="M12 20a8 8 0 0 0 8-8h-4.5A3.5 3.5 0 0 0 12 15.5z"/></svg>',
+      ver: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></svg>',
+    };
+    hoja(`<div class="hjst"><img src="${esc(src)}" alt="Sticker"></div><p class="hjsub">${mio2 ? 'Está en tus stickers' : 'Sticker de este chat'}</p><div class="hjl">
+      ${op('fav', fav ? I.starOn : I.star, fav ? 'Quitar de favoritos' : 'Agregar a favoritos')}
+      ${mio2 ? '' : op('guardar', I.add, 'Guardar en mis stickers')}
+      ${op('editar', I.edit, 'Editar: ponerle texto')}
+      ${op('crear', I.nuevo, 'Crear el tuyo')}
+      ${op('ver', I.ver, 'Ver mis stickers')}</div>`, (h, cierra) => {
+      h.querySelector('.hjl').onclick = e => { const b = e.target.closest('[data-o]'); if (!b) return; const k = b.dataset.o;
+        if (k === 'fav') { const on = togFavStk(src); if (on && !misStk().includes(src)) guardaStk(src); toast(on ? 'Agregado a favoritos ⭐' : 'Quitado de favoritos.'); cierra(); }
+        else if (k === 'guardar') { guardaStk(src); toast('Guardado en tus stickers.'); cierra(); }
+        else if (k === 'editar') { cierra(); editarSticker(cid, src); }
+        else if (k === 'crear') { cierra(); stickers(cid, 'crear'); }
+        else if (k === 'ver') { cierra(); stickers(cid, 'mios'); } };
+    });
+  }
+  // Editar: escribir un texto encima del sticker (sale uno nuevo; el original no cambia)
+  function editarSticker(cid, src) {
+    hoja(`<div class="hjst"><canvas id="ske" width="320" height="320"></canvas></div><form class="sfr hjf" id="skf"><input id="skt" maxlength="30" placeholder="Escribe un texto" autocomplete="off"><button class="btn pri sm">Listo</button></form>`, (h, cierra) => {
+      const cv = h.querySelector('#ske'), g = cv.getContext('2d'), im = new Image(), fam = getComputedStyle(document.body).fontFamily;
+      const pinta = () => { g.clearRect(0, 0, 320, 320); g.drawImage(im, 0, 0, 320, 320); const t = h.querySelector('#skt').value.trim(); if (!t) return;
+        let fs = 46; g.font = `900 ${fs}px ${fam}`; while (g.measureText(t).width > 290 && fs > 20) { fs -= 2; g.font = `900 ${fs}px ${fam}`; }
+        g.textAlign = 'center'; g.shadowColor = 'rgba(0,0,0,.55)'; g.shadowBlur = 8; g.shadowOffsetY = 2; g.fillStyle = '#fff'; g.fillText(t, 160, 300 - fs * 0.2); g.shadowColor = 'transparent'; };
+      im.onload = pinta; im.src = src;
+      h.querySelector('#skt').oninput = pinta;
+      h.querySelector('#skf').onsubmit = e => { e.preventDefault(); if (!h.querySelector('#skt').value.trim()) return; const n = aSrc(cv); guardaStk(n); cierra(); api.enviarMsg(cid, { sticker: { src: n } }).catch(err => toast(err.message)); };
+      setTimeout(() => h.querySelector('#skt').focus(), 300);
+    });
+  }
   const guardaStk = src => { const L = misStk().filter(x => x !== src); L.unshift(src); setPref(STK_K, JSON.stringify(L.slice(0, 40))); };
   const colorAc = () => getComputedStyle(document.documentElement).getPropertyValue('--blk').trim() || '#011B51';
   const lienzo = () => { const c = document.createElement('canvas'); c.width = c.height = 320; return [c, c.getContext('2d')]; };
@@ -1430,25 +1486,24 @@ export function crearChat(cx) {
     ajusta(); while ((L.length * fs * 1.1 > 200 || L.some(x => g.measureText(x).width > 250)) && fs > 26) { fs -= 4; ajusta(); }
     const h = L.length * fs * 1.12 + 56, w = Math.min(290, Math.max(...L.map(x => g.measureText(x).width)) + 64);
     const caja = (pad, r) => { g.beginPath(); g.roundRect(-w / 2 - pad, -h / 2 - pad, w + pad * 2, h + pad * 2, r + pad); };
-    g.shadowColor = 'rgba(1,27,81,.35)'; g.shadowBlur = 14; g.shadowOffsetY = 5; g.fillStyle = '#fff'; caja(9, 26); g.fill();
-    g.shadowColor = 'transparent'; g.fillStyle = color; caja(0, 26); g.fill();
+    g.shadowColor = 'rgba(1,27,81,.28)'; g.shadowBlur = 12; g.shadowOffsetY = 4; g.fillStyle = color; caja(0, 26); g.fill(); g.shadowColor = 'transparent';
     g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
     L.forEach((x, i) => g.fillText(x, 0, (i - (L.length - 1) / 2) * fs * 1.12 + 2));
     return aSrc(c);
   }
   async function stkFoto(file) {
     const b = await createImageBitmap(file), [c, g] = lienzo(), lado = Math.min(b.width, b.height);
-    g.save(); g.shadowColor = 'rgba(1,27,81,.35)'; g.shadowBlur = 14; g.shadowOffsetY = 5; g.fillStyle = '#fff'; g.beginPath(); g.arc(160, 158, 146, 0, 7); g.fill(); g.restore();
-    g.save(); g.beginPath(); g.arc(160, 158, 134, 0, 7); g.clip();
-    g.drawImage(b, (b.width - lado) / 2, (b.height - lado) / 2, lado, lado, 26, 24, 268, 268); g.restore();
+    g.save(); g.shadowColor = 'rgba(1,27,81,.28)'; g.shadowBlur = 12; g.shadowOffsetY = 4; g.fillStyle = '#000'; g.beginPath(); g.arc(160, 158, 140, 0, 7); g.fill(); g.restore();
+    g.save(); g.beginPath(); g.arc(160, 158, 140, 0, 7); g.clip();
+    g.drawImage(b, (b.width - lado) / 2, (b.height - lado) / 2, lado, lado, 20, 18, 280, 280); g.restore();
     return aSrc(c);
   }
-  function stickers(cid) {
-    const d = $('dlg'); let tab = misStk().length ? 'mios' : 'frases';
+  function stickers(cid, ir) {
+    const d = $('dlg'); let tab = ir === 'crear' || ir === 'mios' ? 'mios' : favStk().length ? 'fav' : misStk().length ? 'mios' : 'frases';
     const pinta = () => {
-      const L = tab === 'mios' ? misStk() : FRASES.map(f => stkFrase(f, colorAc()));
+      const L = tab === 'fav' ? favStk() : tab === 'mios' ? misStk() : FRASES.map(f => stkFrase(f, colorAc()));
       d.innerHTML = `<div class="dh"><h2>Stickers</h2></div><div class="db">
-        <div class="chips stab" role="tablist"><button type="button" class="chip" role="tab" data-t="mios" aria-selected="${tab === 'mios'}" aria-pressed="${tab === 'mios'}">Mis stickers</button><button type="button" class="chip" role="tab" data-t="frases" aria-selected="${tab === 'frases'}" aria-pressed="${tab === 'frases'}">Frases</button></div>
+        <div class="chips stab" role="tablist">${favStk().length ? `<button type="button" class="chip" role="tab" data-t="fav" aria-selected="${tab === 'fav'}" aria-pressed="${tab === 'fav'}">⭐ Favoritos</button>` : ''}<button type="button" class="chip" role="tab" data-t="mios" aria-selected="${tab === 'mios'}" aria-pressed="${tab === 'mios'}">Mis stickers</button><button type="button" class="chip" role="tab" data-t="frases" aria-selected="${tab === 'frases'}" aria-pressed="${tab === 'frases'}">Frases</button></div>
         <div class="sgr">${tab === 'mios' ? `<label class="snew"><input type="file" accept="image/*" hidden id="stf"><span>＋</span><small>De una foto</small></label>` : ''}${L.map(x => `<button type="button" class="sit" data-s="${esc(x)}"><img src="${esc(x)}" alt="Sticker"></button>`).join('')}</div>
         ${tab === 'frases' ? `<form class="sfr" id="sfr"><input id="sft" maxlength="40" placeholder="Escribe tu frase" autocomplete="off"><button class="btn pri sm">Crear</button></form>` : L.length ? '' : '<p class="nota">Crea stickers con tus fotos o guarda los que te manden (mantén presionado uno y elige “Guardar sticker”).</p>'}
         <div class="acc"><button class="btn" type="button" id="stx">Cerrar</button></div></div>`;
@@ -1460,6 +1515,7 @@ export function crearChat(cx) {
     };
     const manda = src => { if (src.length > 180000) { toast('Ese sticker pesa mucho.'); return; } if (tab === 'frases') guardaStk(src); api.enviarMsg(cid, { sticker: { src } }).catch(err => toast(err.message)); };
     pinta(); d.showModal();
+    if (ir === 'crear') setTimeout(() => { const f = $('stf'); if (f) f.click(); }, 50);
   }
   function encuestaHTML(m, me) {
     const e = m.encuesta, V = m.votos || {}, mis = V[me.uid] || [], tot = Object.keys(V).length;
