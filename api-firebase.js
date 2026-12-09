@@ -840,10 +840,10 @@ export async function servidoresLlamada() {
 // ---- Devolución de ropa: se escanea en la computadora y llega en vivo al celular ----
 // ropa/<sid> {de, deNombre, creada, act, estado: 'activa'|'terminada', tanda, n (piezas), ok (acomodadas)}
 // ropa/<sid>/esc/<eid> {c (código), id, ta (talla), tanda, l [[pasillo, cara, tramo, nivel], …], d (descripción), t, ok?, okPor?}
-const rsDe = d => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) });
+const rsDe = d => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }), pend: d.metadata.hasPendingWrites });
 export function watchRopa(cb) {
   const q = ME.jefe ? query(collection(db, 'ropa'), orderBy('creada', 'desc'), limit(60)) : query(collection(db, 'ropa'), where('de', '==', ME.uid));
-  return onSnapshot(q, s => cb(s.docs.map(rsDe).sort((a, b) => ms0(b.creada) - ms0(a.creada))), e => cb(null, errTxt(e)));
+  return onSnapshot(q, { includeMetadataChanges: true }, s => cb(s.docs.map(rsDe).sort((a, b) => ms0(b.creada) - ms0(a.creada))), e => cb(null, errTxt(e)));
 }
 const ms0 = t => (t && t.toMillis ? t.toMillis() : +t || 0);
 export function watchRopaEsc(sid, cb) {

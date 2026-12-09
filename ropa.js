@@ -74,9 +74,9 @@ export function crearRopa(cx) {
     main.innerHTML = `<section class="wrap ropa" id="ropa"><div class="rhd"><div><button class="lk rback" type="button" id="rback" hidden>‹ Todas las sesiones</button><a class="lk rback" href="#" id="rges" hidden>‹ Gestión</a><h1>Devolución de ropa</h1><p class="sub" id="rsub"></p></div>
       <div class="gtabs rmod" role="tablist" aria-label="Pantalla"${yo().jefe ? ' hidden' : ''}><button type="button" role="tab" data-rm="pc">Escanear</button><button type="button" role="tab" data-rm="cel">Acomodar</button></div></div>
       <div id="rbody"></div></section>`;
-    main.querySelector('.rmod').onclick = e => { const b = e.target.closest('[data-rm]'); if (!b) return; MODO = b.dataset.rm; lsS('tc:ropa:modo', MODO); $('rbody').innerHTML = ''; $('rbody').dataset.m = ''; pintar(); };
+    main.querySelector('.rmod').onclick = e => { const b = e.target.closest('[data-rm]'); if (!b) return; MODO = b.dataset.rm; lsS('tc:ropa:modo', MODO); $('rbody').innerHTML = ''; $('rbody').dataset.m = ''; $('rbody').dataset.h = ''; pintar(); };
     $('rback').onclick = () => { abrirSes(''); };
-    stopS = api.watchRopa((v, e) => { if (v) { SES = v; elegir(); } else ERR = e || ''; pintar(); });
+    stopS = api.watchRopa((v, e) => { if (v) { SES = v; ERR = ''; elegir(); } else ERR = e || ''; pintar(); });
     document.addEventListener('keydown', teclas, true);
     if (!IDX) cargarIndice();
     pintar();
@@ -91,15 +91,27 @@ export function crearRopa(cx) {
     const pedida = location.hash.startsWith('#ropa=') ? decodeURIComponent(location.hash.split('=')[1] || '') : '';
     if (pedida && pedida !== SID && SES.some(s => s.id === pedida)) { history.replaceState(null, '', location.pathname + location.search + '#ropa'); return abrirSes(pedida); }
     if (SID && SES.some(s => s.id === SID)) return;
-    const mias = SES.filter(s => s.de === yo().uid && s.estado === 'activa');
+    if (!SID && SES.some(s => s.de === yo().uid && s.pend)) return;   // una sesión nueva todavía va al servidor
+    const mias = SES.filter(s => s.de === yo().uid && s.estado === 'activa' && !s.pend);
     const s = mias[0] || (yo().jefe || NUEVA ? null : SES.find(s => s.de === yo().uid && s.n > 0));
     abrirSes(s ? s.id : '');
+  }
+  // Las prendas de la sesión. Si la sesión se acaba de crear y el servidor aún no la tiene, la primera lectura
+  // puede fallar por permisos: se reintenta solo unos segundos antes de mostrar el error.
+  function escuchar(id, n) {
+    if (stopE) stopE();
+    stopE = api.watchRopaEsc(id, (v, e) => {
+      if (SID !== id) return;
+      if (v) { ESC = v; ERR = ''; n = 0; pintar(); return; }
+      if (n < 6) { if (stopE) stopE(); stopE = null; setTimeout(() => { if (SID === id) escuchar(id, n + 1); }, 400 + n * 500); return; }
+      ERR = e || ''; pintar();
+    });
   }
   function abrirSes(id) {
     if (id !== SID) { FLT = 'all'; PSEL = null; }
     if (stopE) stopE(); stopE = null; SID = id; ESC = null; TV = 0; VISTO = new Set(); MIOS = [];
-    if (id) stopE = api.watchRopaEsc(id, (v, e) => { if (v) ESC = v; else ERR = e || ''; pintar(); });
-    const b = $('rbody'); if (b) { b.innerHTML = ''; b.dataset.m = ''; } pintar();
+    if (id) escuchar(id, 0);
+    const b = $('rbody'); if (b) { b.innerHTML = ''; b.dataset.m = ''; b.dataset.h = ''; } pintar();
   }
 
   // ---------- escáner: es un teclado que escribe muy rápido y termina en $ ----------
@@ -332,7 +344,7 @@ export function crearRopa(cx) {
     const sel = d.querySelector('[aria-pressed=true]'); if (sel) sel.scrollIntoView({ block: 'nearest' });
   }
   function pCel(b) {
-    if (!SID) { b.dataset.m = ''; b.innerHTML = `<div class="rvac"><b>Todavía no hay prendas escaneadas</b><span>Escanea en la computadora con tu mismo usuario: lo que escanees aparece aquí al instante, ordenado por ruta.</span>${hist()}</div>`; enlazarHist(b); return; }
+    if (!SID) { b.dataset.m = ''; b.dataset.h = ''; b.innerHTML = `<div class="rvac"><b>Todavía no hay prendas escaneadas</b><span>Escanea en la computadora con tu mismo usuario: lo que escanees aparece aquí al instante, ordenado por ruta.</span>${hist()}</div>`; enlazarHist(b); return; }
     if (b.dataset.m !== 'cel') {
       b.dataset.m = 'cel';
       b.innerHTML = `<div class="rcel"><div class="rctl" id="rctl">
