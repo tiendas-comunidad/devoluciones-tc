@@ -10,7 +10,31 @@ const css = `.esc{position:fixed;inset:0;z-index:100;background:#000;display:fle
 .esc .pie{position:absolute;left:0;right:0;bottom:0;padding:18px 18px calc(18px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px;align-items:center;
   background:linear-gradient(transparent,rgba(0,0,0,.75) 35%);color:#fff;font:600 16px/1.35 system-ui,sans-serif;text-align:center}
 .esc .pie button{min-height:50px;padding:0 28px;border-radius:14px;border:0;background:#fff;color:#111;font:700 16px system-ui,sans-serif}
-.esc .msg{max-width:420px}`;
+.esc .msg{max-width:420px}
+.esc .fb{position:absolute;left:50%;top:calc(18px + env(safe-area-inset-top));transform:translate(-50%,-14px);max-width:90vw;padding:12px 18px;border-radius:16px;font:700 17px/1.25 system-ui,sans-serif;color:#fff;text-align:center;opacity:0;transition:opacity .18s,transform .3s cubic-bezier(.34,1.56,.64,1);pointer-events:none;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.esc .fb.on{opacity:1;transform:translate(-50%,0)}
+.esc .fb.ok{background:#16a34a}.esc .fb.ya{background:#b45309}.esc .fb.no{background:#dc2626}
+.esc .mira{transition:outline-color .15s}
+.esc.f-ok .mira{outline-color:#22c55e}.esc.f-ya .mira{outline-color:#f59e0b}.esc.f-no .mira{outline-color:#ef4444}
+.esc .pie .seg{display:flex;align-items:center;gap:12px;min-height:0;padding:8px 16px 8px 10px;border-radius:999px;background:rgba(255,255,255,.14);color:#fff;font:600 15px/1.2 system-ui,sans-serif;text-align:left}
+.esc .seg small{display:block;font-weight:500;font-size:12.5px;opacity:.8}
+.esc .seg i{flex:0 0 42px;height:24px;border-radius:99px;background:rgba(255,255,255,.35);position:relative;transition:background .2s}
+.esc .seg i::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .25s cubic-bezier(.34,1.56,.64,1)}
+.esc .seg[aria-pressed=true] i{background:#22c55e}.esc .seg[aria-pressed=true] i::after{transform:translateX(18px)}
+@media(prefers-reduced-motion:reduce){.esc .mira::after{animation:none}}`;
+
+// Sonidos distintos: encontrado (dos tonos que suben), ya estaba (uno medio), no está en la lista (zumbido grave).
+let AC = null;
+export function sonido(t) {
+  try {
+    AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume();
+    const T = { ok: [[880, 0, .09, 'sine'], [1320, .1, .13, 'sine']], ya: [[620, 0, .18, 'triangle']], no: [[180, 0, .34, 'square']] }[t] || [], n = AC.currentTime;
+    T.forEach(([f, d, len, ty]) => { const o = AC.createOscillator(), g = AC.createGain(); o.type = ty; o.frequency.value = f;
+      g.gain.setValueAtTime(.0001, n + d); g.gain.exponentialRampToValueAtTime(t === 'no' ? .1 : .25, n + d + .015); g.gain.exponentialRampToValueAtTime(.0001, n + d + len);
+      o.connect(g); g.connect(AC.destination); o.start(n + d); o.stop(n + d + len + .03); });
+  } catch (e) {}
+  try { navigator.vibrate && navigator.vibrate({ ok: 40, ya: [30, 60, 30], no: [220] }[t] || 0); } catch (e) {}
+}
 
 async function lectorZX() {
   if (!zx) zx = await import('https://cdn.jsdelivr.net/npm/@zxing/browser@0.1.5/+esm');
@@ -30,18 +54,44 @@ async function escanearNativo() {
     return null;
   } catch (e) { return /cancel/i.test(String(e && e.message)) ? null : undefined; }
 }
-export async function escanear(titulo = 'Apunta al código de barras') {
-  { const n = await escanearNativo(); if (n !== undefined) return n; }
+// op.seguido(): ¿escaneo seguido? (la cámara no se cierra: cada código va a op.onSeguido(código) → {tipo:'ok'|'ya'|'no', txt, fin}).
+// op.alternar(): cambia el modo desde la cámara. op.aviso(r): muestra el resultado cuando se usa el escáner de Google.
+export async function escanear(titulo = 'Apunta al código de barras', op = {}) {
+  const seg = () => !!(op.onSeguido && op.seguido && op.seguido());
+  if (seg()) {
+    let primera = true;
+    for (;;) {
+      const n = await escanearNativo();
+      if (n === undefined) { if (primera) break; return null; }
+      primera = false; if (n === null) return null;
+      const r = op.onSeguido(n) || {}; if (op.aviso) op.aviso(r); if (r.fin) return null;
+    }
+  } else { const n = await escanearNativo(); if (n !== undefined) return n; }
   if (!document.getElementById('esc-css')) { const s = document.createElement('style'); s.id = 'esc-css'; s.textContent = css; document.head.appendChild(s); }
   const box = document.createElement('div'); box.className = 'esc'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Escanear código');
-  box.innerHTML = `<video playsinline muted autoplay></video><div class="mira" aria-hidden="true"></div><div class="pie"><div class="msg">${titulo}</div><button type="button">Cancelar</button></div>`;
+  box.innerHTML = `<video playsinline muted autoplay></video><div class="mira" aria-hidden="true"></div><div class="fb" role="status"></div><div class="pie"><div class="msg">${titulo}</div>` +
+    (op.onSeguido ? `<button type="button" class="seg" aria-pressed="${seg()}"><i></i><span>Escaneo seguido<small>${op.segTxt || 'La cámara sigue abierta'}</small></span></button>` : '') +
+    `<button type="button" class="cer">${seg() ? 'Listo' : 'Cancelar'}</button></div>`;
   document.body.appendChild(box);
-  const video = box.querySelector('video'), msg = box.querySelector('.msg');
-  let stream = null, fin = false, ctl = null;
+  const video = box.querySelector('video'), msg = box.querySelector('.msg'), fb = box.querySelector('.fb'), cer = box.querySelector('.cer');
+  let stream = null, fin = false, ctl = null, ult = '', ultT = 0, nOk = 0, tFb = 0;
   const cerrar = () => { fin = true; try { ctl && ctl.stop(); } catch (e) {} if (stream) stream.getTracks().forEach(t => t.stop()); box.remove(); };
+  const sb = box.querySelector('.seg');
+  if (sb) sb.onclick = () => { const v = op.alternar ? op.alternar() : false; sb.setAttribute('aria-pressed', String(v)); cer.textContent = v ? 'Listo' : 'Cancelar'; msg.textContent = titulo; };
   return new Promise(async resolve => {
-    const listo = v => { if (fin) return; try { navigator.vibrate && navigator.vibrate(40); } catch (e) {} cerrar(); resolve(String(v).trim()); };
-    box.querySelector('button').onclick = () => { cerrar(); resolve(null); };
+    const hit = v => {
+      if (fin) return; v = String(v).trim(); if (!v) return;
+      if (!seg()) { try { navigator.vibrate && navigator.vibrate(40); } catch (e) {} cerrar(); resolve(v); return; }
+      const t = Date.now(); if (v === ult && t - ultT < 2200) { ultT = t; return; }   // el mismo código sigue enfrente
+      ult = v; ultT = t;
+      const r = op.onSeguido(v) || {}; if (r.tipo === 'ok') nOk++;
+      fb.className = 'fb on ' + (r.tipo || ''); fb.textContent = r.txt || v;
+      box.classList.remove('f-ok', 'f-ya', 'f-no'); box.classList.add('f-' + (r.tipo || 'ok'));
+      msg.textContent = nOk ? `${nOk} ${nOk === 1 ? 'pieza marcada' : 'piezas marcadas'} · sigue escaneando` : titulo;
+      clearTimeout(tFb); tFb = setTimeout(() => { fb.classList.remove('on'); box.classList.remove('f-ok', 'f-ya', 'f-no'); }, 1700);
+      if (r.fin) setTimeout(() => { if (!fin) { cerrar(); resolve(null); } }, 900);
+    };
+    cer.onclick = () => { cerrar(); resolve(null); };
     try {
       if ('BarcodeDetector' in window) {
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } }, audio: false });
@@ -49,7 +99,7 @@ export async function escanear(titulo = 'Apunta al código de barras') {
         const det = new window.BarcodeDetector({ formats: ['code_128', 'code_39', 'ean_13', 'ean_8', 'upc_a', 'upc_e', 'itf', 'qr_code', 'codabar', 'data_matrix'] });
         const tick = async () => {
           if (fin) return;
-          try { const r = await det.detect(video); if (r && r.length) return listo(r[0].rawValue); } catch (e) {}
+          try { const r = await det.detect(video); if (r && r.length) hit(r[0].rawValue); } catch (e) {}
           setTimeout(tick, 120);
         };
         tick();
@@ -57,7 +107,7 @@ export async function escanear(titulo = 'Apunta al código de barras') {
         msg.textContent = 'Preparando la cámara…';
         const lector = await lectorZX(); if (fin) return;
         msg.textContent = titulo;
-        ctl = await lector.decodeFromConstraints({ video: { facingMode: 'environment' } }, video, (res) => { if (res) listo(res.getText()); });
+        ctl = await lector.decodeFromConstraints({ video: { facingMode: 'environment' } }, video, (res) => { if (res) hit(res.getText()); });
       }
     } catch (e) {
       msg.textContent = e && e.name === 'NotAllowedError' ? 'La app no tiene permiso de usar la cámara. Actívalo en los permisos del navegador.' : 'No se pudo abrir la cámara.';

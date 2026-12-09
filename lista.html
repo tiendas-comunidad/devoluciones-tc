@@ -470,6 +470,88 @@ td.bx button[data-k=B][aria-pressed=true]{color:#2a2200}
 @media(prefers-reduced-motion:reduce){.anim-r,.anim-l,.anim-fade,.psheet,.sbg,.toast.anim-up,.imgw.anim-zoom,.gh.anim-glow,.gh.anim-glow span,.anim-off{animation:none!important}}
 
 button[aria-pressed=true]{--hole:var(--c)}
+
+/* ---- 1B anillo de avance + 1C tablero que se encoge al bajar ---- */
+.pgr{gap:11px}
+.ring{position:relative;flex:0 0 48px;width:48px;height:48px;transition:flex-basis .28s cubic-bezier(.22,1,.36,1),width .28s cubic-bezier(.22,1,.36,1),height .28s cubic-bezier(.22,1,.36,1)}
+.ring svg{display:block;width:100%;height:100%;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:5.5;transition:stroke-dasharray .55s cubic-bezier(.22,1,.36,1),stroke-dashoffset .55s cubic-bezier(.22,1,.36,1)}
+.ring .rb{stroke:var(--bd2)}
+.ring b{position:absolute;inset:0;display:grid;place-items:center;font:700 14px/1 var(--lab);color:var(--ink);letter-spacing:.01em;transition:font-size .28s}
+.ring.ok b{color:var(--S);font-size:20px}
+.pinfo{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.pinfo b{font:700 19px/1 var(--lab);letter-spacing:.02em;color:var(--tx)}
+.pinfo small{font-size:12.5px;font-weight:600;color:var(--mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-height:20px;transition:max-height .25s,opacity .2s}
+.pinfo small i{font-style:normal;color:var(--tx)}
+.chips{max-height:120px;transition:max-height .3s cubic-bezier(.22,1,.36,1),opacity .2s,margin-top .3s}
+.ctl{transition:box-shadow .25s}
+.ctl.mini{box-shadow:0 8px 20px rgba(1,27,81,.12)}
+.ctl.mini .chips{max-height:0;opacity:0;margin-top:0;overflow:hidden;pointer-events:none}
+.ctl.mini .ring{flex-basis:34px;width:34px;height:34px}.ctl.mini .ring b{font-size:10.5px}
+.ctl.mini .pinfo small{max-height:0;opacity:0}
+.ctl.mini .pinfo b{font-size:17px}
+@media(prefers-color-scheme:dark){.ctl.mini{box-shadow:0 8px 20px rgba(0,0,0,.4)}}
+/* ---- 2B escanear dentro del buscador ---- */
+.srch .sesc{flex:0 0 auto;display:grid;place-items:center;width:38px;height:36px;margin-right:-7px;border:0;border-radius:8px;background:var(--blk);color:#fff;transition:transform .15s}
+.srch .sesc svg{flex:none;opacity:1;width:20px;height:20px}
+.srch .sesc:active{transform:scale(.92)}
+/* ---- 2C + 5B ruta de pasillos ---- */
+.ruta{display:flex;align-items:center;gap:3px;margin:8px -10px 0;padding:2px 10px 3px;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain}
+.ruta::-webkit-scrollbar{display:none}
+.rp{flex:0 0 auto;display:inline-flex;align-items:center;gap:4px;min-height:36px;max-width:150px;padding:0 12px;border-radius:999px;border:1.5px solid var(--bd);background:var(--card);color:var(--tx);font:700 16px/1 var(--lab);letter-spacing:.03em;white-space:nowrap;overflow:hidden;transition:background .25s,color .25s,border-color .25s,transform .15s,box-shadow .25s}
+.rp small{font:700 10px/1 var(--txt);opacity:.7;letter-spacing:0}
+.rp i{font-style:normal;font-size:13px}
+.rp:active{transform:scale(.94)}
+.rp.ok{background:var(--St);border-color:transparent;color:var(--S)}
+.rp.cur{background:var(--blk);border-color:var(--blk);color:#fff;box-shadow:0 3px 10px rgba(1,27,81,.28)}
+.rp.cur small{opacity:.85}
+.rsep{flex:0 0 auto;color:var(--mu);opacity:.55;font-weight:800;font-size:14px}
+@media print{.ruta,.falta,.pban,.sesc{display:none!important}}
+/* ---- 5A encabezado de pasillo fijo al bajar ---- */
+.gp{margin-top:14px}.gp:first-child{margin-top:4px}
+.gp>.gh{position:sticky;top:var(--ctlh,0px);z-index:6;margin:0 0 8px;padding:7px 7px 7px 13px;border-radius:12px;background:var(--blk);color:#fff;align-items:center;box-shadow:0 5px 16px rgba(1,27,81,.2);height:auto;visibility:visible;overflow:visible}
+.gp>.gh b{color:#fff;font-size:17px}
+.gp>.gh span{display:inline-flex;align-items:center;gap:5px;color:#fff;background:rgba(255,255,255,.16);border-radius:999px;padding:4px 10px;font:700 15px/1 var(--lab);letter-spacing:.03em}
+.gp>.gh span.ok{background:var(--S)}
+.gp>.gh.anim-glow{animation:tcGlow2 .9s ease-out}
+@keyframes tcGlow2{0%{box-shadow:0 0 0 0 var(--S)}100%{box-shadow:0 0 0 12px transparent}}
+@media(prefers-color-scheme:dark){.gp>.gh{box-shadow:0 5px 16px rgba(0,0,0,.45)}}
+/* ---- 8B solo faltantes en un toque ---- */
+.falta{position:fixed;left:14px;bottom:calc(22px + env(safe-area-inset-bottom));z-index:35;display:flex;align-items:center;gap:10px;min-height:50px;padding:0 6px 0 16px;border:0;border-radius:999px;background:var(--blk);color:#fff;font-size:14px;font-weight:600;box-shadow:0 10px 26px rgba(1,27,81,.35);animation:tcPill .45s cubic-bezier(.34,1.56,.64,1)}
+.falta b{font:700 20px/1 var(--lab);letter-spacing:.02em}
+.falta span{background:#fff;color:var(--blk);border-radius:999px;padding:9px 14px;font-weight:800;font-size:14px}
+@media(prefers-color-scheme:dark){.falta span{color:#011B51}}
+@keyframes tcPill{from{opacity:0;transform:translateY(24px) scale(.9)}}
+body.pbon .falta{display:none}
+/* ---- 5C pasillo terminado: ir al siguiente ---- */
+.pban{position:fixed;left:12px;right:12px;bottom:calc(20px + env(safe-area-inset-bottom));z-index:46;max-width:520px;margin:0 auto;display:flex;align-items:center;gap:11px;padding:10px 10px 10px 12px;border-radius:18px;background:var(--card);border:2px solid var(--S);box-shadow:0 14px 34px rgba(0,0,0,.22);animation:tcRise .45s cubic-bezier(.34,1.56,.64,1)}
+body.app:has(.escfab:not(.hd)) .pban{bottom:calc(96px + env(safe-area-inset-bottom))}
+.pban .pok{flex:0 0 38px;height:38px;border-radius:50%;background:var(--S);color:#fff;display:grid;place-items:center}
+.pban .ptx{flex:1;min-width:0}
+.pban .ptx b{display:block;font:700 19px/1.05 var(--lab);letter-spacing:.02em;color:var(--tx);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pban .ptx small{display:block;font-size:12.5px;color:var(--mu);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pban button{flex:0 0 auto;display:flex;align-items:center;gap:2px;min-height:46px;border:0;border-radius:13px;background:var(--blk);color:#fff;font:700 17px/1 var(--lab);letter-spacing:.03em;padding:0 10px 0 14px;white-space:nowrap}
+.pban.sale{animation:tcBye .25s ease-in forwards}
+@keyframes tcBye{to{opacity:0;transform:translateY(20px)}}
+/* ---- 6A ubicación gigante en la vista de una pieza ---- */
+#v2 .lq{box-shadow:0 12px 28px rgba(1,27,81,.24)}
+#v2 .lq .lp b{font-size:116px}
+#v2 .lq .lr .lp b{font-size:94px}
+#v2 .lq .lr>div>b{font-size:62px}
+#v2 .lq .lg3 b:not(.x1):not(.x2){font-size:50px}
+#v2 .lq .lh{font-size:13.5px}
+@media(max-width:360px){#v2 .lq .lr .lp b{font-size:80px}#v2 .lq .lr>div>b{font-size:52px}#v2 .lq .lp b{font-size:100px}}
+/* ---- 8A festejo con resumen ---- */
+.finc .fres{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:14px 0 8px}
+.finc .fres div{border-radius:12px;padding:9px 4px 8px;background:var(--hd)}
+.finc .fres b{display:block;font:700 28px/1 var(--lab);color:var(--c)}
+.finc .fres small{display:block;margin-top:3px;font-size:11.5px;font-weight:600;color:var(--mu)}
+.finc .fbx{display:flex;height:9px;border-radius:99px;overflow:hidden;background:var(--bd2);margin:2px 0 16px}
+.finc .fbx i{display:block;height:100%;transform-origin:left;animation:tcGrow .8s cubic-bezier(.22,1,.36,1) .3s both}
+.finc .ftm{margin:6px 0 0;color:var(--mu);font-size:14.5px}
+.finc .ftm b{color:var(--tx)}
+@keyframes tcGrow{from{transform:scaleX(0)}}
+@media(prefers-reduced-motion:reduce){.ring circle,.chips,.ring,.rp{transition:none}.falta,.pban,.finc .fbx i,.gp>.gh.anim-glow{animation:none!important}}
 </style>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icono.svg">
@@ -518,12 +600,13 @@ body.app:not(.jefe) #rs{display:none}
 
 <div class="ctl">
   <div>
-    <div class="pgr"><div class="prog" id="prog"></div><span id="pcap"></span><span class="sync" id="sync" data-s="ok" role="status"></span></div>
+    <div class="pgr"><div class="ring" id="ring" aria-hidden="true"><svg viewBox="0 0 44 44"><circle class="rb" cx="22" cy="22" r="18"/><g id="rseg"></g></svg><b id="rpct">0%</b></div><div class="pinfo"><b id="pcap"></b><small id="pmeta"></small></div><span class="sync" id="sync" data-s="ok" role="status"></span></div>
     <div class="chips" id="chips"></div>
     <div class="srow">
-      <div class="srch"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" type="search" placeholder="Buscar ID" aria-label="Buscar ID" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>
+      <div class="srch"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" type="search" placeholder="Buscar ID" aria-label="Buscar ID" autocomplete="off" autocapitalize="characters" spellcheck="false"><button type="button" class="sesc" id="sesc" aria-label="Escanear código de barras" hidden></button></div>
       <button class="ib pbtn" id="pb" type="button" aria-haspopup="dialog" aria-pressed="false"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span id="pbl">Ubicación</span></button>
     </div>
+    <div class="ruta" id="ruta" role="navigation" aria-label="Ruta de pasillos" hidden></div>
     <div class="fbar" id="fbar" hidden><span id="fdesc"></span><button type="button" id="fclr"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" aria-hidden="true" style="vertical-align:-2px;margin-right:4px"><path d="M6 6l12 12M18 6 6 18"/></svg>Quitar filtros</button></div>
   </div>
 </div>
@@ -539,6 +622,7 @@ body.app:not(.jefe) #rs{display:none}
     <button id="rs" type="button" class="rst">Reiniciar marcas</button>
   </div>
 </main>
+<button type="button" class="falta" id="falta" hidden></button>
 </div>
 
 <div id="v2" hidden>
@@ -562,6 +646,7 @@ body.app:not(.jefe) #rs{display:none}
   <div class="pshd"><div><b id="psht">Ubicación</b><small id="pshs"></small></div><button class="ib" id="pcl" type="button">Cerrar</button></div>
   <div class="plist" id="plist"></div>
 </div>
+<div class="pban" id="pban" role="status" hidden></div>
 <div class="toast" id="toast" role="status" hidden><span id="tmsg"></span><button type="button" id="tundo" hidden>Deshacer</button></div>
 
 <script type="application/json" id="d">{}</script>
@@ -714,19 +799,23 @@ function countUp(el,a,b){
 const CHK='<svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
 function showOk(k){if(RM)return;const d=document.createElement('div');d.className='okfx';d.style.background=SC[k];d.style.setProperty('--hole',SC[k]);d.style.color=k==='B'?'#2a2200':'#fff';d.innerHTML=ic(k,52);document.body.appendChild(d);setTimeout(()=>d.remove(),850)}
 function showFin(){
-  const f=(k)=>sumK(k),cols=['var(--S)','var(--B)','var(--N)','var(--ac)'];
+  const cols=['var(--S)','var(--B)','var(--N)','var(--ac)'],t=tiempo();
   const w=document.createElement('div');w.className='fin';w.setAttribute('role','dialog');w.setAttribute('aria-modal','true');w.setAttribute('aria-label','Lista completa');
-  w.innerHTML=`<div class="finc"><div class="burst">${Array.from({length:14},(_,j)=>`<i style="--a:${j*360/14}deg;--c:${cols[j%4]}"></i>`).join('')}</div>`+
-    `<div class="fo">${CHK}</div><h3>¡Lista completa!</h3><p>${TOT} ${pl(TOT,'pieza revisada','piezas revisadas')}<br>${STL('U').l} ${f('U')} · ${STL('B').l} ${f('B')} · ${STL('N').l} ${f('N')}</p><button type="button">Ver resumen</button></div>`;
+  w.innerHTML=`<div class="finc"><div class="burst">${Array.from({length:18},(_,j)=>`<i style="--a:${j*360/18}deg;--c:${cols[j%4]}"></i>`).join('')}</div>`+
+    `<div class="fo">${CHK}</div><h3>¡Lista completa!</h3><p class="ftm"><b>${TOT}</b> ${pl(TOT,'pieza revisada','piezas revisadas')} · <b>${R.length}</b> ${pl(R.length,'ID','IDs')}${t!=null?`<br>en ${fmtT(t)}`:''}</p>`+
+    `<div class="fres">${ORD.map(k=>`<div style="--c:${SI[k]}"><b>${sumK(k)}</b><small>${STL(k).l}</small></div>`).join('')}</div>`+
+    `<div class="fbx">${ORD.map(k=>`<i style="width:${TOT?sumK(k)/TOT*100:0}%;background:${SC[k]}"></i>`).join('')}</div><button type="button">Ver resumen</button></div>`;
   document.body.appendChild(w);
-  const close=()=>{w.remove()};w.addEventListener('click',e=>{if(e.target===w||e.target.closest('button'))close()});
+  try{navigator.vibrate&&navigator.vibrate([30,60,30,60,90])}catch(e){}
+  const close=()=>{w.remove()};w.addEventListener('click',e=>{if(e.target===w||(e.target.closest('button')&&!e.target.closest('.fin1')))close()});
   w.querySelector('button').focus();
 }
 // efectos después de marcar: i = ID, k = estado tocado, pb = pendientes antes, db = el ID ya estaba completo antes
 function fx(i,k,pb,db,was,gb){
   const det=!$('v2').hidden,now=cnt(i,k)>0;
   replay(document.querySelector(det?`#dst button.big[data-k="${k}"]`:`.cd[data-i="${i}"] .bt button[data-k="${k}"]`),was>0&&!now?'anim-off':'anim-pop');
-  if(!det&&gb>0){const gk=pkey(i);if(!ALL.some(j=>pkey(j)===gk&&rem(j)>0))replay([...document.querySelectorAll('.gh[data-pk]')].find(h=>h.dataset.pk===String(gk)),'anim-glow')}
+  const pa0=ALL.filter(j=>rem(j)>0).length;
+  if(gb>0){const gk=pkey(i);if(!ALL.some(j=>pkey(j)===gk&&rem(j)>0)){if(!det)replay([...document.querySelectorAll('.gh[data-pk]')].find(h=>h.dataset.pk===String(gk)),'anim-glow');if(pa0>0)setTimeout(()=>pasilloListo(gk,det),det?500:250)}}
   if(!det&&now){const c=document.querySelector(`.cd[data-i="${i}"]`);if(c){c.style.setProperty('--fx',SC[k]);replay(c,'anim-ring')}}
   const pa=ALL.filter(j=>rem(j)>0).length;
   if(pb>0&&pa===0){setTimeout(showFin,det?250:150);return}
@@ -734,7 +823,7 @@ function fx(i,k,pb,db,was,gb){
 }
 function paint(){
   const pz=ST.map(t=>sumK(t.k)),pend=ALL.filter(i=>rem(i)>0),left=rd(TOT-pz.reduce((a,b)=>a+b,0));
-  setBar($('prog'),ST.map((t,j)=>[TOT?pz[j]/TOT*100:0,SC[t.k]]));
+  ring(pz,left);
   const tile=(k,lb,c,f,o,v)=>`<button type="button" class="tile" data-f="${k}" style="--c:${c};--f:${f};--o:${o}" aria-pressed="${flt===k}"><b>${v}</b><span>${lb}</span></button>`;
   $('chips').innerHTML=tile('pend','Pendientes','var(--ink)','var(--blk)','#fff',pend.length)+ORD.map(k=>tile(k,STL(k).l,SI[k],SC[k],k==='B'?'#2a2200':'#fff',marked(k).length)).join('');
   const nv={pend:pend.length};ORD.forEach(k=>{nv[k]=marked(k).length});
@@ -744,16 +833,86 @@ function paint(){
   const PG=new Map();ALL.forEach(i=>{const k=pkey(i),e=PG.get(k)||{n:0,p:0};e.n++;if(rem(i)>0)e.p++;PG.set(k,e)});
   groups().forEach(([k,ids])=>{const v=ids.filter(visible);vis+=v.length;rows+=v.map(row).join('');
     v.forEach(i=>{const pk=pkey(i);if(pk!==lk){lk=pk;const e=PG.get(pk);
-      cards+=`<div class="gh${e.n>1?'':' g1'}" data-pk="${esc(pk)}"><b>${esc(pk?plab(pk):'Sin pasillo')}</b><span class="${e.p?'':'ok'}">${e.p===e.n?`${e.n} ${pl(e.n,'ID','IDs')}`:(e.p?`faltan ${e.p} de ${e.n}`:'completo')}</span></div>`}
+      cards+=(cards?'</section>':'')+`<section class="gp" data-pk="${esc(pk)}"><div class="gh" data-pk="${esc(pk)}"><b>${esc(pk?plab(pk):'Sin pasillo')}</b><span class="${e.p?'':'ok'}">${e.p?`${e.n-e.p}/${e.n}`:`✓ ${e.n}/${e.n}`}</span></div>`}
       cards+=card(i)})});
-  $('pcap').textContent=left>0?`Faltan ${left} pz`:'Completo';
-  $('cards').innerHTML=cards;$('tbl').innerHTML=thead()+'<tbody>'+rows+'</tbody>';
+  $('pcap').textContent=left>0?`Faltan ${left} ${pl(left,'pieza','piezas')}`:'¡Completa!';pmeta();
+  $('cards').innerHTML=cards+(cards?'</section>':'');rutaH();faltaH(pend);$('tbl').innerHTML=thead()+'<tbody>'+rows+'</tbody>';
   $('em').hidden=vis>0;
   updF();
   $('tot').innerHTML=`<b>${TOT}</b>${pl(TOT,'pieza','piezas')}<br>${R.length} ${pl(R.length,'ID','IDs')}`;
   const sk=STL(flt);
   $('wal').textContent=sk?`Compartir ${sk.l} por WhatsApp`:'Compartir resumen por WhatsApp';
   $('cpl').textContent=sk?`Copiar lista de ${sk.l}`:'Copiar resumen';
+}
+
+
+// ---- 1B anillo y 1C tablero con tiempo ----
+const fmtT=ms=>{const m=Math.round(ms/60000);return m<1?'menos de 1 min':m<60?`${m} min`:`${Math.floor(m/60)} h ${String(m%60).padStart(2,'0')} min`};
+const tiempo=()=>{try{return window.__tcTiempo?window.__tcTiempo():null}catch(e){return null}};
+function ring(pz,left){
+  const C=2*Math.PI*18,sv=$('rseg');if(!sv)return;let off=0;
+  if(sv.children.length!==ST.length)sv.innerHTML=ST.map(t=>`<circle cx="22" cy="22" r="18" style="stroke:${SC[t.k]};stroke-dasharray:0 ${C}"/>`).join('');
+  ST.forEach((t,j)=>{const L=TOT?pz[j]/TOT*C:0,c=sv.children[j];c.style.strokeDasharray=`${L} ${C}`;c.style.strokeDashoffset=String(-off);off+=L});
+  const pct=TOT?Math.floor((TOT-left)/TOT*100):0;$('rpct').textContent=left<=0?'✓':pct+'%';$('ring').classList.toggle('ok',left<=0);
+}
+function pmeta(){
+  const e=$('pmeta');if(!e)return;const pend=ALL.filter(i=>rem(i)>0).length,t=tiempo();
+  e.innerHTML=`${R.length-pend} de ${R.length} ${pl(R.length,'ID','IDs')} listos`+(t!=null?` · <i>⏱ ${fmtT(t)}</i>`:'');
+}
+setInterval(pmeta,30000);
+// se encoge al bajar (con margen para que no parpadee) y avisa su alto para los encabezados de pasillo
+(()=>{
+  const ctl=document.querySelector('.ctl'),sh=document.querySelector('#v1 .sheet');let mini=false;
+  const onS=()=>{if(!$('v2').hidden)return;const b=(sh?sh.offsetTop+sh.offsetHeight:0)+(document.querySelector('.abar')||{offsetHeight:0}).offsetHeight*0,y=window.scrollY;
+    const m=mini?y>b+30:y>b+140;if(m!==mini){mini=m;ctl.classList.toggle('mini',m)}};
+  addEventListener('scroll',onS,{passive:true});
+  const setH=()=>document.documentElement.style.setProperty('--ctlh',ctl.offsetHeight+'px');
+  if(window.ResizeObserver)new ResizeObserver(setH).observe(ctl);setH();
+})();
+// ---- 2C + 5B ruta de pasillos: los ya listos en verde, el que sigue resaltado; tocar uno lleva ahí ----
+let RPREV=null;
+const pcorto=k=>{const A=aisleOf(k);if(!k)return '<small>Sin</small>pasillo';if(A.n)return (A.t?`<small>${esc(/cabecera/i.test(A.t)?'CAB':A.t.slice(0,4))}</small>`:'')+esc(A.n);return esc(String(A.t).replace(/^PASILLO\s+PRINCIPAL$/i,'P. PRINCIPAL'))};
+function rutaH(){
+  const el=$('ruta');if(!el)return;const ps=pasillos();
+  if(ps.length<2){el.hidden=true;return}el.hidden=false;
+  const cur=ps.find(p=>p.ids.some(j=>rem(j)>0));
+  el.innerHTML=ps.map((p,j)=>{const ok=!p.ids.some(x=>rem(x)>0);
+    return (j?'<span class="rsep" aria-hidden="true">›</span>':'')+`<button type="button" class="rp${ok?' ok':''}${p===cur?' cur':''}" data-rp="${esc(p.k)}" aria-label="${esc(p.k?plab(p.k):'Sin pasillo')}${ok?', listo':''}"${p===cur?' aria-current="step"':''}>${pcorto(p.k)}${ok?'<i aria-hidden="true">✓</i>':''}</button>`}).join('');
+  const c=el.querySelector('.cur'),ck=cur?cur.k:null;
+  if(c&&RPREV!==ck){RPREV=ck;requestAnimationFrame(()=>el.scrollTo({left:c.offsetLeft-el.clientWidth/2+c.offsetWidth/2,behavior:RM?'auto':'smooth'}))}
+}
+function jump(k){
+  if(psel!==null&&psel!==k){psel=null;$('pbl').textContent='Ubicación';$('pb').setAttribute('aria-pressed','false')}
+  if(!ALL.some(i=>pkey(i)===k&&visible(i))){flt='all';qs='';$('q').value=''}
+  paint();
+  const tbl=innerWidth>=900,t=tbl?[...document.querySelectorAll('#tbl tr[data-i]')].find(r=>pkey(+r.dataset.i)===k):[...document.querySelectorAll('#cards .gp')].find(g=>g.dataset.pk===k);
+  if(!t)return;const h=document.querySelector('.ctl').offsetHeight;
+  window.scrollTo({top:Math.max(0,t.getBoundingClientRect().top+scrollY-h-4),behavior:RM?'auto':'smooth'});
+  if(!tbl)setTimeout(()=>replay(t.querySelector('.gh'),'anim-glow'),RM?0:420);
+}
+$('ruta').addEventListener('click',e=>{const b=e.target.closest('[data-rp]');if(b)jump(b.dataset.rp)});
+// ---- 8B solo faltantes en un toque ----
+function faltaH(pend){
+  const f=$('falta');if(!f)return;const n=pend.length,show=n>0&&n<=10&&n<R.length&&flt!=='pend';
+  if(show)f.innerHTML=`<b>Faltan ${n}</b>${pl(n,'ID','IDs')}<span>Ver</span>`;
+  if(f.hidden===show)f.hidden=!show;
+}
+$('falta').onclick=()=>{flt='pend';qs='';$('q').value='';psel=null;$('pbl').textContent='Ubicación';$('pb').setAttribute('aria-pressed','false');paint();
+  window.scrollTo({top:0,behavior:RM?'auto':'smooth'});replay($('cards'),'anim-fade');replay($('tbl'),'anim-fade')};
+// ---- 5C pasillo terminado: botón para ir al que sigue ----
+let PBT=0;
+function pasilloListo(gk,det){
+  const ps=pasillos(),ix=ps.findIndex(p=>p.k===gk),pen=p=>p.ids.some(j=>rem(j)>0);
+  const nx=ps.slice(ix+1).find(pen)||ps.find(pen);if(!nx)return;
+  const b=$('pban'),e=ps[ix]?ps[ix].ids.length:0;
+  b.innerHTML=`<span class="pok">${CHK.replace(/52/g,'22')}</span><span class="ptx"><b>${esc(gk?plab(gk):'Sin pasillo')} listo</b><small>Sigue: ${esc(nx.k?plab(nx.k):'sin pasillo')}</small></span><button type="button" aria-label="Ir a ${esc(nx.k?plab(nx.k):'sin pasillo')}">Ir al ${(()=>{const A=aisleOf(nx.k);return esc(A.n||(String(A.t).length<=8?A.t:'siguiente')||'siguiente')})()}${ic('next',18)}</button>`;
+  b.style.bottom=det?($('dst').offsetHeight+10)+'px':'';
+  b.classList.remove('sale');b.hidden=false;document.body.classList.add('pbon');
+  const cerrar=()=>{clearTimeout(PBT);if(b.hidden)return;if(RM){b.hidden=true;document.body.classList.remove('pbon');return}b.classList.add('sale');setTimeout(()=>{b.hidden=true;b.classList.remove('sale');document.body.classList.remove('pbon')},240)};
+  b.querySelector('button').onclick=()=>{cerrar();
+    if(!$('v2').hidden){const j=nx.ids.find(x=>rem(x)>0);if(!NAV.includes(j))NAV=ALL;NDIR=1;location.replace('#'+j)}else jump(nx.k)};
+  clearTimeout(PBT);PBT=setTimeout(cerrar,7000);
+  addEventListener('hashchange',cerrar,{once:true});
 }
 
 // ---- marcar piezas ----
@@ -886,8 +1045,8 @@ function locHTML(L,mid){
   const otras=L.slice(1).map(x=>{const B=aisleOf(x[0]),cs=[['Cara',x[1]],['Tramo',x[2]],['Nivel',x[3]]].filter(y=>y[1]);
     return `<div class="ol" style="grid-template-columns:minmax(0,1.2fr) repeat(${Math.max(1,cs.length)},minmax(0,1fr))"><div class="op"><small>${esc(B.n&&B.t?B.t:'Pasillo')}</small><b class="v${B.n?'':vsz(B.t)}">${esc(B.n||B.t||'—')}</b></div>${cs.map(y=>`<div><small>${y[0]}</small><b class="v${vsz(y[1])}">${eo(y[1])}</b></div>`).join('')}</div>`}).join('');
   const dud=L.some(x=>x.slice(1).some(v=>/ o /.test(v)));
-  return main+(mid||'')+(otras?`<section class="lo"><h4>Otras ubicaciones</h4>${otras}</section>`:'')+
-    (dud?`<div class="lnote">${ic('alert',16)}<span>La base de datos no indica cuál de las opciones (“o”) corresponde a cada pasillo; revisa ambas.</span></div>`:'');
+  return [main,(mid||'')+(otras?`<section class="lo"><h4>Otras ubicaciones</h4>${otras}</section>`:'')+
+    (dud?`<div class="lnote">${ic('alert',16)}<span>La base de datos no indica cuál de las opciones (“o”) corresponde a cada pasillo; revisa ambas.</span></div>`:'')];
 }
 function show(i){
   cur=i;const p=NAV.indexOf(i),a=asg(i),q=qty(i),r=rem(i);
@@ -920,8 +1079,8 @@ function show(i){
   const meta=mt.length?`<section class="dmeta">${mt.map(x=>`<div><small>${esc(x[0])}</small><b>${esc(x[1])}</b></div>`).join('')}</section>`:'';
   // ubicación principal, datos y otras ubicaciones
   const cvv=cvOf(i),cvD=cvv?`<section class="dcv"><h4><span>Curva por talla</span><small>Portal${CVF?' · '+esc(CVF):''}</small></h4>${cvTable(i,cvv)}${cvMe(i,cvv)>=0?'<small class="cvd">Subrayada: talla de la pieza</small>':''}</section>`:'';
-  const L=locs(i),loc=L.length?locHTML(L,meta+cvD):(F[i]?'<section class="loc none">Sin ubicación registrada en la base de datos</section>':'')+(L.length?'':meta+cvD);
-  $('blocks').innerHTML=warnD+hero+loc;
+  const L=locs(i),[loc1,loc2]=L.length?locHTML(L,meta+cvD):[(F[i]?'<section class="loc none">Sin ubicación registrada en la base de datos</section>':''),meta+cvD];
+  $('blocks').innerHTML=warnD+loc1+hero+loc2;
   // estados fijos abajo, con reparto por piezas
   const done=a>0&&r<=0,nx=done?nextPend(i):null;
   const sum=done?`<div class="dnx${q>1?'':' solo'}">${q>1?'<span>Todas las piezas asignadas. Usa − para cambiar el reparto.</span>':''}<button type="button" class="nx" data-go="${nx===null?'':nx}">${nx===null?'Volver a la lista':'Siguiente'}${ic('next',20)}</button></div>`
@@ -979,6 +1138,7 @@ document.addEventListener('keydown',e=>{
   if(e.key==='ArrowRight')go(1);else if(e.key==='ArrowLeft')go(-1);else if(e.key==='Escape')back();
 });
 
+window.__lista={mark,rem,qty,cnt,toast,lab:k=>STL(k).l,ord:ORD,sc:SC,pas,niv:nivelDe,pend:()=>ALL.filter(i=>rem(i)>0).length,pmeta,tiempo,fmtT};
 route();
 };
 </script>

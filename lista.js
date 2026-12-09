@@ -1,7 +1,7 @@
 // Abre una lista en la app: carga los datos, muestra la lista (misma pantalla que las listas HTML) y guarda las
 // marcas en la nube en cuanto se tocan. Sin señal se guardan en el teléfono y se suben solas al volver.
 import { api, DEMO } from './api.js';
-import { escanear, ICONO_ESCANER } from './escaner.js';
+import { escanear, sonido, ICONO_ESCANER } from './escaner.js';
 import { resumen, canon, limpio, esc, ms, tiempoDe, existenciaDe } from './comun.js';
 
 const $ = id => document.getElementById(id);
@@ -11,9 +11,28 @@ $('aback').href = inicio;
 
 let ME = null, D = null, SY = null, last = {}, listo = false, pend = 0, soloVer = false, estado0 = '', EVM = {}, SOLM = {}, DEFM = {}, META = null;
 const st = document.createElement('style');
-st.textContent = `.escfab{position:fixed;right:16px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:40;display:flex;align-items:center;gap:8px;min-height:54px;padding:0 20px 0 16px;border:0;border-radius:18px;background:var(--blk);color:#fff;font:700 16px var(--txt,system-ui);box-shadow:0 8px 22px rgba(1,27,81,.35)}
-.escfab:active{transform:scale(.97)}
-.escfab.hd{position:static;width:46px;height:40px;min-height:0;padding:0;justify-content:center;align-self:center;border-radius:10px;box-shadow:none}.escfab.hd span{display:none}
+st.textContent = `.escfab{position:fixed;right:16px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:40;display:grid;place-items:center;width:62px;height:62px;padding:0;border:0;border-radius:50%;background:var(--blk);color:#fff;box-shadow:0 10px 26px rgba(1,27,81,.38);transition:transform .18s cubic-bezier(.34,1.56,.64,1),background .25s;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.escfab svg{width:26px;height:26px}.escfab span{display:none}
+.escfab:active{transform:scale(.9)}
+.escfab.seg{background:var(--S)}
+.escfab.seg::after{content:"";position:absolute;inset:-6px;border-radius:50%;border:2.5px solid var(--S);animation:escAro 1.8s ease-out infinite;pointer-events:none}
+.escfab.seg::before{content:"⟳";position:absolute;top:-4px;right:-4px;width:22px;height:22px;border-radius:50%;background:#fff;color:var(--S);font:800 14px/22px system-ui;text-align:center;box-shadow:0 2px 6px rgba(0,0,0,.25)}
+@keyframes escAro{0%{transform:scale(.92);opacity:.9}100%{transform:scale(1.25);opacity:0}}
+@media(prefers-reduced-motion:reduce){.escfab.seg::after{animation:none}}
+.escfab.hd{position:relative;right:auto;bottom:auto;width:46px;height:40px;align-self:center;border-radius:10px;box-shadow:none}.escfab.hd svg{width:22px;height:22px}.escfab.hd::after{display:none}.escfab.hd::before{top:-6px;right:-6px;width:18px;height:18px;font-size:12px;line-height:18px}
+/* 8C revisión final */
+.rvt{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:6px 0 12px}
+.rvt div{border-radius:12px;padding:9px 4px 8px;background:var(--hd);text-align:center}
+.rvt b{display:block;font:700 26px/1 var(--lab,inherit);color:var(--c)}
+.rvt small{display:block;margin-top:3px;font-size:11.5px;font-weight:600;color:var(--mu)}
+.rvs{border:1.5px solid var(--bd);border-radius:14px;margin-top:8px;overflow:hidden}
+.rvs h4{display:flex;align-items:center;gap:8px;margin:0;padding:9px 12px;font-size:14.5px;background:var(--hd)}
+.rvs h4 i{width:10px;height:10px;border-radius:50%;background:var(--c);flex:none}
+.rvs ul{list-style:none;margin:0;padding:2px 0;max-height:30vh;overflow:auto}
+.rvs li{display:flex;align-items:center;gap:8px;padding:7px 12px;border-top:1px solid var(--bd2);font-size:14px}
+.rvs li b{font:700 17px/1 var(--lab,inherit);letter-spacing:.02em}
+.rvs li span{margin-left:auto;color:var(--mu);font-size:12.5px;font-weight:600;text-align:right}
+.rvok{display:flex;align-items:center;gap:10px;padding:12px;border-radius:14px;background:var(--St);color:var(--S);font-weight:700;margin-top:8px}
 body.app .dhr{grid-template-columns:1fr auto 1fr auto}
 body.app #v1 main{padding-bottom:calc(100px + env(safe-area-inset-bottom))}
 .tcd{position:fixed;inset:0;z-index:320;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center}
@@ -21,7 +40,7 @@ body.app #v1 main{padding-bottom:calc(100px + env(safe-area-inset-bottom))}
 @media(min-width:700px){.tcd{align-items:center}.tcd>div{border-radius:20px}}
 .tcd h3{margin:0 0 4px;font-size:20px;text-align:center}.tcd p{margin:4px 0 12px;color:var(--mu);font-size:14px;text-align:center}
 .tcd input,.tcd textarea{width:100%;box-sizing:border-box;border:1.5px solid var(--bd);border-radius:10px;background:var(--bg);padding:10px 12px;font:inherit;font-size:16px;color:var(--tx)}
-.tcd .tcb{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+.tcd .tcb{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px;position:sticky;bottom:calc(-16px - env(safe-area-inset-bottom));background:var(--card);padding:8px 0 calc(4px + env(safe-area-inset-bottom))}
 .tcd .tcb button{min-height:50px;border-radius:12px;border:1.5px solid var(--bd);background:var(--card);color:var(--tx);font-weight:700;font-size:16px;display:flex;align-items:center;justify-content:center;text-align:center}
 .tcd .tcb .si{background:var(--blk);border-color:var(--blk);color:#fff}.tcd .tcb .dan{background:var(--N);border-color:var(--N);color:#fff}
 .tcd .tcb button:disabled{opacity:.45}
@@ -93,6 +112,20 @@ function botonTerminar() {
   const r = resumen(D, last), sb = solPend();
   if (r.pend > 0 || sb > 0) { confirmar = false; term.disabled = true; term.classList.remove('ok2'); term.textContent = r.pend > 0 ? `Faltan ${r.pend} ${r.pend === 1 ? 'pieza' : 'piezas'} por marcar para terminar` : `${sb} ${sb === 1 ? 'pieza solicitada' : 'piezas solicitadas'} sin recibir: cámbialas a Surtido o No encontrado`; }
   else { term.disabled = false; term.textContent = confirmar ? 'Toca otra vez para confirmar' : 'Terminar devolución'; term.classList.toggle('ok2', confirmar); }
+}
+// 8C Revisión final: lo que va a salir antes de terminar (no ubicados y bodega a la vista).
+async function revision() {
+  const L = window.__lista; if (!L) return true;
+  const r = resumen(D, last), t = L.tiempo(), lista = k => (D.r || []).map((_, i) => i).filter(i => Number((last[i] || last[String(i)] || {})[k]) > 0);
+  const sec = (k, extra) => { const ids = lista(k); if (!ids.length) return '';
+    return `<div class="rvs" style="--c:${L.sc[k]}"><h4><i></i>${esc(L.lab(k))} · ${ids.length} ${ids.length === 1 ? 'ID' : 'IDs'}</h4><ul>${ids.map(i => { const n = Number(last[i][k]), q = L.qty(i);
+      return `<li><b>${esc(String(D.r[i][0] ?? ''))}</b>${q > 1 ? `<small>${n} de ${q} pz</small>` : ''}<span>${esc(extra(i))}</span></li>`; }).join('')}</ul></div>`; };
+  const nN = sec('N', i => L.pas(i) ? 'Pasillo ' + L.pas(i) : 'Sin pasillo'), nB = sec('B', i => [L.niv(i) ? 'Nivel ' + L.niv(i) : '', evDe(i) ? '📷 con foto' : ''].filter(Boolean).join(' · '));
+  return cuadro(`<h3>Revisa antes de terminar</h3><p>${r.tot} ${r.tot === 1 ? 'pieza' : 'piezas'} · ${r.ids} IDs${t != null ? ' · ⏱ ' + L.fmtT(t) : ''}</p>` +
+    `<div class="rvt">${L.ord.map(k => `<div style="--c:${L.sc[k]}"><b>${r[k]}</b><small>${esc(L.lab(k))}</small></div>`).join('')}</div>` +
+    (nN || nB ? nN + nB : `<div class="rvok">✓ Todo quedó ${esc(L.lab('U').toLowerCase())}</div>`) +
+    `<p style="margin-top:12px">Al terminar, la lista se envía a tu jefe y ya no se puede cambiar.</p>`,
+    [{ t: 'Volver', v: () => false }, { t: 'Terminar y enviar', cls: 'si', v: () => true }]);
 }
 // Recolección: piezas que siguen en Solicitado (el colaborador confirma cuando la bodega se las entrega).
 const solPend = () => (D && D.modo === 'rec') ? Object.values(last || {}).reduce((a, m) => a + (Number(m && m.B) || 0), 0) : 0;
@@ -344,48 +377,69 @@ api.onAuth(async me => {
         location.replace(inicio + '#finalizadas'); }
       catch (e) { estado0 = 'activa'; confirmar = false; botonTerminar(); aviso('No se pudo terminar: ' + e.message); }
     };
-    term.onclick = () => {
+    term.onclick = async () => {
       if (resumen(D, last).pend > 0 || solPend() > 0) return;
-      if (!confirmar) { confirmar = true; botonTerminar(); setTimeout(() => { confirmar = false; botonTerminar(); }, 5000); return; }
-      terminarYa();
+      if (await revision()) terminarYa();
     };
     // La ventana "¡Lista completa!" de la lista ofrece terminar ahí mismo.
     new MutationObserver(ms => ms.forEach(m => m.addedNodes.forEach(n => {
       if (!n.classList || !n.classList.contains('fin') || soloVer) return;
       const b = n.querySelector('button'); if (!b) return;
-      b.textContent = 'Revisar antes de terminar'; b.classList.add('fin2');
-      const t = document.createElement('button'); t.type = 'button'; t.className = 'fin1'; t.textContent = 'Terminar devolución';
-      b.before(t); t.onclick = () => terminarYa(); setTimeout(() => t.focus(), 50);
+      b.textContent = 'Ahora no'; b.classList.add('fin2');
+      const t = document.createElement('button'); t.type = 'button'; t.className = 'fin1'; t.textContent = 'Revisar y terminar';
+      b.before(t); t.onclick = async () => { n.remove(); if (await revision()) terminarYa(); }; setTimeout(() => t.focus(), 50);
     }))).observe(document.body, { childList: true });
   }
   document.body.classList.toggle('rec', D.modo === 'rec');
   window.__IMGS = {};
+  // Tablero (1C): tiempo de trabajo activo; el rato actual cuenta si la última marca fue hace menos de 10 min.
+  window.__tcTiempo = () => { if (!TM || !TM.t0) return null; let a = TM.act || 0; const g = Date.now() - (TM.t1 || 0); if (!soloVer && g > 0 && g <= PAUSA) a += g; return a; };
   try { window.__runLista(SY); } catch (e) { falla('Error al mostrar la lista: ' + e.message); return; }
   // Foto de evidencia (opcional) al marcar Bodega: se ve dentro del ID y pasa a la lista consolidada de bodegas.
   const esEv = n => n.nodeType === 1 && (n.classList.contains('evid') || n.classList.contains('evt') || n.classList.contains('exb') || n.classList.contains('recb'));
   new MutationObserver(ms => { if (ms.every(m => [...m.addedNodes, ...m.removedNodes].every(esEv))) return; pintaEv(); pintaExi(); pintaRec(); }).observe($('blocks'), { childList: true });
   addEventListener('hashchange', () => setTimeout(() => { pintaEv(); pintaExi(); pintaRec(); }, 0));
   pintaExi(); pintaRec();
-  // Botón de escanear: lee el código de barras y busca esa pieza en la lista.
+  // Escanear: botón redondo (7A) y dentro del buscador (2B). Busca la pieza; en "escaneo seguido" (7B) cada
+  // código marca una pieza como Ubicado y la cámara sigue abierta. Cada resultado suena distinto (7C).
   const buscarEn = txt => { const q = $('q'); if (!q) return; q.value = txt; q.dispatchEvent(new Event('input')); window.scrollTo({ top: Math.max(0, q.getBoundingClientRect().top + scrollY - 70), behavior: 'smooth' }); };
   const ids = (D.r || []).map(r => String(r[0] ?? '').trim());
-  const fab = document.createElement('button'); fab.type = 'button'; fab.className = 'escfab'; fab.innerHTML = ICONO_ESCANER + '<span>Escanear</span>'; fab.setAttribute('aria-label', 'Escanear código de barras');
-  document.body.appendChild(fab);
+  const busca = c => { const exacto = ids.find(x => x === c), dentro = ids.filter(x => x.length >= 4 && c.includes(x)).sort((a, b) => b.length - a.length)[0], parcial = ids.find(x => x.includes(c));
+    return { ix: ids.indexOf(exacto || dentro || '\u0000'), q: exacto || dentro || (parcial ? c : '') }; };
+  const SEGK = 'tc:escseg', esSeg = () => { try { return !soloVer && localStorage.getItem(SEGK) === '1'; } catch (e) { return false; } };
+  const fab = document.createElement('button'); fab.type = 'button'; fab.className = 'escfab'; fab.innerHTML = ICONO_ESCANER + '<span>Escanear</span>';
+  const pintaFab = () => { fab.classList.toggle('seg', esSeg()); fab.setAttribute('aria-label', esSeg() ? 'Escanear (escaneo seguido activado; mantén presionado para quitarlo)' : 'Escanear código de barras (mantén presionado para escaneo seguido)'); };
+  const alternar = () => { const v = !esSeg(); try { localStorage.setItem(SEGK, v ? '1' : ''); } catch (e) {} pintaFab(); return v; };
+  pintaFab(); document.body.appendChild(fab);
   // En la pantalla de una pieza, el botón sube arriba de Bodega / Ubicado / No ubicado para no taparlos.
   const posFab = () => { const det = !$('v2').hidden, dhr = document.querySelector('#v2 .dhr');
     fab.classList.toggle('hd', det && !!dhr);
     if (det && dhr) { if (fab.parentNode !== dhr) dhr.appendChild(fab); } else if (fab.parentNode !== document.body) document.body.appendChild(fab); };
   addEventListener('hashchange', () => setTimeout(posFab, 30)); addEventListener('resize', posFab); setTimeout(posFab, 50);
-  fab.onclick = async () => {
-    const c = await escanear('Apunta al código de barras de la pieza'); if (!c) return;
-    // el código puede traer el ID tal cual o con más números alrededor
-    const exacto = ids.find(x => x === c), dentro = ids.filter(x => x.length >= 4 && c.includes(x)).sort((a, b) => b.length - a.length)[0];
-    const parcial = ids.find(x => x.includes(c));
-    const q = exacto || dentro || (parcial ? c : '');
-    const ix = q ? ids.indexOf(exacto || dentro || '') : -1;
+  const enSeguido = c => {
+    const L = window.__lista, { ix } = busca(c);
+    if (ix < 0) { sonido('no'); return { tipo: 'no', txt: `${c} no está en esta lista` }; }
+    if (L.rem(ix) <= 0) { sonido('ya'); return { tipo: 'ya', txt: `${ids[ix]} ya estaba completo` }; }
+    L.mark(ix, 'U', '+'); sonido('ok');
+    const q = L.qty(ix), n = L.cnt(ix, 'U');
+    return { tipo: 'ok', txt: `✓ ${ids[ix]} · ${L.lab('U')}${q > 1 ? ` ${n} de ${q}` : ''}`, fin: L.pend() === 0 };
+  };
+  const escaneo = async () => {
+    const c = await escanear('Apunta al código de barras de la pieza', soloVer ? {} : { seguido: esSeg, onSeguido: enSeguido, alternar, segTxt: `Cada pieza se marca como ${window.__lista.lab('U')}`, aviso: r => window.__lista.toast(r.txt) });
+    if (!c) return;
+    const { ix, q } = busca(c);
+    sonido(ix >= 0 || q ? 'ok' : 'no');
     if (ix >= 0 && !$('v2').hidden) { location.replace('#' + ix); aviso(''); }
     else if (q) { if (!$('v2').hidden) history.back(); setTimeout(() => buscarEn(q), 60); aviso(''); } else aviso(`El código ${c} no está en esta lista.`);
   };
+  // mantener presionado = activar o quitar el escaneo seguido
+  let lpT = 0, lp = false;
+  fab.addEventListener('pointerdown', () => { lp = false; clearTimeout(lpT); if (soloVer) return; lpT = setTimeout(() => { lp = true; const v = alternar(); try { navigator.vibrate && navigator.vibrate(30); } catch (e) {}
+    window.__lista.toast(v ? `Escaneo seguido activado: cada pieza que escanees se marca como ${window.__lista.lab('U')}` : 'Escaneo seguido desactivado'); }, 550); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => fab.addEventListener(ev, () => clearTimeout(lpT)));
+  fab.addEventListener('contextmenu', e => e.preventDefault());
+  fab.onclick = () => { if (lp) { lp = false; return; } escaneo(); };
+  const se = $('sesc'); if (se) { se.innerHTML = ICONO_ESCANER; se.hidden = false; se.onclick = escaneo; }
   // ?q=ID: abre la lista ya buscando ese ID (desde "Buscar ID")
   const qp = new URLSearchParams(location.search).get('q'); if (qp) buscarEn(qp);
   // ?f=U|B|N: abre la lista mostrando solo las piezas marcadas así (desde las cifras del panel)
