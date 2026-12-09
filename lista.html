@@ -249,6 +249,7 @@ td.bx button[data-k=B][aria-pressed=true]{color:#2a2200}
 .lq .lr>div{display:flex;flex-direction:column;padding:8px 6px 13px 14px;min-width:0}
 .lq .lr>div+div{border-left:1px solid rgba(255,255,255,.22)}
 .lq .lr b{display:block;font:700 46px/1 var(--lab);margin-top:auto;padding-top:5px}
+.lq .lr b:not(.x2),.lq .lg3 b:not(.x2){white-space:nowrap}
 .lq .lr .lp b{font-size:74px;line-height:.84;margin-top:auto;padding-top:6px}
 .lq .lr .lp span{margin-top:0}
 .lq .lg3{display:grid;border-top:1px solid rgba(255,255,255,.22)}
@@ -1081,6 +1082,7 @@ function show(i){
   const cvv=cvOf(i),cvD=cvv?`<section class="dcv"><h4><span>Curva por talla</span><small>Portal${CVF?' · '+esc(CVF):''}</small></h4>${cvTable(i,cvv)}${cvMe(i,cvv)>=0?'<small class="cvd">Subrayada: talla de la pieza</small>':''}</section>`:'';
   const L=locs(i),[loc1,loc2]=L.length?locHTML(L,meta+cvD):[(F[i]?'<section class="loc none">Sin ubicación registrada en la base de datos</section>':''),meta+cvD];
   $('blocks').innerHTML=warnD+loc1+hero+loc2;
+  ajustaLoc($('blocks'));
   // estados fijos abajo, con reparto por piezas
   const done=a>0&&r<=0,nx=done?nextPend(i):null;
   const sum=done?`<div class="dnx${q>1?'':' solo'}">${q>1?'<span>Todas las piezas asignadas. Usa − para cambiar el reparto.</span>':''}<button type="button" class="nx" data-go="${nx===null?'':nx}">${nx===null?'Volver a la lista':'Siguiente'}${ic('next',20)}</button></div>`
@@ -1089,6 +1091,9 @@ function show(i){
     (q>1?`<div class="pm"><button type="button" data-k="${k}" data-a="-" aria-label="Quitar una pieza de ${STL(k).l}">−</button><button type="button" data-k="${k}" data-a="+" aria-label="Agregar una pieza a ${STL(k).l}">+</button></div>`:'')+`</div>`};
   $('dst').innerHTML=`<div>${sum}<div class="tri${q>1?'':' uno'}">${ORD.map(btn).join('')}</div></div>`;
 }
+// números de la ubicación: si no caben en su columna se achican (así "06" nunca se encima con la Cara)
+function ajustaLoc(r){r.querySelectorAll('.lq b').forEach(b=>{b.style.fontSize='';let f=parseFloat(getComputedStyle(b).fontSize),n=0;while(b.scrollWidth>b.clientWidth+1&&f>22&&n<40){f-=3;b.style.fontSize=f+'px';n++}})}
+addEventListener('resize',()=>{const b=$('blocks');if(b&&!$('v2').hidden)ajustaLoc(b)});
 // al terminar un ID: ir al siguiente que todavía tenga piezas sin marcar
 const nextPend=i=>{const p=NAV.indexOf(i),o=p<0?[]:[...NAV.slice(p+1),...NAV.slice(0,p)];let j=o.find(x=>rem(x)>0);if(j===undefined)j=ALL.find(x=>x!==i&&rem(x)>0);return j===undefined?null:j};
 $('dst').addEventListener('click',e=>{

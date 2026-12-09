@@ -490,6 +490,7 @@ export function crearRopa(cx) {
       </div>
       <div class="u2acts"><button class="u2b am" type="button" id="runs"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5l7 7-7 7M13 5l7 7-7 7"/></svg><span>Saltar</span></button>
         <button class="u2b ok" type="button" id="runk"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12.5l5 5 10-11"/></svg><span>Ubicado${falta > 1 ? ` (${falta})` : ''}</span></button></div></div>`;
+    o.querySelectorAll('.u2lr b').forEach(b => { let f = parseFloat(getComputedStyle(b).fontSize), n = 0; while (b.scrollWidth > b.clientWidth + 1 && f > 22 && n < 40) { f -= 3; b.style.fontSize = f + 'px'; n++; } });
     o.querySelector('#runx').onclick = cerrarUno;
     const und = o.querySelector('#rund'); if (und) und.onclick = unoDeshacer;
     o.querySelector('#u2p').onclick = () => { UNO.k = cola[i - 1].k; UNO.nav = true; pintaUno(); };
