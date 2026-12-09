@@ -101,7 +101,6 @@ export function crearRopa(cx) {
   function teclas(e) {
     if (!document.getElementById('ropa')) return;
     const t = e.target, enCampo = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
-    if (e.key === 'F2') { e.preventDefault(); cerrarTanda(); return; }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !enCampo) { e.preventDefault(); deshacer(); return; }
     if (enCampo || e.ctrlKey || e.metaKey || e.altKey) return;
     const now = performance.now();
@@ -123,8 +122,8 @@ export function crearRopa(cx) {
     if (!x) { sonido('no'); flash({ tipo: 'no', titulo: 'Código no válido', sub: raw ? `Leí «${raw}». Debe ser ID + talla + $, como 131258006$.` : '' }); return; }
     if (yo().jefe && !SID) { flash({ tipo: 'no', titulo: 'Elige una sesión', sub: 'El escaneo lo hace el colaborador desde su usuario.' }); sonido('no'); return; }
     if (!SID || (ses() && ses().estado !== 'activa')) { const id = await api.ropaNueva(); NUEVA = false; abrirSes(id); await new Promise(r => setTimeout(r, 60)); }
-    const s = ses(), tanda = s ? s.tanda || 1 : 1, info = IDX && IDX.get(x.id), L = info ? info[0] : [], d = info ? info[1] : '';
-    const rep = (ESC || []).filter(y => y.tanda === tanda && y.id === x.id && y.ta === x.ta).length;
+    const s = ses(), tanda = 1, info = IDX && IDX.get(x.id), L = info ? info[0] : [], d = info ? info[1] : '';
+    const rep = (ESC || []).filter(y => !y.ok && y.id === x.id && y.ta === x.ta).length;
     const eid = api.ropaEscanear(SID, { ...x, tanda, l: L, d });
     MIOS.push(eid);
     const sinU = !info || !L.length || !(L[0] || [])[0], tipo = sinU || rep ? 'ya' : 'ok';
@@ -138,180 +137,154 @@ export function crearRopa(cx) {
     await api.ropaDeshacer(SID, y.eid, !!y.ok).catch(e => toast(e.message));
     sonido('ya'); flash({ tipo: 'des', titulo: 'Se quitó la última', id: y.id, ta: y.ta, L: locsDe(y), d: y.d });
   }
-  async function cerrarTanda() {
-    const s = ses(); if (!s || s.estado !== 'activa') return;
-    const t = s.tanda || 1, n = (ESC || []).filter(y => y.tanda === t).length;
-    if (!n) { toast('Esta tanda todavía no tiene piezas.'); return; }
-    await api.ropaTanda(SID, t + 1).catch(e => toast(e.message));
-    toast(`Tanda ${t} cerrada con ${n} ${n === 1 ? 'pieza' : 'piezas'}. Lo que escanees ahora va en la tanda ${t + 1}.`);
-  }
   function flash(o) { ULT = { ...o, t: Date.now() }; pintaUlt(true); }
 
   // ---------- datos agrupados ----------
-  // Por tanda, el mismo ID y talla se junta (×2, ×3…) y se ordena por ruta.
-  function grupos(t) {
+  // El mismo ID y talla se junta (×2, ×3…) y se ordena por ruta. Por procesar = falta ubicar; Procesado = ya ubicado.
+  function grupos() {
     const M = new Map();
     for (const y of ESC || []) {
-      if (t && y.tanda !== t) continue;
-      const k = y.tanda + '|' + y.id + '|' + y.ta; let g = M.get(k);
-      if (!g) M.set(k, g = { k, tanda: y.tanda, id: y.id, ta: y.ta, c: y.c, L: locsDe(y), d: y.d, e: [], ok: 0, t: ms(y.t) });
-      g.e.push(y); if (y.ok) g.ok++;
+      const k = y.id + '|' + y.ta; let g = M.get(k);
+      if (!g) M.set(k, g = { k, id: y.id, ta: y.ta, c: y.c, L: locsDe(y), d: y.d, e: [], ok: 0, t: ms(y.t), tok: 0 });
+      g.e.push(y); if (y.ok) { g.ok++; g.tok = Math.max(g.tok, ms(y.ok)); }
     }
     return [...M.values()].sort((a, b) => ordenLoc(a.L, b.L) || coll.compare(a.id, b.id));
   }
-  const tandas = () => { const T = new Map(); for (const y of ESC || []) { const o = T.get(y.tanda) || { n: 0, ok: 0 }; o.n++; if (y.ok) o.ok++; T.set(y.tanda, o); } return [...T].sort((a, b) => a[0] - b[0]); };
+  const cuenta = () => { const n = (ESC || []).length, ok = (ESC || []).filter(y => y.ok).length; return { n, ok, pend: n - ok }; };
+  const pz = n => `${n} ${n === 1 ? 'pz' : 'pzs'}`;
   const locHTML = (L, big) => { const p = L[0] || []; if (!p.length || !p[0]) return `<div class="rloc sin${big ? ' big' : ''}"><b>Sin ubicación</b><small>No está en la base</small></div>`;
     const lb = pasLabel(p[0]), num = /^\d+$/.test(p[0]) ? p[0] : (String(p[0]).match(/\d+$/) || [''])[0], txt = num ? lb.slice(0, lb.length - num.length).trim() : lb;
     return `<div class="rloc${big ? ' big' : ''}"><small>${esc(txt || 'Pasillo')}</small><b>${esc(num || '')}</b><span>${[['Cara', p[1]], ['Tramo', p[2]], ['Nivel', p[3]]].filter(x => x[1]).map(x => `<i>${x[0]} <b>${esc(x[1])}</b></i>`).join('')}</span>${L.length > 1 ? `<em>+${L.length - 1} más</em>` : ''}</div>`; };
+  const ubiTxt = L => { const p = L[0] || []; return p[0] ? [pasLabel(p[0]), p[1] && 'Cara ' + p[1], p[2] && 'Tramo ' + p[2], p[3] && 'Nivel ' + p[3]].filter(Boolean).join(' · ') : 'Sin ubicación'; };
 
   // ---------- pintar ----------
   function pintar() {
     const b = $('rbody'); if (!b) return;
     document.querySelectorAll('.rmod [data-rm]').forEach(x => x.setAttribute('aria-selected', String(x.dataset.rm === MODO)));
     const s = ses();
-    $('rsub').textContent = s ? `${s.de === yo().uid ? 'Tu sesión' : s.deNombre} · ${s.estado === 'activa' ? 'en curso' : 'terminada'} · desde ${hora(s.creada)}` : (yo().jefe ? 'Avance de las sesiones del equipo' : 'Escanea la primera prenda para empezar');
+    $('rsub').textContent = s ? `${s.de === yo().uid ? 'Tu sesión' : s.deNombre} · ${s.estado === 'activa' ? 'en curso' : 'terminada'} · desde ${hora(s.creada)}` : (yo().jefe ? 'Avance del equipo' : 'Da clic en Código y escanea la primera prenda');
     $('rback').hidden = !(yo().jefe && SID);
     if (ERR) { b.innerHTML = `<div class="aviso err">${esc(ERR)}</div>`; return; }
     if (yo().jefe && !SID) return pJefe(b);
     if (MODO === 'pc') pPC(b); else pCel(b);
   }
+  const contadores = () => { const c = cuenta(); return `<div class="rcnt2"><div class="rcpp"><small>Por procesar</small><b>${pz(c.pend)}</b></div><div class="rcpk"><small>Procesado</small><b>${pz(c.ok)}</b></div></div>`; };
 
-  // ---- computadora ----
+  // ---- computadora: campo Código (como en PPrice) y lo escaneado en una tabla ----
   function pPC(b) {
     if (b.dataset.m !== 'pc') {
       b.dataset.m = 'pc';
       b.innerHTML = `<div class="rpc">
         <div class="rest" id="rest"></div>
+        <div id="rcnt"></div>
+        <form id="rman" class="rcod" autocomplete="off"><label for="rmi">Código:</label><input id="rmi" placeholder="Da clic aquí y escanea" autocomplete="off" spellcheck="false" aria-describedby="rult"><button class="btn pri" type="submit">Agregar</button></form>
         <div class="rult" id="rult" aria-live="polite"></div>
-        <div class="rnum"><div><small>Tanda</small><b id="rnt">1</b></div><div><small>Piezas en la tanda</small><b id="rnp">0</b></div><div><small>Total de la sesión</small><b id="rntot">0</b></div><div><small>Acomodadas</small><b id="rnok">0</b></div></div>
-        <div class="racc">
-          <button class="btn pri rnew" type="button" id="rnew">＋ Nueva sesión</button>
-          <button class="btn pri" type="button" id="rct">Cerrar tanda <kbd>F2</kbd></button>
-          <button class="btn" type="button" id="rdes">Deshacer última <kbd>Ctrl Z</kbd></button>
-          <button class="btn" type="button" id="rxls">Excel</button>
-          <button class="btn" type="button" id="rfin">Terminar sesión</button>
-          <form id="rman" class="rman"><input id="rmi" placeholder="Escribir código a mano: 131258006$" autocomplete="off" inputmode="text" aria-label="Escribir código a mano"><button class="btn" type="submit">Agregar</button></form>
-        </div>
-        <h2 class="rh2" id="rlt"></h2><div class="rlist" id="rlist"></div></div>`;
-      $('rnew').onclick = nueva;
-      $('rct').onclick = cerrarTanda; $('rdes').onclick = deshacer; $('rxls').onclick = () => excel(ses());
-      $('rfin').onclick = terminar;
-      $('rman').onsubmit = e => { e.preventDefault(); const v = $('rmi').value.trim(); if (!v) return; $('rmi').value = ''; escanear(v.endsWith('$') ? v : v + '$'); };
+        <div class="racc"><button class="btn" type="button" id="rdes">Deshacer última <kbd>Ctrl Z</kbd></button><button class="btn" type="button" id="rxls">Excel</button><button class="btn" type="button" id="rnew">＋ Nueva sesión</button></div>
+        <div class="rtabw"><table class="rotab"><thead><tr><th>#</th><th>Id Art</th><th>Talla</th><th>Código</th><th>Ubicación</th><th>Descripción</th><th>Estado</th></tr></thead><tbody id="rlist"></tbody></table></div></div>`;
+      $('rdes').onclick = deshacer; $('rxls').onclick = () => excel(ses()); $('rnew').onclick = nueva;
+      const mi = $('rmi');
+      $('rman').onsubmit = e => { e.preventDefault(); const v = mi.value.trim(); mi.value = ''; if (v) escanear(v.endsWith('$') ? v : v + '$'); mi.focus(); };
+      // el escáner escribe el código y termina en $ (o Enter): se agrega solo
+      mi.addEventListener('input', () => { if (mi.value.trim().endsWith('$')) { const v = mi.value.trim(); mi.value = ''; if (!ESCANER) { ESCANER = 1; pintaEstado(); } escanear(v); } });
+      setTimeout(() => mi.focus(), 50);
       pintaUlt(false);
     }
     pintaEstado();
-    const s = ses(), t = s ? s.tanda || 1 : 1, enT = (ESC || []).filter(y => y.tanda === t);
-    $('rnt').textContent = t; $('rnp').textContent = enT.length; $('rntot').textContent = (ESC || []).length; $('rnok').textContent = (ESC || []).filter(y => y.ok).length;
-    ['rct', 'rdes', 'rfin'].forEach(k => { $(k).disabled = !s || s.estado !== 'activa' || s.de !== yo().uid; });
-    // sesión terminada (o ninguna): el botón para empezar otra queda al frente
-    const fin = !s || s.estado !== 'activa'; $('rnew').classList.toggle('pri', fin); $('rct').classList.toggle('pri', !fin);
-    $('rnew').hidden = yo().jefe;
-    $('rlt').textContent = `Tanda ${t} en orden de ruta`;
-    const G = grupos(t), h = G.map(g => `<div class="rrow${g.ok === g.e.length ? ' ok' : ''}"><span class="rrp">${esc((g.L[0] || [])[0] ? pasLabel(g.L[0][0]) : 'Sin ubicación')}</span><b>${esc(g.id)}</b><span class="rta">T ${esc(g.ta)}</span>${g.e.length > 1 ? `<span class="rx">×${g.e.length}</span>` : ''}<small>${esc((g.L[0] || []).slice(1).filter(Boolean).join(' · '))}</small></div>`).join('') || '<p class="vacio">Escanea las prendas de esta tanda. Aparecen aquí ordenadas por ruta.</p>';
+    const ch = contadores(); if ($('rcnt').dataset.h !== ch) { $('rcnt').innerHTML = ch; $('rcnt').dataset.h = ch; }
+    const s = ses(); $('rdes').disabled = !s || s.estado !== 'activa' || s.de !== yo().uid || !(ESC || []).length; $('rnew').hidden = yo().jefe;
+    const L = [...(ESC || [])].reverse();
+    const h = L.map((y, i) => `<tr class="${y.ok ? 'ok' : ''}${i === 0 ? ' ult' : ''}"><td>${L.length - i}</td><td><b>${esc(y.id)}</b></td><td>${esc(y.ta)}</td><td class="mono">${esc(y.c)}</td><td>${esc(ubiTxt(locsDe(y)))}</td><td>${esc(y.d || '')}</td><td>${y.ok ? '<span class="rst ok">Procesado</span>' : '<span class="rst">Por procesar</span>'}</td></tr>`).join('') || '<tr><td colspan="7" class="vacio">Da clic en Código y escanea. Cada prenda aparece aquí y en el celular.</td></tr>';
     if ($('rlist').dataset.h !== h) { $('rlist').innerHTML = h; $('rlist').dataset.h = h; }
   }
   function pintaEstado() {
     const e = $('rest'); if (!e) return;
-    const ok = IDX && IDX.size, h = `<span class="rdot ${ESCANER ? 'on' : ''}"></span>${ESCANER ? 'Escáner conectado' : 'Esperando el escáner: escanea la primera prenda'}<span class="rsep">·</span>${IDX ? (ok ? `Ubicaciones de ropa: ${IDX.size.toLocaleString('es-MX')} IDs${IDXF ? ' (' + esc(IDXF) + ')' : ''}` : 'Sin base de ubicaciones de ropa: pídele al jefe que la actualice') : 'Cargando ubicaciones…'}`;
+    const ok = IDX && IDX.size, h = `<span class="rdot ${ESCANER ? 'on' : ''}"></span>${ESCANER ? 'Escáner conectado' : 'Da clic en Código y escanea'}<span class="rsep">·</span>${IDX ? (ok ? `Ubicaciones de ropa: ${IDX.size.toLocaleString('es-MX')} IDs${IDXF ? ' (' + esc(IDXF) + ')' : ''}` : 'Sin base de ubicaciones de ropa: pídele al jefe que la actualice') : 'Cargando ubicaciones…'}`;
     if (e.dataset.h !== h) { e.innerHTML = h; e.dataset.h = h; }
   }
   function pintaUlt(nuevo) {
     const e = $('rult'); if (!e) return;
     const u = ULT;
-    if (!u) { e.className = 'rult vacio'; e.innerHTML = `<div class="rmsg"><b>Listo para escanear</b><span>Apunta el escáner al código de la prenda. Cada lectura aparece aquí en grande y le llega al celular.</span></div>`; return; }
-    e.className = 'rult ' + u.tipo;
-    e.innerHTML = (u.id ? `${locHTML(u.L || [], true)}<div class="rinfo">${u.titulo ? `<em>${esc(u.titulo)}</em>` : ''}<b>${esc(u.id)}</b><span class="rta big">Talla ${esc(u.ta)}</span>${u.rep > 1 ? `<span class="rx big">×${u.rep}</span>` : ''}<small>${esc(u.d || '')}</small></div>`
-      : `<div class="rmsg"><b>${esc(u.titulo)}</b><span>${esc(u.sub || '')}</span></div>`);
+    if (!u) { e.className = 'rult mini vacio'; e.innerHTML = `<span>Lo último que escanees aparece aquí con su ubicación.</span>`; return; }
+    e.className = 'rult mini ' + u.tipo;
+    e.innerHTML = u.id ? `${locHTML(u.L || [])}<div class="rinfo">${u.titulo ? `<em>${esc(u.titulo)}</em>` : ''}<b>${esc(u.id)}</b><span class="rta big">Talla ${esc(u.ta)}</span><small>${esc(u.d || '')}</small></div>` : `<div class="rmsg"><b>${esc(u.titulo)}</b><span>${esc(u.sub || '')}</span></div>`;
     if (nuevo && !RM()) { e.classList.remove('rlate'); void e.offsetWidth; e.classList.add('rlate'); }
   }
-  // Empezar de nuevo: sesión limpia (si la actual sigue abierta, primero se termina)
+  // Empezar de nuevo: no se guarda nada hasta la primera prenda (así no quedan sesiones vacías)
   async function nueva() {
     const s = ses();
     if (s && s.estado === 'activa' && (ESC || []).length) {
-      if (!(await cx.confirmar('Empezar una sesión nueva', `La sesión actual (${(ESC || []).length} piezas en ${tandas().length} ${tandas().length === 1 ? 'tanda' : 'tandas'}) se termina y queda guardada en tus sesiones anteriores.`, 'Empezar nueva', false))) return;
+      if (!(await cx.confirmar('Empezar una sesión nueva', `La sesión actual (${pz((ESC || []).length)}) se cierra y queda guardada en tus sesiones anteriores.`, 'Empezar nueva', false))) return;
       await api.ropaTerminar(SID).catch(e => toast(e.message));
     }
-    // no se guarda nada hasta que se escanee la primera prenda (así no quedan sesiones vacías)
     NUEVA = true; ULT = null; MIOS = []; abrirSes('');
     toast('Sesión nueva lista. Escanea la primera prenda.');
   }
-  async function terminar() {
-    const s = ses(); if (!s) return;
-    if (!(ESC || []).length) { await api.ropaTerminar(SID).catch(() => {}); NUEVA = true; abrirSes(''); return; }
-    if (!(await cx.confirmar('Terminar la sesión', `Se cierra con ${(ESC || []).length} piezas en ${tandas().length} tandas. Lo que escanees después empieza una sesión nueva.`, 'Terminar', false))) return;
-    await api.ropaTerminar(SID).catch(e => toast(e.message)); toast('Sesión terminada.');
-  }
 
-  // ---- celular: tarjetas por pasillo con ruta y modo una por una ----
+  // ---- celular: Por procesar (por ruta) y Procesado ----
   function pCel(b) {
     if (!SID) { b.dataset.m = ''; b.innerHTML = `<div class="rvac"><b>Todavía no hay prendas escaneadas</b><span>Escanea en la computadora con tu mismo usuario: lo que escanees aparece aquí al instante, ordenado por ruta.</span>${hist()}</div>`; enlazarHist(b); return; }
     if (b.dataset.m !== 'cel') {
       b.dataset.m = 'cel';
-      b.innerHTML = `<div class="rcel"><div class="rtop" id="rtop"></div><div class="rtan" id="rtan" role="tablist" aria-label="Tandas"></div>
-        <button class="btn pri big runob" type="button" id="runob">Acomodar una por una</button>
-        <div class="ruta2" id="rruta"></div><div id="rcards"></div><div id="rhist"></div></div>`;
-      $('rtan').onclick = e => { const x = e.target.closest('[data-t]'); if (!x) return; TV = +x.dataset.t; pintar(); window.scrollTo({ top: 0, behavior: RM() ? 'auto' : 'smooth' }); };
+      b.innerHTML = `<div class="rcel"><div class="rtop2"><div id="rcnt"></div><button class="btn sm" type="button" id="rxls2">Excel</button></div>
+        <button class="btn pri big runob" type="button" id="runob">Ubicar una por una</button>
+        <h2 class="rh2" id="rhp">Por procesar</h2><div class="ruta2" id="rruta"></div><div id="rcards"></div>
+        <details class="rproc" id="rproc"><summary id="rhk">Procesado</summary><div id="rok"></div></details><div id="rhist"></div></div>`;
       $('runob').onclick = () => unaPorUna();
-      $('rcards').onclick = e => { const x = e.target.closest('[data-ok]'); if (x) acomodar(x.dataset.ok, x.dataset.si === '1'); };
+      $('rxls2').onclick = () => excel(ses());
+      b.querySelector('.rcel').onclick = e => { const x = e.target.closest('[data-ok]'); if (x) acomodar(x.dataset.ok, x.dataset.si === '1'); };
       $('rruta').onclick = e => { const x = e.target.closest('[data-rp]'); if (!x) return; const g = document.querySelector(`#rcards .rgp[data-pk="${CSS.escape(x.dataset.rp)}"]`); if (g) window.scrollTo({ top: g.getBoundingClientRect().top + scrollY - 70, behavior: RM() ? 'auto' : 'smooth' }); };
     }
-    const T = tandas(), s = ses();
-    if (!TV || !T.some(([t]) => t === TV)) { const p = T.find(([, o]) => o.ok < o.n); TV = p ? p[0] : T.length ? T[T.length - 1][0] : 1; }
-    const tot = (ESC || []).length, ok = (ESC || []).filter(y => y.ok).length, pct = tot ? Math.round(ok / tot * 100) : 0;
-    const top = `<div class="ranillo" style="--p:${pct}"><b>${pct}%</b></div><div><b>${ok} de ${tot} ${tot === 1 ? 'pieza acomodada' : 'piezas acomodadas'}</b><small>${T.length} ${T.length === 1 ? 'tanda' : 'tandas'} · ${s && s.estado === 'activa' ? '<i class="rvivo"></i>en vivo' : 'terminada'}${s && s.de !== yo().uid ? ' · ' + esc(s.deNombre) : ''}</small></div><button class="btn sm" type="button" id="rxls2">Excel</button>`;
-    if ($('rtop').dataset.h !== top) { $('rtop').innerHTML = top; $('rtop').dataset.h = top; $('rxls2').onclick = () => excel(s); }
-    const th = T.map(([t, o]) => `<button type="button" role="tab" data-t="${t}" aria-selected="${t === TV}" class="${o.ok === o.n ? 'lista' : ''}">Tanda ${t}<small>${o.ok === o.n ? '✓ lista' : `${o.ok}/${o.n}`}</small></button>`).join('');
-    if ($('rtan').dataset.h !== th) { $('rtan').innerHTML = th; $('rtan').dataset.h = th; const a = $('rtan').querySelector('[aria-selected=true]'); if (a) a.scrollIntoView({ inline: 'nearest', block: 'nearest' }); }
-    const G = grupos(TV), pend = G.filter(g => g.ok < g.e.length).length;
-    $('runob').hidden = !pend; $('runob').textContent = `Acomodar una por una (${pend})`;
-    // ruta y tarjetas por pasillo
-    const P = []; G.forEach(g => { const pk = (g.L[0] || [])[0] || ''; let p = P.find(x => x.pk === pk); if (!p) P.push(p = { pk, G: [] }); p.G.push(g); });
-    const cur = P.find(p => p.G.some(g => g.ok < g.e.length));
-    const rh = P.length > 1 ? P.map((p, j) => { const lista = !p.G.some(g => g.ok < g.e.length); return (j ? '<span class="rsep">›</span>' : '') + `<button type="button" class="rp${lista ? ' ok' : ''}${p === cur ? ' cur' : ''}" data-rp="${esc(p.pk)}">${esc(p.pk ? (/^\d+$/.test(p.pk) ? p.pk : p.pk.replace(/^(\D{3,4})\D*\s(\d+)$/, '$1 $2')) : 'S/U')}${lista ? ' ✓' : ''}</button>`; }).join('') : '';
+    const c = cuenta(), s = ses();
+    const ch = contadores() + `<small class="rviv">${s && s.estado === 'activa' ? '<i class="rvivo"></i>en vivo' : 'sesión terminada'}${s && s.de !== yo().uid ? ' · ' + esc(s.deNombre) : ''}</small>`;
+    if ($('rcnt').dataset.h !== ch) { $('rcnt').innerHTML = ch; $('rcnt').dataset.h = ch; }
+    const G = grupos(), PEN = G.filter(g => g.ok < g.e.length), OK = G.filter(g => g.ok > 0);
+    $('runob').hidden = !PEN.length; $('runob').textContent = `Ubicar una por una (${pz(c.pend)})`;
+    $('rhp').textContent = `Por procesar · ${pz(c.pend)}`; $('rhk').textContent = `Procesado · ${pz(c.ok)}`;
+    const P = []; PEN.forEach(g => { const pk = (g.L[0] || [])[0] || ''; let p = P.find(x => x.pk === pk); if (!p) P.push(p = { pk, G: [] }); p.G.push(g); });
+    const rh = P.length > 1 ? P.map((p, j) => (j ? '<span class="rsep">›</span>' : '') + `<button type="button" class="rp${j === 0 ? ' cur' : ''}" data-rp="${esc(p.pk)}">${esc(p.pk ? (/^\d+$/.test(p.pk) ? p.pk : p.pk.replace(/^(\D{3,4})\D*\s(\d+)$/, '$1 $2')) : 'S/U')}</button>`).join('') : '';
     if ($('rruta').dataset.h !== rh) { $('rruta').innerHTML = rh; $('rruta').dataset.h = rh; }
-    const ch = P.map(p => { const lst = p.G.filter(g => g.ok === g.e.length).length;
-      return `<section class="rgp" data-pk="${esc(p.pk)}"><div class="rgh"><b>${esc(pasLabel(p.pk))}</b><span class="${lst === p.G.length ? 'ok' : ''}">${lst === p.G.length ? '✓ ' : ''}${lst}/${p.G.length}</span></div>` +
-        p.G.map(g => { const done = g.ok === g.e.length, sig = g.e.find(y => !y.ok), ult = [...g.e].reverse().find(y => y.ok);
-          return `<article class="rcd${done ? ' ok' : ''}${VISTO.size && !VISTO.has(g.k) ? ' nuevo' : ''}" data-k="${esc(g.k)}">${locHTML(g.L)}<div class="rci"><div class="rcl"><b>${esc(g.id)}</b><span class="rta">T ${esc(g.ta)}</span>${g.e.length > 1 ? `<span class="rx">×${g.e.length}</span>` : ''}</div><small>${esc(g.d || '')}</small>` +
-            (done ? `<button type="button" class="rbok on" data-ok="${esc(ult.eid)}" data-si="0" aria-label="Desmarcar acomodado">✓ Acomodado${g.e.length > 1 ? ` ${g.ok}/${g.e.length}` : ''}</button>` : `<button type="button" class="rbok" data-ok="${esc(sig.eid)}" data-si="1">Acomodado${g.e.length > 1 ? ` <i>${g.ok}/${g.e.length}</i>` : ''}</button>`) + `</div></article>`; }).join('') + '</section>'; }).join('')
-      || '<p class="vacio">Esta tanda no tiene prendas.</p>';
+    const cardsH = P.map(p => `<section class="rgp" data-pk="${esc(p.pk)}"><div class="rgh"><b>${esc(pasLabel(p.pk))}</b><span>${pz(p.G.reduce((a, g) => a + g.e.length - g.ok, 0))}</span></div>` +
+      p.G.map(g => { const falta = g.e.length - g.ok, sig = g.e.find(y => !y.ok);
+        return `<article class="rcd${VISTO.size && !VISTO.has(g.k) ? ' nuevo' : ''}" data-k="${esc(g.k)}">${locHTML(g.L)}<div class="rci"><div class="rcl"><b>${esc(g.id)}</b><span class="rta">T ${esc(g.ta)}</span>${falta > 1 ? `<span class="rx">×${falta}</span>` : ''}</div><small>${esc(g.d || '')}</small><button type="button" class="rbok" data-ok="${esc(sig.eid)}" data-si="1">Ubicado${falta > 1 ? ` <i>1 de ${falta}</i>` : ''}</button></div></article>`; }).join('') + '</section>').join('')
+      || `<div class="rlisto">✓ Todo procesado${c.n ? '' : '. Escanea en la computadora y aquí aparece.'}</div>`;
     const box = $('rcards');
-    if (box.dataset.h !== ch) {
+    if (box.dataset.h !== cardsH) {
       const antes = new Map([...box.querySelectorAll('.rcd')].map(e => [e.dataset.k, e.getBoundingClientRect().top]));
-      box.innerHTML = ch; box.dataset.h = ch;
-      // FLIP: las tarjetas se recorren suave cuando entra una nueva
+      box.innerHTML = cardsH; box.dataset.h = cardsH;
       if (!RM() && antes.size) box.querySelectorAll('.rcd').forEach(e => { const y0 = antes.get(e.dataset.k); if (y0 == null) return; const dy = y0 - e.getBoundingClientRect().top; if (Math.abs(dy) > 2) e.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.22,1,.36,1)' }); });
       VISTO = new Set(G.map(g => g.k));
     }
+    const okH = OK.sort((a, b) => b.tok - a.tok).map(g => { const ult = [...g.e].reverse().find(y => y.ok);
+      return `<div class="rokr"><span class="rokc">✓</span><b>${esc(g.id)}</b><span class="rta">T ${esc(g.ta)}</span>${g.ok > 1 ? `<span class="rx">×${g.ok}</span>` : ''}<small>${esc(ubiTxt(g.L))} · ${hora(g.tok)}</small><button type="button" class="lk" data-ok="${esc(ult.eid)}" data-si="0" aria-label="Regresar ${esc(g.id)} a por procesar">Deshacer</button></div>`; }).join('') || '<p class="vacio">Aquí se van juntando las prendas que marques como Ubicado.</p>';
+    if ($('rok').dataset.h !== okH) { $('rok').innerHTML = okH; $('rok').dataset.h = okH; }
     const hh = hist(); if ($('rhist').dataset.h !== hh) { $('rhist').innerHTML = hh; $('rhist').dataset.h = hh; enlazarHist($('rhist')); }
     if (UNO) pintaUno();
   }
   async function acomodar(eid, si) {
-    try { await api.ropaAcomodar(SID, [eid], si); if (si) { try { navigator.vibrate && navigator.vibrate(25); } catch (e) {} } } catch (e) { toast(e.message); }
+    try { await api.ropaAcomodar(SID, [eid], si); try { navigator.vibrate && navigator.vibrate(si ? 25 : 10); } catch (e) {} } catch (e) { toast(e.message); }
   }
-  // Sesiones anteriores (mías) para abrirlas o bajar su Excel
   function hist() {
     const L = (SES || []).filter(s => s.de === yo().uid && s.id !== SID && s.n > 0).slice(0, 8); if (!L.length) return '';
-    return `<h2 class="rh2">Sesiones anteriores</h2><div class="rhl">${L.map(s => `<button type="button" class="rhi" data-ses="${esc(s.id)}"><b>${new Date(ms(s.creada)).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })} · ${hora(s.creada)}</b><small>${s.n || 0} piezas · ${s.ok || 0} acomodadas · ${s.estado === 'activa' ? 'en curso' : 'terminada'}</small></button>`).join('')}</div>`;
+    return `<h2 class="rh2">Sesiones anteriores</h2><div class="rhl">${L.map(s => `<button type="button" class="rhi" data-ses="${esc(s.id)}"><b>${new Date(ms(s.creada)).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })} · ${hora(s.creada)}</b><small>${pz(s.ok || 0)} procesado · ${pz(Math.max(0, (s.n || 0) - (s.ok || 0)))} por procesar · ${s.estado === 'activa' ? 'en curso' : 'cerrada'}</small></button>`).join('')}</div>`;
   }
   function enlazarHist(el) { el.querySelectorAll('[data-ses]').forEach(x => { x.onclick = () => { abrirSes(x.dataset.ses); window.scrollTo(0, 0); }; }); }
 
-  // Una por una: la ubicación en grande, Acomodado y pasa a la siguiente de la ruta
-  function unaPorUna() { UNO = { i: 0, salt: new Set() }; pintaUno(); }
+  // Una por una: la ubicación en grande, Ubicado y pasa a la siguiente de la ruta
+  function unaPorUna() { UNO = { salt: new Set(), tot: cuenta().pend }; pintaUno(); }
   function pintaUno() {
-    const cola = grupos(TV).filter(g => g.ok < g.e.length && !UNO.salt.has(g.k));
+    const cola = grupos().filter(g => g.ok < g.e.length && !UNO.salt.has(g.k)), c = cuenta();
     let o = document.querySelector('.runo');
     if (!cola.length) {
-      if (o) { o.innerHTML = `<div class="runc fin"><div class="rfo">✓</div><h2>Tanda ${TV} acomodada</h2><p>${grupos(TV).reduce((a, g) => a + g.e.length, 0)} piezas en su lugar.</p><button class="btn pri big" type="button" id="runx">Listo</button></div>`; o.querySelector('#runx').onclick = cerrarUno; try { navigator.vibrate && navigator.vibrate([30, 50, 60]); } catch (e) {} }
+      if (o) { o.innerHTML = `<div class="runc fin"><div class="rfo">✓</div><h2>${c.pend ? 'Revisa las que saltaste' : 'Todo procesado'}</h2><p>${pz(c.ok)} procesado${c.pend ? ' · ' + pz(c.pend) + ' por procesar' : ''}.</p><button class="btn pri big" type="button" id="runx">Listo</button></div>`; o.querySelector('#runx').onclick = cerrarUno; try { navigator.vibrate && navigator.vibrate([30, 50, 60]); } catch (e) {} }
       return;
     }
-    if (!o) { o = document.createElement('div'); o.className = 'runo'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true'); o.setAttribute('aria-label', 'Acomodar una por una'); document.body.appendChild(o); }
-    const g = cola[0], tot = grupos(TV).length, hechos = tot - grupos(TV).filter(x => x.ok < x.e.length).length, k0 = o.dataset.k;
+    if (!o) { o = document.createElement('div'); o.className = 'runo'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true'); o.setAttribute('aria-label', 'Ubicar una por una'); document.body.appendChild(o); }
+    const g = cola[0], falta = g.e.length - g.ok, tot = Math.max(UNO.tot, c.pend), hechos = tot - c.pend, k0 = o.dataset.k;
     o.dataset.k = g.k;
-    o.innerHTML = `<div class="runc"><div class="runh"><button type="button" class="lk" id="runx" aria-label="Cerrar">✕</button><b>Tanda ${TV}</b><span>${hechos + 1} de ${tot}</span></div>
+    o.innerHTML = `<div class="runc"><div class="runh"><button type="button" class="lk" id="runx" aria-label="Cerrar">✕</button><b>Por procesar: ${pz(c.pend)}</b><span>Procesado: ${pz(c.ok)}</span></div>
       <div class="runp"><i style="width:${tot ? hechos / tot * 100 : 0}%"></i></div>
-      <div class="runb${k0 && k0 !== g.k && !RM() ? ' sig' : ''}">${locHTML(g.L, true)}<div class="rinfo"><b>${esc(g.id)}</b><span class="rta big">Talla ${esc(g.ta)}</span>${g.e.length - g.ok > 1 ? `<span class="rx big">×${g.e.length - g.ok}</span>` : ''}<small>${esc(g.d || '')}</small>${g.L.length > 1 ? `<p class="rotr">También en: ${g.L.slice(1).map(p => esc([pasLabel(p[0]), p[1], p[2], p[3]].filter(Boolean).join(' '))).join(' · ')}</p>` : ''}</div></div>
-      <div class="runa"><button class="btn big" type="button" id="runs">Saltar</button><button class="btn pri big" type="button" id="runk">Acomodado${g.e.length - g.ok > 1 ? ` (${g.e.length - g.ok})` : ''}</button></div></div>`;
+      <div class="runb${k0 && k0 !== g.k && !RM() ? ' sig' : ''}">${locHTML(g.L, true)}<div class="rinfo"><b>${esc(g.id)}</b><span class="rta big">Talla ${esc(g.ta)}</span>${falta > 1 ? `<span class="rx big">×${falta}</span>` : ''}<small>${esc(g.d || '')}</small>${g.L.length > 1 ? `<p class="rotr">También en: ${g.L.slice(1).map(p => esc([pasLabel(p[0]), p[1], p[2], p[3]].filter(Boolean).join(' '))).join(' · ')}</p>` : ''}</div></div>
+      <div class="runa"><button class="btn big" type="button" id="runs">Saltar</button><button class="btn pri big" type="button" id="runk">Ubicado${falta > 1 ? ` (${falta})` : ''}</button></div></div>`;
     o.querySelector('#runx').onclick = cerrarUno;
     o.querySelector('#runs').onclick = () => { UNO.salt.add(g.k); pintaUno(); };
     o.querySelector('#runk').onclick = async () => { const ids = g.e.filter(y => !y.ok).map(y => y.eid); try { await api.ropaAcomodar(SID, ids, true); try { navigator.vibrate && navigator.vibrate(30); } catch (e) {} sonido('ok'); } catch (e) { toast(e.message); } };
@@ -321,29 +294,29 @@ export function crearRopa(cx) {
   // ---- jefe: avance de todas las sesiones ----
   function pJefe(b) {
     b.dataset.m = 'jefe';
-    // sesiones sin piezas: no se muestran; las terminadas (o abandonadas más de 12 h) se borran
     (SES || []).filter(s => !s.n && (s.estado !== 'activa' || Date.now() - ms(s.act || s.creada) > 12 * 3600e3)).forEach(s => { if (api.ropaBorrar && !BORRADAS.has(s.id)) { BORRADAS.add(s.id); api.ropaBorrar(s.id).catch(() => {}); } });
-    const L = (SES || []).filter(s => s.n > 0), act = L.filter(s => s.estado === 'activa');
-    const h = `<div class="rjx"><div class="rnum"><div><small>Sesiones en curso</small><b>${act.length}</b></div><div><small>Piezas hoy</small><b>${L.filter(s => new Date(ms(s.creada)).toDateString() === new Date().toDateString()).reduce((a, s) => a + (s.n || 0), 0)}</b></div></div>
+    const L = (SES || []).filter(s => s.n > 0), hoy = L.filter(s => new Date(ms(s.creada)).toDateString() === new Date().toDateString());
+    const ok = hoy.reduce((a, s) => a + (s.ok || 0), 0), n = hoy.reduce((a, s) => a + (s.n || 0), 0);
+    const h = `<div class="rjx"><div class="rcnt2"><div class="rcpp"><small>Por procesar hoy</small><b>${pz(n - ok)}</b></div><div class="rcpk"><small>Procesado hoy</small><b>${pz(ok)}</b></div></div>
       <p class="nota">Ubicaciones de ropa: ${IDX ? `${IDX.size.toLocaleString('es-MX')} IDs${IDXF ? ' · ' + esc(IDXF) : ''}` : 'cargando…'} <button class="lk" type="button" id="ridx">Actualizar ubicaciones de ropa</button></p>
       <div class="rjl">${L.map(s => { const p = s.n ? Math.round((s.ok || 0) / s.n * 100) : 0;
-        return `<button type="button" class="rjs" data-ses="${esc(s.id)}">${cx.avatar ? cx.avatar({ nombre: s.deNombre }, 40) : ''}<span class="rjt"><b>${esc(s.deNombre || '')}</b><small>${new Date(ms(s.creada)).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })} · ${hora(s.creada)} · tanda ${s.tanda || 1} · ${s.n || 0} pz</small><span class="rjb"><i style="width:${p}%"></i></span></span><span class="rjp ${s.estado === 'activa' ? 'viva' : ''}">${s.estado === 'activa' ? '<i class="rvivo"></i>en vivo' : p + '%'}</span></button>`; }).join('') || '<p class="vacio">Todavía no hay sesiones de devolución de ropa.</p>'}</div></div>`;
+        return `<button type="button" class="rjs" data-ses="${esc(s.id)}">${cx.avatar ? cx.avatar({ nombre: s.deNombre }, 40) : ''}<span class="rjt"><b>${esc(s.deNombre || '')}</b><small>${new Date(ms(s.creada)).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })} · ${hora(s.creada)} · ${pz(s.ok || 0)} procesado · ${pz((s.n || 0) - (s.ok || 0))} por procesar</small><span class="rjb"><i style="width:${p}%"></i></span></span><span class="rjp ${s.estado === 'activa' ? 'viva' : ''}">${s.estado === 'activa' ? '<i class="rvivo"></i>en vivo' : p + '%'}</span></button>`; }).join('') || '<p class="vacio">Todavía no hay devolución de ropa escaneada.</p>'}</div></div>`;
     if (b.dataset.h !== h) { b.innerHTML = h; b.dataset.h = h;
       b.querySelectorAll('[data-ses]').forEach(x => { x.onclick = () => { MODO = 'cel'; abrirSes(x.dataset.ses); }; });
       $('ridx').onclick = async () => { try { await revisarIndice(true); IDX = null; await cargarIndice(); } catch (e) { toast(e.message); } };
     }
   }
 
-  // ---- Excel: una fila por pieza, con su tanda ----
+  // ---- Excel: una fila por pieza, con su estado ----
   async function excel(s) {
     if (!s || !ESC) return;
     try {
       const X = await cargarXLSX();
       const rows = ESC.map(y => { const L = locsDe(y), p = L[0] || [];
-        return { Tanda: y.tanda, Hora: hora(y.t), ID: y.id, Talla: y.ta, 'Código': y.c, Pasillo: p[0] || '', Cara: p[1] || '', Tramo: p[2] || '', Nivel: p[3] || '', 'Otras ubicaciones': L.slice(1).map(q => q.filter(Boolean).join(' ')).join(' / '), 'Descripción': y.d || '', Acomodado: y.ok ? 'Sí' : 'No', 'Hora acomodado': y.ok ? hora(y.ok) : '' }; });
-      const res = tandas().map(([t, o]) => ({ Tanda: t, Piezas: o.n, Acomodadas: o.ok, Pendientes: o.n - o.ok }));
+        return { Hora: hora(y.t), ID: y.id, Talla: y.ta, 'Código': y.c, Pasillo: p[0] || '', Cara: p[1] || '', Tramo: p[2] || '', Nivel: p[3] || '', 'Otras ubicaciones': L.slice(1).map(q => q.filter(Boolean).join(' ')).join(' / '), 'Descripción': y.d || '', Estado: y.ok ? 'Procesado' : 'Por procesar', 'Hora ubicado': y.ok ? hora(y.ok) : '' }; });
+      const c = cuenta(), res = [{ Concepto: 'Procesado', Piezas: c.ok }, { Concepto: 'Por procesar', Piezas: c.pend }, { Concepto: 'Total escaneado', Piezas: c.n }];
       const wb = X.utils.book_new();
-      X.utils.book_append_sheet(wb, X.utils.json_to_sheet(res), 'Resumen por tanda');
+      X.utils.book_append_sheet(wb, X.utils.json_to_sheet(res), 'Resumen');
       X.utils.book_append_sheet(wb, X.utils.json_to_sheet(rows), 'Piezas');
       const nom = `devolucion_ropa_${(s.deNombre || '').split(' ')[0]}_${new Date(ms(s.creada)).toISOString().slice(0, 16).replace(/[T:]/g, '-')}.xlsx`;
       const blob = new Blob([X.write(wb, { type: 'array', bookType: 'xlsx' })], { type: 'application/octet-stream' });
