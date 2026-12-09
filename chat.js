@@ -161,7 +161,7 @@ export function crearChat(cx) {
   }
   function dChats() {
     const box = $('chl'); if (!box) return;
-    if (!CH || !DIR) { box.innerHTML = '<div class="cargando"><span class="spin"></span>Cargando…</div>'; return; }
+    if (!CH || !DIR) { if (!box.querySelector('.esq')) box.innerHTML = '<div class="esq"><i class="ea"></i><span class="eb"><i></i><i></i></span></div>'.repeat(6); return; }
     const q = (($('chq') && $('chq').value) || '').trim().toLowerCase();
     const T = c => ms(c.ult && c.ult.t) || ms(c.creado);
     const base = [...CH].filter(c => (c.tipo === 'grupo' || c.ult) && (!q || nombreChat(c).toLowerCase().includes(q)));
@@ -172,13 +172,32 @@ export function crearChat(cx) {
     $('chtit').textContent = verArch ? 'Archivados' : 'Chat';
     const orden = L => L.sort((a, b) => (!!mio(b, 'fijo') - !!mio(a, 'fijo')) || T(b) - T(a));
     if (verArch) {
-      box.innerHTML = `<button type="button" class="chback" id="charx">‹ Regresar a chats</button><p class="nota" style="margin:2px 4px 10px">Los chats archivados no se pierden. Ábrelos o sácalos de aquí desde su menú.</p>`
-        + (R.length ? orden(R).map(filaChat).join('') : '<div class="vacio"><b>No tienes chats archivados.</b></div>');
+      ponLista(box, `<button type="button" class="chback" id="charx">‹ Regresar a chats</button><p class="nota" style="margin:2px 4px 10px">Los chats archivados no se pierden. Ábrelos o sácalos de aquí desde su menú.</p>`
+        + (R.length ? orden(R).map(filaChat).join('') : '<div class="vacio"><b>No tienes chats archivados.</b></div>'));
       return;
     }
     const L = orden(A.filter(F[FIL] ? F[FIL][1] : () => true)), nArch = R.filter(noLeido).length;
-    box.innerHTML = (R.length && FIL === 'todos' && !q ? `<button type="button" class="charc2" id="charc"><span class="iar">${ICL.arch}</span><b>Archivados</b><span class="cna">${nArch || R.length}</span></button>` : '')
-      + (L.length ? L.map(filaChat).join('') : `<div class="vacio"><b>${q ? 'Ningún chat coincide.' : FIL !== 'todos' ? 'No hay chats en este filtro.' : 'Todavía no tienes conversaciones.'}</b>${q || FIL !== 'todos' ? '' : 'Toca el botón de abajo para escribirle a alguien del equipo.'}</div>`);
+    ponLista(box, (R.length && FIL === 'todos' && !q ? `<button type="button" class="charc2" id="charc"><span class="iar">${ICL.arch}</span><b>Archivados</b><span class="cna">${nArch || R.length}</span></button>` : '')
+      + (L.length ? L.map(filaChat).join('') : `<div class="vacio"><b>${q ? 'Ningún chat coincide.' : FIL !== 'todos' ? 'No hay chats en este filtro.' : 'Todavía no tienes conversaciones.'}</b>${q || FIL !== 'todos' ? '' : 'Toca el botón de abajo para escribirle a alguien del equipo.'}</div>`));
+  }
+  // Pinta la lista de chats con movimiento: la primera vez entran escalonados; después, el chat que sube se desliza
+  // a su nuevo lugar (y se ilumina un momento) y el número de no leídos brinca cuando cambia.
+  function ponLista(box, html) {
+    if (box.dataset.h === html) return;
+    const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const filas = () => [...box.querySelectorAll('.chi2[data-ir]')];
+    const antes = new Map(filas().map(f => [f.dataset.ir, { y: f.getBoundingClientRect().top, n: (f.querySelector('.cnb') || {}).textContent ?? null, t: (f.querySelector('.cht') || {}).textContent || '' }]));
+    const primera = !box.dataset.h || !antes.size;
+    box.innerHTML = html; box.dataset.h = html;
+    if (quieto) return;
+    filas().forEach((f, i) => {
+      const a = antes.get(f.dataset.ir);
+      if (primera || !a) { if (i < 14) { f.style.animationDelay = (primera ? i * 28 : 0) + 'ms'; f.classList.add('mvf'); f.addEventListener('animationend', () => { f.classList.remove('mvf'); f.style.animationDelay = ''; }, { once: true }); } return; }
+      const dy = a.y - f.getBoundingClientRect().top;
+      if (Math.abs(dy) > 2 && f.animate) f.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.22,1,.36,1)' });
+      if (dy > 2) { f.classList.add('nuevo'); setTimeout(() => f.classList.remove('nuevo'), 1250); }
+      const b = f.querySelector('.cnb'); if (b && b.textContent !== a.n) b.classList.add('pop');
+    });
   }
   // Foto de perfil en ventanita (como WhatsApp, al tocar la foto en la lista de chats)
   function verPerfil(cid, a) {
@@ -445,8 +464,10 @@ export function crearChat(cx) {
     // deslizar un mensaje hacia la derecha = responder (como WhatsApp)
     let tx = 0, ty = 0, el = null, dx = 0;
     let lpm = 0;
+    let aprT = 0; const sinApr = () => { clearTimeout(aprT); box.querySelectorAll('.bm.apr').forEach(b => b.classList.remove('apr')); };
     box.addEventListener('touchstart', e => { el = e.target.closest('.bm'); tx = e.touches[0].clientX; ty = e.touches[0].clientY; dx = 0;
-      clearTimeout(lpm); const b0 = el; if (b0 && b0.dataset.mid && !SEL) lpm = setTimeout(() => { if (dx < 8) { try { navigator.vibrate && navigator.vibrate(25); } catch (z) {} SEL = new Set(); togSel(cid, b0.dataset.mid); barraReac(cid, b0.dataset.mid); box.dataset.lp = '1'; arrSel = { cid, ancla: b0.dataset.mid, y: ty, movido: false }; } }, 480); }, { passive: true });
+      sinApr(); if (el && el.dataset.mid && !SEL) { const b1 = el; aprT = setTimeout(() => b1.classList.add('apr'), 140); }
+      clearTimeout(lpm); const b0 = el; if (b0 && b0.dataset.mid && !SEL) lpm = setTimeout(() => { if (dx < 8) { try { navigator.vibrate && navigator.vibrate(25); } catch (z) {} sinApr(); SEL = new Set(); togSel(cid, b0.dataset.mid); barraReac(cid, b0.dataset.mid); box.dataset.lp = '1'; arrSel = { cid, ancla: b0.dataset.mid, y: ty, movido: false }; } }, 480); }, { passive: true });
     // Después de mantener presionado, arrastrar el dedo selecciona varios (como Telegram); cerca de la orilla se desplaza solo
     let arrSel = null, autoT = 0, autoV = 0, ultY = 0;
     const filas = () => [...box.querySelectorAll('.bm[data-mid]')];
@@ -479,10 +500,10 @@ export function crearChat(cx) {
     }, { passive: false });
     const finArr = () => { setTimeout(() => { box.dataset.lp = ''; }, 450); if (arrSel && arrSel.movido) { arrSel = null; $('cmsgs').dataset.h = ''; dConv(cid); } arrSel = null; autoV = 0; cancelAnimationFrame(autoT); };
     box.addEventListener('touchend', finArr); box.addEventListener('touchcancel', finArr);
-    box.addEventListener('touchmove', () => clearTimeout(lpm), { passive: true });
+    box.addEventListener('touchmove', () => { clearTimeout(lpm); sinApr(); }, { passive: true });
     box.addEventListener('click', e => { if (box.dataset.lp === '1') { box.dataset.lp = ''; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
     box.addEventListener('touchmove', e => { if (!el || arrSel) return; const x = e.touches[0].clientX - tx, y = e.touches[0].clientY - ty; if (Math.abs(y) > 30 && dx < 10) { el = null; return; } dx = Math.max(0, Math.min(80, x)); el.style.transform = `translateX(${dx}px)`; el.classList.toggle('arr', dx > 55); }, { passive: true });
-    box.addEventListener('touchend', () => { clearTimeout(lpm); if (!el) return; const m = el; m.style.transform = ''; m.classList.remove('arr'); if (dx > 55) { const x = (MSG || []).find(y => y.id === m.dataset.mid); if (x) responder(x); } el = null; });
+    box.addEventListener('touchend', () => { clearTimeout(lpm); sinApr(); if (!el) return; const m = el; if (dx > 0) { m.classList.add('suelta'); setTimeout(() => m.classList.remove('suelta'), 340); } m.style.transform = ''; m.classList.remove('arr'); if (dx > 55) { const x = (MSG || []).find(y => y.id === m.dataset.mid); if (x) responder(x); } el = null; });
     clearInterval(vConv.t); vConv.t = setInterval(() => { if (cidAbierto === cid) dConv(cid); else clearInterval(vConv.t); }, 30000);
     dConv(cid);
   }
@@ -492,14 +513,28 @@ export function crearChat(cx) {
     paraMsgs = api.watchMsgs(cid, (v, mas) => { MSG = v; HAYMAS = !!mas; dConv(cid); }, err => { const m = $('cmsgs'); if (m) m.innerHTML = `<div class="aviso err">${esc(err)}</div>`; }, NMSG);
   }
   // Pone los mensajes sin rehacer los que no cambiaron (así un video que se está viendo no se reinicia).
-  function acomodar(box, items) {
+  // animar: los mensajes que aparecen después de abrir el chat entran con movimiento.
+  function acomodar(box, items, animar) {
     [...box.children].forEach(e => { if (!e.dataset.k) e.remove(); });
     const old = new Map([...box.children].map(e => [e.dataset.k, e]));
     let prev = null;
     for (const [k, h] of items) {
       let el = old.get(k);
       if (el && el.dataset.h === h) old.delete(k);
-      else { const t = document.createElement('template'); t.innerHTML = h; const n = t.content.firstElementChild; n.dataset.k = k; n.dataset.h = h; if (el) { el.replaceWith(n); old.delete(k); } el = n; }
+      else {
+        const t = document.createElement('template'); t.innerHTML = h; const n = t.content.firstElementChild; n.dataset.k = k; n.dataset.h = h;
+        if (el && el.tagName === n.tagName && !el.querySelector('video')) {
+          // el mismo mensaje cambió (palomitas, reacción, edición): se cambia por dentro para no cortar su animación
+          const rx0 = new Set([...el.querySelectorAll('.creac [data-rx]')].map(b => b.dataset.rx)), ent = el.classList.contains('ent');
+          el.className = n.className; if (ent) el.classList.add('ent'); el.innerHTML = n.innerHTML; el.dataset.h = h;
+          el.querySelectorAll('.creac [data-rx]').forEach(b => { if (!rx0.has(b.dataset.rx)) b.classList.add('pop'); });
+          old.delete(k);
+        } else {
+          if (el) { el.replaceWith(n); old.delete(k); }
+          else if (animar && /^(m|p|d|esc):/.test(k)) { n.classList.add('ent'); setTimeout(() => n.classList.remove('ent'), 600); }
+          el = n;
+        }
+      }
       const want = prev ? prev.nextElementSibling : box.firstElementChild;
       if (want !== el) box.insertBefore(el, want);
       prev = el;
@@ -510,15 +545,15 @@ export function crearChat(cx) {
   const marca = (txt, q) => { const h = textoHTML(txt); if (!q) return h; const i = txt.toLowerCase().indexOf(q); if (i < 0) return h; return textoHTML(txt.slice(0, i)) + '<mark>' + esc(txt.slice(i, i + q.length)) + '</mark>' + textoHTML(txt.slice(i + q.length)); };
   function dConv(cid) {
     if (cid !== cidAbierto || !$('cmsgs')) return;
-    const c = chatDe(cid), me = yo();
+    const c = chatDe(cid), me = yo(); let escr = [];
     if (CH && !c) { $('cmsgs').innerHTML = '<div class="vacio"><b>Esta conversación ya no existe.</b><a href="#chat">Regresar al chat</a></div>'; return; }
     if (c) {
       const esc8 = Object.entries(c.esc || {}).filter(([u, t]) => u !== me.uid && Date.now() - t < 7000 && (c.miembros || []).includes(u)).map(([u]) => u);
-      if (esc8.length) { clearTimeout(dConv.te); dConv.te = setTimeout(() => dConv(cid), 7200); }
+      escr = esc8; if (esc8.length) { clearTimeout(dConv.te); dConv.te = setTimeout(() => { $('cmsgs') && ($('cmsgs').dataset.h = ''); dConv(cid); }, 7200); }
       const sub = esc8.length ? (c.tipo === 'grupo' ? esc8.map(u => persona(u).nombre.split(' ')[0]).join(', ') + ' escribiendo…' : 'escribiendo…')
         : c.tipo === 'grupo' ? (c.miembros || []).map(u => u === me.uid ? 'Tú' : persona(u).nombre.split(' ')[0]).join(', ') : (enLinea(otroDe(c)) || otroDe(c).puesto || (otroDe(c).jefe ? 'Encargado' : ''));
       const on = esc8.length || (c.tipo !== 'grupo' && enLinea(otroDe(c)) === 'en línea');
-      const h = `${avChat(c, 38)}<div><b>${esc(nombreChat(c))}</b><small class="${on ? 'onl' : ''}">${esc(sub)}${silenciado(c) ? ' · 🔕' : ''}</small></div>`;
+      const h = `${avChat(c, 38)}<div><b>${esc(nombreChat(c))}</b><small class="${on ? 'onl' : ''}">${esc(sub)}${esc8.length ? '<span class="tdots sm" aria-hidden="true"><i></i><i></i><i></i></span>' : ''}${silenciado(c) ? ' · 🔕' : ''}</small></div>`;
       if ($('chh').dataset.h !== h) { $('chh').innerHTML = h; $('chh').dataset.h = h; }
       document.querySelectorAll('.cll').forEach(b => { b.hidden = c.tipo === 'grupo'; });
       const cv = document.querySelector('.conv'); if (cv) cv.classList.toggle('sololee', c.tipo === 'grupo' && !!c.soloAdmins && !esAdminG(c));
@@ -570,14 +605,15 @@ export function crearChat(cx) {
       cuerpo = cuerpo.replace('@ESP@', esp);
       items.push(['m:' + m.id, `<div class="bm${propio ? ' yo' : ''}${sigue ? ' sigue' : ''}${ultimo ? ' cola' : ''}${SEL && SEL.has(m.id) ? ' sel' : ''}" data-mid="${esc(m.id)}">${nom ? `<button type="button" class="bn2" data-pu="${esc(m.de)}">${esc(m.deNombre || persona(m.de).nombre)}</button>` : ''}<div class="bb${solo ? ' med' : ''}">${cuerpo}<span class="bt2">${meta}</span></div>${reac}<i class="rsw" aria-hidden="true">↩</i></div>`]);
     }
+    if (escr.length && !BUS) items.push(['esc:' + escr.join(','), `<div class="bm tecl" aria-label="Escribiendo"><div class="bb"><span class="tdots"><i></i><i></i><i></i></span></div></div>`]);
     PEND.forEach(x => items.push(['p:' + x.k, `<div class="bm yo"><div class="bb pend"><div class="ctxt">⏳ ${esc(x.tipo === 'audio' ? 'Nota de voz' : x.tipo === 'foto' ? 'Foto' : x.tipo === 'video' ? 'Video' : x.nombre || 'Archivo')}${x.texto ? ': ' + esc(x.texto) : ''}</div><small class="cpend">Sin señal: se manda sola al volver la señal</small></div></div>`]));
     html = items.map(x => x[1]).join('');
     $('cmsgs').classList.toggle('selm', !!SEL);
     if (box.dataset.h !== html) {
       const alto0 = box.scrollHeight, arriba0 = box.scrollTop, ult = L.length ? L[L.length - 1] : null;
       if (!items.length) box.innerHTML = `<div class="vacio chv"><b>${BUS ? 'Ningún mensaje coincide.' : 'Escribe el primer mensaje.'}</b></div>`;
-      else acomodar(box, items);
-      box.dataset.h = html;
+      else acomodar(box, items, box.dataset.listo === '1');
+      box.dataset.h = html; box.dataset.listo = '1';
       if (box.dataset.arriba === '1') { box.dataset.arriba = ''; box.scrollTop = arriba0 + (box.scrollHeight - alto0); }   // cargó anteriores: se queda donde estaba
       else if (abajo || !vistoHasta || (ult && ult.de === me.uid && ult.id !== ULTID)) { box.scrollTop = box.scrollHeight; NUEVOS = 0; if (vConv.alFondo) vConv.alFondo(); }
       else if (ult && ult.id !== ULTID && ULTID) NUEVOS++;

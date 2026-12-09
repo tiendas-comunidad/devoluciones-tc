@@ -1054,3 +1054,87 @@ html,body{overflow-x:clip;max-width:100%}
 
 /* sin casillas al seleccionar (como WhatsApp): sólo se pinta el renglón */
 .selm .bm{padding-left:0}.selm .bm>.bb{max-width:min(80%,560px)}.csel{display:none}
+
+/* ================= Movimiento (identidad Tiendas Comunidad) =================
+   Dos curvas para toda la app: "sale" (rápida al inicio, se asienta suave) y "rebote" (un pequeño salto al llegar).
+   Duraciones cortas: 160–340 ms. Todo se apaga si el celular pide menos movimiento. */
+:root{--mv-sale:cubic-bezier(.22,1,.36,1);--mv-rebote:cubic-bezier(.34,1.56,.64,1);--mv-r:.32s}
+/* cambiar de pantalla */
+@keyframes mvEntra{from{transform:translate3d(32%,0,0);opacity:.35}to{transform:none;opacity:1}}
+@keyframes mvRegresa{from{transform:translate3d(-10%,0,0);opacity:.4}to{transform:none;opacity:1}}
+@keyframes mvTab{from{transform:translate3d(0,12px,0);opacity:0}to{transform:none;opacity:1}}
+.mv-entra{animation:mvEntra var(--mv-r) var(--mv-sale) both}
+.mv-regresa{animation:mvRegresa .28s var(--mv-sale) both}
+.mv-tab{animation:mvTab .26s var(--mv-sale) both}
+/* mensajes que llegan: los míos suben desde la caja de texto, los de los demás entran desde su lado */
+@keyframes mvMio{0%{transform:translate3d(0,26px,0) scale(.86);opacity:0}60%{opacity:1}100%{transform:none;opacity:1}}
+@keyframes mvOtro{0%{transform:translate3d(-18px,8px,0) scale(.94);opacity:0}100%{transform:none;opacity:1}}
+@keyframes mvAparece{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:none}}
+.conv .bm.ent>.bb,.conv .bm.ent>.creac{animation:mvOtro .3s var(--mv-sale) both;transform-origin:left bottom}
+.conv .bm.yo.ent>.bb,.conv .bm.yo.ent>.creac{animation:mvMio .34s var(--mv-rebote) both;transform-origin:right bottom}
+.conv .cdia.ent{animation:mvAparece .3s var(--mv-sale) both}
+/* reacción nueva: brinca */
+@keyframes mvPop{0%{transform:scale(.3);opacity:0}65%{transform:scale(1.18);opacity:1}100%{transform:none}}
+.creac .pop{animation:mvPop .36s var(--mv-rebote) both}
+.reacbar.on>button{animation:mvPop .3s var(--mv-rebote) both}
+.reacbar.on>button:nth-child(2){animation-delay:.025s}.reacbar.on>button:nth-child(3){animation-delay:.05s}.reacbar.on>button:nth-child(4){animation-delay:.075s}
+.reacbar.on>button:nth-child(5){animation-delay:.1s}.reacbar.on>button:nth-child(6){animation-delay:.125s}.reacbar.on>button:nth-child(7){animation-delay:.15s}.reacbar.on>button:nth-child(8){animation-delay:.175s}
+/* al mantener presionado, la burbuja se hunde un poco antes de seleccionarse */
+.conv .bm>.bb{transition:transform .25s var(--mv-sale)}
+.conv .bm.apr>.bb{transform:scale(.96)}
+/* alguien está escribiendo: burbuja con tres puntos */
+@keyframes mvPunto{0%,60%,100%{transform:translateY(0);opacity:.45}30%{transform:translateY(-4px);opacity:1}}
+.tdots{display:inline-flex;gap:4px;align-items:center;height:20px;padding:0 4px}
+.tdots i{width:7px;height:7px;border-radius:50%;background:currentColor;animation:mvPunto 1.1s infinite ease-in-out}
+.tdots i:nth-child(2){animation-delay:.15s}.tdots i:nth-child(3){animation-delay:.3s}
+.tdots.sm{height:auto;gap:2px;padding:0 0 0 3px;vertical-align:middle}.tdots.sm i{width:4px;height:4px}
+.conv .bm.tecl>.bb{color:var(--mu);padding:8px 12px;min-width:0}
+/* lista de chats: entra escalonada; un chat que sube se desliza a su lugar; el número de no leídos brinca */
+@keyframes mvFila{from{opacity:0;transform:translate3d(0,10px,0)}to{opacity:1;transform:none}}
+.chats2 .chi2.mvf{animation:mvFila .3s var(--mv-sale) both}
+.cnb.pop,.nit .dot.pop{animation:mvPop .38s var(--mv-rebote) both}
+.chi2.nuevo{animation:mvResalta 1.2s ease-out}
+@keyframes mvResalta{0%{background:color-mix(in srgb,var(--ac) 16%,transparent)}100%{background:transparent}}
+/* botones: se hunden al tocarlos */
+.btn,.lk,.cbtn,.cic,.chip,.nit,.ajb,.iac,.irow,.poi,.chi2,.gbt,.reacbar>button,.creac button{-webkit-tap-highlight-color:transparent}
+.btn,.cbtn,.cic,.chip,.iac,.gbt,.lk.mo{transition:transform .18s var(--mv-rebote),background-color .2s,color .2s,box-shadow .2s}
+.btn:active,.cbtn:active,.cic:active,.chip:active,.iac:active,.gbt:active,.lk.mo:active{transform:scale(.92)}
+.chi2,.irow,.poi{transition:background-color .2s}
+.chi2:active,.irow:active{background:var(--hd)}
+/* barra de abajo: la pastilla del ícono activo se estira al cambiar */
+@keyframes mvPastilla{0%{transform:scaleX(.35);opacity:.2}100%{transform:none;opacity:1}}
+.nit .nic{transition:background .25s,transform .2s var(--mv-rebote)}
+.nit:active .nic{transform:scale(.9)}
+.nit .nic.mv{animation:mvPastilla .38s var(--mv-rebote)}
+.nit .ni{transition:stroke-width .2s}
+/* enviar ↔ micrófono: uno cambia por el otro girando */
+@keyframes mvGira{from{transform:rotate(-90deg) scale(.4);opacity:0}to{transform:none;opacity:1}}
+#cin.contxt .cenv,#cin:not(.contxt) .cmic{animation:mvGira .26s var(--mv-rebote)}
+#cin .cpill{transition:box-shadow .2s,border-color .2s}
+/* cosas que aparecen: menú, cuadros, avisos, botón de mensajes nuevos, respuesta, emojis */
+@keyframes mvSube{from{transform:translate3d(0,16px,0);opacity:0}to{transform:none;opacity:1}}
+@keyframes mvCuadro{from{transform:translate3d(0,18px,0) scale(.96);opacity:0}to{transform:none;opacity:1}}
+@keyframes mvFondo{from{opacity:0}to{opacity:1}}
+dialog[open]{animation:mvCuadro .28s var(--mv-sale)}
+dialog[open]::backdrop{animation:mvFondo .25s ease}
+.pop{transition:opacity .16s,transform .22s var(--mv-rebote)!important}
+@keyframes mvToast{from{transform:translate(-50%,18px) scale(.94);opacity:0}to{transform:translateX(-50%);opacity:1}}
+.toast:not([hidden]){animation:mvToast .3s var(--mv-rebote)}
+.cnuevos:not([hidden]){animation:mvPop .3s var(--mv-rebote)}
+.crep:not([hidden]),.cemo:not([hidden]),.cbus:not([hidden]),.cfij:not([hidden]){animation:mvSube .24s var(--mv-sale)}
+.cselb{animation:mvFondo .18s ease}
+/* responder deslizando: la burbuja regresa con rebote */
+.conv .bm.suelta{transition:transform .32s var(--mv-rebote)}
+/* fotos: se abren creciendo desde donde estaban */
+.gal.on .gtr{animation:mvAbre .3s var(--mv-sale)}
+@keyframes mvAbre{from{transform:scale(.86);opacity:.2}to{transform:none;opacity:1}}
+/* cargando: barras que brillan en lugar de la ruedita */
+@keyframes mvBrillo{from{background-position:-200px 0}to{background-position:calc(200px + 100%) 0}}
+.esq{display:flex;align-items:center;gap:12px;padding:12px 14px}
+.esq i{display:block;border-radius:8px;background:linear-gradient(90deg,var(--hd) 0,color-mix(in srgb,var(--hd) 40%,var(--card)) 50%,var(--hd) 100%) 0 0/200px 100% no-repeat,var(--hd);animation:mvBrillo 1.2s infinite linear}
+.esq .ea{width:50px;height:50px;border-radius:50%;flex:none}.esq .eb{flex:1;display:flex;flex-direction:column;gap:8px}.esq .eb i:first-child{width:55%;height:13px}.esq .eb i:last-child{width:80%;height:11px}
+@media (prefers-reduced-motion:reduce){
+  .mv-entra,.mv-regresa,.mv-tab,.conv .bm.ent>.bb,.conv .bm.ent>.creac,.conv .cdia.ent,.creac .pop,.reacbar.on>button,.chats2 .chi2.mvf,.cnb.pop,.nit .dot.pop,.chi2.nuevo,.nit .nic.mv,
+  #cin.contxt .cenv,#cin:not(.contxt) .cmic,dialog[open],dialog[open]::backdrop,.toast:not([hidden]),.cnuevos:not([hidden]),.crep:not([hidden]),.cemo:not([hidden]),.cbus:not([hidden]),.cfij:not([hidden]),.gal.on .gtr,.tdots i,.esq i{animation:none!important}
+  .conv .bm.apr>.bb{transform:none}.btn:active,.cbtn:active,.cic:active,.chip:active,.iac:active,.gbt:active,.lk.mo:active{transform:none}
+}

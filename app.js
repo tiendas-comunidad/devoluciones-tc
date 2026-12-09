@@ -170,8 +170,15 @@ function render() {
 }
 // Arma la página una vez (esqueleto) y en cada cambio solo actualiza los datos, para no borrar lo que se escribe.
 function ver(k, esqueleto, datos) {
-  if (vista !== k) { if (vista.startsWith('conv:')) chat.alSalirConv(); vista = k; main.innerHTML = ''; esqueleto(); window.scrollTo(0, 0); }
+  if (vista !== k) { const antes = vista; if (vista.startsWith('conv:')) chat.alSalirConv(); vista = k; main.innerHTML = ''; esqueleto(); window.scrollTo(0, 0); entrada(antes, k); }
   if (datos) datos();
+}
+// Al cambiar de pantalla: el chat entra desde la derecha, al regresar la lista vuelve desde la izquierda, las pestañas suben suave.
+function entrada(antes, k) {
+  if (!antes || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const el = main.firstElementChild; if (!el) return;
+  const cl = k.startsWith('conv:') ? 'mv-entra' : antes.startsWith('conv:') ? 'mv-regresa' : 'mv-tab';
+  el.classList.add(cl); el.addEventListener('animationend', e => { if (e.target === el) el.classList.remove(cl); }, { once: true });
 }
 // Íconos de la navegación
 const NI = {
@@ -205,7 +212,13 @@ function top() {
     `<div class="sbf"><a class="sbme${act('perfil') ? ' on' : ''}" href="#perfil">${avatar(ME, 36)}<span><b>${esc(ME.nombre)}</b><small>${esc(ME.puesto || (ME.delegado ? 'Administrador' : ME.jefe ? 'Jefe Operativo' : 'Colaborador'))} · Mi perfil</small></span></a>` +
     `<div class="sbb">${modoBtn('modo2')}<button class="lk sbs" type="button" id="salir2">${nic('salir')}Salir</button></div></div>`;
   if (t.dataset.h !== html) { t.innerHTML = html; t.dataset.h = html; $('modo').onclick = () => cambiarModo(oscuro() ? 'claro' : 'oscuro'); }
-  if (nv.dataset.h !== nav) { nv.innerHTML = nav; nv.dataset.h = nav; $('modo2').onclick = () => cambiarModo(oscuro() ? 'claro' : 'oscuro'); $('salir2').onclick = salir; }
+  if (nv.dataset.h !== nav) {
+    const dots0 = new Map([...nv.querySelectorAll('.nit')].map(a => [a.getAttribute('href'), (a.querySelector('.dot') || {}).textContent || '']));
+    const act0 = (nv.querySelector('.nit[aria-current=page]') || { getAttribute: () => '' }).getAttribute('href');
+    nv.innerHTML = nav; nv.dataset.h = nav;
+    // la pastilla del activo se estira si cambió de pestaña; un número nuevo brinca
+    const a1 = nv.querySelector('.nit[aria-current=page]'); if (a1 && dots0.size && a1.getAttribute('href') !== act0) a1.querySelector('.nic').classList.add('mv');
+    nv.querySelectorAll('.nit').forEach(a => { const d = a.querySelector('.dot'); if (d && dots0.size && dots0.get(a.getAttribute('href')) !== d.textContent) d.classList.add('pop'); }); $('modo2').onclick = () => cambiarModo(oscuro() ? 'claro' : 'oscuro'); $('salir2').onclick = salir; }
 }
 // Pregunta con el cuadro de la app (no con la ventanita del navegador). Regresa true si toca el botón principal.
 function confirmarApp(tit, txt, si, dan = true) {
