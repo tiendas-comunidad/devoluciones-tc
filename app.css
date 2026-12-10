@@ -2086,3 +2086,5 @@ body.arrastra .drop svg{animation:llsalta 1s ease-in-out infinite}
 .mtd input{width:92px;min-height:44px;text-align:center;font-weight:700}
 .mtd .mtb{position:sticky;bottom:0}
 .thead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.thead .metasb{flex:none;margin-top:4px}
+.mtd .mtr>:first-child{flex:none!important;width:36px;height:36px;min-width:36px;border-radius:50%}
+.mtd .mtr>:nth-child(2){flex:1;min-width:0}
