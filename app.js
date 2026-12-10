@@ -4,6 +4,7 @@ import { escanear, ICONO_ESCANER } from './escaner.js';
 import { crearChat } from './chat.js';
 import { crearGeneracion } from './generacion.js';
 import { crearRopa } from './ropa.js';
+import { fig, figPre, sinEmoji } from './figuras.js';
 import { iniciarSalud, avisarVersion, reportar, APPV } from './salud.js';
 import { esc, nf, pl, hace, fechaCorta, ms, leerListaHTML, validarLista, TEMAS, aplicarTema, fotoChica, avatar, leerInventario } from './comun.js';
 
@@ -81,7 +82,7 @@ const hora = t => { const d = new Date(t), hoy = new Date().toDateString() === d
 function tiempo(l, fin) {
   const t0 = ms(l.t0), t1 = ms(l.t1) || t0, a = l.act || 0;
   if (!t0) return fin ? '' : '<span class="tm">Sin iniciar</span>';
-  return `<span class="tm" title="${fin ? `Inicio ${hora(t0)} · fin ${hora(t1)}` : `Inicio ${hora(t0)}`} · activo ${dur(a)}">⏱ ${fin ? `${hora(t0)}–${hora(t1)} · <b>${dur(t1 - t0)}</b>` : `<b>${dur(Date.now() - t0)}</b>`} · activo ${dur(a)}</span>`;
+  return `<span class="tm" title="${fin ? `Inicio ${hora(t0)} · fin ${hora(t1)}` : `Inicio ${hora(t0)}`} · activo ${dur(a)}>${fig('reloj')} ${fin ? `${hora(t0)}–${hora(t1)} · <b>${dur(t1 - t0)}</b>` : `<b>${dur(Date.now() - t0)}</b>`} · activo ${dur(a)}</span>`;
 }
 const tagApoyo = l => l.tipo === 'rec' ? `<span class="tg bod">Recolección Boutique${l.tienda ? ' · ' + esc(l.tienda) : ''}</span>` : (l.apoyo ? `<span class="tg apoyo">Apoyo${deQuien(l).length ? ' · bodegas de ' + esc(deQuien(l).join(', ')) : ''}</span>` : (l.tipo === 'bodegas' ? '<span class="tg bod">Bodegas</span>' : ''));
 
@@ -129,7 +130,7 @@ api.onAuth(me => {
       let avb0 = null;
       stop.push(api.watchAvisosBod(v => {
         AVB = (v || []).sort((a, b) => ms(b.t) - ms(a.t));
-        if (avb0) AVB.filter(a => !avb0.has(a.id)).forEach(a => { toast(a.titulo || 'Aviso'); notificar(a.titulo || 'Aviso', a.cuerpo || '', '#avisosbod', 'ab-' + a.id); });
+        if (avb0) AVB.filter(a => !avb0.has(a.id)).forEach(a => { toast(sinEmoji(a.titulo) || 'Aviso'); notificar(sinEmoji(a.titulo) || 'Aviso', a.cuerpo || '', '#avisosbod', 'ab-' + a.id); });
         avb0 = new Set(AVB.map(a => a.id)); if (vista === 'tablero') dTablero(); if ($('dlg').open && $('avbl')) pintaAvb();
       }));
     } else if (me.activo) {
@@ -342,7 +343,7 @@ async function revisarSols(abrir) {
 function autorizarSol(x) {
   SOLV.add(x.id);
   const d = $('dlg'), u = (USU || []).find(p => p.usuario === x.usuario), min = Math.max(0, Math.round((Date.now() - x.creado) / 60000));
-  d.innerHTML = `<div class="dh"><h2>🔑 Restablecer contraseña</h2></div><div class="db">
+  d.innerHTML = `<div class="dh"><h2>${fig('llave')} Restablecer contraseña</h2></div><div class="db">
     <div class="perf" style="margin:0 0 14px">${avatar(u || { nombre: x.nombre }, 52)}<div><b>${esc(x.nombre)}</b><small>Usuario: ${esc(String(x.usuario).toUpperCase())} · ${min < 1 ? 'hace un momento' : 'hace ' + min + ' min'}</small></div></div>
     <p style="margin:0">Pide restablecer su contraseña. ¿Lo autorizas?</p>
     <p class="nota">Si dices que sí, en su celular le sale "Solicitud aceptada" y pone una contraseña nueva. La autorización dura 30 minutos.</p>
@@ -359,14 +360,14 @@ function autorizarSol(x) {
 // ---------- Avisos de recolección (jefe y administradores) ----------
 function pintaAvb() {
   const box = $('avbl'); if (!box) return;
-  box.innerHTML = AVB.length ? AVB.map(a => `<div class="avbi"><div><b>${esc(a.titulo || 'Aviso')}</b><small>${esc(a.deNombre || '')}${ms(a.t) ? ' · ' + hace(ms(a.t)) : ''}</small>
+  box.innerHTML = AVB.length ? AVB.map(a => `<div class="avbi"><div><b>${figPre(esc(a.titulo || 'Aviso'))}</b><small>${esc(a.deNombre || '')}${ms(a.t) ? ' · ' + hace(ms(a.t)) : ''}</small>
       <p>${esc(a.cuerpo || '')}</p>${a.foto ? `<a href="${esc(api.urlFoto(a.foto))}" target="_blank" rel="noopener"><img src="${esc(api.urlFoto(a.foto))}" alt="Foto del defecto"></a>` : ''}
       ${a.lid ? `<a class="lk" href="${linkLista(a.lid)}">Abrir la lista</a>` : ''}</div><button class="btn sm" type="button" data-avv="${esc(a.id)}">Visto</button></div>`).join('')
     : '<p class="nota">No hay avisos pendientes.</p>';
 }
 function verAvb() {
   const d = $('dlg');
-  d.innerHTML = `<div class="dh"><h2>🏬 Avisos e incidencias</h2><p class="sub">Solicitudes a bodega, defectos e incidencias con foto.</p></div><div class="db"><div id="avbl" class="avbl"></div>
+  d.innerHTML = `<div class="dh"><h2>${fig('tienda')} Avisos e incidencias</h2><p class="sub">Solicitudes a bodega, defectos e incidencias con foto.</p></div><div class="db"><div id="avbl" class="avbl"></div>
     <div class="sep"></div><button class="btn" type="button" id="avbx" style="width:100%">Cerrar</button></div>`;
   d.showModal(); $('avbx').onclick = () => d.close(); pintaAvb();
   $('avbl').onclick = async e => { const b = e.target.closest('[data-avv]'); if (!b) return; b.disabled = true; try { await api.vistoAvisoBod(b.dataset.avv); } catch (err) { toast(err.message); b.disabled = false; } };
@@ -453,15 +454,16 @@ function saludo(nombre) {
   const t = h < 6 ? 'madrugada' : h < 12 ? 'manana' : h < 19 ? 'tarde' : 'noche';
   const L = SALUDOS[en ? 'en' : 'es'][t], semilla = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}-${t}-${ME ? ME.uid : ''}`;
   let x = 0; for (const c of semilla) x = (x * 31 + c.charCodeAt(0)) >>> 0;
-  const e = { madrugada: '🌙', manana: '☀️', tarde: '🌤️', noche: '🌙' }[t];
-  return `${L[x % L.length]}, ${nombre} ${e}`;
+  return `${L[x % L.length]}, ${nombre}`;
 }
+// Figura del momento del día que acompaña al saludo (propia, no emoji)
+function figMomento() { const h = new Date().getHours(); return fig(h < 6 ? 'madrugada' : h < 12 ? 'sol' : h < 19 ? 'tarde' : 'luna', 'fsal'); }
 
 // ---------- mis listas (cada persona) ----------
 let MT = (() => { try { return localStorage.getItem('tc:mias:tab') || ''; } catch (e) { return ''; } })(), MMOD = 'dev';
 function vMias(modo) {
   MMOD = modo === 'rec' ? 'rec' : 'dev'; if (MMOD === 'dev') MT = 'dev'; else if (!['bou', 'ped'].includes(MT)) MT = '';
-  main.innerHTML = `<section class="wrap">${errBox()}<h1>${MMOD === 'dev' ? 'Devolución' : 'Recolección'}</h1><p class="sub sal" translate="no">${esc(saludo(llamame()))}</p>
+  main.innerHTML = `<section class="wrap">${errBox()}<h1>${MMOD === 'dev' ? 'Devolución' : 'Recolección'}</h1><p class="sub sal" translate="no">${esc(saludo(llamame()))} ${figMomento()}</p>
     <div class="gtabs mtabs" id="mtabs" role="tablist" aria-label="Tipo de lista"></div><div id="miprod"></div>
     <div class="srch">${ic('buscar', 18)}<input id="bq" type="search" placeholder="Buscar por nombre o movimiento" aria-label="Buscar lista" autocomplete="off"></div>
     <div id="mias"></div><div id="inst"></div></section>`;
@@ -488,7 +490,7 @@ function dMias() {
   if (MMOD === 'dev') {
     // Devolución: Calzado (las listas) y Ropa (el módulo de escaneo y acomodo)
     ropaWatch(); const rp = (RSES || []).filter(s => s.estado === 'activa').reduce((a, s) => a + s.n - (s.ok || 0), 0);
-    const h = `<button type="button" role="tab" data-mt="dev" aria-selected="true">👟 Calzado${cuenta('dev') ? ` <span class="mtn${nuevasDe('dev') ? ' nv' : ''}">${cuenta('dev')}</span>` : ''}</button><button type="button" role="tab" data-mt="ropa" aria-selected="false">👕 Ropa${rp ? ` <span class="mtn">${rp} pz</span>` : ''}</button>`;
+    const h = `<button type="button" role="tab" data-mt="dev" aria-selected="true">${fig('calzado')} Calzado${cuenta('dev') ? ` <span class="mtn${nuevasDe('dev') ? ' nv' : ''}">${cuenta('dev')}</span>` : ''}</button><button type="button" role="tab" data-mt="ropa" aria-selected="false">${fig('ropa')} Ropa${rp ? ` <span class="mtn">${rp} pz</span>` : ''}</button>`;
     if ($('mtabs').dataset.h !== h) { $('mtabs').innerHTML = h; $('mtabs').dataset.h = h; }
   } else {
     const TT = [['bou', 'Boutique'], ['ped', 'Pedidos']];
@@ -505,7 +507,7 @@ function dMias() {
   // Recolección: agrupadas por tienda y separadas por categoría
   const RC = ['Calzado', 'Ropa', 'Joyería y accesorios'], rec = LT, otras = [];
   const tiendas = [...new Set(rec.map(l => l.tienda || '—'))].sort();
-  const htmlRec = tiendas.map(t => `<section class="mrec"><h2>🏬 ${esc(t)}</h2>` + RC.concat([...new Set(rec.map(l => l.cat))].filter(c => !RC.includes(c)))
+  const htmlRec = tiendas.map(t => `<section class="mrec"><h2>${fig('tienda')} ${esc(t)}</h2>` + RC.concat([...new Set(rec.map(l => l.cat))].filter(c => !RC.includes(c)))
     .map(c => { const X = rec.filter(l => (l.tienda || '—') === t && (l.cat || '') === (c || '')); return X.length ? `<div class="mcat"><div class="q2">${esc(c || 'Otras')}</div><div class="grid">${X.map(carta).join('')}</div></div>` : ''; }).join('') + '</section>').join('');
   if (MT === 'bou') box.innerHTML = rec.length ? htmlRec
     : `<div class="vacio"><b>${q ? 'Ninguna lista coincide.' : vacioT}</b>${q ? 'Prueba con otro nombre o movimiento.' : 'Cuando el encargado te mande una, aparece aquí sola.'}</div>`;
@@ -530,14 +532,14 @@ function prodJefe() {
   const filas = col.map(u => ({ u, x: P.get(u.uid) || { pz: 0, act: 0 }, meta: metaDe(u.uid) })).sort((a, b) => b.x.pz - a.x.pz);
   const tot = filas.reduce((a, f) => a + Math.max(0, f.x.pz), 0), metaT = filas.reduce((a, f) => a + f.meta, 0);
   const abierto = (() => { try { return localStorage.getItem('tc:prodg') !== '0'; } catch (e) { return true; } })();
-  return `<details class="prodg"${abierto ? ' open' : ''}><summary><span><b>Productividad de hoy</b><small>${nf(tot)} pz del equipo${metaT ? ` · meta ${nf(metaT)}` : ''}</small></span><button type="button" class="btn sm" id="metasb">🎯 Metas</button></summary>
+  return `<details class="prodg"${abierto ? ' open' : ''}><summary><span><b>Productividad de hoy</b><small>${nf(tot)} pz del equipo${metaT ? ` · meta ${nf(metaT)}` : ''}</small></span><button type="button" class="btn sm" id="metasb">${fig('meta')} Metas</button></summary>
     ${metaT ? barraMeta(tot, metaT) : ''}
     <div class="prl">${filas.map(({ u, x, meta }) => { const pz = Math.max(0, x.pz), h = pzh(x), p = meta ? Math.round(pz / meta * 100) : 0;
       return `<div class="prr"><span class="pra">${avatar(u, 30)}</span><span class="prn"><b>${esc(String(u.nombre).split(' ')[0])}</b><small>${h ? nf(h) + ' pz/h' : pz ? 'calculando ritmo' : 'sin piezas hoy'}${x.ropa ? ` · ropa ${nf(x.ropa)}` : ''}</small>${barraMeta(pz, meta)}</span><span class="prv"><b>${nf(pz)}</b><small>${meta ? p + '% de ' + nf(meta) : 'pz'}</small></span></div>`; }).join('') || '<p class="nota">Sin colaboradores activos.</p>'}</div></details>`;
 }
 function metasDlg() {
   const d = $('dlg'), col = (USU || []).filter(u => u.activo !== false), por = { ...(METAS.por || {}) };
-  d.innerHTML = `<div class="dh"><h2>🎯 Metas de piezas por día</h2><p class="sub">La meta general aplica a todos. Si alguien tiene una distinta, escríbela en su renglón.</p></div><div class="db">
+  d.innerHTML = `<div class="dh"><h2>${fig('meta')} Metas de piezas por día</h2><p class="sub">La meta general aplica a todos. Si alguien tiene una distinta, escríbela en su renglón.</p></div><div class="db">
     <label class="fld"><span>Meta general (piezas por día)</span><input id="mtg" type="number" min="0" step="10" inputmode="numeric" value="${+METAS.general || ''}" placeholder="Ej. 600"></label>
     <div class="mtl">${col.map(u => `<label class="mtr">${avatar(u, 28)}<span>${esc(u.nombre)}</span><input type="number" min="0" step="10" inputmode="numeric" data-mu="${esc(u.uid)}" value="${+por[u.uid] || ''}" placeholder="general" aria-label="Meta de ${esc(u.nombre)}"></label>`).join('')}</div>
     <div class="sep"></div><div class="row2"><button class="btn" type="button" id="mtx">Cancelar</button><button class="btn pri" type="button" id="mtok">Guardar metas</button></div></div>`;
@@ -552,7 +554,7 @@ function metasDlg() {
 function saludAviso() {
   const dia = Date.now() - 864e5, E = ERRS.filter(e => ms(e.t) > dia), V = DISP.filter(x => +x.ver < APPV && Date.now() - ms(x.t) < 14 * 864e5);
   if (!E.length && !V.length) return '';
-  return `<a class="avt" href="#salud">🩺 ${E.length ? `<b>${E.length}</b> ${pl(E.length, 'error', 'errores')} en celulares (24 h)` : ''}${E.length && V.length ? ' · ' : ''}${V.length ? `<b>${V.length}</b> con versión vieja` : ''} · Ver</a>`;
+  return `<a class="avt" href="#salud">${fig('salud')} ${E.length ? `<b>${E.length}</b> ${pl(E.length, 'error', 'errores')} en celulares (24 h)` : ''}${E.length && V.length ? ' · ' : ''}${V.length ? `<b>${V.length}</b> con versión vieja` : ''} · Ver</a>`;
 }
 function vSalud() {
   main.innerHTML = `<section class="wrap narrow"><a class="atras" href="#">‹ Gestión</a><h1>Salud de la app</h1><p class="sub">Errores que salen en los celulares y la versión que tiene cada uno. Versión actual: <b>${APPV}</b>.</p>
@@ -570,7 +572,7 @@ function dSalud() {
 // ---------- tablero (encargado) ----------
 function vTablero() {
   main.innerHTML = `<section class="wrap"><div id="terr"></div>
-    <div class="thead"><div><h1>Gestión</h1><p class="sub sal">${esc(saludo(llamame()))}</p></div></div>
+    <div class="thead"><div><h1>Gestión</h1><p class="sub sal">${esc(saludo(llamame()))} ${figMomento()}</p></div></div>
     <div class="gtabs gmod" id="gmod" role="tablist" aria-label="Módulo"></div><div class="gtabs sub2 gsub" id="gsub" role="tablist" aria-label="Devolución"></div><div id="tgen"></div><div id="prodg"></div>
     <div id="hist" class="hist" role="list" aria-label="Quién está trabajando"></div><div id="stats" class="stats anillos"></div><div id="kpis" class="kpis"></div><div id="tlink"></div><div id="grupos" class="grupos"></div>
     <p class="mas" id="gpie"></p></section>`;
@@ -618,7 +620,7 @@ function gTabs() {
   const T = [['dev', '', 'Devolución', nDev, sDev], ['bou', 'Recolección', 'Boutique', cu('bou'), st('bou')], ['ped', 'Recolección', 'Pedidos', cu('ped'), st('ped')]];
   const h = T.map(([k, sm, t, n, s]) => `<button type="button" role="tab" data-gm="${k}" aria-selected="${GT === k}">${sm ? `<small>${sm}</small>` : ''}${t}${bd(n, s)}</button>`).join('');
   if ($('gmod').dataset.h !== h) { $('gmod').innerHTML = h; $('gmod').dataset.h = h; }
-  const h2 = GT === 'dev' ? `<button type="button" role="tab" data-gsb="cal" aria-selected="${GS === 'cal'}">👟 Calzado${bd(cu('cal'), st('cal'))}</button><button type="button" role="tab" data-gsb="ropa" aria-selected="${GS === 'ropa'}">👕 Ropa${rp ? ` <span class="mtn${RG.some(ropaStall) ? ' nv' : ''}">${nf(rp)} pz</span>` : ''}</button>` : '';
+  const h2 = GT === 'dev' ? `<button type="button" role="tab" data-gsb="cal" aria-selected="${GS === 'cal'}">${fig('calzado')} Calzado${bd(cu('cal'), st('cal'))}</button><button type="button" role="tab" data-gsb="ropa" aria-selected="${GS === 'ropa'}">${fig('ropa')} Ropa${rp ? ` <span class="mtn${RG.some(ropaStall) ? ' nv' : ''}">${nf(rp)} pz</span>` : ''}</button>` : '';
   $('gsub').hidden = GT !== 'dev';
   if ($('gsub').dataset.h !== h2) { $('gsub').innerHTML = h2; $('gsub').dataset.h = h2; }
 }
@@ -626,8 +628,8 @@ function dTablero() {
   $('terr').innerHTML = errBox(); ropaWatch();
   const nT = (TERM || []).filter(l => l.porConsolidar).length;
   $('tgen').innerHTML = (nT ? `<a class="avt" href="#finalizadas"><b>${nT}</b> ${pl(nT, 'lista finalizada tiene', 'listas finalizadas tienen')} bodegas por consolidar →</a>` : '')
-    + (SOLS.length ? `<button type="button" class="avt am solb" id="solb">🔑 <b>${SOLS.length}</b> ${pl(SOLS.length, 'solicitud', 'solicitudes')} para restablecer contraseña · Ver</button>` : '')
-    + (AVB.length ? `<button type="button" class="avt am solb" id="avbb">🏬 <b>${AVB.length}</b> ${pl(AVB.length, 'aviso', 'avisos')} e incidencias (bodega, defectos, piezas con problema) · Ver</button>` : '')
+    + (SOLS.length ? `<button type="button" class="avt am solb" id="solb">${fig('llave')} <b>${SOLS.length}</b> ${pl(SOLS.length, 'solicitud', 'solicitudes')} para restablecer contraseña · Ver</button>` : '')
+    + (AVB.length ? `<button type="button" class="avt am solb" id="avbb">${fig('tienda')} <b>${AVB.length}</b> ${pl(AVB.length, 'aviso', 'avisos')} e incidencias (bodega, defectos, piezas con problema) · Ver</button>` : '')
     + saludAviso();
   { const h = prodJefe(); if ($('prodg').dataset.h !== h) { $('prodg').innerHTML = h; $('prodg').dataset.h = h; } };
   gTabs();
@@ -754,7 +756,7 @@ function detalleLista(id) {
 // Bitácora de una lista: quién marcó, deshizo, reportó o reasignó, y a qué hora
 async function verBitacora(l) {
   const d = $('dlg');
-  d.innerHTML = `<div class="dh"><h2>🕑 Bitácora</h2><p class="sub">${esc(titulo(l))} · lo más nuevo primero</p></div><div class="db"><div id="bitl" class="bitl">${SKEL(2)}</div><div class="sep"></div><button class="btn" type="button" id="bitx" style="width:100%">Cerrar</button></div>`;
+  d.innerHTML = `<div class="dh"><h2>${fig('historial')} Bitácora</h2><p class="sub">${esc(titulo(l))} · lo más nuevo primero</p></div><div class="db"><div id="bitl" class="bitl">${SKEL(2)}</div><div class="sep"></div><button class="btn" type="button" id="bitx" style="width:100%">Cerrar</button></div>`;
   if (!d.open) d.showModal(); $('bitx').onclick = () => d.close();
   try {
     const L = await api.bitacora(l.id), D = l.D || null;
@@ -771,7 +773,7 @@ function menuLista(id) {
     <div class="q">Pasarla a otra persona</div>
     <div class="chips">${per.length ? per.map(u => `<button class="chip" type="button" data-re="${esc(u.uid)}">${esc(u.nombre)}</button>`).join('') : '<span class="nota">No hay otros colaboradores activos.</span>'}</div>
     <div class="sep"></div>
-    <div class="acc"><button class="btn" type="button" id="bitb">🕑 Bitácora</button><button class="btn" type="button" id="arch">Archivar</button><button class="btn dan" type="button" id="borr">Borrar</button></div>
+    <div class="acc"><button class="btn" type="button" id="bitb">${fig('historial')} Bitácora</button><button class="btn" type="button" id="arch">Archivar</button><button class="btn dan" type="button" id="borr">Borrar</button></div>
     <p class="nota">Archivar la quita del celular de ${esc((l.asignadoNombre || 'la persona').split(' ')[0])} y de Gestión; las marcas se guardan, las fotos se borran para ahorrar espacio.</p>
     <div class="sep"></div><button class="btn" type="button" id="cer" style="width:100%">Cerrar</button></div>`;
   d.showModal();
@@ -995,7 +997,7 @@ function dPersonas() {
       <div class="eqa">${avatar(u, 66)}${on ? '<i class="eqon" title="En línea"></i>' : ''}</div><b>${esc(u.nombre.split(' ').slice(0, 2).join(' '))}</b><small>${esc(u.puesto || 'Colaborador')}</small>
       ${ADM.includes(u.uid) ? '<span class="adm">Administrador</span>' : ''}
       <div class="eqh"><span class="eqr" style="--p:${p}" title="Avance de sus listas"><em>${act.length ? p + '%' : '—'}</em></span><span><b>${nf(hoy)}</b><small>piezas hoy</small></span><span><b>${act.length}</b><small>${pl(act.length, 'lista', 'listas')}</small></span></div>
-      ${marc ? '<span class="eqm">● Marcando ahora</span>' : ''}<button type="button" class="btn sm eqmsg" data-msg="${esc(u.uid)}">💬 Mensaje</button></article>`;
+      ${marc ? '<span class="eqm">● Marcando ahora</span>' : ''}<button type="button" class="btn sm eqmsg" data-msg="${esc(u.uid)}">${fig('mensaje')} Mensaje</button></article>`;
   };
   $('pl').innerHTML = !USU.length ? '<div class="vacio"><b>Todavía no hay colaboradores.</b>Toca + Agregar para dar de alta a quienes van a llenar listas.</div>'
     : !P.length ? '<div class="vacio"><b>Nadie coincide.</b>Prueba con otro nombre o nómina.</div>'
@@ -1183,9 +1185,9 @@ function vRecibir() {
     <div class="gpan" id="gp-bou" role="tabpanel" hidden><p class="sub">Listas de surtido de Boutique: del folio se toma el ID, la talla y las piezas; lo demás sale del DOMMY, el portal y el inventario.</p><div id="genR"></div></div>
     <div class="gpan" id="gp-ped" role="tabpanel" hidden>${prox('Aquí vas a generar las listas de recolección de pedidos.')}</div>
     <div id="rl"></div>
-    <details class="gbx" id="gbx"><summary><span>⚙ Bases</span><small>DOMMY, ubicaciones, curvas, fotos e inventario · sirven para todas las pestañas</small></summary>
+    <details class="gbx" id="gbx"><summary><span>${fig('ajustes')} Bases</span><small>DOMMY, ubicaciones, curvas, fotos e inventario · sirven para todas las pestañas</small></summary>
     <div id="genB"></div>
-    <div class="invc"><div class="invt"><b>🏬 Existencia en bodegas</b><span id="invf">Revisando…</span></div>
+    <div class="invc"><div class="invt"><b>${fig('tienda')} Existencia en bodegas</b><span id="invf">Revisando…</span></div>
       <p class="nota" style="margin:6px 0 10px">Sube el archivo de inventario del sistema (.txt). En cada pieza de las listas sale el botón <b>Existencia en bodegas</b> con Piso de venta, Inventario en riesgo, Tapanco, Bodega ropa y Recepción.</p>
       <label class="btn" style="width:100%"><input type="file" id="invi" accept=".txt,.tsv,.csv,text/plain" hidden>${ic('sub', 18)}Cargar inventario</label><p class="err" id="inve" role="alert"></p></div></details></section>`;
   const lsT = (k, v) => { try { if (v === undefined) return localStorage.getItem(k) || ''; localStorage.setItem(k, v); } catch (e) { return ''; } };
@@ -1521,11 +1523,11 @@ async function estadisticas(box, cargar, quien) {
     const mdia = by([...DIA.values()], e => e.v, true);
     const rec = (ic, tt, val, sub) => `<div class="rec"><span class="ri">${ic}</span><div><small>${tt}</small><b>${val}</b><span>${sub}</span></div></div>`;
     const recs = [
-      rap && rec('⚡', 'Lista más rápida', dur(rap.d), `${esc(titulo(rap.l))} · ${nf(rap.l.res.tot)} pz`),
-      lar && CT.length > 1 && rec('⏱', 'Lista más larga', dur(lar.d), `${esc(titulo(lar.l))} · ${nf(lar.l.res.tot)} pz`),
-      mas && rec('📦', 'Más piezas en una lista', `${nf(mas.res.tot)} pz`, `${esc(titulo(mas))} · ${hora(ms(mas.terminada))}`),
-      rit && rec('🚀', 'Mejor ritmo', `${n1(rit.r)} pz/h`, `${esc(titulo(rit.l))}`),
-      mdia && DIA.size > 1 && rec('🏆', 'Mejor día', `${nf(mdia.v)} pz`, new Date(mdia.t).toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' })),
+      rap && rec(fig('rayo'), 'Lista más rápida', dur(rap.d), `${esc(titulo(rap.l))} · ${nf(rap.l.res.tot)} pz`),
+      lar && CT.length > 1 && rec(fig('reloj'), 'Lista más larga', dur(lar.d), `${esc(titulo(lar.l))} · ${nf(lar.l.res.tot)} pz`),
+      mas && rec(fig('caja'), 'Más piezas en una lista', `${nf(mas.res.tot)} pz`, `${esc(titulo(mas))} · ${hora(ms(mas.terminada))}`),
+      rit && rec(fig('subida'), 'Mejor ritmo', `${n1(rit.r)} pz/h`, `${esc(titulo(rit.l))}`),
+      mdia && DIA.size > 1 && rec(fig('trofeo'), 'Mejor día', `${nf(mdia.v)} pz`, new Date(mdia.t).toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' })),
     ].filter(Boolean).join('');
     box.innerHTML = tabsTipo('etip', EST.tipo) + `<div class="chips scr" id="eper" role="radiogroup" aria-label="Periodo" style="margin-top:10px">${PERS_E.map(([k, n]) => `<button class="chip" type="button" data-p="${k}" aria-pressed="${EST.per === k}">${n}</button>`).join('')}</div>
       ${T.length ? `<div class="stats st4" style="margin-top:14px">
@@ -1587,9 +1589,9 @@ function vPerfil(sec) {
         ${mrow('#perfil=config', 'config', 'Configuración', 'Apariencia, pantalla, idioma y avisos')}
         ${mrow('#perfil=seguridad', 'seguridad', 'Seguridad', 'Contraseña y acceso')}</nav>
       <button class="btn dan salirb" type="button" id="psal">${nic('salir')}Cerrar sesión</button>`;
-    else if (sec === 'datos') cuerpo = cab + `<div class="pset"><form id="finf" novalidate><label class="f">Info (la ven tus compañeros en el chat)<span class="infw"><button type="button" class="infe" id="infe" aria-label="Elegir emoji" aria-expanded="false">${esc(((miInfo().match(/^\p{Extended_Pictographic}\uFE0F?/u) || [''])[0]) || '🙂')}</button><input id="iinf" value="${esc(miInfo())}" maxlength="140" autocomplete="off" placeholder="Disponible"><button type="button" class="infx" id="infx" aria-label="Borrar info">✕</button></span></label>
+    else if (sec === 'datos') cuerpo = cab + `<div class="pset"><form id="finf" novalidate><label class="f">Info (la ven tus compañeros en el chat)<span class="infw"><button type="button" class="infe" id="infe" aria-label="Elegir emoji" aria-expanded="false">${((miInfo().match(/^\p{Extended_Pictographic}\uFE0F?/u) || [''])[0]) ? esc(miInfo().match(/^\p{Extended_Pictographic}\uFE0F?/u)[0]) : fig('sticker')}</button><input id="iinf" value="${esc(miInfo())}" maxlength="140" autocomplete="off" placeholder="Disponible"><button type="button" class="infx" id="infx" aria-label="Borrar info">✕</button></span></label>
         <div class="infem" id="infem" hidden>${['🙂', '😎', '💪', '📦', '👟', '👕', '🏬', '🚚', '☕', '🍽️', '😴', '🏖️', '🤒', '🎉', '⭐', '🔥', '❤️', '🙏'].map(x => `<button type="button" data-e="${x}">${x}</button>`).join('')}</div>
-        <div class="infs"><small>Sugerencias</small>${['🟢 Disponible', '💼 En el trabajo', '📦 En bodega', '🍽️ Comiendo, regreso pronto', '🚫 Ocupado, solo urgencias', '🏖️ De descanso', '🤒 Incapacidad'].map(x => `<button type="button" data-s="${x}">${x}</button>`).join('')}</div>
+        <div class="infs"><small>Sugerencias</small>${[['ok', 'Disponible'], ['tienda', 'En el trabajo'], ['caja', 'En bodega'], ['reloj', 'Comiendo, regreso pronto'], ['prohibido', 'Ocupado, solo urgencias'], ['sol', 'De descanso'], ['salud', 'Incapacidad']].map(([f, x]) => `<button type="button" data-s="${x}">${fig(f)}${x}</button>`).join('')}</div>
         <p class="err" id="infer" role="alert"></p><p><button class="btn pri" id="binf">Guardar info</button></p></form></div>
       <div class="pset"><form id="fap" novalidate><label class="f">¿Cómo quieres que te llame la app?<input id="iapo" value="${esc(ME.apodo || '')}" maxlength="30" autocomplete="off" placeholder="${esc(String(ME.nombre || '').split(' ')[0])}"></label>
         <p class="nota">Tu apodo o el nombre que prefieras. Se usa en el saludo de la app; en el equipo y en el chat sigues apareciendo con tu nombre. Déjalo vacío para usar tu primer nombre.</p><p class="err" id="iape" role="alert"></p><p><button class="btn pri" id="bap">Guardar</button></p></form></div>` + (ME.jefe ? ((() => { const p = String(ME.nombre || '').trim().split(/\s+/), nom = ME.nombres || (ME.apellidos ? '' : p.slice(0, Math.max(1, p.length - 2)).join(' ')), ape = ME.apellidos || (ME.nombres ? '' : p.slice(Math.max(1, p.length - 2)).join(' '));
@@ -1633,7 +1635,7 @@ function vPerfil(sec) {
       ME.foto ? async () => { await api.guardarPerfil({ foto: '' }); toast('Foto quitada.'); pinta(); top(); } : null);
     if ($('pf')) $('pf').onclick = foto; if ($('pf2')) $('pf2').onclick = foto; if ($('psal')) $('psal').onclick = salir;
     if ($('finf')) {
-      const ii = $('iinf'), emo = () => { const m = ii.value.match(/^\p{Extended_Pictographic}\uFE0F?/u); $('infe').textContent = m ? m[0] : '🙂'; };
+      const ii = $('iinf'), emo = () => { const m = ii.value.match(/^\p{Extended_Pictographic}\uFE0F?/u); if (m) $('infe').textContent = m[0]; else $('infe').innerHTML = fig('sticker'); };
       $('infe').onclick = () => { $('infem').hidden = !$('infem').hidden; $('infe').setAttribute('aria-expanded', String(!$('infem').hidden)); };
       $('infem').onclick = e => { const b = e.target.closest('[data-e]'); if (!b) return; ii.value = b.dataset.e + ' ' + ii.value.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, ''); $('infem').hidden = true; emo(); ii.focus(); };
       $('finf').querySelector('.infs').onclick = e => { const b = e.target.closest('[data-s]'); if (b) { ii.value = b.dataset.s; emo(); } };

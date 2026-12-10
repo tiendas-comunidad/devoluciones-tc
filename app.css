@@ -2059,3 +2059,12 @@ body.arrastra .drop svg{animation:llsalta 1s ease-in-out infinite}
 .infs{display:flex;flex-direction:column;align-items:stretch;margin:10px 0 4px}.infs small{color:var(--mu);font-weight:700;margin-bottom:4px}
 .infs button{text-align:left;min-height:44px;border:0;border-bottom:1px solid var(--bd2);background:transparent;color:var(--tx);font-size:15.5px;cursor:pointer;padding:0 4px}
 .cinfo .iinfo{font-weight:600}
+/* Figuras propias (en lugar de emojis) */
+.fg{display:inline-block;width:1.15em;height:1.15em;vertical-align:-.2em;flex:none}
+.fsal{color:var(--ac);width:1.25em;height:1.25em;margin-left:2px}
+.fgp{width:1.05em;height:1.05em;color:var(--mu);margin-right:1px}
+.fgs{width:.95em;height:.95em}
+.infs button{display:flex;align-items:center;gap:10px}.infs button .fg{color:var(--ac);width:22px;height:22px}
+.infe .fg{width:24px;height:24px}
+.rec .ri .fg{width:26px;height:26px;color:var(--ac)}
+.nver{white-space:nowrap;max-width:calc(100vw - 24px);font-size:13.5px}.nver b{white-space:nowrap}.nver span{padding:7px 12px;font-size:13.5px}

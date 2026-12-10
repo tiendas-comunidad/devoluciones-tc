@@ -553,6 +553,7 @@ body.app:has(.escfab:not(.hd)) .pban{bottom:calc(96px + env(safe-area-inset-bott
 .finc .ftm b{color:var(--tx)}
 @keyframes tcGrow{from{transform:scaleX(0)}}
 @media(prefers-reduced-motion:reduce){.ring circle,.chips,.ring,.rp{transition:none}.falta,.pban,.finc .fbx i,.gp>.gh.anim-glow{animation:none!important}}
+.fg{display:inline-block;width:1.15em;height:1.15em;vertical-align:-.2em;flex:none}
 </style>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icono.svg">
@@ -652,6 +653,7 @@ body.app:not(.jefe) #rs{display:none}
 
 <script type="application/json" id="d">{}</script>
 <script>
+const FG_RELOJ='<svg class="fg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle fill="currentColor" fill-opacity=".16" cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>';
 window.__runLista=(SY)=>{
 const $=i=>document.getElementById(i);
 const D=JSON.parse($('d').textContent),C=D.c,R=D.r,F=D.f||[],SID=D.s||[],U=D.u||[];
@@ -696,7 +698,7 @@ const marca=i=>g(i,cMa),color=i=>g(i,cCo),modelo=i=>g(i,cMo);
 const qty=i=>cQ>=0?(parseFloat(R[i][cQ])||0):1;
 const rd=x=>Math.round(x*100)/100,pl=(n,a,b)=>n===1?a:b;
 const REC=D.modo==='rec';   // Recolección Boutique: Surtido / Solicitado a bodega / No encontrado
-const ST=REC?[{k:'U',l:'Surtido',h:'Surt.',e:'✅'},{k:'B',l:'Solicitado',h:'Solic.',e:'📦'},{k:'N',l:'No encontrado',h:'No enc.',e:'❌'}]:[{k:'U',l:'Ubicado',h:'Ubic.',e:'✅'},{k:'B',l:'Bodega',h:'Bodega',e:'📦'},{k:'N',l:'No ubicado',h:'No ubic.',e:'❌'}];
+const ST=REC?[{k:'U',l:'Surtido',h:'Surt.',e:'▸'},{k:'B',l:'Solicitado',h:'Solic.',e:'▸'},{k:'N',l:'No encontrado',h:'No enc.',e:'▸'}]:[{k:'U',l:'Ubicado',h:'Ubic.',e:'▸'},{k:'B',l:'Bodega',h:'Bodega',e:'▸'},{k:'N',l:'No ubicado',h:'No ubic.',e:'▸'}];
 const SC={U:'var(--S)',B:'var(--B)',N:'var(--N)'},SI={U:'var(--S)',B:'var(--Bk)',N:'var(--N)'},NAME=REC?{U:'SURTIDO',B:'SOLICITADO A BODEGA',N:'NO ENCONTRADO'}:{U:'UBICADO',B:'BODEGA',N:'NO UBICADO'};
 const STL=k=>ST.find(t=>t.k===k);
 const LB=(i,k)=>REC&&k!=='N'&&!cnt(i,k)?{U:'Surtir',B:'Solicitar'}[k]:STL(k).l;   // recolección: el botón dice la acción hasta que se marca
@@ -858,7 +860,7 @@ function ring(pz,left){
 }
 function pmeta(){
   const e=$('pmeta');if(!e)return;const pend=ALL.filter(i=>rem(i)>0).length,t=tiempo();
-  e.innerHTML=`${R.length-pend} de ${R.length} ${pl(R.length,'ID','IDs')} listos`+(t!=null?` · <i>⏱ ${fmtT(t)}</i>`:'');
+  e.innerHTML=`${R.length-pend} de ${R.length} ${pl(R.length,'ID','IDs')} listos`+(t!=null?` · <i>${FG_RELOJ} ${fmtT(t)}</i>`:'');
 }
 setInterval(pmeta,30000);
 // se encoge al bajar (con margen para que no parpadee) y avisa su alto para los encabezados de pasillo
@@ -1008,8 +1010,8 @@ function msgAll(){
   if(!m.reduce((s,x)=>s+x.length,0))return '';
   const f=(q,n)=>`${q} ${pl(q,'pza','pzas')} (${n} ${pl(n,'ID','IDs')})`,pend=ALL.filter(i=>rem(i)>0),bi=ST.findIndex(t=>t.k==='B');
   return `${head()}\n\n`+ST.map((t,j)=>m[j].length?`${t.e} ${NAME[t.k]}: ${f(p[j],m[j].length)}`:'').filter(Boolean).join('\n')+
-    `\n\n⏳ PENDIENTES: ${f(rd(TOT-p.reduce((a,b)=>a+b,0)),pend.length)}\n📊 TOTAL: ${f(TOT,R.length)}`+
-    (m[bi].length?`\n\n📦 *BODEGA (${p[bi]} ${pl(p[bi],'pza','pzas')} · ${m[bi].length} ${pl(m[bi].length,'ID','IDs')})*\n`+m[bi].map(lineB).join('\n'):'');
+    `\n\n▸ PENDIENTES: ${f(rd(TOT-p.reduce((a,b)=>a+b,0)),pend.length)}\n▸ TOTAL: ${f(TOT,R.length)}`+
+    (m[bi].length?`\n\n▸ *BODEGA (${p[bi]} ${pl(p[bi],'pza','pzas')} · ${m[bi].length} ${pl(m[bi].length,'ID','IDs')})*\n`+m[bi].map(lineB).join('\n'):'');
 }
 const curMsg=()=>STL(flt)?msg(flt):msgAll();
 const empty=()=>toast(STL(flt)?`Aún no hay artículos marcados como ${STL(flt).l}.`:'Aún no has marcado ningún artículo.');

@@ -592,7 +592,8 @@ export function watchMsgs(cid, cb, err, n = 120) {   // pend: todavía no llega 
   return onSnapshot(query(collection(db, 'chats', cid, 'msgs'), orderBy('t', 'desc'), limit(n)), { includeMetadataChanges: true },
     s => cb(s.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }), pend: d.metadata.hasPendingWrites })).reverse(), s.size >= n), e => err && err(errTxt(e)));
 }
-const resumenMsg = m => m.evento ? '📅 ' + m.evento.titulo : m.sticker ? '🏷️ Sticker' : m.unaVez ? (m.video ? '🎥 Video (una vista)' : '📷 Foto (una vista)') : m.llamada ? (m.llamada.estado === 'ok' ? (m.llamada.tipo === 'video' ? '📹 Videollamada' : '📞 Llamada de voz') : (m.llamada.tipo === 'video' ? '📹 Videollamada perdida' : '📞 Llamada perdida')) : m.audio ? '🎤 Nota de voz' : m.encuesta ? '📊 ' + m.encuesta.p : m.ubic ? '📍 Ubicación' : m.contacto ? '👤 ' + m.contacto.nombre : m.foto ? '📷 Foto' + (m.texto ? ': ' + m.texto : '') : m.video ? '🎥 Video' + (m.texto ? ': ' + m.texto : '') : m.archivo ? '📎 ' + m.archivo.nombre : m.lista ? '📋 Lista ' + m.lista.titulo : (m.texto || '');
+const tipoMsg = m => m.evento ? 'calendario' : m.sticker ? 'sticker' : m.llamada ? (m.llamada.tipo === 'video' ? 'video' : 'llamada') : m.audio ? 'audio' : m.encuesta ? 'encuesta' : m.ubic ? 'ubicacion' : m.contacto ? 'contacto' : m.foto ? 'foto' : m.video ? 'video' : m.archivo ? 'archivo' : m.lista ? 'lista' : '';
+const resumenMsg = m => m.evento ? '' + m.evento.titulo : m.sticker ? 'Sticker' : m.unaVez ? (m.video ? 'Video (una vista)' : 'Foto (una vista)') : m.llamada ? (m.llamada.estado === 'ok' ? (m.llamada.tipo === 'video' ? 'Videollamada' : 'Llamada de voz') : (m.llamada.tipo === 'video' ? 'Videollamada perdida' : 'Llamada perdida')) : m.audio ? 'Nota de voz' : m.encuesta ? 'Encuesta: ' + m.encuesta.p : m.ubic ? 'Ubicación' : m.contacto ? '' + m.contacto.nombre : m.foto ? 'Foto' + (m.texto ? ': ' + m.texto : '') : m.video ? 'Video' + (m.texto ? ': ' + m.texto : '') : m.archivo ? '' + m.archivo.nombre : m.lista ? 'Lista ' + m.lista.titulo : (m.texto || '');
 export async function enviarMsg(cid, m) {
   const x = { de: ME.uid, deNombre: ME.nombre, t: serverTimestamp() };
   if (m.texto) x.texto = String(m.texto).slice(0, 4000);
@@ -610,7 +611,7 @@ export async function enviarMsg(cid, m) {
   const temp = +((CHT[cid] || {}).temp || 0); if (temp > 0) x.exp = Timestamp.fromMillis(Date.now() + temp * 1000);
   const b = writeBatch(db), ref = m.id ? doc(db, 'chats', cid, 'msgs', String(m.id)) : doc(collection(db, 'chats', cid, 'msgs'));
   b.set(ref, x);
-  b.update(doc(db, 'chats', cid), { ult: { texto: resumenMsg(m).slice(0, 120), de: ME.uid, deNombre: ME.nombre, t: serverTimestamp() }, ['leido.' + ME.uid]: serverTimestamp(), n: increment(1), ['ln.' + ME.uid]: (CHN[cid] || 0) + 1 });
+  b.update(doc(db, 'chats', cid), { ult: { texto: resumenMsg(m).slice(0, 120), ...(tipoMsg(m) ? { ti: tipoMsg(m) } : {}), de: ME.uid, deNombre: ME.nombre, t: serverTimestamp() }, ['leido.' + ME.uid]: serverTimestamp(), n: increment(1), ['ln.' + ME.uid]: (CHN[cid] || 0) + 1 });
   // eventos que vienen: se guardan en el chat para que todos reciban el recordatorio
   if (m.evento) { const prox = [...(((CHT[cid] || {}).eventos) || []).filter(e => e.cuando > Date.now()), { mid: ref.id, titulo: String(m.evento.titulo).slice(0, 80), cuando: +m.evento.cuando }].sort((a, b) => a.cuando - b.cuando).slice(0, 8); b.update(doc(db, 'chats', cid), { eventos: prox }); }
   await rapido(b.commit()).catch(e => falla(e));
@@ -655,7 +656,7 @@ export async function borrarParaTodos(cid, mid, ultimo) {
     const b = writeBatch(db);
     b.update(doc(db, 'chats', cid, 'msgs', mid), { borrado: true, texto: deleteField(), foto: deleteField(), video: deleteField(), archivo: deleteField(), lista: deleteField(), resp: deleteField(), audio: deleteField(), sticker: deleteField(), encuesta: deleteField(), ubic: deleteField(), contacto: deleteField(), evento: deleteField() });
     // si era el último, en la lista de chats también se ve que se eliminó
-    if (ultimo) b.update(doc(db, 'chats', cid), { 'ult.texto': '🚫 Se eliminó un mensaje' });
+    if (ultimo) b.update(doc(db, 'chats', cid), { 'ult.texto': 'Se eliminó un mensaje', 'ult.ti': 'prohibido' });
     await rapido(b.commit());
   } catch (e) { falla(e); }
 }
@@ -817,7 +818,7 @@ export function watchPares(id, cb) {   // las que me mandan a mí y las que yo m
 export async function ponerIceG(id, para, c) { await addDoc(collection(db, 'llamadas', id, 'icg'), { de: ME.uid, para, c }); }
 export function watchIceG(id, cb) { return onSnapshot(query(collection(db, 'llamadas', id, 'icg'), where('para', '==', ME.uid)), s => cb(s.docs.map(d => ({ id: d.id, ...d.data() }))), () => {}); }
 export function avisarLlamada(cid, tipo, id) {
-  llamar0('/mensaje', { cid, texto: tipo === 'video' ? '📹 Te está haciendo una videollamada' : '📞 Te está llamando', nombre: ME.nombre }).catch(() => {});
+  llamar0('/mensaje', { cid, texto: tipo === 'video' ? 'Te está haciendo una videollamada' : 'Te está llamando', nombre: ME.nombre }).catch(() => {});
   if (id) llamar0('/llamada', { cid, id, nombre: ME.nombre, video: tipo === 'video' }).catch(() => {});   // timbre en la app de Android aunque esté cerrada
 }
 export function finLlamadaAviso(cid, id) { llamar0('/llamada', { cid, id, fin: true }).catch(() => {}); }

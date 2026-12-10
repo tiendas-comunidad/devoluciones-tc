@@ -3,6 +3,7 @@
 // Fotos: paquetes .dat del portal; se suben una vez a la nube de la app (colección fotosart).
 // «Actualizar con los archivos de la tarea diaria» (#gall) recibe de golpe base_ubp.json, base_curvas.json, el inventario .txt y los .dat.
 // Flujo: archivo de la devolución (IDs + piezas) → cruce por ID o sustituto → ubicación (portal o deducida) → lista.
+import { fig } from './figuras.js';
 import { esc, nf, pl, leerInventario, existenciaDe, BODEGAS_INV } from './comun.js';
 
 const norm = v => String(v ?? '').trim().toLowerCase();
@@ -237,18 +238,18 @@ export function crearGeneracion(cx) {
       </div></section>`;
   }
   function htmlBases() {
-    return `<section class="gcard" id="gbases"><div class="gh"><span class="gn">⚙</span><div><h2>Bases</h2><p class="sub">Solo jefe y administradores. Todo se guarda en la nube de la app y lo usan todos.</p></div></div>
-      <div class="gb"><div class="gbtit"><b>🔄 Actualización diaria</b><span id="gas">—</span></div>
+    return `<section class="gcard" id="gbases"><div class="gh"><span class="gn">${fig('ajustes')}</span><div><h2>Bases</h2><p class="sub">Solo jefe y administradores. Todo se guarda en la nube de la app y lo usan todos.</p></div></div>
+      <div class="gb"><div class="gbtit"><b>${fig('actualizar')} Actualización diaria</b><span id="gas">—</span></div>
         <label class="btn" style="width:100%"><input type="file" id="gall" multiple accept=".json,.txt,.tsv,.dat" hidden>${cx.ic('sub', 18)}Actualizar con los archivos de la tarea diaria</label>
         <p class="nota">Elige juntos base_ubp.json, base_curvas.json, el inventario (.txt) y los paquetes de fotos (.dat); cada uno se guarda donde va.</p></div>
-      <div class="gb"><div class="gbtit"><b>📚 DOMMY</b><span id="gdi">Revisando…</span></div>
+      <div class="gb"><div class="gbtit"><b>${fig('libro')} DOMMY</b><span id="gdi">Revisando…</span></div>
         <label class="btn" style="width:100%"><input type="file" id="gdf" accept=".xlsx,.xls,.ods,.csv" hidden>${cx.ic('sub', 18)}Cargar DOMMY</label>
         <label class="tog" style="margin-top:10px"><input type="checkbox" id="gmerge" checked><span><b>Combinar con el DOMMY actual</b><small>Actualiza los IDs repetidos, agrega los nuevos y conserva los que ya no vienen. Si lo quitas, se reemplaza completo.</small></span></label>
         <div class="row" id="gdcfg" hidden><label class="f">Columna del ID<select id="gdid"></select></label><label class="f">Columna de sustitutos<select id="gdsub"></select></label></div>
         <p class="err" id="gde" role="alert"></p></div>
-      <div class="gb"><div class="gbtit"><b>📍 Ubicaciones del portal</b><span id="gui">—</span></div><button class="btn" type="button" id="gudl">${cx.ic('baja', 18)}Descargar respaldo (Excel)</button></div>
-      <div class="gb"><div class="gbtit"><b>📏 Curvas por talla</b><span id="gci">—</span></div></div>
-      <div class="gb"><div class="gbtit"><b>📷 Fotos en la nube</b><span id="gfi">—</span></div>
+      <div class="gb"><div class="gbtit"><b>${fig('ubicacion')} Ubicaciones del portal</b><span id="gui">—</span></div><button class="btn" type="button" id="gudl">${cx.ic('baja', 18)}Descargar respaldo (Excel)</button></div>
+      <div class="gb"><div class="gbtit"><b>${fig('regla')} Curvas por talla</b><span id="gci">—</span></div></div>
+      <div class="gb"><div class="gbtit"><b>${fig('foto')} Fotos en la nube</b><span id="gfi">—</span></div>
         <label class="btn" style="width:100%"><input type="file" id="gff" multiple hidden>${cx.ic('sub', 18)}Subir paquete de fotos (.dat)</label>
         <p class="nota">Los paquetes están en tu carpeta Descargas (fotos_….dat). Puedes elegir varios a la vez. Cada foto se sube una sola vez y queda para todos; la tarea diaria sube sola las nuevas.</p></div>
     </section>`;
@@ -298,7 +299,7 @@ export function crearGeneracion(cx) {
     const qty = r => qc === QCBDY ? qcols.reduce((a, h) => a + num(r[h]), 0) : (qc && qc !== '(1 pieza por fila)' ? num(r[qc]) : 1);
     let ok = 0, nsub = 0;
     const qrows = Q.rows.filter(r => norm(r[qid])), skip = Q.rows.length - qrows.length;
-    $('gqi').textContent = `📄 ${Q.name} — ${qrows.length} filas con ID` + (skip ? ` · ${skip} ${skip === 1 ? 'fila sin ID omitida' : 'filas sin ID omitidas'}` : '');
+    $('gqi').textContent = `${Q.name} — ${qrows.length} filas con ID` + (skip ? ` · ${skip} ${skip === 1 ? 'fila sin ID omitida' : 'filas sin ID omitidas'}` : '');
     OUT = qrows.map(r => {
       const k = norm(r[qid]); let m = idx.get(k), sub = false;
       if (!m) { m = sidx.get(k); sub = !!m; }
@@ -562,11 +563,11 @@ export function crearGeneracion(cx) {
       $('rqs').hidden = !FO.length; if (!FO.length) return;
       const T = [...new Set(FO.map(x => x.tienda))];
       $('rql').innerHTML = T.map(tienda => { const L = FO.filter(x => x.tienda === tienda), libres = L.filter(x => !x.estado);
-        return `<div class="rqt"><div class="rqh"><b>🏬 ${esc(tienda)}</b><small>${L.length} ${pl(L.length, 'folio', 'folios')}</small>${libres.length > 1 ? `<button type="button" class="lk" data-todas="${esc(tienda)}">${libres.every(x => x.sel) ? 'Quitar todos' : 'Marcar todos'}</button>` : ''}</div>` +
+        return `<div class="rqt"><div class="rqh"><b>${fig('tienda')} ${esc(tienda)}</b><small>${L.length} ${pl(L.length, 'folio', 'folios')}</small>${libres.length > 1 ? `<button type="button" class="lk" data-todas="${esc(tienda)}">${libres.every(x => x.sel) ? 'Quitar todos' : 'Marcar todos'}</button>` : ''}</div>` +
           L.map(x => `<div class="rqi${x.estado === 'ok' ? ' ok' : ''}"><label><input type="checkbox" data-k="${x.k}"${x.sel ? ' checked' : ''}${x.estado ? ' disabled' : ''}>
             <span><b>Folio ${esc(x.folio)}</b><small>${nf(x.ids)} ${pl(x.ids, 'ID', 'IDs')} · ${nf(x.pz)} ${pl(x.pz, 'pieza', 'piezas')} · ${esc(resumenCats(x))}</small>
             ${x.estado === 'ok' ? `<em>✓ ${esc(x.a)}</em>` : x.estado === 'env' ? '<em>Mandando…</em>' : x.err ? `<em class="err">${esc(x.err)}</em>` : ''}</span></label>
-            ${x.estado ? '' : `<button type="button" class="btn sm" data-div="${x.k}">✂ Dividir</button>`}</div>`).join('') + '</div>'; }).join('');
+            ${x.estado ? '' : `<button type="button" class="btn sm" data-div="${x.k}">${fig('tijeras')} Dividir</button>`}</div>`).join('') + '</div>'; }).join('');
       const S = FO.filter(x => x.sel && !x.estado), gente = P();
       if (para && !gente.some(u => u.uid === para)) para = '';
       const quien = gente.find(u => u.uid === para);
@@ -618,7 +619,7 @@ export function crearGeneracion(cx) {
       const pinta = () => {
         const suma = sel.reduce((a, u) => a + (+pct[u] || 0), 0), ok = sel.length >= 2 && suma === 100 && sel.every(u => +pct[u] > 0);
         const partes = ok ? dividir(fo, sel.map(u => +pct[u])) : null;
-        d.innerHTML = `<div class="dh"><h2>✂ Dividir folio ${esc(fo.folio)}</h2><p class="sub">${esc(fo.tienda)} · ${nf(fo.pz)} ${pl(fo.pz, 'pieza', 'piezas')}. Se reparte en orden de ubicación: cada quien recorre su zona.</p></div><div class="db">
+        d.innerHTML = `<div class="dh"><h2>${fig('tijeras')} Dividir folio ${esc(fo.folio)}</h2><p class="sub">${esc(fo.tienda)} · ${nf(fo.pz)} ${pl(fo.pz, 'pieza', 'piezas')}. Se reparte en orden de ubicación: cada quien recorre su zona.</p></div><div class="db">
           <div class="q">¿Entre quiénes?</div><div class="chips">${gente.map(u => `<button class="chip" type="button" data-u="${esc(u.uid)}" aria-pressed="${sel.includes(u.uid)}">${esc(u.nombre)}</button>`).join('')}</div>
           ${sel.length ? `<div class="q">Porcentaje para cada uno</div>${sel.map((u, i) => { const g = gente.find(x => x.uid === u), pz = partes ? partes[i].reduce((a, x) => a + x.q, 0) : null;
             return `<div class="dvr"><span>${esc(g ? g.nombre : '')}</span><input type="number" inputmode="numeric" min="1" max="99" data-p="${esc(u)}" value="${pct[u] ?? ''}"><b>%</b><small>${pz !== null ? nf(pz) + ' pz' : ''}</small></div>`; }).join('')}

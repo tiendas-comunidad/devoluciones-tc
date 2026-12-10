@@ -1,5 +1,6 @@
 // Abre una lista en la app: carga los datos, muestra la lista (misma pantalla que las listas HTML) y guarda las
 // marcas en la nube en cuanto se tocan. Sin señal se guardan en el teléfono y se suben solas al volver.
+import { fig } from './figuras.js';
 import { api, DEMO } from './api.js';
 import { escanear, sonido, ICONO_ESCANER } from './escaner.js';
 import { resumen, canon, limpio, esc, ms, tiempoDe, existenciaDe } from './comun.js';
@@ -123,8 +124,8 @@ async function revision() {
   const sec = (k, extra) => { const ids = lista(k); if (!ids.length) return '';
     return `<div class="rvs" style="--c:${L.sc[k]}"><h4><i></i>${esc(L.lab(k))} · ${ids.length} ${ids.length === 1 ? 'ID' : 'IDs'}</h4><ul>${ids.map(i => { const n = Number(last[i][k]), q = L.qty(i);
       return `<li><b>${esc(String(D.r[i][0] ?? ''))}</b>${q > 1 ? `<small>${n} de ${q} pz</small>` : ''}<span>${esc(extra(i))}</span></li>`; }).join('')}</ul></div>`; };
-  const nN = sec('N', i => L.pas(i) ? 'Pasillo ' + L.pas(i) : 'Sin pasillo'), nB = sec('B', i => [L.niv(i) ? 'Nivel ' + L.niv(i) : '', evDe(i) ? '📷 con foto' : ''].filter(Boolean).join(' · '));
-  return cuadro(`<h3>Revisa antes de terminar</h3><p>${r.tot} ${r.tot === 1 ? 'pieza' : 'piezas'} · ${r.ids} IDs${t != null ? ' · ⏱ ' + L.fmtT(t) : ''}</p>` +
+  const nN = sec('N', i => L.pas(i) ? 'Pasillo ' + L.pas(i) : 'Sin pasillo'), nB = sec('B', i => [L.niv(i) ? 'Nivel ' + L.niv(i) : '', evDe(i) ? 'con foto' : ''].filter(Boolean).join(' · '));
+  return cuadro(`<h3>Revisa antes de terminar</h3><p>${r.tot} ${r.tot === 1 ? 'pieza' : 'piezas'} · ${r.ids} IDs${t != null ? ' · ' + fig('reloj') + ' ' + L.fmtT(t) : ''}</p>` +
     `<div class="rvt">${L.ord.map(k => `<div style="--c:${L.sc[k]}"><b>${r[k]}</b><small>${esc(L.lab(k))}</small></div>`).join('')}</div>` +
     (nN || nB ? nN + nB : `<div class="rvok">✓ Todo quedó ${esc(L.lab('U').toLowerCase())}</div>`) +
     `<p style="margin-top:12px">Al terminar, la lista se envía a tu jefe y ya no se puede cambiar.</p>`,
@@ -194,13 +195,13 @@ function pintaEv() {
   if (ev && ev.id) {
     el = document.createElement('section'); el.className = 'evid';
     const min = evMin(), hace = ev.t ? Math.max(0, Math.round((Date.now() - ev.t) / 3600000)) : null;
-    el.innerHTML = `<div class="evh">📷<b>Foto de evidencia<small>${esc(ev.pn || '')}${hace !== null ? ` · hace ${hace < 1 ? 'menos de 1 h' : hace + ' h'}` : ''} · se borra a los ${DIAS_EV} días</small></b><button type="button" data-ev="min">${min ? 'Mostrar' : 'Minimizar'}</button></div>` +
+    el.innerHTML = `<div class="evh">${fig('foto')}<b>Foto de evidencia<small>${esc(ev.pn || '')}${hace !== null ? ` · hace ${hace < 1 ? 'menos de 1 h' : hace + ' h'}` : ''} · se borra a los ${DIAS_EV} días</small></b><button type="button" data-ev="min">${min ? 'Mostrar' : 'Minimizar'}</button></div>` +
       (min ? '' : `<img class="evi" alt="Foto de evidencia" src="${esc(api.urlFoto(ev.id))}">`) +
       (puede && !min ? `<div class="evb"><button type="button" data-ev="tomar">Cambiar foto</button><button type="button" data-ev="quitar">Quitar</button></div>` : '');
     const im = el.querySelector('img'); if (im) im.onerror = () => { im.outerHTML = `<div class="evv">La foto de evidencia ya venció (se borran a los ${DIAS_EV} días).</div>`; };
   } else if (enBodega && puede) {
     el = document.createElement('button'); el.type = 'button'; el.className = 'evt'; el.dataset.ev = 'tomar';
-    el.textContent = subiendoEv === i ? 'Subiendo foto…' : '📷 Tomar foto de evidencia (opcional)';
+    el.innerHTML = subiendoEv === i ? 'Subiendo foto…' : fig('foto') + ' Tomar foto de evidencia (opcional)';
     el.disabled = subiendoEv === i;
   }
   if (errEv && el) { const p = document.createElement('div'); p.className = 'evv'; p.style.color = 'var(--N)'; p.textContent = errEv; el.appendChild(p); }
@@ -234,20 +235,20 @@ async function pintaRec() {
   const el = document.createElement('section'); el.className = 'recb';
   const sol = SOLM[i] || SOLM[String(i)], def = DEFM[i] || DEFM[String(i)], enB = Number((last[i] || last[String(i)] || {}).B) > 0;
   let html = '';
-  if (REC() && sol) html += `<div class="rsol">📦 <b>Solicitado a ${esc(sol.b)}</b><small>${esc(sol.q || '')} pz · ${esc(sol.pn || '')} · ${hora(sol.t)} — Cuando te lo entreguen, cámbialo a Surtido. Si la bodega no lo tiene, cámbialo a No encontrado.</small>${soloVer ? '' : '<button type="button" data-r="cambiar">Cambiar</button>'}</div>`;
+  if (REC() && sol) html += `<div class="rsol">${fig('caja')} <b>Solicitado a ${esc(sol.b)}</b><small>${esc(sol.q || '')} pz · ${esc(sol.pn || '')} · ${hora(sol.t)} — Cuando te lo entreguen, cámbialo a Surtido. Si la bodega no lo tiene, cámbialo a No encontrado.</small>${soloVer ? '' : '<button type="button" data-r="cambiar">Cambiar</button>'}</div>`;
   else if (REC() && enB && !soloVer) {
     const con = await bodegasCon(i);
-    html += con.length ? `<div class="rsel"><b>📦 ${con.length === 1 ? 'Solicítalo a esta bodega' : '¿A qué bodega lo solicitas?'}</b><small>Solo salen las bodegas que tienen la talla, según el inventario.</small>
+    html += con.length ? `<div class="rsel"><b>${fig('caja')} ${con.length === 1 ? 'Solicítalo a esta bodega' : '¿A qué bodega lo solicitas?'}</b><small>Solo salen las bodegas que tienen la talla, según el inventario.</small>
       <div class="rchips">${con.map(([n, q]) => `<button type="button" data-b="${esc(n)}">${esc(n)} <b>${q} pz</b></button>`).join('')}</div></div>`
-      : `<div class="rsel"><b>📦 Ninguna bodega tiene esta talla</b><small>Según el inventario no hay existencia en bodegas. Si tampoco está en piso, cámbialo a No encontrado.</small></div>`;
+      : `<div class="rsel"><b>${fig('caja')} Ninguna bodega tiene esta talla</b><small>Según el inventario no hay existencia en bodegas. Si tampoco está en piso, cámbialo a No encontrado.</small></div>`;
   }
-  if (def) html += `<div class="rdef">⚠ <b>${REC() ? 'Defecto reportado' : 'Incidencia reportada'}</b><small>${esc(def.pn || '')} · ${hora(def.t)}${def.nota ? ' · ' + esc(def.nota) : ''}</small>${def.id ? `<img src="${esc(api.urlFoto(def.id))}" alt="Foto del defecto">` : ''}${soloVer ? '' : '<button type="button" data-r="qdef">Quitar</button>'}</div>`;
-  else if (!soloVer) html += `<button type="button" class="rdb" data-r="def"${recOcup === i ? ' disabled' : ''}>${recOcup === i ? 'Subiendo foto…' : REC() ? '⚠ Reportar defecto (con foto)' : '⚠ Reportar incidencia (con foto)'}</button>`;
+  if (def) html += `<div class="rdef">${fig('alerta')} <b>${REC() ? 'Defecto reportado' : 'Incidencia reportada'}</b><small>${esc(def.pn || '')} · ${hora(def.t)}${def.nota ? ' · ' + esc(def.nota) : ''}</small>${def.id ? `<img src="${esc(api.urlFoto(def.id))}" alt="Foto del defecto">` : ''}${soloVer ? '' : '<button type="button" data-r="qdef">Quitar</button>'}</div>`;
+  else if (!soloVer) html += `<button type="button" class="rdb" data-r="def"${recOcup === i ? ' disabled' : ''}>${recOcup === i ? 'Subiendo foto…' : fig('alerta') + (REC() ? ' Reportar defecto (con foto)' : ' Reportar incidencia (con foto)')}</button>`;
   if (recErr) html += `<div class="evv" style="color:var(--N)">${esc(recErr)}</div>`;
   // bitácora del renglón: quién lo marcó y cuándo
   const H = (HM[i] || HM[String(i)] || []).slice().sort((a, b) => b.t - a.t);
   if (H.length) { const txt = m => { const q = Object.entries(m || {}).filter(([, v]) => +v > 0).map(([k, v]) => `${v} ${{ U: 'Ubicado', B: 'Bodega', N: 'No ubicado' }[k] || k}`); return q.length ? q.join(' · ') : 'Desmarcó'; };
-    html += `<details class="rbit"><summary>🕑 Historial de este ID (${H.length})</summary>${H.slice(0, 20).map(h => `<div><b>${hora(h.t)}</b><span>${esc(h.pn || '')}</span><em>${esc(h.a || txt(h.m))}</em></div>`).join('')}</details>`; }
+    html += `<details class="rbit"><summary>${fig('historial')} Historial de este ID (${H.length})</summary>${H.slice(0, 20).map(h => `<div><b>${hora(h.t)}</b><span>${esc(h.pn || '')}</span><em>${esc(h.a || txt(h.m))}</em></div>`).join('')}</details>`; }
   box.querySelectorAll('.recb').forEach(x => x.remove());
   if (!html) return;
   el.innerHTML = html;
@@ -258,7 +259,7 @@ async function pintaRec() {
     if (b.dataset.b) {
       const q = Number((last[i] || last[String(i)] || {}).B) || 1; b.disabled = true;
       try { await api.extraMarca(lid, i, 'sol', { b: b.dataset.b, q, t: Date.now(), pn: ME ? ME.nombre : '' });
-        await api.avisoJefes({ tipo: 'sol', lid, i, titulo: `🏬 Solicitud a ${b.dataset.b}`, cuerpo: `${dp.txt}\nSolicita: ${q} pz · ${ME ? ME.nombre : ''}` });
+        await api.avisoJefes({ tipo: 'sol', lid, i, titulo: `Solicitud a ${b.dataset.b}`, cuerpo: `${dp.txt}\nSolicita: ${q} pz · ${ME ? ME.nombre : ''}` });
         if (navigator.onLine === false) { aviso('Sin señal: la solicitud quedó guardada y se manda sola al volver la señal.'); setTimeout(() => aviso(''), 5000); } }
       catch (x) { recErr = x.message; pintaRec(); }
       return;
@@ -275,7 +276,7 @@ async function pintaRec() {
           const bm = await createImageBitmap(f), k = Math.min(1, 1600 / Math.max(bm.width, bm.height)), c = document.createElement('canvas');
           c.width = Math.round(bm.width * k); c.height = Math.round(bm.height * k); c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height);
           const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.82));
-          const r = await api.reportarDefecto(lid, i, blob, { pn: ME ? ME.nombre : '', nota, titulo: REC() ? '⚠ Pieza con defecto' : '⚠ Incidencia en devolución', cuerpo: `${dp.txt}${nota ? '\n' + (REC() ? 'Defecto' : 'Incidencia') + ': ' + nota : ''}\nReporta: ${ME ? ME.nombre : ''}` });
+          const r = await api.reportarDefecto(lid, i, blob, { pn: ME ? ME.nombre : '', nota, titulo: REC() ? 'Pieza con defecto' : 'Incidencia en devolución', cuerpo: `${dp.txt}${nota ? '\n' + (REC() ? 'Defecto' : 'Incidencia') + ': ' + nota : ''}\nReporta: ${ME ? ME.nombre : ''}` });
           if (r && r.enCola) { aviso('Sin señal: el defecto y su foto quedaron guardados en el celular y se mandan solos al volver la señal.'); setTimeout(() => aviso(''), 6000); }
         } catch (x) { recErr = 'No se pudo reportar: ' + x.message; }
         recOcup = -1; pintaRec();
@@ -296,7 +297,7 @@ let INVP = null;
 function pintaExi() {
   const box = $('blocks'); if (!box || !D || $('v2').hidden) return;
   const h = location.hash.slice(1), i = /^\d+$/.test(h) ? +h : -1; if (i < 0 || box.querySelector('.exb')) return;
-  const b = document.createElement('button'); b.type = 'button'; b.className = 'exb'; b.textContent = '🏬 Existencia en bodegas';
+  const b = document.createElement('button'); b.type = 'button'; b.className = 'exb'; b.innerHTML = fig('tienda') + ' Existencia en bodegas';
   b.onclick = () => verExi(String((D.r[i] || [])[0] ?? '').trim());
   const ref = box.querySelector('.evid,.evt') || box.querySelector('.hero'); if (ref) ref.after(b); else box.prepend(b);
 }

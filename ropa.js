@@ -1,6 +1,7 @@
 // Devolución de ropa: se escanea en la computadora (escáner inalámbrico) y llega en vivo al celular.
 // Código de cada prenda: ID + talla×2 (2 dígitos) + "$"  →  131258006$ = ID 1312580, talla 03.
 // Cada tanda se acomoda por ruta (pasillo, cara, tramo, nivel) con la misma base de ubicaciones que el calzado.
+import { fig } from './figuras.js';
 import { esc } from './comun.js';
 import { sonido, escanear as camara, ICONO_ESCANER } from './escaner.js';
 import { crearMotor, mapaUBP, cargarXLSX } from './generacion.js';
@@ -72,7 +73,7 @@ export function crearRopa(cx) {
   // ---------- montar / salir ----------
   function montar(main) {
     MODO = yo().jefe ? 'cel' : lsG('tc:ropa:modo', innerWidth >= 900 ? 'pc' : 'cel');
-    main.innerHTML = `<section class="wrap ropa" id="ropa">${yo().jefe ? '' : '<h1 class="rdh1">Devolución</h1><div class="gtabs mtabs rdevt" role="tablist" aria-label="Devolución"><button type="button" role="tab" data-dv="cal" aria-selected="false">👟 Calzado</button><button type="button" role="tab" aria-selected="true">👕 Ropa</button></div>'}<div class="rhd"><div><button class="lk rback" type="button" id="rback" hidden>‹ Todas las sesiones</button><a class="lk rback" href="#" id="rges" hidden>‹ Gestión</a>${yo().jefe ? '<h1>Devolución de ropa</h1>' : ''}<p class="sub" id="rsub"></p></div>
+    main.innerHTML = `<section class="wrap ropa" id="ropa">${yo().jefe ? '' : '<h1 class="rdh1">Devolución</h1><div class="gtabs mtabs rdevt" role="tablist" aria-label="Devolución"><button type="button" role="tab" data-dv="cal" aria-selected="false">' + fig('calzado') + ' Calzado</button><button type="button" role="tab" aria-selected="true">' + fig('ropa') + ' Ropa</button></div>'}<div class="rhd"><div><button class="lk rback" type="button" id="rback" hidden>‹ Todas las sesiones</button><a class="lk rback" href="#" id="rges" hidden>‹ Gestión</a>${yo().jefe ? '<h1>Devolución de ropa</h1>' : ''}<p class="sub" id="rsub"></p></div>
       <div class="gtabs rmod" role="tablist" aria-label="Pantalla"${yo().jefe ? ' hidden' : ''}><button type="button" role="tab" data-rm="pc">Escanear</button><button type="button" role="tab" data-rm="cel">Acomodar</button></div></div>
       <div id="rbody"></div></section>`;
     const dv = main.querySelector('[data-dv]'); if (dv) dv.onclick = () => { location.hash = ''; };
@@ -460,7 +461,7 @@ export function crearRopa(cx) {
           const bm = await createImageBitmap(f), k = Math.min(1, 1600 / Math.max(bm.width, bm.height)), c = document.createElement('canvas');
           c.width = Math.round(bm.width * k); c.height = Math.round(bm.height * k); c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height);
           const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.82)), r = await api.subirFoto(blob, { dias: 30 });
-          await api.avisoJefes({ tipo: 'def', ropa: SID, foto: r.id, titulo: '⚠ Incidencia en ropa', cuerpo: `ID ${g.id} · Talla ${g.ta}${g.d ? ' · ' + g.d : ''}\n${ubiTxt(g.L)}${nota ? '\nIncidencia: ' + nota : ''}\nReporta: ${yo().nombre}` });
+          await api.avisoJefes({ tipo: 'def', ropa: SID, foto: r.id, titulo: 'Incidencia en ropa', cuerpo: `ID ${g.id} · Talla ${g.ta}${g.d ? ' · ' + g.d : ''}\n${ubiTxt(g.L)}${nota ? '\nIncidencia: ' + nota : ''}\nReporta: ${yo().nombre}` });
           cierra(); toast('Incidencia enviada al jefe.');
         } catch (e) { bt.disabled = false; bt.textContent = 'Mandar al jefe'; toast('No se pudo mandar: ' + e.message); }
       };
@@ -509,10 +510,10 @@ export function crearRopa(cx) {
         <section class="u2id"><div class="u2idm"><small>ID</small><div class="u2idr"><b>${esc(g.id)}</b><button type="button" class="u2cp" id="u2cp" aria-label="Copiar ID"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button></div>
           <p>${desc.length ? `<b>${esc(desc[0])}</b> ${esc(desc.slice(1).join(', '))}` : '<span class="u2sd">Sin descripción en la base</span>'}</p></div>
           <div class="u2pz"><small>${falta > 1 ? 'Piezas' : 'Pieza'}</small><b>${falta}</b></div></section>
-        <button type="button" class="u2inc" id="u2inc">⚠ Reportar incidencia (con foto)</button>
+        <button type="button" class="u2inc" id="u2inc">${fig('alerta')} Reportar incidencia (con foto)</button>
         <section class="u2g"><div><small>Talla</small><b>${esc(g.ta)}</b></div><div><small>Código de la etiqueta</small><b class="u2cod">${esc(cod)}</b></div></section>
         ${R.length > 1 ? `<section class="u2rt"><small>Ruta</small><div class="rurt">${ruta}</div></section>` : ''}
-        <div class="rusg">${sig ? `<small>Sigue</small><span>${esc(ubiTxt(sig.L))}</span><b>${esc(sig.id)} · T ${esc(sig.ta)}</b>` : '<small>Sigue</small><span>Es la última de la ruta 🎉</span>'}</div>
+        <div class="rusg">${sig ? `<small>Sigue</small><span>${esc(ubiTxt(sig.L))}</span><b>${esc(sig.id)} · T ${esc(sig.ta)}</b>` : '<small>Sigue</small><span>Es la última de la ruta ' + fig('fiesta') + '</span>'}</div>
         ${UNO.hechas.length ? '<button type="button" class="lk u2und" id="rund">↶ Deshacer el último Ubicado</button>' : ''}
       </div>
       <div class="u2acts"><button class="u2b am" type="button" id="runs"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5l7 7-7 7M13 5l7 7-7 7"/></svg><span>Saltar</span></button>
