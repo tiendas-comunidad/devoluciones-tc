@@ -164,7 +164,7 @@ export function crearRopa(cx) {
     let eid = MIOS.pop(); while (eid && !ESC.some(y => y.eid === eid)) eid = MIOS.pop();
     const y = eid ? ESC.find(z => z.eid === eid) : ESC[ESC.length - 1]; if (!y) return;
     await api.ropaDeshacer(SID, y.eid, !!y.ok).catch(e => toast(e.message));
-    sonido('ya'); flash({ tipo: 'des', titulo: 'Se quitó la última', id: y.id, ta: y.ta, L: locsDe(y), d: y.d });
+    sonido('des'); flash({ tipo: 'des', titulo: 'Se quitó la última', id: y.id, ta: y.ta, L: locsDe(y), d: y.d });
   }
   // Aprender un código de barras nuevo: ID y talla de la etiqueta, una sola vez (queda para todos)
   const CODS = new Map();
@@ -434,7 +434,7 @@ export function crearRopa(cx) {
     UNO.hechas.push(ids); const o = document.querySelector('.runo'); if (o) { o.classList.remove('rbien'); void o.offsetWidth; o.classList.add('rbien'); }
     try { await api.ropaAcomodar(SID, ids, true); try { navigator.vibrate && navigator.vibrate(30); } catch (e) {} sonido('ok'); } catch (e) { toast(e.message); }
   }
-  async function unoDeshacer() { const ids = UNO && UNO.hechas.pop(); if (!ids) return; try { await api.ropaAcomodar(SID, ids, false); sonido('ya'); } catch (e) { toast(e.message); } }
+  async function unoDeshacer() { const ids = UNO && UNO.hechas.pop(); if (!ids) return; try { await api.ropaAcomodar(SID, ids, false); sonido('des'); } catch (e) { toast(e.message); } }
   function unoEscaneo(raw) {
     const g = UNO && UNO.g; if (!g) return;
     const fin = x => { if (!x) { sonido('no'); toast(`«${raw}» no es un código de prenda.`); return; }

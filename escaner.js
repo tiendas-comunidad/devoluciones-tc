@@ -25,7 +25,7 @@ const css = `.esc{position:fixed;inset:0;z-index:100;background:#000;display:fle
 
 // Sonidos del lector (pitidos electrónicos, distintos de las campanitas del chat y de los avisos):
 // ok = un pitido corto agudo; ya = dos pitidos medios (repetido/ya estaba); nuevo = tres pitidos que suben (código nuevo, pregunta si se agrega);
-// no = error grave que baja.
+// des = deshacer (tres notas suaves que bajan); no = error grave que baja.
 let AC = null;
 export function sonido(t) {
   try {
@@ -34,13 +34,14 @@ export function sonido(t) {
       ok: [[2400, 0, .07, 'square', .08]],
       ya: [[1200, 0, .06, 'square', .07], [1200, .11, .06, 'square', .07]],
       nuevo: [[600, 0, .07, 'square', .08], [900, .09, .07, 'square', .08], [1350, .18, .11, 'square', .08]],
+      des: [[1000, 0, .06, 'triangle', .1], [700, .08, .06, 'triangle', .1], [480, .16, .12, 'triangle', .1]],
       no: [[330, 0, .17, 'sawtooth', .13], [220, .19, .32, 'sawtooth', .13]],
     }[t] || [], n = AC.currentTime + .01;
     T.forEach(([f, d, len, ty, vol]) => { const o = AC.createOscillator(), g = AC.createGain(); o.type = ty; o.frequency.value = f;
       g.gain.setValueAtTime(.0001, n + d); g.gain.exponentialRampToValueAtTime(vol, n + d + .008); g.gain.setValueAtTime(vol, n + d + len - .02); g.gain.exponentialRampToValueAtTime(.0001, n + d + len);
       o.connect(g); g.connect(AC.destination); o.start(n + d); o.stop(n + d + len + .03); });
   } catch (e) {}
-  try { navigator.vibrate && navigator.vibrate({ ok: 40, ya: [30, 60, 30], nuevo: [30, 40, 30, 40, 60], no: [220] }[t] || 0); } catch (e) {}
+  try { navigator.vibrate && navigator.vibrate({ ok: 40, ya: [30, 60, 30], des: [25, 30, 25], nuevo: [30, 40, 30, 40, 60], no: [220] }[t] || 0); } catch (e) {}
 }
 
 async function lectorZX() {
