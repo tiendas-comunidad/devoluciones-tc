@@ -3,13 +3,14 @@
 import { api, DEMO } from './api.js';
 import { escanear, sonido, ICONO_ESCANER } from './escaner.js';
 import { resumen, canon, limpio, esc, ms, tiempoDe, existenciaDe } from './comun.js';
+import { iniciarSalud } from './salud.js';
 
 const $ = id => document.getElementById(id);
 const lid = new URLSearchParams(location.search).get('id');
 const inicio = './index.html' + (DEMO ? '?demo=1' : '');
 $('aback').href = inicio;
 
-let ME = null, D = null, SY = null, last = {}, listo = false, pend = 0, soloVer = false, estado0 = '', EVM = {}, SOLM = {}, DEFM = {}, META = null;
+let ME = null, D = null, SY = null, last = {}, listo = false, pend = 0, soloVer = false, estado0 = '', EVM = {}, SOLM = {}, DEFM = {}, META = null, HM = {};
 const st = document.createElement('style');
 st.textContent = `.escfab{position:fixed;right:16px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:40;display:grid;place-items:center;width:62px;height:62px;padding:0;border:0;border-radius:50%;background:var(--blk);color:#fff;box-shadow:0 10px 26px rgba(1,27,81,.38);transition:transform .18s cubic-bezier(.34,1.56,.64,1),background .25s;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .escfab svg{width:26px;height:26px}.escfab span{display:none}
@@ -75,6 +76,8 @@ body.ro .bt button,body.ro .dact .big,body.ro .dact .pm button,body.ro td.bx but
 .exr .ext i b{margin-left:4px}
 .exc .exx{width:100%;min-height:48px;margin-top:6px;border-radius:12px;border:1.5px solid var(--bd);background:var(--card);color:var(--tx);font-weight:700;font-size:16px}
 .recb{display:flex;flex-direction:column;gap:8px}
+.rbit{padding:8px 12px;border-radius:12px;border:1px solid var(--bd);background:var(--card);font-size:13.5px}.rbit summary{cursor:pointer;font-weight:700;padding:4px 0}
+.rbit div{display:grid;grid-template-columns:auto auto 1fr;gap:8px;padding:5px 0;border-top:1px solid var(--bd)}.rbit em{font-style:normal;color:var(--mu);text-align:right}
 .rsol,.rsel,.rdef{border-radius:14px;padding:10px 12px;border:1.5px solid var(--B);background:var(--Bt)}
 .rdef{border-color:var(--N);background:var(--Nt)}
 .rsol b,.rsel b,.rdef b{font-size:15px}.rsol small,.rsel small,.rdef small{display:block;color:var(--mu);font-size:13px;margin-top:2px}
@@ -159,13 +162,17 @@ function guardar(S) {
   const now = limpio(S), cambios = {};
   for (const k of new Set([...Object.keys(now), ...Object.keys(last)])) if (canon(now[k] || {}) !== canon(last[k] || {})) cambios[k] = now[k] || {};
   if (!Object.keys(cambios).length) return;
+  // productividad del día: piezas marcadas (o desmarcadas) en este cambio
+  const suma = m => Object.values(m || {}).reduce((a, v) => a + (+v || 0), 0);
+  const dPz = Object.keys(cambios).reduce((a, k) => a + suma(now[k]) - suma(last[k]), 0);
   last = now; pend++;
   try { if (navigator.vibrate && (!window.tcVibrar || window.tcVibrar())) navigator.vibrate(18); } catch (e) {}   // se siente que quedó marcada
   botonTerminar();
   estado('sync');
   const rs = resumen(D, now);
   if (ME && !ME.jefe && api.actividad) api.actividad(lid, document.title.replace(/ · .*$/, ''), ME.nombre, rs.pend);
-  api.marcar(lid, cambios, rs, tic()).catch(e => { estado('err', e.message); aviso('No se guardó la última marca: ' + e.message); });
+  const act0 = TM ? TM.act : 0, tm = tic(), tipoP = META && META.tipo === 'rec' ? 'bou' : META && META.tipo === 'ped' ? 'ped' : 'cal';
+  api.marcar(lid, cambios, rs, tm, tm ? { pz: dPz, act: Math.max(0, tm.act - act0), tipo: tipoP } : null).catch(e => { estado('err', e.message); aviso('No se guardó la última marca: ' + e.message); });
   api.sincronizado().then(() => { if (--pend <= 0) { pend = 0; estado(navigator.onLine === false ? 'off' : 'ok'); } });
 }
 
@@ -212,7 +219,8 @@ const REC = () => D && D.modo === 'rec';
 const colIx = n => (D.c || []).findIndex(c => String(c).trim().toLowerCase() === n);
 const celda = (i, n) => { const k = colIx(n); return k >= 0 ? String((D.r[i] || [])[k] ?? '').trim() : ''; };
 const datoPieza = i => { const id = celda(i, 'id'), q = celda(i, 'piezas');
-  return { id, txt: `${D.tienda || celda(i, 'tienda')} · Folio ${celda(i, 'pedido')}\nID ${id} · ${[celda(i, 'marca'), celda(i, 'modelo'), celda(i, 'color')].filter(Boolean).join(' · ')}${celda(i, 'subcategoria') ? ' · ' + celda(i, 'subcategoria') : ''}\nTalla ${celda(i, 'talla')} · ${q} ${q === '1' ? 'pieza' : 'piezas'}` }; };
+  const tf = REC() ? `${D.tienda || celda(i, 'tienda')} · Folio ${celda(i, 'pedido')}\n` : `${META ? (META.mov || META.titulo || '') : ''}\n`;
+  return { id, txt: `${tf}ID ${id || String((D.r[i] || [])[0] ?? '')} · ${[celda(i, 'marca'), celda(i, 'modelo'), celda(i, 'color')].filter(Boolean).join(' · ')}${celda(i, 'subcategoria') ? ' · ' + celda(i, 'subcategoria') : ''}\nTalla ${celda(i, 'talla')} · ${q} ${q === '1' ? 'pieza' : 'piezas'}` }; };
 const hora = t => t ? new Date(t).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' }) : '';
 let recOcup = -1, recErr = '';
 async function bodegasCon(i) {   // bodegas (no piso) con existencia de esa talla, según el inventario
@@ -221,21 +229,25 @@ async function bodegasCon(i) {   // bodegas (no piso) con existencia de esa tall
     return x.B.slice(1).map(o => { const y = o.tallas.find(([tt]) => ft(tt) === ft(t)); return [o.nombre, y ? y[1] : (!t && o.tallas.length === 1 ? o.tallas[0][1] : 0)]; }).filter(([, q]) => q > 0); } catch (e) { return []; }
 }
 async function pintaRec() {
-  const box = $('blocks'); if (!box || !D || !REC() || $('v2').hidden) return;
+  const box = $('blocks'); if (!box || !D || $('v2').hidden) return;
   const h = location.hash.slice(1), i = /^\d+$/.test(h) ? +h : -1; if (i < 0) return;
   const el = document.createElement('section'); el.className = 'recb';
   const sol = SOLM[i] || SOLM[String(i)], def = DEFM[i] || DEFM[String(i)], enB = Number((last[i] || last[String(i)] || {}).B) > 0;
   let html = '';
-  if (sol) html += `<div class="rsol">📦 <b>Solicitado a ${esc(sol.b)}</b><small>${esc(sol.q || '')} pz · ${esc(sol.pn || '')} · ${hora(sol.t)} — Cuando te lo entreguen, cámbialo a Surtido. Si la bodega no lo tiene, cámbialo a No encontrado.</small>${soloVer ? '' : '<button type="button" data-r="cambiar">Cambiar</button>'}</div>`;
-  else if (enB && !soloVer) {
+  if (REC() && sol) html += `<div class="rsol">📦 <b>Solicitado a ${esc(sol.b)}</b><small>${esc(sol.q || '')} pz · ${esc(sol.pn || '')} · ${hora(sol.t)} — Cuando te lo entreguen, cámbialo a Surtido. Si la bodega no lo tiene, cámbialo a No encontrado.</small>${soloVer ? '' : '<button type="button" data-r="cambiar">Cambiar</button>'}</div>`;
+  else if (REC() && enB && !soloVer) {
     const con = await bodegasCon(i);
     html += con.length ? `<div class="rsel"><b>📦 ${con.length === 1 ? 'Solicítalo a esta bodega' : '¿A qué bodega lo solicitas?'}</b><small>Solo salen las bodegas que tienen la talla, según el inventario.</small>
       <div class="rchips">${con.map(([n, q]) => `<button type="button" data-b="${esc(n)}">${esc(n)} <b>${q} pz</b></button>`).join('')}</div></div>`
       : `<div class="rsel"><b>📦 Ninguna bodega tiene esta talla</b><small>Según el inventario no hay existencia en bodegas. Si tampoco está en piso, cámbialo a No encontrado.</small></div>`;
   }
-  if (def) html += `<div class="rdef">⚠ <b>Defecto reportado</b><small>${esc(def.pn || '')} · ${hora(def.t)}${def.nota ? ' · ' + esc(def.nota) : ''}</small>${def.id ? `<img src="${esc(api.urlFoto(def.id))}" alt="Foto del defecto">` : ''}${soloVer ? '' : '<button type="button" data-r="qdef">Quitar</button>'}</div>`;
-  else if (!soloVer) html += `<button type="button" class="rdb" data-r="def"${recOcup === i ? ' disabled' : ''}>${recOcup === i ? 'Subiendo foto…' : '⚠ Reportar defecto (con foto)'}</button>`;
+  if (def) html += `<div class="rdef">⚠ <b>${REC() ? 'Defecto reportado' : 'Incidencia reportada'}</b><small>${esc(def.pn || '')} · ${hora(def.t)}${def.nota ? ' · ' + esc(def.nota) : ''}</small>${def.id ? `<img src="${esc(api.urlFoto(def.id))}" alt="Foto del defecto">` : ''}${soloVer ? '' : '<button type="button" data-r="qdef">Quitar</button>'}</div>`;
+  else if (!soloVer) html += `<button type="button" class="rdb" data-r="def"${recOcup === i ? ' disabled' : ''}>${recOcup === i ? 'Subiendo foto…' : REC() ? '⚠ Reportar defecto (con foto)' : '⚠ Reportar incidencia (con foto)'}</button>`;
   if (recErr) html += `<div class="evv" style="color:var(--N)">${esc(recErr)}</div>`;
+  // bitácora del renglón: quién lo marcó y cuándo
+  const H = (HM[i] || HM[String(i)] || []).slice().sort((a, b) => b.t - a.t);
+  if (H.length) { const txt = m => { const q = Object.entries(m || {}).filter(([, v]) => +v > 0).map(([k, v]) => `${v} ${{ U: 'Ubicado', B: 'Bodega', N: 'No ubicado' }[k] || k}`); return q.length ? q.join(' · ') : 'Desmarcó'; };
+    html += `<details class="rbit"><summary>🕑 Historial de este ID (${H.length})</summary>${H.slice(0, 20).map(h => `<div><b>${hora(h.t)}</b><span>${esc(h.pn || '')}</span><em>${esc(h.a || txt(h.m))}</em></div>`).join('')}</details>`; }
   box.querySelectorAll('.recb').forEach(x => x.remove());
   if (!html) return;
   el.innerHTML = html;
@@ -257,13 +269,13 @@ async function pintaRec() {
       const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.setAttribute('capture', 'environment');
       inp.onchange = async () => {
         const f = inp.files[0]; if (!f) return;
-        const nota = await pedirDefecto(); if (nota === null) return;
+        const nota = await pedirDefecto(REC()); if (nota === null) return;
         recOcup = i; pintaRec();
         try {
           const bm = await createImageBitmap(f), k = Math.min(1, 1600 / Math.max(bm.width, bm.height)), c = document.createElement('canvas');
           c.width = Math.round(bm.width * k); c.height = Math.round(bm.height * k); c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height);
           const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.82));
-          const r = await api.reportarDefecto(lid, i, blob, { pn: ME ? ME.nombre : '', nota, titulo: '⚠ Pieza con defecto', cuerpo: `${dp.txt}${nota ? '\nDefecto: ' + nota : ''}\nReporta: ${ME ? ME.nombre : ''}` });
+          const r = await api.reportarDefecto(lid, i, blob, { pn: ME ? ME.nombre : '', nota, titulo: REC() ? '⚠ Pieza con defecto' : '⚠ Incidencia en devolución', cuerpo: `${dp.txt}${nota ? '\n' + (REC() ? 'Defecto' : 'Incidencia') + ': ' + nota : ''}\nReporta: ${ME ? ME.nombre : ''}` });
           if (r && r.enCola) { aviso('Sin señal: el defecto y su foto quedaron guardados en el celular y se mandan solos al volver la señal.'); setTimeout(() => aviso(''), 6000); }
         } catch (x) { recErr = 'No se pudo reportar: ' + x.message; }
         recOcup = -1; pintaRec();
@@ -273,9 +285,9 @@ async function pintaRec() {
   };
 }
 // Qué defecto tiene: opciones rápidas + texto libre (opcional). null = canceló.
-async function pedirDefecto() {
+async function pedirDefecto(rec) {
   let sel = '';
-  return cuadro(`<h3>¿Qué defecto tiene?</h3><p>Elige uno o escribe (opcional).</p><div class="chs">${['Roto', 'Manchado', 'Sin par', 'Descosido', 'Despegado', 'Otro'].map(x => `<button type="button" data-d="${x}" aria-pressed="false">${x}</button>`).join('')}</div><textarea id="tcdn" rows="2" maxlength="140" placeholder="Detalle (opcional)"></textarea>`,
+  return cuadro(`<h3>${rec ? '¿Qué defecto tiene?' : '¿Qué pasó con esta pieza?'}</h3><p>Elige uno o escribe (opcional).</p><div class="chs">${(rec ? ['Roto', 'Manchado', 'Sin par', 'Descosido', 'Despegado', 'Otro'] : ['Dañado', 'Faltante', 'Etiqueta incorrecta', 'Sin par', 'Manchado', 'Otro']).map(x => `<button type="button" data-d="${x}" aria-pressed="false">${x}</button>`).join('')}</div><textarea id="tcdn" rows="2" maxlength="140" placeholder="Detalle (opcional)"></textarea>`,
     [{ t: 'Cancelar', v: () => null }, { t: 'Reportar', cls: 'si', v: w => [sel, w.querySelector('#tcdn').value.trim()].filter(Boolean).join(': ').slice(0, 140) }],
     v => { v.querySelector('.chs').onclick = e => { const b = e.target.closest('[data-d]'); if (!b) return; sel = sel === b.dataset.d ? '' : b.dataset.d; v.querySelectorAll('[data-d]').forEach(x => x.setAttribute('aria-pressed', x.dataset.d === sel)); }; });
 }
@@ -327,7 +339,7 @@ function tomarEv(i) {
 api.onAuth(async me => {
   if (!me) { location.replace('./index.html?next=' + encodeURIComponent('lista.html?id=' + (lid || '')) + (DEMO ? '&demo=1' : '')); return; }
   if (ME) return;
-  ME = me;
+  ME = me; if (!window.__salud) { window.__salud = 1; iniciarSalud({ api, yo: () => ME, senal: false }); }
   document.body.classList.toggle('jefe', !!me.jefe);
   if (api.procesarPendientes) setTimeout(() => api.procesarPendientes(), 1500);
   $('abl').textContent = me.jefe ? 'Gestión' : 'Mis listas';
@@ -339,7 +351,7 @@ api.onAuth(async me => {
   api.watchMarcas(lid, (M, info) => {
     const M2 = limpio(M);
     if (info && info.ev && canon(info.ev) !== canon(EVM)) { EVM = info.ev; if (listo) pintaEv(); }
-    if (info && (canon(info.sol || {}) !== canon(SOLM) || canon(info.def || {}) !== canon(DEFM))) { SOLM = info.sol || {}; DEFM = info.def || {}; if (listo) pintaRec(); }
+    if (info && (canon(info.sol || {}) !== canon(SOLM) || canon(info.def || {}) !== canon(DEFM) || canon(info.h || {}) !== canon(HM))) { SOLM = info.sol || {}; DEFM = info.def || {}; HM = info.h || {}; if (listo) pintaRec(); }
     if (!listo) { M0 = M2; T0 = (info && info.tiempos) || []; avisar(); return; }
     // cambios que vienen de otro teléfono o del tablero
     if (canon(M2) !== canon(last)) { last = M2; if (SY.remoto) SY.remoto(clon(M2)); botonTerminar(); }

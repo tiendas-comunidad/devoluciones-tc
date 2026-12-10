@@ -4,6 +4,7 @@ import { escanear, ICONO_ESCANER } from './escaner.js';
 import { crearChat } from './chat.js';
 import { crearGeneracion } from './generacion.js';
 import { crearRopa } from './ropa.js';
+import { iniciarSalud, avisarVersion, reportar, APPV } from './salud.js';
 import { esc, nf, pl, hace, fechaCorta, ms, leerListaHTML, validarLista, TEMAS, aplicarTema, fotoChica, avatar, leerInventario } from './comun.js';
 
 const $ = id => document.getElementById(id);
@@ -30,7 +31,10 @@ const ic = (k, z = 20) => `<svg class="ic" width="${z}" height="${z}" viewBox="0
 
 // ---------- utilidades de pantalla ----------
 let tT = 0;
-function toast(m) { const t = $('toast'); t.textContent = m; t.hidden = false; clearTimeout(tT); tT = setTimeout(() => { t.hidden = true; }, 3500); }
+// Carga con esqueleto: siluetas con la forma de las tarjetas mientras llegan los datos
+function SKEL(n = 3) { return `<div class="skl" aria-busy="true" aria-label="Cargando">${'<div class="skc"><div class="skr"><i style="width:55%;height:20px"></i><i style="width:16%;height:26px"></i></div><i style="width:72%;height:13px;margin-top:12px"></i><i style="width:100%;height:10px;margin-top:16px"></i><i style="width:38%;height:14px;margin-top:12px"></i></div>'.repeat(n)}</div>`; }
+function toast(m) {
+  if (/no se pudo|error|fall[óo]|permiso|no tienes/i.test(String(m))) reportar(m, { tipo: 'aviso' }); const t = $('toast'); t.textContent = m; t.hidden = false; clearTimeout(tT); tT = setTimeout(() => { t.hidden = true; }, 3500); }
 let raf = 0;
 const pintar = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; render(); }); };
 const ruta = () => location.hash.slice(1).split('=')[0];
@@ -104,10 +108,11 @@ function revisarNuevas() {
 function marcarVista(id) { const V = leerVistas() || new Set(); V.add(id); guardarVistas(V); }
 
 // ---------- sesión ----------
+iniciarSalud({ api, yo: () => ME });
 api.onAuth(me => {
   stop.forEach(f => f()); stop = []; LISTAS = null; USU = null; TERM = null; MIST = null; ERR = ''; vista = ''; CONS = null;
   ME = me;
-  if (me) aplicarTema(me.color);
+  if (me) { aplicarTema(me.color); avisarVersion(); }
   if (me && api.procesarPendientes) setTimeout(() => api.procesarPendientes(), 2000);
   if (me && window.tcNativa && api.activarNativo) setTimeout(() => { api.activarNativo(); nativoListo(); }, 1500);   // app de Android: avisos nativos
   if (me && avisosOn() && api.pushListo()) setTimeout(() => api.activarPush(minSinAvance()).catch(() => {}), 3000);
@@ -132,6 +137,12 @@ api.onAuth(me => {
       stop.push(api.watchMisTerminadas((v, e) => { if (v) MIST = v; else ERR = e; pintar(); }));
     }
     if (me.jefe || me.activo) {
+      // productividad de hoy y metas (el jefe ve a todos; cada colaborador, la suya)
+      if (api.watchProd) { let dia = '', sp = null; const hoyK = () => { const d = new Date(); return d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0'); };
+        const vigila = () => { if (dia === hoyK()) return; dia = hoyK(); if (sp) sp(); sp = api.watchProd(dia, v => { PROD = v || []; if (['tablero', 'mias', 'mias:rec'].includes(vista)) pintar(); }); };
+        vigila(); const ip = setInterval(vigila, 60000); stop.push(() => { clearInterval(ip); if (sp) sp(); }); }
+      if (api.watchMetas) stop.push(api.watchMetas(v => { METAS = v || {}; if (['tablero', 'mias', 'mias:rec'].includes(vista)) pintar(); }));
+      if (me.jefe && api.watchErrores) { stop.push(api.watchErrores(v => { ERRS = v || []; if (vista === 'tablero' || vista === 'salud') pintar(); })); stop.push(api.watchDispositivos(v => { DISP = v || []; if (vista === 'tablero' || vista === 'salud') pintar(); })); }
       chat.alEntrar(stop, pintar);
       // "en línea" en el chat: se avisa cada 90 s mientras la app está abierta
       const lat = () => { if (!document.hidden) api.latido(); };
@@ -186,6 +197,7 @@ function render() {
     if (r === 'recibir') return ver('recibir', vRecibir, dRecibir);
     if (r === 'archivadas') return ver('archivadas', vArchivadas);
     if (r === 'reportes') return ver('reportes', vReportes);
+    if (r === 'salud') return ver('salud', vSalud, dSalud);
     if (r === 'buscar') return ver('buscar', vBuscar);
     if (r === 'est') { const uid = location.hash.split('=')[1] || ''; return ver('est:' + uid, () => vEstColab(uid)); }
     if (r === 'finalizadas' || r === 'terminadas') return ver('finalizadas', vFinalizadas, dFinalizadas);
@@ -318,7 +330,7 @@ function vLogin() {
   };
 }
 // ---------- Solicitudes de contraseña (jefe) ----------
-let SOLS = [], AVB = [];
+let SOLS = [], AVB = [], PROD = null, METAS = {}, ERRS = [], DISP = [];
 const SOLV = new Set();
 async function revisarSols(abrir) {
   if (!ME || !ME.jefe) return;
@@ -354,7 +366,7 @@ function pintaAvb() {
 }
 function verAvb() {
   const d = $('dlg');
-  d.innerHTML = `<div class="dh"><h2>🏬 Avisos de recolección</h2><p class="sub">Solicitudes a bodega y piezas con defecto.</p></div><div class="db"><div id="avbl" class="avbl"></div>
+  d.innerHTML = `<div class="dh"><h2>🏬 Avisos e incidencias</h2><p class="sub">Solicitudes a bodega, defectos e incidencias con foto.</p></div><div class="db"><div id="avbl" class="avbl"></div>
     <div class="sep"></div><button class="btn" type="button" id="avbx" style="width:100%">Cerrar</button></div>`;
   d.showModal(); $('avbx').onclick = () => d.close(); pintaAvb();
   $('avbl').onclick = async e => { const b = e.target.closest('[data-avv]'); if (!b) return; b.disabled = true; try { await api.vistoAvisoBod(b.dataset.avv); } catch (err) { toast(err.message); b.disabled = false; } };
@@ -450,8 +462,8 @@ let MT = (() => { try { return localStorage.getItem('tc:mias:tab') || ''; } catc
 function vMias(modo) {
   MMOD = modo === 'rec' ? 'rec' : 'dev'; if (MMOD === 'dev') MT = 'dev'; else if (!['bou', 'ped'].includes(MT)) MT = '';
   main.innerHTML = `<section class="wrap">${errBox()}<h1>${MMOD === 'dev' ? 'Devolución' : 'Recolección'}</h1><p class="sub sal" translate="no">${esc(saludo(llamame()))}</p>
+    <div class="gtabs mtabs" id="mtabs" role="tablist" aria-label="Tipo de lista"></div><div id="miprod"></div>
     <div class="srch">${ic('buscar', 18)}<input id="bq" type="search" placeholder="Buscar por nombre o movimiento" aria-label="Buscar lista" autocomplete="off"></div>
-    <div class="gtabs mtabs" id="mtabs" role="tablist" aria-label="Tipo de lista"></div>
     <div id="mias"></div><div id="inst"></div></section>`;
   $('bq').oninput = dMias;
   $('mtabs').onclick = e => { const b = e.target.closest('[data-mt]'); if (!b) return; if (b.dataset.mt === 'ropa') { location.hash = 'ropa'; return; } MT = b.dataset.mt; try { localStorage.setItem('tc:mias:tab', MT); } catch (x) {} dMias(); };
@@ -459,7 +471,8 @@ function vMias(modo) {
 }
 function dMias() {
   const box = $('mias'); if (!box) return;
-  if (!LISTAS) { box.innerHTML = '<div class="cargando"><span class="spin"></span>Cargando tus listas…</div>'; return; }
+  if ($('miprod')) { const h = prodColab(); if ($('miprod').dataset.h !== h) { $('miprod').innerHTML = h; $('miprod').dataset.h = h; } }
+  if (!LISTAS) { box.innerHTML = SKEL(); return; }
   const q = ($('bq').value || '').trim().toLowerCase();
   const NV = new Set(nuevas().map(l => l.id));
   if (enLinea() && api.precargar) LISTAS.forEach(l => api.precargar(l.id));
@@ -502,13 +515,67 @@ function dMias() {
   if (instalar) $('ins').onclick = async () => { instalar.prompt(); await instalar.userChoice; instalar = null; pintar(); };
 }
 
+// ---------- productividad y metas ----------
+const metaDe = uid => { const v = (METAS.por || {})[uid]; return +v > 0 ? +v : +METAS.general || 0; };
+const pzh = x => x && x.act >= 10 * 60000 ? Math.round(x.pz / (x.act / 36e5)) : 0;
+function barraMeta(pz, meta) { const p = meta ? Math.min(100, Math.round(pz / meta * 100)) : 0; return meta ? `<div class="pmb"><i style="width:${p}%"${p >= 100 ? ' class="ok"' : ''}></i></div>` : ''; }
+function prodColab() {
+  if (!PROD) return ''; const x = PROD[0] || { pz: 0, act: 0 }, meta = metaDe(ME.uid), h = pzh(x);
+  if (!x.pz && !meta) return '';
+  return `<div class="mprod"><div><small>Hoy llevas</small><b>${nf(Math.max(0, x.pz))} pz</b>${meta ? `<span>de ${nf(meta)} · ${Math.min(999, Math.round(Math.max(0, x.pz) / meta * 100))}%</span>` : ''}</div>${h ? `<div class="mph"><b>${nf(h)}</b><small>pz por hora</small></div>` : ''}${barraMeta(Math.max(0, x.pz), meta)}</div>`;
+}
+function prodJefe() {
+  if (!PROD || !USU) return '';
+  const col = USU.filter(u => u.activo !== false), P = new Map(PROD.map(x => [x.uid, x]));
+  const filas = col.map(u => ({ u, x: P.get(u.uid) || { pz: 0, act: 0 }, meta: metaDe(u.uid) })).sort((a, b) => b.x.pz - a.x.pz);
+  const tot = filas.reduce((a, f) => a + Math.max(0, f.x.pz), 0), metaT = filas.reduce((a, f) => a + f.meta, 0);
+  const abierto = (() => { try { return localStorage.getItem('tc:prodg') !== '0'; } catch (e) { return true; } })();
+  return `<details class="prodg"${abierto ? ' open' : ''}><summary><span><b>Productividad de hoy</b><small>${nf(tot)} pz del equipo${metaT ? ` · meta ${nf(metaT)}` : ''}</small></span><button type="button" class="btn sm" id="metasb">🎯 Metas</button></summary>
+    ${metaT ? barraMeta(tot, metaT) : ''}
+    <div class="prl">${filas.map(({ u, x, meta }) => { const pz = Math.max(0, x.pz), h = pzh(x), p = meta ? Math.round(pz / meta * 100) : 0;
+      return `<div class="prr"><span class="pra">${avatar(u, 30)}</span><span class="prn"><b>${esc(String(u.nombre).split(' ')[0])}</b><small>${h ? nf(h) + ' pz/h' : pz ? 'calculando ritmo' : 'sin piezas hoy'}${x.ropa ? ` · ropa ${nf(x.ropa)}` : ''}</small>${barraMeta(pz, meta)}</span><span class="prv"><b>${nf(pz)}</b><small>${meta ? p + '% de ' + nf(meta) : 'pz'}</small></span></div>`; }).join('') || '<p class="nota">Sin colaboradores activos.</p>'}</div></details>`;
+}
+function metasDlg() {
+  const d = $('dlg'), col = (USU || []).filter(u => u.activo !== false), por = { ...(METAS.por || {}) };
+  d.innerHTML = `<div class="dh"><h2>🎯 Metas de piezas por día</h2><p class="sub">La meta general aplica a todos. Si alguien tiene una distinta, escríbela en su renglón.</p></div><div class="db">
+    <label class="fld"><span>Meta general (piezas por día)</span><input id="mtg" type="number" min="0" step="10" inputmode="numeric" value="${+METAS.general || ''}" placeholder="Ej. 600"></label>
+    <div class="mtl">${col.map(u => `<label class="mtr">${avatar(u, 28)}<span>${esc(u.nombre)}</span><input type="number" min="0" step="10" inputmode="numeric" data-mu="${esc(u.uid)}" value="${+por[u.uid] || ''}" placeholder="general" aria-label="Meta de ${esc(u.nombre)}"></label>`).join('')}</div>
+    <div class="sep"></div><div class="row2"><button class="btn" type="button" id="mtx">Cancelar</button><button class="btn pri" type="button" id="mtok">Guardar metas</button></div></div>`;
+  d.showModal(); $('mtx').onclick = () => d.close();
+  $('mtok').onclick = async () => {
+    const x = { general: Math.max(0, +$('mtg').value || 0), por: {} };
+    d.querySelectorAll('[data-mu]').forEach(i => { if (+i.value > 0) x.por[i.dataset.mu] = +i.value; });
+    try { await api.guardarMetas(x); d.close(); toast('Metas guardadas.'); } catch (e) { toast(e.message); }
+  };
+}
+// ---------- salud de la app (jefe): errores de los celulares y versión de cada uno ----------
+function saludAviso() {
+  const dia = Date.now() - 864e5, E = ERRS.filter(e => ms(e.t) > dia), V = DISP.filter(x => +x.ver < APPV && Date.now() - ms(x.t) < 14 * 864e5);
+  if (!E.length && !V.length) return '';
+  return `<a class="avt" href="#salud">🩺 ${E.length ? `<b>${E.length}</b> ${pl(E.length, 'error', 'errores')} en celulares (24 h)` : ''}${E.length && V.length ? ' · ' : ''}${V.length ? `<b>${V.length}</b> con versión vieja` : ''} · Ver</a>`;
+}
+function vSalud() {
+  main.innerHTML = `<section class="wrap narrow"><a class="atras" href="#">‹ Gestión</a><h1>Salud de la app</h1><p class="sub">Errores que salen en los celulares y la versión que tiene cada uno. Versión actual: <b>${APPV}</b>.</p>
+    <h2 class="q2">Versión de cada celular</h2><div id="sdv"></div><h2 class="q2" style="margin-top:18px">Errores</h2><div id="sde"></div></section>`;
+  $('sde').onclick = async e => { const b = e.target.closest('#sdl'); if (!b) return; try { await api.borrarErrores(ERRS.map(x => x.id)); toast('Errores borrados.'); } catch (x) { toast(x.message); } };
+}
+function dSalud() {
+  if (!$('sdv')) return;
+  const nom = uid => ((USU || []).find(u => u.uid === uid) || {}).nombre;
+  $('sdv').innerHTML = DISP.length ? `<div class="sdl">${DISP.slice().sort((a, b) => (+a.ver || 0) - (+b.ver || 0)).map(x => `<div class="sdr${+x.ver < APPV ? ' vie' : ''}"><b>${esc(nom(x.uid) || x.n || '—')}</b><span>${x.apk ? 'App' : 'Navegador'} · ${esc(x.cel || '')}</span><em>v${esc(String(x.ver || '?'))}${+x.ver < APPV ? ' · vieja' : ' ✓'}</em><small>${ms(x.t) ? hace(ms(x.t)) : ''}</small></div>`).join('')}</div>` : '<p class="nota">Todavía ningún celular reporta su versión (lo hace al entrar).</p>';
+  const G = new Map(); ERRS.forEach(e => { const k = e.msg || '?'; const g = G.get(k) || { msg: k, n: 0, quien: new Set(), t: 0, pant: e.pant, ver: e.ver }; g.n++; g.quien.add(e.n || nom(e.uid) || '?'); g.t = Math.max(g.t, ms(e.t)); G.set(k, g); });
+  $('sde').innerHTML = G.size ? `<div class="sdl">${[...G.values()].sort((a, b) => b.t - a.t).map(g => `<div class="sdr err"><b>${esc(g.msg)}</b><span>${esc([...g.quien].join(', '))} · pantalla ${esc(g.pant || '#')} · v${esc(String(g.ver || '?'))}</span><em>×${g.n}</em><small>${hace(g.t)}</small></div>`).join('')}</div><p class="mas"><button class="btn" type="button" id="sdl">Borrar todos los errores</button></p>` : '<div class="vacio"><b>Sin errores registrados.</b>Cuando algo falle en un celular, aparece aquí con quién, dónde y la versión.</div>';
+}
+
 // ---------- tablero (encargado) ----------
 function vTablero() {
   main.innerHTML = `<section class="wrap"><div id="terr"></div>
     <div class="thead"><div><h1>Gestión</h1><p class="sub sal">${esc(saludo(llamame()))}</p></div></div>
-    <div id="tgen"></div><div class="gtabs gmod" id="gmod" role="tablist" aria-label="Módulo"></div><div class="gtabs sub2 gsub" id="gsub" role="tablist" aria-label="Devolución"></div>
+    <div class="gtabs gmod" id="gmod" role="tablist" aria-label="Módulo"></div><div class="gtabs sub2 gsub" id="gsub" role="tablist" aria-label="Devolución"></div><div id="tgen"></div><div id="prodg"></div>
     <div id="hist" class="hist" role="list" aria-label="Quién está trabajando"></div><div id="stats" class="stats anillos"></div><div id="kpis" class="kpis"></div><div id="tlink"></div><div id="grupos" class="grupos"></div>
     <p class="mas" id="gpie"></p></section>`;
+  $('prodg').onclick = e => { if (e.target.closest('#metasb')) { e.preventDefault(); metasDlg(); } };
+  $('prodg').addEventListener('toggle', e => { try { localStorage.setItem('tc:prodg', e.target.open ? '1' : '0'); } catch (x) {} }, true);
   $('gmod').onclick = e => { const b = e.target.closest('[data-gm]'); if (!b) return; GT = b.dataset.gm; lsGes('tc:ges:tab', GT); dTablero(); };
   $('gsub').onclick = e => { const b = e.target.closest('[data-gsb]'); if (!b) return; GS = b.dataset.gsb; lsGes('tc:ges:sub', GS); dTablero(); };
   $('tgen').onclick = e => { if (e.target.closest('#solb')) revisarSols(true); else if (e.target.closest('#avbb')) verAvb(); };
@@ -560,13 +627,15 @@ function dTablero() {
   const nT = (TERM || []).filter(l => l.porConsolidar).length;
   $('tgen').innerHTML = (nT ? `<a class="avt" href="#finalizadas"><b>${nT}</b> ${pl(nT, 'lista finalizada tiene', 'listas finalizadas tienen')} bodegas por consolidar →</a>` : '')
     + (SOLS.length ? `<button type="button" class="avt am solb" id="solb">🔑 <b>${SOLS.length}</b> ${pl(SOLS.length, 'solicitud', 'solicitudes')} para restablecer contraseña · Ver</button>` : '')
-    + (AVB.length ? `<button type="button" class="avt am solb" id="avbb">🏬 <b>${AVB.length}</b> ${pl(AVB.length, 'aviso', 'avisos')} de recolección (solicitudes a bodega y defectos) · Ver</button>` : '');
+    + (AVB.length ? `<button type="button" class="avt am solb" id="avbb">🏬 <b>${AVB.length}</b> ${pl(AVB.length, 'aviso', 'avisos')} e incidencias (bodega, defectos, piezas con problema) · Ver</button>` : '')
+    + saludAviso();
+  { const h = prodJefe(); if ($('prodg').dataset.h !== h) { $('prodg').innerHTML = h; $('prodg').dataset.h = h; } };
   gTabs();
   const m = modAct();
   if ($('stats').dataset.m !== m) { $('stats').innerHTML = ''; $('stats').dataset.m = m; $('kpis').innerHTML = ''; }
   if (m === 'ropa') return dRopaG();
   $('kpis').innerHTML = ''; $('gpie').innerHTML = '<a href="#archivadas">Ver listas archivadas</a>';
-  if (!LISTAS) { $('tlink').innerHTML = ''; $('grupos').innerHTML = '<div class="cargando"><span class="spin"></span>Cargando listas…</div>'; return; }
+  if (!LISTAS) { $('tlink').innerHTML = ''; $('grupos').innerHTML = SKEL(); return; }
   avisarSinAvance();
   LISTAS.forEach(l => { if (!l.t0 && l.res && l.res.pend < l.res.tot && !RELL.has(l.id)) { RELL.add(l.id); api.rellenarTiempo(l.id).catch(() => {}); } });
   const L = LISTAS.filter(l => modDe(l) === m), SA = sinAvance().filter(l => modDe(l) === m);
@@ -606,7 +675,7 @@ function gruposListas(L) {
 // Ropa en Gestión: mismos indicadores que calzado, con las sesiones de escaneo de cada colaborador
 function dRopaG() {
   $('gpie').innerHTML = '<a href="#ropa">Ver todas las sesiones de ropa y ubicaciones ›</a>';
-  if (!RSES) { $('tlink').innerHTML = ''; $('kpis').innerHTML = ''; $('hist').hidden = true; $('grupos').innerHTML = '<div class="cargando"><span class="spin"></span>Cargando devolución de ropa…</div>'; return; }
+  if (!RSES) { $('tlink').innerHTML = ''; $('kpis').innerHTML = ''; $('hist').hidden = true; $('grupos').innerHTML = SKEL(); return; }
   const S = ropaG(), now = Date.now();
   const n = S.reduce((a, s) => a + s.n, 0), ok = S.reduce((a, s) => a + (s.ok || 0), 0), pend = n - ok;
   const viv = s => s.estado === 'activa' && now - ms(s.act) < 10 * 60000;
@@ -682,6 +751,18 @@ function detalleLista(id) {
     h.querySelector('[data-x="mas"]').onclick = () => { cierra(); setTimeout(() => menuLista(id), 200); };
   });
 }
+// Bitácora de una lista: quién marcó, deshizo, reportó o reasignó, y a qué hora
+async function verBitacora(l) {
+  const d = $('dlg');
+  d.innerHTML = `<div class="dh"><h2>🕑 Bitácora</h2><p class="sub">${esc(titulo(l))} · lo más nuevo primero</p></div><div class="db"><div id="bitl" class="bitl">${SKEL(2)}</div><div class="sep"></div><button class="btn" type="button" id="bitx" style="width:100%">Cerrar</button></div>`;
+  if (!d.open) d.showModal(); $('bitx').onclick = () => d.close();
+  try {
+    const L = await api.bitacora(l.id), D = l.D || null;
+    const txt = m => { const q = Object.entries(m || {}).filter(([, v]) => +v > 0).map(([k, v]) => `${v} ${{ U: 'Ubicado', B: 'Bodega', N: 'No ubicado' }[k] || k}`); return q.length ? q.join(' · ') : 'Desmarcó'; };
+    const dia = t => new Date(t).toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+    $('bitl').innerHTML = L.length ? L.slice(0, 300).map(x => `<div class="bitr"><small>${dia(x.t)}</small><b>${esc(x.pn || '—')}</b><span>${x.i != null ? `Renglón ${x.i + 1} · ` : ''}${esc(x.a || txt(x.m))}</span></div>`).join('') : '<p class="nota">Todavía no hay movimientos registrados (se guardan desde esta versión).</p>';
+  } catch (e) { $('bitl').innerHTML = `<p class="nota">${esc(e.message)}</p>`; }
+}
 function menuLista(id) {
   const l = (LISTAS || []).find(x => x.id === id); if (!l) return;
   const per = (USU || []).filter(u => u.activo && u.uid !== l.asignado).sort((a, b) => a.nombre.localeCompare(b.nombre));
@@ -690,11 +771,12 @@ function menuLista(id) {
     <div class="q">Pasarla a otra persona</div>
     <div class="chips">${per.length ? per.map(u => `<button class="chip" type="button" data-re="${esc(u.uid)}">${esc(u.nombre)}</button>`).join('') : '<span class="nota">No hay otros colaboradores activos.</span>'}</div>
     <div class="sep"></div>
-    <div class="acc"><button class="btn" type="button" id="arch">Archivar</button><button class="btn dan" type="button" id="borr">Borrar</button></div>
+    <div class="acc"><button class="btn" type="button" id="bitb">🕑 Bitácora</button><button class="btn" type="button" id="arch">Archivar</button><button class="btn dan" type="button" id="borr">Borrar</button></div>
     <p class="nota">Archivar la quita del celular de ${esc((l.asignadoNombre || 'la persona').split(' ')[0])} y de Gestión; las marcas se guardan, las fotos se borran para ahorrar espacio.</p>
     <div class="sep"></div><button class="btn" type="button" id="cer" style="width:100%">Cerrar</button></div>`;
   d.showModal();
   $('cer').onclick = () => d.close();
+  $('bitb').onclick = () => verBitacora(l);
   d.querySelectorAll('[data-re]').forEach(b => b.onclick = async () => {
     const u = per.find(x => x.uid === b.dataset.re); d.close();
     const ex = l.tipo === 'bodegas' ? { apoyo: !(l.origenes || []).some(o => o.uid === u.uid) } : undefined;
@@ -709,7 +791,7 @@ function menuLista(id) {
 
 // ---------- archivadas ----------
 function vArchivadas() {
-  main.innerHTML = `<section class="wrap narrow"><h1>Listas archivadas</h1><p class="sub">Ya no aparecen en los celulares. Puedes regresarlas o borrarlas.</p><div id="arl" class="pl" style="margin-top:18px"><div class="cargando"><span class="spin"></span>Cargando…</div></div></section>`;
+  main.innerHTML = `<section class="wrap narrow"><h1>Listas archivadas</h1><p class="sub">Ya no aparecen en los celulares. Puedes regresarlas o borrarlas.</p><div id="arl" class="pl" style="margin-top:18px">${SKEL()}</div></section>`;
   const cargar = async () => {
     try {
       const L = (await api.listasArchivadas()).sort((a, b) => (ms(b.archivada) || 0) - (ms(a.archivada) || 0));
@@ -784,7 +866,7 @@ const fuentesCons = () => { const PC = (TERM || []).filter(l => l.porConsolidar)
 function dFinalizadas() {
   $('terr2').innerHTML = errBox();
   const box = $('tlist'), cb = $('cons'); if (!box) return;
-  if (!TERM) { box.innerHTML = '<div class="cargando"><span class="spin"></span>Cargando…</div>'; return; }
+  if (!TERM) { box.innerHTML = SKEL(); return; }
   const T = [...TERM].sort((a, b) => (ms(b.terminada) || 0) - (ms(a.terminada) || 0));
   const PC = T.filter(l => l.porConsolidar);
   if (api.quitarFotos) T.forEach(l => { if (l.nf && !l.porConsolidar && Date.now() - ms(l.terminada) > 3 * 86400e3 && !RELL.has('f' + l.id)) { RELL.add('f' + l.id); api.quitarFotos(l.id); } });
@@ -871,7 +953,7 @@ function vMisTerm() {
 }
 function dMisTerm() {
   const box = $('mt'); if (!box) return;
-  if (!MIST) { box.innerHTML = '<div class="cargando"><span class="spin"></span>Cargando…</div>'; return; }
+  if (!MIST) { box.innerHTML = SKEL(); return; }
   const L0 = [...MIST].sort((a, b) => (ms(b.terminada) || 0) - (ms(a.terminada) || 0)), cnt = k => L0.filter(l => tipoL(l) === k).length;
   if (!FTC) FTC = (TIPOS.find(([k]) => cnt(k)) || TIPOS[0])[0];
   $('mtt').innerHTML = TIPOS.map(([k, t]) => `<button type="button" role="tab" data-tt="${k}" aria-selected="${FTC === k}" aria-label="${k === 'dev' ? t : 'Recolección ' + t}">${k === 'dev' ? '' : '<small>Recolección</small>'}${t}${cnt(k) ? ` <span class="mtn">${cnt(k)}</span>` : ''}</button>`).join('');
@@ -896,7 +978,7 @@ function vPersonas() {
 }
 function dPersonas() {
   $('perr').innerHTML = errBox();
-  if (!USU) { $('pl').innerHTML = '<div class="cargando"><span class="spin"></span>Cargando…</div>'; return; }
+  if (!USU) { $('pl').innerHTML = SKEL(); return; }
   const n = uid => (LISTAS || []).filter(l => l.asignado === uid).length;
   const q = (($('pq') && $('pq').value) || '').trim().toLowerCase();
   const P = [...USU].filter(u => !q || [u.nombre, u.nomina, u.puesto, u.usuario].some(x => String(x || '').toLowerCase().includes(q))).sort((a, b) => a.nombre.localeCompare(b.nombre));
@@ -959,7 +1041,7 @@ function vPersona(uid) {
 }
 function dPersona(uid) {
   const box = $('pfi'); if (!box) return;
-  if (!USU) { box.innerHTML = '<div class="cargando"><span class="spin"></span>Cargando…</div>'; return; }
+  if (!USU) { box.innerHTML = SKEL(); return; }
   const u = USU.find(x => x.uid === uid);
   if (!u) { box.innerHTML = '<div class="vacio"><b>No encontré a esta persona.</b><a href="#personas">Regresar a Equipo</a></div>'; return; }
   const k = (LISTAS || []).filter(l => l.asignado === uid).length, adm = ADM.includes(uid);
@@ -1279,10 +1361,10 @@ function vReportes() {
   main.innerHTML = `<section class="wrap reps"><div class="thead"><div><h1>Reportes</h1></div></div>
     <div class="filtros">${tabsTipo('rtip', REP.tipo)}
     <div class="chips scr" id="rper" role="radiogroup" aria-label="Periodo" style="margin-top:8px">${PERS.map(([k, n]) => `<button class="chip" type="button" data-p="${k}" aria-pressed="${REP.per === k}">${n}</button>`).join('')}</div></div>
-    <div id="rbody" style="margin-top:14px"><div class="cargando"><span class="spin"></span>Cargando…</div></div>
+    <div id="rbody" style="margin-top:14px">${SKEL()}</div>
     <button class="fabxl" type="button" id="rxl">${ic('baja', 20)}Excel</button></section>`;
   $('rper').onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; const antes = REP.per; REP.per = b.dataset.p; $('rper').querySelectorAll('[data-p]').forEach(x => x.setAttribute('aria-pressed', x === b)); if (REP.cargado && (REP.cargado === 'todo' || (REP.per !== 'todo' && iniPer(REP.per) >= iniPer(REP.cargado)))) pintaRep(); else cargar(); };
-  const cargar = async () => { $('rbody').innerHTML = '<div class="cargando"><span class="spin"></span>Cargando…</div>'; try { REP.L = await api.todasListas(REP.per === 'todo' ? 0 : iniPer(REP.per)); REP.cargado = REP.per; pintaRep(); } catch (e) { $('rbody').innerHTML = `<div class="aviso err">${esc(e.message)}</div>`; } };
+  const cargar = async () => { $('rbody').innerHTML = SKEL(); try { REP.L = await api.todasListas(REP.per === 'todo' ? 0 : iniPer(REP.per)); REP.cargado = REP.per; pintaRep(); } catch (e) { $('rbody').innerHTML = `<div class="aviso err">${esc(e.message)}</div>`; } };
   $('rtip').onclick = e => { const b = e.target.closest('[data-tt]'); if (!b) return; REP.tipo = b.dataset.tt; $('rtip').querySelectorAll('[data-tt]').forEach(x => x.setAttribute('aria-selected', x === b)); pintaRep(); };
   $('rxl').onclick = excel;
   cargar();
@@ -1402,7 +1484,7 @@ function vEstColab(uid) {
   const u = (USU || []).find(x => x.uid === uid);
   main.innerHTML = `<section class="wrap narrow"><a class="atras" href="#persona=${esc(uid)}">‹ ${esc(u ? u.nombre.split(' ')[0] : 'Equipo')}</a><h1>Estadísticas</h1>
     <div class="perf">${avatar(u || { nombre: '?' }, 56)}<div><b>${esc(u ? u.nombre : 'Colaborador')}</b>${u && u.puesto ? `<span class="pto">${esc(u.puesto)}</span>` : ''}</div></div>
-    <div id="estb"><div class="cargando"><span class="spin"></span>Cargando…</div></div></section>`;
+    <div id="estb">${SKEL()}</div></section>`;
   estadisticas($('estb'), async () => api.listasDe ? api.listasDe(uid) : (await api.todasListas()).filter(l => l.asignado === uid), 'sus');
 }
 const diaK = t => { const d = new Date(t); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); };
@@ -1479,6 +1561,8 @@ const PI = {
 const pic = k => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PI[k]}</svg>`;
 const mrow = (href, k, t, d, extra = '') => `<a class="mrow" href="${href}"><span class="mi">${pic(k)}</span><span class="mt"><b>${t}</b><small>${d}</small></span>${extra}<span class="chev" aria-hidden="true">›</span></a>`;
 const SECP = { estadisticas: ['Mis estadísticas', ''], datos: ['Mis datos', ''], config: ['Configuración', ''], seguridad: ['Seguridad', ''], apariencia: ['Apariencia', 'config'], pantalla: ['Pantalla', 'config'], idioma: ['Idioma · Language', 'config'], chats: ['Chats', 'config'], avisos: ['Avisos', 'config'] };
+// Mi 'Info' del chat (frase con emoji): sale del directorio del equipo
+const miInfo = () => (ME && ME.info) || ((chat.persona ? chat.persona(ME.uid) : {}) || {}).info || '';
 function vPerfil(sec) {
   if (!SECP[sec]) sec = '';
   const pinta = () => {
@@ -1503,7 +1587,11 @@ function vPerfil(sec) {
         ${mrow('#perfil=config', 'config', 'Configuración', 'Apariencia, pantalla, idioma y avisos')}
         ${mrow('#perfil=seguridad', 'seguridad', 'Seguridad', 'Contraseña y acceso')}</nav>
       <button class="btn dan salirb" type="button" id="psal">${nic('salir')}Cerrar sesión</button>`;
-    else if (sec === 'datos') cuerpo = cab + `<div class="pset"><form id="fap" novalidate><label class="f">¿Cómo quieres que te llame la app?<input id="iapo" value="${esc(ME.apodo || '')}" maxlength="30" autocomplete="off" placeholder="${esc(String(ME.nombre || '').split(' ')[0])}"></label>
+    else if (sec === 'datos') cuerpo = cab + `<div class="pset"><form id="finf" novalidate><label class="f">Info (la ven tus compañeros en el chat)<span class="infw"><button type="button" class="infe" id="infe" aria-label="Elegir emoji" aria-expanded="false">${esc(((miInfo().match(/^\p{Extended_Pictographic}\uFE0F?/u) || [''])[0]) || '🙂')}</button><input id="iinf" value="${esc(miInfo())}" maxlength="140" autocomplete="off" placeholder="Disponible"><button type="button" class="infx" id="infx" aria-label="Borrar info">✕</button></span></label>
+        <div class="infem" id="infem" hidden>${['🙂', '😎', '💪', '📦', '👟', '👕', '🏬', '🚚', '☕', '🍽️', '😴', '🏖️', '🤒', '🎉', '⭐', '🔥', '❤️', '🙏'].map(x => `<button type="button" data-e="${x}">${x}</button>`).join('')}</div>
+        <div class="infs"><small>Sugerencias</small>${['🟢 Disponible', '💼 En el trabajo', '📦 En bodega', '🍽️ Comiendo, regreso pronto', '🚫 Ocupado, solo urgencias', '🏖️ De descanso', '🤒 Incapacidad'].map(x => `<button type="button" data-s="${x}">${x}</button>`).join('')}</div>
+        <p class="err" id="infer" role="alert"></p><p><button class="btn pri" id="binf">Guardar info</button></p></form></div>
+      <div class="pset"><form id="fap" novalidate><label class="f">¿Cómo quieres que te llame la app?<input id="iapo" value="${esc(ME.apodo || '')}" maxlength="30" autocomplete="off" placeholder="${esc(String(ME.nombre || '').split(' ')[0])}"></label>
         <p class="nota">Tu apodo o el nombre que prefieras. Se usa en el saludo de la app; en el equipo y en el chat sigues apareciendo con tu nombre. Déjalo vacío para usar tu primer nombre.</p><p class="err" id="iape" role="alert"></p><p><button class="btn pri" id="bap">Guardar</button></p></form></div>` + (ME.jefe ? ((() => { const p = String(ME.nombre || '').trim().split(/\s+/), nom = ME.nombres || (ME.apellidos ? '' : p.slice(0, Math.max(1, p.length - 2)).join(' ')), ape = ME.apellidos || (ME.nombres ? '' : p.slice(Math.max(1, p.length - 2)).join(' '));
         return `<div class="pset"><form id="fpu" novalidate><div class="row">
         <label class="f">Nombre(s)<input id="inm" value="${esc(nom)}" autocomplete="off"></label>
@@ -1532,18 +1620,27 @@ function vPerfil(sec) {
       <div class="bts"><button class="btn" type="button" id="pnot">${!('Notification' in window) ? 'Este navegador no permite avisos' : Notification.permission === 'granted' ? '✓ Avisos activados' : Notification.permission === 'denied' ? 'Avisos bloqueados (actívalos en el navegador)' : 'Activar avisos en este aparato'}</button></div>
       ${ME.jefe ? `<div class="q">Avisarme si una lista lleva sin avance</div>${op('sinav', String(minSinAvance()), [['10', '10 min'], ['20', '20 min'], ['30', '30 min'], ['60', '1 hora']])}` : ''}</div>`;
     else if (sec === 'chats') cuerpo = chat.ajustesHTML();
-    else if (sec === 'estadisticas') cuerpo = '<div id="estb"><div class="cargando"><span class="spin"></span>Cargando…</div></div>';
+    else if (sec === 'estadisticas') cuerpo = '<div id="estb">' + SKEL(2) + '</div>';
     else if (sec === 'seguridad') cuerpo = `<nav class="menu" aria-label="Seguridad">
         ${mrow('#clave', 'clave', 'Cambiar contraseña', 'Escribe tu contraseña actual y una nueva')}${ME.jefe ? mrow('#perfil=seguridad', 'datos', 'Cambiar mi usuario para entrar', 'Ahora: ' + esc(verUsu(ME))).replace('<a class="mrow"', '<a class="mrow" id="pcu"') : ''}</nav>
       <div class="pset"><dl class="dl"><div><dt>Usuario para entrar</dt><dd>${esc(verUsu(ME))}</dd></div><div><dt>Tipo de cuenta</dt><dd>${ME.jefe ? (ME.delegado ? 'Administrador' : 'Jefe (todos los permisos)') : 'Colaborador'}</dd></div></dl>
       <p class="nota">${ME.jefe ? 'Si alguien de tu equipo olvida su contraseña, la puede pedir desde la pantalla de entrar (te llega un aviso para autorizar) o tú le pones una en Equipo → su nombre → Restablecer contraseña.' : 'Si la olvidas, en la pantalla de entrar toca «¿Olvidaste tu contraseña?» y tu jefe la autoriza.'}</p></div>`;
     const [tit, padre] = SECP[sec] || ['Mi perfil', ''];
-    main.innerHTML = `<section class="wrap narrow">${sec ? `<a class="atras" href="#perfil${padre ? '=' + padre : ''}">‹ ${padre ? 'Configuración' : 'Mi perfil'}</a>` : ''}<h1>${sec ? tit : 'Mi perfil'}</h1>${cuerpo}</section>`;
+    main.innerHTML = `<section class="wrap narrow">${sec ? `<a class="atras" href="#perfil${padre ? '=' + padre : ''}">‹ ${padre ? 'Configuración' : 'Mi perfil'}</a>` : ''}<h1>${sec ? tit : 'Mi perfil'}</h1>${cuerpo}${sec ? '' : `<p class="pver">Versión ${APPV}${window.tcNativa ? ' · app' : ''}</p>`}</section>`;
     if (sec === 'chats') chat.ajustesBind(main);
     if (sec === 'estadisticas') estadisticas($('estb'), () => api.misListasTodas(), 'tus');
     const foto = () => elegirFoto(async url => { await api.guardarPerfil({ foto: url }); toast('Foto guardada.'); pinta(); top(); },
       ME.foto ? async () => { await api.guardarPerfil({ foto: '' }); toast('Foto quitada.'); pinta(); top(); } : null);
     if ($('pf')) $('pf').onclick = foto; if ($('pf2')) $('pf2').onclick = foto; if ($('psal')) $('psal').onclick = salir;
+    if ($('finf')) {
+      const ii = $('iinf'), emo = () => { const m = ii.value.match(/^\p{Extended_Pictographic}\uFE0F?/u); $('infe').textContent = m ? m[0] : '🙂'; };
+      $('infe').onclick = () => { $('infem').hidden = !$('infem').hidden; $('infe').setAttribute('aria-expanded', String(!$('infem').hidden)); };
+      $('infem').onclick = e => { const b = e.target.closest('[data-e]'); if (!b) return; ii.value = b.dataset.e + ' ' + ii.value.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, ''); $('infem').hidden = true; emo(); ii.focus(); };
+      $('finf').querySelector('.infs').onclick = e => { const b = e.target.closest('[data-s]'); if (b) { ii.value = b.dataset.s; emo(); } };
+      $('infx').onclick = () => { ii.value = ''; emo(); ii.focus(); };
+      ii.oninput = emo;
+      $('finf').onsubmit = async e => { e.preventDefault(); $('infer').textContent = ''; try { await api.guardarInfo(ii.value.trim()); ME.info = ii.value.trim(); toast('Info guardada.'); } catch (x) { $('infer').textContent = x.message; } };
+    }
     if ($('fap')) $('fap').onsubmit = async e => {
       e.preventDefault(); const a = $('iapo').value.trim();
       try { await api.guardarPerfil({ apodo: a }); toast(a ? `Listo, la app te dirá «${a}».` : 'Listo, la app usará tu primer nombre.'); } catch (err) { $('iape').textContent = err.message; }

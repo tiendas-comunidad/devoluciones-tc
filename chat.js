@@ -249,7 +249,7 @@ export function crearChat(cx) {
     const fuera = () => { v.classList.remove('on'); setTimeout(() => v.remove(), 150); removeEventListener('hashchange', fuera); };
     v.onclick = e => {
       const b = e.target.closest('[data-x]');
-      if (b) { fuera(); location.hash = 'chat=' + encodeURIComponent(cid); if (b.dataset.x === 'i') setTimeout(() => abrirInfo(cid), 250); return; }
+      if (b) { fuera(); if (b.dataset.x === 'i') abrirInfo(cid); else location.hash = 'chat=' + encodeURIComponent(cid); return; }
       if (e.target.closest('.pfi') && foto) { fuera(); verImagen(foto); return; }
       if (!e.target.closest('.pfc')) fuera();
     };
@@ -786,7 +786,7 @@ export function crearChat(cx) {
       const meta = `${m.exp ? '<i class="ctemp" title="Mensaje temporal">⏱</i> ' : ''}${m.prog && !m.borrado ? '<i class="ctemp" title="Mensaje programado">🕓</i> ' : ''}${favs.has(m.id) ? '⭐ ' : ''}${m.editado && !m.borrado ? 'Editado · ' : ''}${new Date(t).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' })}${tick}`;
       const esp = Math.round(meta.replace(/<[^>]+>/g, '').length * 6.4 + (tick ? 16 : 0) + 14);
       cuerpo = cuerpo.replace('@ESP@', esp);
-      items.push(['m:' + m.id, `<div class="bm${propio ? ' yo' : ''}${sigue ? ' sigue' : ''}${ultimo ? ' cola' : ''}${SEL && SEL.has(m.id) ? ' sel' : ''}" data-mid="${esc(m.id)}">${nom ? `<button type="button" class="bn2" data-pu="${esc(m.de)}">${esc(m.deNombre || persona(m.de).nombre)}</button>` : ''}${!propio && ultimo ? `<span class="bav">${avatar(persona(m.de), 28)}</span>` : ''}<div class="bb${solo ? ' med' : ''}${stk ? ' stk' : ''}">${cuerpo}<span class="bt2">${meta}</span></div>${reac}<i class="rsw" aria-hidden="true">↩</i></div>`]);
+      items.push(['m:' + m.id, `<div class="bm${propio ? ' yo' : ''}${!propio && grupo ? ' gav' : ''}${sigue ? ' sigue' : ''}${ultimo ? ' cola' : ''}${SEL && SEL.has(m.id) ? ' sel' : ''}" data-mid="${esc(m.id)}">${nom ? `<button type="button" class="bn2" data-pu="${esc(m.de)}">${esc(m.deNombre || persona(m.de).nombre)}</button>` : ''}${!propio && ultimo && grupo ? `<span class="bav">${avatar(persona(m.de), 28)}</span>` : ''}<div class="bb${solo ? ' med' : ''}${stk ? ' stk' : ''}">${cuerpo}<span class="bt2">${meta}</span></div>${reac}<i class="rsw" aria-hidden="true">↩</i></div>`]);
     }
     if (c && c.temp && !BUS) items.unshift(['temp:' + c.temp, `<div class="cdia ctmp"><span>⏱ Mensajes temporales: se borran después de ${esc(tempTxt(c.temp))}</span></div>`]);
     PROG.filter(p => p.cid === cid).sort((a, b) => a.cuando - b.cuando).forEach(p => items.push(['prog:' + p.id + ':' + p.cuando, `<div class="bm yo cprog" data-prog="${esc(p.id)}"><div class="bb"><div class="ctxt">${textoHTML(p.texto)}</div><span class="bt2">🕓 ${esc(cuandoTxt(p.cuando))}</span></div></div>`]));
@@ -942,9 +942,12 @@ export function crearChat(cx) {
     ajustes: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v2.4M12 18.8v2.4M21.2 12h-2.4M5.2 12H2.8M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7M18.5 18.5l-1.7-1.7M7.2 7.2 5.5 5.5"/>',
   };
   const iic = k => `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${II[k]}</svg>`;
-  let INFO = '', INFOG = false;
+  let INFO = '', INFOG = false, INFOF = false, INFOM = null;
   function abrirInfo(cid) {
     if (INFO) return; INFO = cid; INFOG = false;
+    // abierta desde la lista de chats (sin entrar al chat): sus mensajes se leen aparte para fotos y archivos
+    INFOF = cidAbierto !== cid; INFOM = null;
+    if (INFOF && api.msgsChat) api.msgsChat(cid, 300).then(L => { INFOM = L || []; pintaInfo(cid); }).catch(() => {});
     const v = document.createElement('section'); v.className = 'cinfo'; v.id = 'cinfo'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-label', 'Info del chat');
     document.body.appendChild(v);
     try { history.pushState({ cinfo: 1 }, ''); } catch (e) {}
@@ -956,11 +959,12 @@ export function crearChat(cx) {
     if (!desdeAtras) { try { if (history.state && history.state.cinfo) history.back(); } catch (e) {} }
   }
   addEventListener('popstate', () => { if (INFO) cerrarInfo(true); });
+  const fechaInfo = t => { const d = new Date(ms(t)); return d.toDateString() === new Date().toDateString() ? 'hoy' : d.toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }); };
   function pintaInfo(cid) {
     const v = $('cinfo'), c = chatDe(cid); if (!v || INFO !== cid) return;
     if (!c) { cerrarInfo(); return; }
     const me = yo(), grupo = c.tipo === 'grupo', o = grupo ? null : otroDe(c);
-    const L = visibles(c).filter(m => !m.borrado), med = L.filter(m => m.foto || m.video || m.archivo || m.lista || /https?:\/\//.test(m.texto || ''));
+    const L = (INFOF ? (INFOM || []).filter(m => !vencido(m)) : visibles(c)).filter(m => !m.borrado), med = L.filter(m => m.foto || m.video || m.archivo || m.lista || /https?:\/\//.test(m.texto || ''));
     const fotos = L.filter(m => m.foto && !m.unaVez).slice(-8).reverse(), nfav = (mio(c, 'fav') || []).length, h = hastaSil(c);
     const silTxt = !silenciado(c) ? 'Desactivado' : h ? 'Hasta ' + new Date(h).toLocaleString('es-MX', { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : 'Siempre';
     const sn = pref('sonido:' + cid), sonTxt = sn ? (SONIDOS.find(x => x[0] === sn) || [, 'Personalizado'])[1] : 'Igual que los demás';
@@ -972,11 +976,11 @@ export function crearChat(cx) {
     v.innerHTML = `<header class="ih${big ? ' sobre' : ''}"><button type="button" class="lk mo" id="ix" aria-label="Regresar">${ICO.atras}</button><button type="button" class="lk mo" id="ixm" aria-label="Más opciones">${ICO.mas}</button></header>
       <div class="itop${big ? ' big' : ''}">${big ? `<img class="ihero" src="${esc(o.foto)}" alt="" id="iav">` : `<button type="button" class="iavb" id="iav" aria-label="${fotoG ? 'Ver foto en grande' : 'Foto'}">${avChat(c, 120)}</button>`}
         <div class="inm"><h2>${esc(nombreChat(c))}</h2>${sub ? `<p>${esc(sub)}</p>` : ''}</div>
-        <div class="iacts">${grupo ? act('ia1', 'msg', 'Mensaje') : act('ia5', 'tel', 'Llamar') + act('ia6', 'vid', 'Video')}${act('ia2', silenciado(c) ? 'bell' : 'mute', silenciado(c) ? 'Activar' : 'Silenciar')}${act('ia3', 'lupa', 'Buscar')}${grupo ? act('ia4', 'media', 'Multimedia') : ''}</div></div>
+        <div class="iacts">${grupo || INFOF ? act('ia1', 'msg', 'Mensaje') : ''}${grupo ? '' : act('ia5', 'tel', 'Llamar') + act('ia6', 'vid', 'Video')}${act('ia2', silenciado(c) ? 'bell' : 'mute', silenciado(c) ? 'Activar' : 'Silenciar')}${INFOF && !grupo ? '' : act('ia3', 'lupa', 'Buscar')}${grupo ? act('ia4', 'media', 'Multimedia') : ''}</div></div>
       ${grupo ? `<div class="isec">
         <button type="button" class="irow idesc" id="idesc"${esAdminG(c) ? '' : ' disabled'}><span class="itx">${c.desc ? `<span class="idt">${textoHTML(c.desc)}</span>` : `<b class="iadd">${esAdminG(c) ? 'Agregar descripción del grupo' : 'Sin descripción'}</b>`}<small>Descripción</small></span></button>
         ${esAdminG(c) ? fila('i11', 'msg', 'Solo administradores pueden escribir', c.soloAdmins ? 'Activado: los demás solo leen' : 'Desactivado: todos pueden escribir', sw(!!c.soloAdmins)) : ''}
-        ${esAdminG(c) ? fila('i12', 'fondo', 'Cambiar foto del grupo', '') : ''}</div>` : `<div class="isec icard"><div class="icr"><b>${esc(o.puesto || (o.jefe ? 'Encargado' : 'Colaborador'))}</b><small>Puesto</small></div>${enLinea(o) ? `<div class="icr"><b${enLinea(o) === 'en línea' ? ' class="onl"' : ''}>${esc(enLinea(o))}</b><small>Estado</small></div>` : ''}</div>`}
+        ${esAdminG(c) ? fila('i12', 'fondo', 'Cambiar foto del grupo', '') : ''}</div>` : `<div class="isec icard"><div class="icr"><b>${esc(o.puesto || (o.jefe ? 'Encargado' : 'Colaborador'))}</b><small>Puesto</small></div>${o.info ? `<div class="icr"><b class="iinfo">${esc(o.info)}</b><small>Info${o.infoT ? ' · ' + esc(fechaInfo(o.infoT)) : ''}</small></div>` : ''}</div>`}
       <div class="isec"><button type="button" class="imed" id="imed"><span>Fotos, videos y archivos</span><b>${med.length || ''}<i aria-hidden="true">›</i></b></button>
         ${fotos.length ? `<div class="istrip">${fotos.map(m => `<button type="button" data-foto="${esc(m.foto.id)}"><img src="${esc(api.urlFoto(m.foto.id))}" alt="Foto" loading="lazy"></button>`).join('')}</div>` : ''}</div>
       <div class="isec">
@@ -1005,11 +1009,11 @@ export function crearChat(cx) {
     if ($('i11')) $('i11').onclick = () => api.editarGrupo(cid, { soloAdmins: !c.soloAdmins }).then(() => toast(c.soloAdmins ? 'Todos pueden escribir.' : 'Ahora solo los administradores pueden escribir.')).catch(e => toast(e.message));
     if ($('i12')) $('i12').onclick = () => fotoGrupo(c);
     v.querySelectorAll('[data-mb]').forEach(b => b.onclick = () => menuMiembro(c, b.dataset.mb, b));
-    if ($('ia1')) $('ia1').onclick = () => cerrarInfo();
+    if ($('ia1')) $('ia1').onclick = () => { const f = INFOF; cerrarInfo(); if (f) location.hash = 'chat=' + encodeURIComponent(cid); };
     if ($('ia5')) $('ia5').onclick = () => { cerrarInfo(); llamar(cid, 'voz'); };
     if ($('ia6')) $('ia6').onclick = () => { cerrarInfo(); llamar(cid, 'video'); };
     $('ia2').onclick = () => silenciado(c) ? api.silenciarChat(cid, false).then(() => toast('Avisos activados.')).catch(e => toast(e.message)) : elegirSilencio(cid);
-    $('ia3').onclick = () => { cerrarInfo(); setTimeout(() => { $('cbus').hidden = false; $('cbq').focus(); }, 60); };
+    if ($('ia3')) $('ia3').onclick = () => { const f = INFOF; cerrarInfo(); if (f) location.hash = 'chat=' + encodeURIComponent(cid); setTimeout(() => { if ($('cbus')) { $('cbus').hidden = false; $('cbq').focus(); } }, f ? 450 : 60); };
     if ($('ia4')) $('ia4').onclick = () => multimedia(cid);
     $('ixm').onclick = () => menuPop($('ixm'), [
       { i: 'pin', t: mio(c, 'fijo') ? 'Desanclar chat' : 'Anclar chat', f: () => api.ajusteChat(cid, 'fijo', mio(c, 'fijo') ? undefined : true) },
@@ -1742,5 +1746,5 @@ export function crearChat(cx) {
       }
     };
   }
-  return { alEntrar, noLeidos, vChats, dChats, vConv, dConv, alSalirConv, abierto: () => cidAbierto, ajustesHTML, ajustesBind, compartirEntrante, enLinea: uid => enLinea(persona(uid)), escribirA: async uid => { location.hash = 'chat=' + encodeURIComponent(await api.abrirDM(uid)); } };
+  return { persona, alEntrar, noLeidos, vChats, dChats, vConv, dConv, alSalirConv, abierto: () => cidAbierto, ajustesHTML, ajustesBind, compartirEntrante, enLinea: uid => enLinea(persona(uid)), escribirA: async uid => { location.hash = 'chat=' + encodeURIComponent(await api.abrirDM(uid)); } };
 }

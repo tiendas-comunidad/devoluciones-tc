@@ -442,6 +442,31 @@ export function crearRopa(cx) {
     const x = resolver(raw);
     if (x && x.cb) pideCodigo(x.cb).then(m => fin(m && m.id ? { id: m.id, ta: m.ta } : null)); else fin(x);
   }
+  // Incidencia de una prenda (dañada, faltante, etiqueta incorrecta…): foto + motivo; le llega al jefe en Avisos e incidencias
+  function incidencia(g) {
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.setAttribute('capture', 'environment');
+    inp.onchange = async () => {
+      const f = inp.files[0]; if (!f) return;
+      const d = document.createElement('div'); d.className = 'rpsh-w';
+      d.innerHTML = `<div class="rpbg"></div><div class="rpsh" role="dialog" aria-label="Incidencia"><div class="rpshd"><div><b>¿Qué pasó con esta prenda?</b><small>${esc(g.id)} · T ${esc(g.ta)}</small></div><button type="button" class="rpx" aria-label="Cancelar">✕</button></div>
+        <div class="rplist"><div class="inch">${['Dañada', 'Manchada', 'Faltante', 'Etiqueta incorrecta', 'Sin ubicación real', 'Otro'].map(x => `<button type="button" data-m="${x}" aria-pressed="false">${x}</button>`).join('')}</div>
+        <textarea id="incn" rows="2" maxlength="140" placeholder="Detalle (opcional)"></textarea><button type="button" class="btn pri big" id="inok">Mandar al jefe</button></div></div>`;
+      document.body.appendChild(d); let sel = '';
+      const cierra = () => d.remove(); d.querySelector('.rpbg').onclick = cierra; d.querySelector('.rpx').onclick = cierra;
+      d.querySelector('.inch').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; sel = sel === b.dataset.m ? '' : b.dataset.m; d.querySelectorAll('[data-m]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.m === sel))); };
+      d.querySelector('#inok').onclick = async () => {
+        const nota = [sel, d.querySelector('#incn').value.trim()].filter(Boolean).join(': ').slice(0, 140), bt = d.querySelector('#inok'); bt.disabled = true; bt.textContent = 'Subiendo foto…';
+        try {
+          const bm = await createImageBitmap(f), k = Math.min(1, 1600 / Math.max(bm.width, bm.height)), c = document.createElement('canvas');
+          c.width = Math.round(bm.width * k); c.height = Math.round(bm.height * k); c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height);
+          const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.82)), r = await api.subirFoto(blob, { dias: 30 });
+          await api.avisoJefes({ tipo: 'def', ropa: SID, foto: r.id, titulo: '⚠ Incidencia en ropa', cuerpo: `ID ${g.id} · Talla ${g.ta}${g.d ? ' · ' + g.d : ''}\n${ubiTxt(g.L)}${nota ? '\nIncidencia: ' + nota : ''}\nReporta: ${yo().nombre}` });
+          cierra(); toast('Incidencia enviada al jefe.');
+        } catch (e) { bt.disabled = false; bt.textContent = 'Mandar al jefe'; toast('No se pudo mandar: ' + e.message); }
+      };
+    };
+    window.tcAbrirCamara ? window.tcAbrirCamara(inp) : inp.click();
+  }
   function pintaUno() {
     const cola = grupos().filter(g => g.ok < g.e.length), c = cuenta();
     let o = document.querySelector('.runo');
@@ -484,6 +509,7 @@ export function crearRopa(cx) {
         <section class="u2id"><div class="u2idm"><small>ID</small><div class="u2idr"><b>${esc(g.id)}</b><button type="button" class="u2cp" id="u2cp" aria-label="Copiar ID"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button></div>
           <p>${desc.length ? `<b>${esc(desc[0])}</b> ${esc(desc.slice(1).join(', '))}` : '<span class="u2sd">Sin descripción en la base</span>'}</p></div>
           <div class="u2pz"><small>${falta > 1 ? 'Piezas' : 'Pieza'}</small><b>${falta}</b></div></section>
+        <button type="button" class="u2inc" id="u2inc">⚠ Reportar incidencia (con foto)</button>
         <section class="u2g"><div><small>Talla</small><b>${esc(g.ta)}</b></div><div><small>Código de la etiqueta</small><b class="u2cod">${esc(cod)}</b></div></section>
         ${R.length > 1 ? `<section class="u2rt"><small>Ruta</small><div class="rurt">${ruta}</div></section>` : ''}
         <div class="rusg">${sig ? `<small>Sigue</small><span>${esc(ubiTxt(sig.L))}</span><b>${esc(sig.id)} · T ${esc(sig.ta)}</b>` : '<small>Sigue</small><span>Es la última de la ruta 🎉</span>'}</div>
@@ -499,6 +525,7 @@ export function crearRopa(cx) {
     o.querySelector('#u2cp').onclick = () => { try { navigator.clipboard.writeText(g.id); toast('ID copiado'); } catch (e) {} };
     o.querySelector('#runs').onclick = () => { UNO.salt.add(g.k); const j = cola.findIndex((x, n) => n > i && !UNO.salt.has(x.k)); const j2 = j >= 0 ? j : cola.findIndex(x => !UNO.salt.has(x.k)); if (j2 < 0) { UNO.i = -1; UNO.k = ''; } else { UNO.k = cola[j2].k; UNO.nav = true; } pintaUno(); };
     o.querySelector('#runk').onclick = () => { UNO.k = ''; unoMarca(g); };
+    o.querySelector('#u2inc').onclick = () => incidencia(g);
     o.querySelector('#rues').onclick = async () => { const v = await camara(`Escanea la ${g.id} T ${g.ta}`); if (v) unoEscaneo(v); };
   }
   function cerrarUno() { UNO = null; const o = document.querySelector('.runo'); if (o) o.remove(); }

@@ -1,0 +1,78 @@
+// Salud de la app: versión obligatoria, registro de errores y aviso de "sin señal".
+import { APPV } from './version.js';
+
+let api = null, yo = () => null;
+const enviados = new Map();
+let total = 0;
+const RUIDO = /ResizeObserver loop|Script error\.?$|AbortError|The user aborted|Load failed|NotAllowedError|play\(\) request/i;
+
+// Errores: cada uno llega al jefe con usuario, pantalla, versión y celular. Sin repetir el mismo y con límite por sesión.
+export function reportar(msg, extra) {
+  try {
+    msg = String(msg || '').slice(0, 300); if (!msg || RUIDO.test(msg) || !api || !api.registrarError || !yo()) return;
+    const k = msg.slice(0, 120), n = (enviados.get(k) || 0) + 1; enviados.set(k, n);
+    if (n > 1 || total >= 8) return; total++;
+    const ua = navigator.userAgent, cel = (ua.match(/\(([^)]+)\)/) || [, ''])[1].split(';').slice(0, 3).join(';').slice(0, 80);
+    api.registrarError({ msg, pant: (location.hash || '#').slice(0, 40), ver: APPV, cel, apk: !!window.tcNativa, ...(extra || {}) });
+  } catch (e) {}
+}
+
+function forzarActualizacion() {
+  try { if (+sessionStorage.getItem('tc:forz') >= 2) return; sessionStorage.setItem('tc:forz', String(+sessionStorage.getItem('tc:forz') + 1)); } catch (e) {}
+  const o = document.createElement('div'); o.className = 'forzar';
+  o.innerHTML = '<div><span class="spin"></span><b>Actualizando la app…</b><small>Hay una versión nueva obligatoria. Tarda unos segundos.</small></div>';
+  document.body.appendChild(o);
+  const limpiar = async () => {
+    try { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); } catch (e) {}
+    try { for (const k of await caches.keys()) await caches.delete(k); } catch (e) {}
+    location.reload();
+  };
+  if (!('serviceWorker' in navigator)) { location.reload(); return; }
+  navigator.serviceWorker.addEventListener('controllerchange', () => location.reload());
+  navigator.serviceWorker.getRegistration().then(r => r && r.update()).catch(() => {});
+  setTimeout(limpiar, 7000);
+}
+async function revisarVersion() {
+  try {
+    const r = await fetch('./version.json?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return;
+    const j = await r.json();
+    if (j && +j.min > APPV) forzarActualizacion(); else try { sessionStorage.removeItem('tc:forz'); } catch (e) {}
+  } catch (e) {}
+}
+
+// Sin señal: barrita arriba; al volver, "Subiendo cambios…" hasta que Firestore confirma, y luego "Todo guardado".
+function senal() {
+  let b = document.querySelector('.senal');
+  if (!b) { b = document.createElement('div'); b.className = 'senal'; b.setAttribute('role', 'status'); b.hidden = true; document.body.appendChild(b); }
+  const pinta = async () => {
+    if (navigator.onLine === false) {
+      let n = 0; try { n = api.pendientesLocales ? await api.pendientesLocales() : 0; } catch (e) {}
+      b.className = 'senal off'; b.innerHTML = `<b>Sin señal</b><span>${n ? `${n} por subir · ` : ''}tus cambios se guardan y se suben solos</span>`; b.hidden = false; return;
+    }
+    if (b.hidden) return;
+    b.className = 'senal sube'; b.innerHTML = '<span class="spin"></span><b>Subiendo cambios…</b>';
+    try { if (api.sincronizado) await Promise.race([api.sincronizado(), new Promise(r => setTimeout(r, 20000))]); } catch (e) {}
+    b.className = 'senal ok'; b.innerHTML = '<b>✓ Todo guardado</b>';
+    setTimeout(() => { if (navigator.onLine !== false) b.hidden = true; }, 2200);
+  };
+  addEventListener('offline', pinta); addEventListener('online', pinta);
+  setInterval(() => { if (navigator.onLine === false) pinta(); }, 15000);
+  pinta();
+}
+
+export function iniciarSalud(o) {
+  api = o.api; yo = o.yo;
+  addEventListener('error', e => reportar(e.message || (e.error && e.error.message), { donde: (e.filename || '').split('/').pop() + ':' + (e.lineno || '') }));
+  addEventListener('unhandledrejection', e => { const r = e.reason; reportar((r && (r.message || r)) || 'Promesa rechazada'); });
+  revisarVersion();
+  addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') revisarVersion(); });
+  setInterval(revisarVersion, 30 * 60e3);
+  if (o.senal !== false) senal();
+}
+// Al entrar: el celular dice qué versión tiene (el jefe ve quién va atrasado)
+export function avisarVersion() {
+  try { if (!api || !api.dispositivo || !yo()) return; const k = 'tc:verrep', v = APPV + ':' + yo().uid + ':' + new Date().toDateString();
+    if (localStorage.getItem(k) === v) return; localStorage.setItem(k, v);
+    api.dispositivo({ ver: APPV, apk: !!window.tcNativa, cel: ((navigator.userAgent.match(/\(([^)]+)\)/) || [, ''])[1]).split(';').slice(0, 3).join(';').slice(0, 80) }); } catch (e) {}
+}
+export { APPV };

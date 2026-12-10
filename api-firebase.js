@@ -174,7 +174,7 @@ export async function crearLista(D, persona, avance, extra) {
   } catch (e) { borrarSub(ref.id, 'partes').catch(() => {}); borrarSub(ref.id, 'fotos').catch(() => {}); falla(e); }
 }
 export async function reasignar(id, persona, extra) {
-  try { await updateDoc(lista(id), { asignado: persona.uid, asignadoNombre: persona.nombre, ...(extra || {}) }); } catch (e) { falla(e); }
+  try { await updateDoc(lista(id), { asignado: persona.uid, asignadoNombre: persona.nombre, ...(extra || {}), bit: bit('Reasignó a ' + persona.nombre) }); } catch (e) { falla(e); }
 }
 async function borrarSub(id, n) {
   const s = await getDocs(sub(id, n));
@@ -183,10 +183,10 @@ async function borrarSub(id, n) {
   }
 }
 export async function archivar(id) {   // se quitan las fotos para ahorrar espacio; renglones y marcas se quedan
-  try { await updateDoc(lista(id), { estado: 'archivada', archivada: serverTimestamp(), nf: 0, nfotos: 0 }); await borrarSub(id, 'fotos'); } catch (e) { falla(e); }
+  try { await updateDoc(lista(id), { estado: 'archivada', archivada: serverTimestamp(), nf: 0, nfotos: 0, bit: bit('Archivó') }); await borrarSub(id, 'fotos'); } catch (e) { falla(e); }
 }
 export async function reactivar(id) {
-  try { await updateDoc(lista(id), { estado: 'activa' }); } catch (e) { falla(e); }
+  try { await updateDoc(lista(id), { estado: 'activa', bit: bit('Reactivó') }); } catch (e) { falla(e); }
 }
 export async function borrarLista(id) {
   try { for (const n of ['marcas', 'fotos', 'partes']) await borrarSub(id, n); await deleteDoc(lista(id)); } catch (e) { falla(e); }
@@ -224,20 +224,43 @@ export async function cargarFotos(id, nf) {
 // Marcas de una lista, en vivo: cb({renglón: {U,B,N}}, info)
 export function watchMarcas(id, cb, err) {
   return onSnapshot(sub(id, 'marcas'), s => {
-    const M = {}, EV = {}, SOL = {}, DEF = {};
+    const M = {}, EV = {}, SOL = {}, DEF = {}, H = {};
     const T = [];
-    s.forEach(d => { const x = d.data(); if (x.ev && x.ev.id) EV[d.id] = x.ev; if (x.sol && x.sol.b) SOL[d.id] = x.sol; if (x.def && x.def.t) DEF[d.id] = x.def; if (x.m && Object.keys(x.m).length) { M[d.id] = x.m; const t = x.t && x.t.toMillis ? x.t.toMillis() : 0; if (t) T.push(t); } });
-    cb(M, { cache: s.metadata.fromCache, pend: s.metadata.hasPendingWrites, tiempos: T, ev: EV, sol: SOL, def: DEF });
+    s.forEach(d => { const x = d.data(); if (x.ev && x.ev.id) EV[d.id] = x.ev; if (x.sol && x.sol.b) SOL[d.id] = x.sol; if (x.def && x.def.t) DEF[d.id] = x.def; if (x.h) H[d.id] = x.h; if (x.m && Object.keys(x.m).length) { M[d.id] = x.m; const t = x.t && x.t.toMillis ? x.t.toMillis() : 0; if (t) T.push(t); } });
+    cb(M, { cache: s.metadata.fromCache, pend: s.metadata.hasPendingWrites, tiempos: T, ev: EV, sol: SOL, def: DEF, h: H });
   }, e => err && err(errTxt(e)));
 }
 // Guarda cambios de marcas {renglón: {U,B,N}} y el resumen de avance (sin señal se guardan en el teléfono y se suben solos).
-export function marcar(id, cambios, res, tm) {
-  const b = writeBatch(db);
-  for (const [i, m] of Object.entries(cambios)) b.set(doc(db, 'listas', id, 'marcas', String(i)), { m, t: serverTimestamp(), por: ME.uid, pn: ME.nombre }, { merge: true });
+export function marcar(id, cambios, res, tm, pr) {
+  const b = writeBatch(db), t = Date.now();
+  // h = bitácora del renglón (quién lo marcó, qué y cuándo), va en la misma escritura
+  for (const [i, m] of Object.entries(cambios)) b.set(doc(db, 'listas', id, 'marcas', String(i)), { m, t: serverTimestamp(), por: ME.uid, pn: ME.nombre, h: arrayUnion({ m, pn: ME.nombre, t }) }, { merge: true });
+  if (pr && !ME.jefe && (pr.pz || pr.act)) b.set(doc(db, 'prod', ME.uid + '_' + diaHoy()), { uid: ME.uid, n: ME.nombre, d: diaHoy(), pz: increment(pr.pz || 0), act: increment(pr.act || 0), [pr.tipo || 'cal']: increment(pr.pz || 0), t: serverTimestamp() }, { merge: true });
   if (res) b.update(lista(id), { res, ult: serverTimestamp(), ultPor: ME.nombre, ...(tm ? { t0: tm.t0, t1: tm.t1, act: tm.act } : {}) });
   return b.commit().catch(e => { throw new Error(errTxt(e)); });
 }
 export const sincronizado = () => waitForPendingWrites(db);
+const diaHoy = () => { const d = new Date(); return d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0'); };
+// ---- Salud de la app: errores, versión de cada celular ----
+export async function registrarError(x) { if (!ME) return; try { await addDoc(collection(db, 'errores'), { ...x, uid: ME.uid, n: ME.nombre, t: serverTimestamp() }); } catch (e) {} }
+export function watchErrores(cb) { return onSnapshot(query(collection(db, 'errores'), orderBy('t', 'desc'), limit(100)), s => cb(s.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) }))), () => cb([])); }
+export async function borrarErrores(ids) { const b = writeBatch(db); ids.forEach(i => b.delete(doc(db, 'errores', i))); try { await b.commit(); } catch (e) { falla(e); } }
+export async function dispositivo(x) { if (!ME) return; try { await setDoc(doc(db, 'dispositivos', ME.uid), { ...x, uid: ME.uid, n: ME.nombre, t: serverTimestamp() }, { merge: true }); } catch (e) {} }
+export function watchDispositivos(cb) { return onSnapshot(collection(db, 'dispositivos'), s => cb(s.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) }))), () => cb([])); }
+// ---- Productividad y metas ----
+export function watchProd(dia, cb) { const q0 = ME.jefe ? query(collection(db, 'prod'), where('d', '==', dia)) : null;
+  if (q0) return onSnapshot(q0, s => cb(s.docs.map(d => ({ id: d.id, ...d.data() }))), () => cb([]));
+  return onSnapshot(doc(db, 'prod', ME.uid + '_' + dia), d => cb(d.exists() ? [{ id: d.id, ...d.data() }] : []), () => cb([])); }
+export function watchMetas(cb) { return onSnapshot(doc(db, 'config', 'metas'), d => cb(d.exists() ? d.data() : {}), () => cb({})); }
+export async function guardarMetas(x) { try { await rapido(setDoc(doc(db, 'config', 'metas'), x)); } catch (e) { falla(e); } }
+// ---- Bitácora ----
+export async function bitacora(lid) {
+  const L = [], l = await getDoc(lista(lid));
+  ((l.exists() && l.data().bit) || []).forEach(x => L.push({ ...x, nivel: 'lista' }));
+  (await getDocs(sub(lid, 'marcas'))).forEach(d => { const x = d.data(); (x.h || []).forEach(h => L.push({ ...h, i: +d.id })); if (x.def && x.def.t) L.push({ t: x.def.t, pn: x.def.pn, a: 'Incidencia: ' + (x.def.nota || 'con foto'), i: +d.id }); });
+  return L.sort((a, b) => b.t - a.t);
+}
+const bit = a => arrayUnion({ a, pn: ME.nombre, t: Date.now() });
 // Listas empezadas antes de medir el tiempo: el encargado calcula inicio y tiempo activo con la hora de las marcas.
 export async function rellenarTiempo(id) {
   const s = await getDocs(sub(id, 'marcas')), T = [];
@@ -272,7 +295,7 @@ export async function terminarLista(id, res, tipo) {
   } catch (e) { falla(e); }
 }
 export async function regresarActiva(id) {   // encargado: la regresa al celular para corregir (solo si sus bodegas no se han consolidado)
-  try { await updateDoc(lista(id), { estado: 'activa', porConsolidar: false }); } catch (e) { falla(e); }
+  try { await updateDoc(lista(id), { estado: 'activa', porConsolidar: false, bit: bit('Regresó al colaborador para corregir') }); } catch (e) { falla(e); }
 }
 async function leerMarcas(id, EV) {
   const M = {};
@@ -659,6 +682,7 @@ export async function subirFoto(blob, op) {
 const entT = {};
 export function entregado(cid) { if (!ME || Date.now() - (entT[cid] || 0) < 5000) return; entT[cid] = Date.now(); updateDoc(doc(db, 'chats', cid), { ['ent.' + ME.uid]: serverTimestamp() }).catch(() => {}); }
 // Privacidad (solo jefes y administradores): {lect: false} quita las palomitas azules, {visto: false} quita "en línea / últ. vez"
+export async function guardarInfo(info) { info = String(info || '').slice(0, 140); try { await rapido(updateDoc(doc(db, 'directorio', ME.uid), { info, infoT: serverTimestamp() })); ME.info = info; } catch (e) { falla(e); } }
 export async function privacidad(x) { try { await updateDoc(doc(db, 'directorio', ME.uid), { priv: x }); } catch (e) { falla(e); } }
 export function latido() { if (ME) updateDoc(doc(db, 'directorio', ME.uid), { visto: serverTimestamp() }).catch(() => {}); }
 export async function espacioFotos() { return llamar('/espacio', {}); }
@@ -868,8 +892,10 @@ export async function ropaDeshacer(sid, eid, ok) {
 export async function ropaTanda(sid, n) { await rapido(updateDoc(doc(db, 'ropa', sid), { tanda: n, act: serverTimestamp() })).catch(e => falla(e)); }
 export async function ropaAcomodar(sid, eids, si) {
   const b = writeBatch(db);
-  eids.forEach(e => b.update(doc(db, 'ropa', sid, 'esc', e), si ? { ok: serverTimestamp(), okPor: ME.uid } : { ok: deleteField(), okPor: deleteField() }));
+  const t = Date.now(), h = arrayUnion({ a: si ? 'Ubicado' : 'Deshizo', pn: ME.nombre, t });
+  eids.forEach(e => b.update(doc(db, 'ropa', sid, 'esc', e), si ? { ok: serverTimestamp(), okPor: ME.uid, h } : { ok: deleteField(), okPor: deleteField(), h }));
   b.update(doc(db, 'ropa', sid), { ok: increment(si ? eids.length : -eids.length), act: serverTimestamp() });
+  if (!ME.jefe) b.set(doc(db, 'prod', ME.uid + '_' + diaHoy()), { uid: ME.uid, n: ME.nombre, d: diaHoy(), pz: increment(si ? eids.length : -eids.length), ropa: increment(si ? eids.length : -eids.length), t: serverTimestamp() }, { merge: true });
   await rapido(b.commit()).catch(e => falla(e));
 }
 export async function ropaTerminar(sid, si = true) { await rapido(updateDoc(doc(db, 'ropa', sid), { estado: si ? 'terminada' : 'activa', fin: si ? serverTimestamp() : deleteField() })).catch(e => falla(e)); }
