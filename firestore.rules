@@ -1,0 +1,213 @@
+rules_version = '2';
+// Reglas de seguridad de Devoluciones TC.
+// - El encargado (documento en /jefes con su uid) ve y cambia todo.
+// - Cada persona activa (documento en /usuarios) solo ve las listas asignadas a ella.
+// - Solo puede marcar mientras la lista está activa, y solo puede terminarla cuando ya no faltan piezas.
+// - Nadie más ve nada.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function dentro() { return request.auth != null; }
+    function esJefe() { return dentro() && exists(/databases/$(database)/documents/jefes/$(request.auth.uid)); }
+    function activo() { return dentro() && get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data.activo == true; }
+    function laLista(lid) { return get(/databases/$(database)/documents/listas/$(lid)).data; }
+    function asignada(lid) { return activo() && laLista(lid).asignado == request.auth.uid; }
+    function editable(lid) { return asignada(lid) && laLista(lid).get('estado', 'activa') == 'activa'; }
+
+    // Mi perfil: cada quien puede cambiar solo su color y su foto (foto chica, menos de 150 KB).
+    function soloPerfil() { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['color', 'foto', 'apodo'])
+      && request.resource.data.get('apodo', '').size() < 31 && request.resource.data.get('foto', '').size() < 150000 && request.resource.data.get('color', '').size() < 20; }
+
+    // Administradores: el jefe principal (sin "delegado") puede hacer administrador a un colaborador o quitárselo.
+    function jefePrincipal() { return esJefe() && !get(/databases/$(database)/documents/jefes/$(request.auth.uid)).data.get('delegado', false); }
+    match /jefes/{uid} {
+      allow read: if esJefe() || (dentro() && request.auth.uid == uid);
+      allow create: if jefePrincipal() && uid != request.auth.uid && request.resource.data.delegado == true
+        && exists(/databases/$(database)/documents/usuarios/$(uid));
+      allow delete: if jefePrincipal() && uid != request.auth.uid && resource.data.get('delegado', false) == true;
+      allow update: if dentro() && request.auth.uid == uid && (soloPerfil() || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['puesto', 'nombre', 'nombres', 'apellidos', 'nomina', 'foto', 'color', 'apodo'])
+        && request.resource.data.get('apodo', '').size() < 31
+        && request.resource.data.get('puesto', '').size() < 61 && request.resource.data.get('nombre', '').size() < 121 && request.resource.data.get('nomina', '').size() < 11
+        && request.resource.data.get('foto', '').size() < 150000 && request.resource.data.get('delegado', false) == resource.data.get('delegado', false)));
+    }
+    match /usuarios/{uid} {
+      allow read: if esJefe() || (dentro() && request.auth.uid == uid);
+      allow write: if esJefe();
+      allow update: if dentro() && request.auth.uid == uid && soloPerfil();
+    }
+    // ---- Chat ----
+    function equipo() { return esJefe() || activo(); }
+    function miembro(cid) { return request.auth.uid in get(/databases/$(database)/documents/chats/$(cid)).data.miembros; }
+    // Ajustes personales del chat (leído, silencio, anclado, archivado, escribiendo…): cada quien solo cambia los suyos.
+    function soloMio(k) { return !(k in request.resource.data) || request.resource.data[k].diff(resource.data.get(k, {})).affectedKeys().hasOnly([request.auth.uid]); }
+    function ajustesPropios() { return soloMio('leido') && soloMio('silencio') && soloMio('fijo') && soloMio('archivado') && soloMio('borrado')
+      && soloMio('nl') && soloMio('fav') && soloMio('oc') && soloMio('ln') && soloMio('favorito') && soloMio('esc') && soloMio('ent'); }
+    // Salir de un grupo: cada quien solo se puede quitar a sí mismo de los miembros.
+    function meSalgo() { return resource.data.tipo == 'grupo' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['miembros'])
+      && request.resource.data.miembros.toSet() == resource.data.miembros.toSet().difference([request.auth.uid].toSet()); }
+    // Administradores de un grupo: cambian nombre, foto, descripción, miembros, administradores y "solo administradores escriben".
+    function adminG() { return resource.data.tipo == 'grupo' && (request.auth.uid in resource.data.get('admins', []) || resource.data.get('admin', '') == request.auth.uid); }
+    function cambiaGrupo() { return adminG() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nombre', 'foto', 'desc', 'admins', 'soloAdmins', 'miembros'])
+      && request.auth.uid in request.resource.data.miembros && request.resource.data.get('foto', '').size() < 150000 && request.resource.data.get('desc', '').size() < 501; }
+    // En grupos con "solo administradores pueden escribir", los demás solo leen.
+    function puedeEscribir(cid) { let c = get(/databases/$(database)/documents/chats/$(cid)).data;
+      return !c.get('soloAdmins', false) || esJefe() || request.auth.uid in c.get('admins', []) || c.get('admin', '') == request.auth.uid; }
+    // Reacciones y votos de un mensaje: cada quien solo cambia el suyo.
+    function soloMioM(k) { return !(k in request.resource.data) || request.resource.data[k].diff(resource.data.get(k, {})).affectedKeys().hasOnly([request.auth.uid]); }
+    match /directorio/{uid} {
+      allow read: if dentro() && equipo();
+      allow write: if esJefe();
+      allow update: if dentro() && request.auth.uid == uid && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['foto', 'visto', 'priv', 'info', 'infoT'])
+        && request.resource.data.get('info', '').size() <= 140
+        && (!('priv' in request.resource.data) || request.resource.data.get('priv', {}) == resource.data.get('priv', {}) || esJefe())
+        && request.resource.data.get('foto', '').size() < 150000;
+    }
+    match /chats/{cid} {
+      allow read: if dentro() && equipo() && (resource == null || request.auth.uid in resource.data.miembros);
+      allow create: if dentro() && equipo() && request.auth.uid in request.resource.data.miembros
+        && ((request.resource.data.tipo == 'dm' && request.resource.data.miembros.size() == 2) || (request.resource.data.tipo == 'grupo' && esJefe()));
+      allow update: if dentro() && equipo() && request.auth.uid in resource.data.miembros
+        && (esJefe() || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ult', 'leido', 'silencio', 'fijo', 'archivado', 'borrado', 'nl', 'fav', 'oc', 'fijado', 'fijados', 'temp', 'eventos', 'ent', 'n', 'ln', 'favorito', 'esc'])
+          && ajustesPropios()) || meSalgo() || cambiaGrupo());
+      allow delete: if esJefe();
+      match /msgs/{mid} {
+        allow read: if dentro() && equipo() && miembro(cid);
+        allow create: if dentro() && equipo() && miembro(cid) && request.resource.data.de == request.auth.uid && puedeEscribir(cid);
+        // Quien lo mandó puede editarlo o borrarlo; cualquiera del chat puede poner su reacción o su voto.
+        allow update: if dentro() && equipo() && miembro(cid) && soloMioM('reac') && soloMioM('votos') && soloMioM('vistos') && soloMioM('asisten')
+          && ((resource.data.de == request.auth.uid
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['texto', 'editado', 'borrado', 'foto', 'video', 'archivo', 'lista', 'resp', 'audio', 'ubic', 'contacto', 'encuesta', 'sticker', 'evento', 'reac', 'votos']))
+            || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['reac', 'votos', 'vistos', 'asisten']));
+        allow delete: if dentro() && (esJefe() || resource.data.de == request.auth.uid);
+      }
+    }
+    // Mensajes programados: cada quien ve y cambia solo los suyos (los manda su app o el servicio a la hora elegida).
+    match /programados/{id} {
+      allow read, delete: if dentro() && resource.data.de == request.auth.uid;
+      allow update: if dentro() && resource.data.de == request.auth.uid && request.resource.data.de == request.auth.uid && request.resource.data.cid == resource.data.cid;
+      allow create: if dentro() && equipo() && request.resource.data.de == request.auth.uid && miembro(request.resource.data.cid)
+        && request.resource.data.texto is string && request.resource.data.texto.size() <= 4000 && request.resource.data.cuando is number;
+    }
+    // Llamadas de voz y video: solo las ven y cambian quien llama y a quien llaman.
+    match /llamadas/{id} {
+      allow read: if dentro() && (request.auth.uid in resource.data.quienes || request.auth.uid in resource.data.get('sonando', []));
+      allow create: if dentro() && equipo() && request.resource.data.de == request.auth.uid
+        && (request.resource.data.quienes.size() == 2 && request.resource.data.sonando.size() <= 1
+          || request.resource.data.get('grupo', false) == true && request.resource.data.quienes.size() <= 12)
+        && request.auth.uid in request.resource.data.quienes
+        && get(/databases/$(database)/documents/chats/$(request.resource.data.cid)).data.miembros.hasAll(request.resource.data.quienes);
+      allow update: if dentro() && request.auth.uid in resource.data.quienes
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answer', 'estado', 'sonando', 'inicio', 'fin', 'recibida', 'tipo', 'reoferta', 'rerespuesta', 'en']);
+      allow delete: if dentro() && request.auth.uid in resource.data.quienes;
+      // llamadas grupales: ofertas y respuestas entre cada par, y rutas de red dirigidas a una persona
+      match /pares/{p} {
+        allow read, delete: if dentro() && request.auth.uid in get(/databases/$(database)/documents/llamadas/$(id)).data.quienes;
+        allow create: if dentro() && request.resource.data.de == request.auth.uid && request.auth.uid in get(/databases/$(database)/documents/llamadas/$(id)).data.quienes;
+        allow update: if dentro() && (resource.data.para == request.auth.uid || resource.data.de == request.auth.uid);
+      }
+      match /icg/{c} {
+        allow read, delete: if dentro() && request.auth.uid in get(/databases/$(database)/documents/llamadas/$(id)).data.quienes;
+        allow create: if dentro() && request.resource.data.de == request.auth.uid && request.auth.uid in get(/databases/$(database)/documents/llamadas/$(id)).data.quienes;
+      }
+      match /ice/{c} {
+        allow read: if dentro() && request.auth.uid in get(/databases/$(database)/documents/llamadas/$(id)).data.quienes;
+        allow create: if dentro() && request.resource.data.de == request.auth.uid && request.auth.uid in get(/databases/$(database)/documents/llamadas/$(id)).data.quienes;
+        allow delete: if dentro() && request.auth.uid in get(/databases/$(database)/documents/llamadas/$(id)).data.quienes;
+      }
+    }
+    // Bases de Generación (DOMMY, ubicaciones del portal, curvas): solo jefe y administradores
+    match /bases/{d} {
+      allow read: if esJefe() || (d == 'ropa' && activo());
+      allow write: if esJefe();
+      match /partes/{p} {
+        allow read: if esJefe() || (d == 'ropa' && activo());
+        allow write: if esJefe();
+      }
+    }
+    // Devolución de ropa: cada colaborador ve y escribe sus sesiones; el jefe ve todas
+    match /ropa/{sid} {
+      allow read: if esJefe() || (activo() && resource.data.de == request.auth.uid);
+      allow create: if activo() && request.resource.data.de == request.auth.uid;
+      allow update: if esJefe() || (activo() && resource.data.de == request.auth.uid && request.resource.data.de == request.auth.uid);
+      allow delete: if esJefe();
+      match /esc/{e} {
+        allow read, write: if esJefe() || (activo() && get(/databases/$(database)/documents/ropa/$(sid)).data.de == request.auth.uid);
+      }
+    }
+    // Códigos de barras de las etiquetas de ropa: la app los aprende (ID y talla) y los ve todo el equipo
+    // Salud de la app: errores de los celulares y versión de cada uno (solo el jefe los ve)
+    match /errores/{e} {
+      allow create: if dentro() && request.resource.data.uid == request.auth.uid && request.resource.data.get('msg', '').size() <= 400;
+      allow read, delete: if esJefe();
+    }
+    match /dispositivos/{u} {
+      allow create, update: if dentro() && u == request.auth.uid;
+      allow read, delete: if esJefe();
+    }
+    // Productividad del día (uid_aaaammdd): cada quien suma la suya; el jefe ve todas
+    match /prod/{p} {
+      allow read: if esJefe() || (dentro() && p.split('_')[0] == request.auth.uid);
+      allow create, update: if equipo() && p.split('_')[0] == request.auth.uid && request.resource.data.uid == request.auth.uid;
+      allow delete: if esJefe();
+    }
+    // Configuración general (metas): la lee el equipo, la cambia el jefe
+    match /config/{c} {
+      allow read: if dentro() && equipo();
+      allow write: if esJefe();
+    }
+    match /codigos/{c} {
+      allow read: if dentro() && equipo();
+      allow create, update: if dentro() && equipo() && request.resource.data.keys().hasOnly(['id', 'ta', 'por', 't'])
+        && request.resource.data.por == request.auth.uid && request.resource.data.id is string && request.resource.data.id.size() <= 10
+        && request.resource.data.ta is string && request.resource.data.ta.size() <= 6;
+      allow delete: if esJefe();
+    }
+    // Fotos de los artículos (para Generación): solo jefe y administradores
+    match /fotosg/{g} {
+      allow read, write: if esJefe();
+    }
+    match /fotosart/{id} {
+      allow read, write: if esJefe();
+    }
+    // Inventario de la tienda (existencia por bodega): lo sube el jefe y lo ven todos los del equipo
+    match /inventario/{d} {
+      allow read: if dentro() && equipo();
+      allow write: if esJefe();
+      match /partes/{p} {
+        allow read: if dentro() && equipo();
+        allow write: if esJefe();
+      }
+    }
+    // Avisos de recolección (solicitudes a bodega y defectos): los crea cualquiera del equipo; los ve y marca el jefe
+    match /avisosbod/{a} {
+      allow create: if dentro() && equipo() && request.resource.data.de == request.auth.uid && request.resource.data.visto == false;
+      allow read, update, delete: if esJefe();
+    }
+    match /listas/{lid} {
+      allow read: if esJefe() || (activo() && resource.data.asignado == request.auth.uid);
+      allow create, delete: if esJefe();
+      allow update: if esJefe() || (activo() && resource.data.asignado == request.auth.uid
+        && resource.data.get('estado', 'activa') == 'activa'
+        && (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['res', 'ult', 'ultPor', 't0', 't1', 'act'])
+          || (request.resource.data.estado == 'finalizada' && request.resource.data.res.pend == 0
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado', 'terminada', 'terminadaPor', 'res', 'ult', 'ultPor', 'porConsolidar']))));
+
+      match /partes/{p} {
+        allow read: if esJefe() || asignada(lid);
+        allow write: if esJefe();
+      }
+      match /fotos/{p} {
+        allow read: if esJefe() || asignada(lid);
+        allow write: if esJefe();
+      }
+      match /marcas/{i} {
+        allow read: if esJefe() || asignada(lid);
+        // Las marcas solo pueden ser cantidades (0 a 9999 piezas por estado).
+        allow write: if esJefe() || (editable(lid) && request.resource.data.por == request.auth.uid
+          && (!('m' in request.resource.data) || (request.resource.data.m.keys().hasOnly(['U', 'B', 'N'])
+            && request.resource.data.m.get('U', 0) is number && request.resource.data.m.get('B', 0) is number && request.resource.data.m.get('N', 0) is number
+            && request.resource.data.m.get('U', 0) >= 0 && request.resource.data.m.get('B', 0) >= 0 && request.resource.data.m.get('N', 0) >= 0
+            && request.resource.data.m.get('U', 0) < 10000 && request.resource.data.m.get('B', 0) < 10000 && request.resource.data.m.get('N', 0) < 10000)));
+      }
+    }
+  }
+}
