@@ -1972,3 +1972,23 @@ body.arrastra .drop svg{animation:llsalta 1s ease-in-out infinite}
 .u2lr b{white-space:nowrap;overflow-wrap:normal}.u2lr b.lg,.u2lr .u2lp b.tx{white-space:normal;overflow-wrap:anywhere}
 .u2lr .u2lp b{font-size:clamp(64px,22vw,96px)}.u2lr b{font-size:clamp(44px,14vw,64px)}
 .rdh1{margin-bottom:12px}.rdevt{margin-bottom:12px}@media(min-width:900px){.rdevt,#mtabs{max-width:460px}}
+/* Chat: cuadro para escribir estilo WhatsApp, flotando sobre el fondo (el fondo llega hasta abajo) */
+.conv{background:var(--chbg)}
+.conv .cmsgs{background:transparent!important}
+.conv .cin.cin3{display:flex;align-items:flex-end;gap:6px;padding:6px 8px calc(8px + env(safe-area-inset-bottom));background:transparent;border:0}
+.cin3 .cpill{flex:1;min-width:0;display:flex;align-items:flex-end;gap:0;padding:0 4px;min-height:50px;border-radius:26px;background:var(--card);box-shadow:0 1px 2px rgba(1,15,45,.16)}
+.cin3 .cpill .cic{flex:none;width:42px;height:50px;display:grid;place-items:center;border:0;background:transparent;color:var(--mu);cursor:pointer;border-radius:50%}
+.cin3 .cpill .cic:active{transform:scale(.9)}
+.cin3 .cpill .cic svg{width:24px;height:24px}
+.conv .cin3 textarea{flex:1;min-width:0;border:0;background:none;padding:14px 4px 13px;min-height:50px;max-height:140px;border-radius:0;font-size:16.5px;line-height:1.35;color:var(--tx);resize:none}
+.conv .cin3 textarea:focus{outline:none;border:0}
+#cin.cin3.contxt .ccam3{display:none}
+.cin3 .cbig{flex:none;width:50px;height:50px;min-height:50px;padding:0;border:0;border-radius:50%;background:var(--blk);color:#fff;display:none;place-items:center;cursor:pointer;box-shadow:0 1px 3px rgba(1,15,45,.25);touch-action:none}
+.cin3 .cbig svg{width:24px;height:24px}
+#cin.cin3:not(.contxt) .cmic{display:grid}#cin.cin3.contxt .cenv{display:grid;animation:mvGira .26s var(--mv-rebote)}
+#cin.cin3 .cmic{animation:mvGira .26s var(--mv-rebote)}
+.conv:has(#crep:not([hidden])) .cin3 .cpill{border-top-left-radius:12px;border-top-right-radius:12px}
+.cemo .cemt{grid-column:1/-1;display:flex;gap:6px;padding:2px 2px 6px;border-bottom:1px solid var(--bd2);margin-bottom:4px}
+.cemo .cemt button{flex:1;height:38px;border-radius:10px;border:1.5px solid var(--bd);background:transparent;color:var(--tx);font-weight:700;font-size:14px;cursor:pointer}
+.cemo .cemt button.on{background:var(--hd);border-color:var(--hd);opacity:1}
+@media (prefers-reduced-motion:reduce){#cin.cin3 .cmic,#cin.cin3.contxt .cenv{animation:none!important}}

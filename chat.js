@@ -385,7 +385,8 @@ export function crearChat(cx) {
   const lsG = k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
   const lsS = (k, v) => { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) { toast('No se pudo guardar en este celular.'); } };
   function ponFondo() {
-    const box = $('cmsgs'); if (!box) return;
+    // el fondo cubre toda la conversación, también detrás del cuadro para escribir (casi pantalla completa)
+    const box = document.querySelector('.conv'); if (!box) return;
     const f = lsG('tc:chatfondo'), img = f === 'img' ? lsG('tc:chatfondoimg') : '';
     box.style.background = img ? `linear-gradient(color-mix(in srgb,var(--bg) 35%,transparent),color-mix(in srgb,var(--bg) 35%,transparent)),url(${img}) center/cover fixed` : (FONDOS.find(x => x[0] === f) || FONDOS[0])[2];
   }
@@ -461,9 +462,9 @@ export function crearChat(cx) {
         <div class="cgp"><button type="button" class="cgsq" id="cgst" aria-label="Detener"><i></i></button><canvas id="cgw" height="44"></canvas><b id="cgt">0:00</b></div>
         <div class="cgb"><button type="button" class="cic" id="cgx" aria-label="Borrar nota de voz"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/></svg></button><span class="cgs" id="cgs"></span><button type="button" class="cgenv" id="cgok" aria-label="Enviar nota de voz">${ICO.enviar}</button></div></div>
       <div class="cbloq" id="cbloq">Solo los administradores pueden enviar mensajes</div>
-      <form class="cin cin2" id="cin"><div class="cpill"><button class="ccam" type="button" id="cfo" aria-label="Tomar foto">${ICO.foto}</button><button class="cic cemj" type="button" id="cemb" aria-label="Emojis" aria-expanded="false">${ICO.emoji}</button><textarea id="ctx" rows="1" placeholder="Mensaje…" aria-label="Mensaje"></textarea>
-        <span class="cics"><button class="cic cmic" type="button" id="cmic" aria-label="Grabar nota de voz">${ICO.mic}</button><button class="cic" type="button" id="cgal" aria-label="Galería">${IC2.gal}</button><button class="cic" type="button" id="cstk" aria-label="Stickers">${IC2.stk}</button><button class="cic" type="button" id="cad" aria-label="Más: documento, ubicación, encuesta…" aria-haspopup="menu">${IC2.mas}</button></span>
-        <button class="cenv" id="cenv" aria-label="Enviar">${ICO.enviar}</button></div>
+      <form class="cin cin3" id="cin"><div class="cpill"><button class="cic cemj" type="button" id="cemb" aria-label="Emojis y stickers" aria-expanded="false">${ICO.emoji}</button><textarea id="ctx" rows="1" placeholder="Mensaje" aria-label="Mensaje"></textarea>
+        <button class="cic" type="button" id="cad" aria-label="Adjuntar: galería, documento, ubicación, encuesta…" aria-haspopup="menu">${ICO.clip}</button><button class="cic ccam3" type="button" id="cfo" aria-label="Tomar foto">${ICO.foto}</button></div>
+        <button class="cbig cmic" type="button" id="cmic" aria-label="Grabar nota de voz (mantén presionado)">${ICO.mic}</button><button class="cbig cenv" id="cenv" aria-label="Enviar">${ICO.enviar}</button>
         <input type="file" id="cff" accept="image/*" capture="environment" hidden><input type="file" id="cfv" accept="video/*" capture="environment" hidden>
         <input type="file" id="cfg" accept="image/*,video/*" hidden><input type="file" id="cfa" hidden></form></section>`;
     ponFondo(); ajustaAlto();
@@ -473,8 +474,8 @@ export function crearChat(cx) {
     micVis();
     // pegar una imagen o GIF (desde el teclado o el portapapeles) la manda como foto
     ta.addEventListener('paste', e => { const f = [...((e.clipboardData && e.clipboardData.files) || [])].find(x => /^image\//.test(x.type)); if (f) { e.preventDefault(); previaArchivo(cid, f); } });
-    $('cemb').onclick = () => { const p = $('cemo'); if (p.hidden) { p.innerHTML = EMOJIS.map(e => `<button type="button">${e}</button>`).join(''); } p.hidden = !p.hidden; $('cemb').setAttribute('aria-expanded', String(!p.hidden)); };
-    $('cemo').onclick = e => { const b = e.target.closest('button'); if (!b) return; const a = ta.selectionStart ?? ta.value.length; ta.value = ta.value.slice(0, a) + b.textContent + ta.value.slice(ta.selectionEnd ?? a); ta.selectionStart = ta.selectionEnd = a + b.textContent.length; micVis(); };
+    $('cemb').onclick = () => { const p = $('cemo'); if (p.hidden) { p.innerHTML = `<div class="cemt"><button type="button" class="on" disabled>😀 Emojis</button><button type="button" data-stk="1">🏷️ Stickers</button></div>` + EMOJIS.map(e => `<button type="button" class="cemi">${e}</button>`).join(''); } p.hidden = !p.hidden; $('cemb').setAttribute('aria-expanded', String(!p.hidden)); };
+    $('cemo').onclick = e => { if (e.target.closest('[data-stk]')) { $('cemo').hidden = true; $('cemb').setAttribute('aria-expanded', 'false'); stickers(cid); return; } const b = e.target.closest('.cemi'); if (!b) return; const a = ta.selectionStart ?? ta.value.length; ta.value = ta.value.slice(0, a) + b.textContent + ta.value.slice(ta.selectionEnd ?? a); ta.selectionStart = ta.selectionEnd = a + b.textContent.length; micVis(); };
     $('cmenl').onclick = e => { const b = e.target.closest('[data-mn]'); if (!b) return; const a = ta.selectionStart, ant = ta.value.slice(0, a).replace(/@[^\s@]*$/, '@' + b.dataset.mn + ' '); ta.value = ant + ta.value.slice(a); ta.selectionStart = ta.selectionEnd = ant.length; $('cmenl').hidden = true; ta.focus(); };
     // micrófono: tocar = grabar sin manos; mantener = grabar mientras lo sostienes (← cancela, ↑ deja grabando sin manos)
     { const mic = $('cmic'); let tP = 0, x0 = 0, y0 = 0, sost = false;
@@ -520,7 +521,7 @@ export function crearChat(cx) {
     };
     ['cff', 'cfv', 'cfg', 'cfa'].forEach(k => { $(k).onchange = () => { const f = $(k).files[0]; $(k).value = ''; if (f) previaArchivo(cid, f); }; });
     $('cfo').onclick = () => $('cff').click();
-    $('cgal').onclick = () => $('cfg').click(); $('cstk').onclick = () => stickers(cid);
+
     $('cad').onclick = () => adjuntar(cid);
     $('chmenu').onclick = () => menuChat(cid);
     $('cll1').onclick = () => llamar(cid, 'voz'); $('cll2').onclick = () => llamar(cid, 'video');
