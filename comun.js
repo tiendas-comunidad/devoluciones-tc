@@ -143,6 +143,14 @@ export function consolidar(fuentes, nombre) {
     });
     usadas.push({ id: f.meta.id, n });
   }
+  // por ruta: pasillo, cara, tramo y nivel (no por lista de origen)
+  if (conL && D.r.length > 1) {
+    const co = new Intl.Collator('es', { numeric: true, sensitivity: 'base' }), SEC = /^(PASILLO PRINCIPAL|OFERTA CALZADO|OUTLET)/i;
+    const loc = i => (D.l[i] && D.l[i][0]) || ['', '', '', ''], rk = p => !p ? 3 : /^\d+$/.test(String(p).trim()) ? 0 : SEC.test(p) ? 2 : 1;
+    const o = D.r.map((_, i) => i).sort((a, b) => { const x = loc(a), y = loc(b); return rk(x[0]) - rk(y[0]) || [0, 1, 2, 3].reduce((c, j) => c || co.compare(String(x[j] || ''), String(y[j] || '')), 0) || a - b; });
+    for (const k of ['r', 'f', 's', 'u', 'l', 'cv']) if (Array.isArray(D[k])) D[k] = o.map(i => D[k][i]);
+    if (D.ev) { const e = {}; o.forEach((i, n) => { if (D.ev[i]) e[n] = D.ev[i]; }); D.ev = e; }
+  }
   return { D, piezas: Math.round(piezas * 100) / 100, ids: D.r.length, usadas };
 }
 // Nombre del día: BODEGAS PENDIENTES dd/mm/aaaa (y #2, #3… si ya hay otras ese día)
