@@ -529,23 +529,29 @@ function prodColab() {
   if (!x.pz && !meta) return '';
   return `<div class="mprod"><div><small>Hoy llevas</small><b>${nf(Math.max(0, x.pz))} pz</b>${meta ? `<span>de ${nf(meta)} · ${Math.min(999, Math.round(Math.max(0, x.pz) / meta * 100))}%</span>` : ''}</div>${h ? `<div class="mph"><b>${nf(h)}</b><small>pz por hora</small></div>` : ''}${barraMeta(Math.max(0, x.pz), meta)}</div>`;
 }
+// Colaboradores para productividad y metas: nunca jefes ni administradores
+const soloColabs = () => (USU || []).filter(u => u.activo !== false && !u.jefe && !ADM.includes(u.uid) && !(ME && u.uid === ME.uid));
+const NPROC = { cal: 'Calzado', ropa: 'Ropa', bou: 'Boutique', ped: 'Pedidos' };
+// Productividad general: todo lo que hace una persona en el día (de cualquier proceso) suma a su meta diaria
 function prodJefe() {
   if (!PROD || !USU) return '';
-  const col = USU.filter(u => u.activo !== false), P = new Map(PROD.map(x => [x.uid, x]));
+  const col = soloColabs(), P = new Map(PROD.map(x => [x.uid, x]));
   const filas = col.map(u => ({ u, x: P.get(u.uid) || { pz: 0, act: 0 }, meta: metaDe(u.uid) })).sort((a, b) => b.x.pz - a.x.pz);
   const tot = filas.reduce((a, f) => a + Math.max(0, f.x.pz), 0), metaT = filas.reduce((a, f) => a + f.meta, 0);
   const abierto = (() => { try { return localStorage.getItem('tc:prodg') !== '0'; } catch (e) { return true; } })();
-  return `<details class="prodg"${abierto ? ' open' : ''}><summary><span><b>Productividad de hoy</b><small>${nf(tot)} pz del equipo${metaT ? ` · meta ${nf(metaT)}` : ''}</small></span><button type="button" class="btn sm" id="metasb">${fig('meta')} Metas</button></summary>
+  return `<details class="prodg"${abierto ? ' open' : ''}><summary><span><b>Productividad de hoy</b><small>${nf(tot)} pz del equipo${metaT ? ` · meta ${nf(metaT)}` : ''}</small></span></summary>
     ${metaT ? barraMeta(tot, metaT) : ''}
     <div class="prl">${filas.map(({ u, x, meta }) => { const pz = Math.max(0, x.pz), h = pzh(x), p = meta ? Math.round(pz / meta * 100) : 0;
-      return `<div class="prr"><span class="pra">${avatar(u, 30)}</span><span class="prn"><b>${esc(String(u.nombre).split(' ')[0])}</b><small>${h ? nf(h) + ' pz/h' : pz ? 'calculando ritmo' : 'sin piezas hoy'}${x.ropa ? ` · ropa ${nf(x.ropa)}` : ''}</small>${barraMeta(pz, meta)}</span><span class="prv"><b>${nf(pz)}</b><small>${meta ? p + '% de ' + nf(meta) : 'pz'}</small></span></div>`; }).join('') || '<p class="nota">Sin colaboradores activos.</p>'}</div></details>`;
+      const det = Object.keys(NPROC).filter(k => +x[k] > 0).map(k => `${NPROC[k]} ${nf(x[k])}`).join(' · ');
+      return `<div class="prr"><span class="pra">${avatar(u, 30)}</span><span class="prn"><b>${esc(String(u.nombre).split(' ')[0])}</b><small>${pz ? esc(det) + (h ? ` · ${nf(h)} pz/h` : '') : 'sin piezas hoy'}</small>${barraMeta(pz, meta)}</span><span class="prv"><b>${nf(pz)}</b><small>${meta ? p + '% de ' + nf(meta) : 'pz'}</small></span></div>`; }).join('') || '<p class="nota">Sin colaboradores activos.</p>'}</div></details>`;
 }
 function metasDlg() {
-  const d = $('dlg'), col = (USU || []).filter(u => u.activo !== false), por = { ...(METAS.por || {}) };
-  d.innerHTML = `<div class="dh"><h2>${fig('meta')} Metas de piezas por día</h2><p class="sub">La meta general aplica a todos. Si alguien tiene una distinta, escríbela en su renglón.</p></div><div class="db">
-    <label class="fld"><span>Meta general (piezas por día)</span><input id="mtg" type="number" min="0" step="10" inputmode="numeric" value="${+METAS.general || ''}" placeholder="Ej. 600"></label>
-    <div class="mtl">${col.map(u => `<label class="mtr">${avatar(u, 28)}<span>${esc(u.nombre)}</span><input type="number" min="0" step="10" inputmode="numeric" data-mu="${esc(u.uid)}" value="${+por[u.uid] || ''}" placeholder="general" aria-label="Meta de ${esc(u.nombre)}"></label>`).join('')}</div>
-    <div class="sep"></div><div class="row2"><button class="btn" type="button" id="mtx">Cancelar</button><button class="btn pri" type="button" id="mtok">Guardar metas</button></div></div>`;
+  const d = $('dlg'), col = soloColabs(), por = { ...(METAS.por || {}) }, g0 = +METAS.general || 0;
+  d.innerHTML = `<div class="dh"><h2>${fig('meta')} Metas del día</h2><p class="sub">Piezas por colaborador. Quien no tenga meta propia usa la general.</p></div><div class="db mtd">
+    <div class="mtg"><span>Meta general</span><label><input id="mtg" type="number" min="0" step="10" inputmode="numeric" value="${g0 || ''}" placeholder="0" aria-label="Meta general"><small>pz</small></label></div>
+    <div class="mtl">${col.map(u => `<div class="mtr">${avatar(u, 36)}<span><b>${esc(String(u.nombre).split(' ').slice(0, 2).join(' '))}</b><small data-ms="${esc(u.uid)}">${+por[u.uid] > 0 ? 'Meta propia' : 'Usa la general'}</small></span><label><input type="number" min="0" step="10" inputmode="numeric" data-mu="${esc(u.uid)}" value="${+por[u.uid] || ''}" placeholder="${g0 || '—'}" aria-label="Meta de ${esc(u.nombre)}"><small>pz</small></label></div>`).join('') || '<p class="nota">No hay colaboradores activos.</p>'}</div>
+    <div class="row2 mtb"><button class="btn" type="button" id="mtx">Cancelar</button><button class="btn pri" type="button" id="mtok">Guardar</button></div></div>`;
+  d.oninput = e => { const t = e.target; if (t.id === 'mtg') d.querySelectorAll('[data-mu]').forEach(i => { i.placeholder = +t.value || '—'; }); else if (t.dataset && t.dataset.mu) { const m = d.querySelector(`[data-ms="${CSS.escape(t.dataset.mu)}"]`); if (m) m.textContent = +t.value > 0 ? 'Meta propia' : 'Usa la general'; } };
   d.showModal(); $('mtx').onclick = () => d.close();
   $('mtok').onclick = async () => {
     const x = { general: Math.max(0, +$('mtg').value || 0), por: {} };
@@ -575,11 +581,11 @@ function dSalud() {
 // ---------- tablero (encargado) ----------
 function vTablero() {
   main.innerHTML = `<section class="wrap"><div id="terr"></div>
-    <div class="thead"><div><h1>Gestión</h1><p class="sub sal">${esc(saludo(llamame()))} ${figMomento()}</p></div></div>
+    <div class="thead"><div><h1>Gestión</h1><p class="sub sal">${esc(saludo(llamame()))} ${figMomento()}</p></div><button type="button" class="btn sm metasb" id="metasb">${fig('meta')} Metas</button></div>
     <div class="gtabs gmod" id="gmod" role="tablist" aria-label="Módulo"></div><div class="gtabs sub2 gsub" id="gsub" role="tablist" aria-label="Devolución"></div><div id="tgen"></div><div id="prodg"></div>
     <div id="hist" class="hist" role="list" aria-label="Quién está trabajando"></div><div id="stats" class="stats anillos"></div><div id="kpis" class="kpis"></div><div id="tlink"></div><div id="grupos" class="grupos"></div>
     <p class="mas" id="gpie"></p></section>`;
-  $('prodg').onclick = e => { if (e.target.closest('#metasb')) { e.preventDefault(); metasDlg(); } };
+  $('metasb').onclick = () => metasDlg();
   $('prodg').addEventListener('toggle', e => { try { localStorage.setItem('tc:prodg', e.target.open ? '1' : '0'); } catch (x) {} }, true);
   $('gmod').onclick = e => { const b = e.target.closest('[data-gm]'); if (!b) return; GT = b.dataset.gm; lsGes('tc:ges:tab', GT); dTablero(); };
   $('gsub').onclick = e => { const b = e.target.closest('[data-gsb]'); if (!b) return; GS = b.dataset.gsb; lsGes('tc:ges:sub', GS); dTablero(); };
@@ -630,7 +636,7 @@ function gTabs() {
 function dTablero() {
   $('terr').innerHTML = errBox(); ropaWatch();
   const nT = (TERM || []).filter(l => l.porConsolidar).length;
-  $('tgen').innerHTML = (nT ? `<a class="avt" href="#finalizadas"><b>${nT}</b> ${pl(nT, 'lista finalizada tiene', 'listas finalizadas tienen')} bodegas por consolidar →</a>` : '')
+  $('tgen').innerHTML = (nT && GT === 'dev' && GS === 'cal' ? `<a class="avt" href="#finalizadas"><b>${nT}</b> ${pl(nT, 'lista finalizada tiene', 'listas finalizadas tienen')} bodegas por consolidar →</a>` : '')
     + (SOLS.length ? `<button type="button" class="avt am solb" id="solb">${fig('llave')} <b>${SOLS.length}</b> ${pl(SOLS.length, 'solicitud', 'solicitudes')} para restablecer contraseña · Ver</button>` : '')
     + (AVB.length ? `<button type="button" class="avt am solb" id="avbb">${fig('tienda')} <b>${AVB.length}</b> ${pl(AVB.length, 'aviso', 'avisos')} e incidencias (bodega, defectos, piezas con problema) · Ver</button>` : '')
     + saludAviso();
