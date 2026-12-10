@@ -1,0 +1,15 @@
+node_modules/
+android/
+ios/
+www/
+dist/
+build/
+.git/
+.venv/
+__pycache__/
+*.apk
+*.aab
+*.lock
+package-lock.json
+playwright-report/
+test-results/
