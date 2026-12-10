@@ -1330,7 +1330,7 @@ function vBuscar() {
   };
   $('bf').onsubmit = e => { e.preventDefault(); buscar($('bi').value); };
   $('besc').onclick = async () => { const c = await escanear('Apunta al código de barras de la pieza'); if (c) buscar(c); };
-  setTimeout(() => $('bi').focus(), 50);
+  if (!matchMedia('(pointer: coarse)').matches) setTimeout(() => $('bi').focus(), 50);   // en el celular el teclado nunca se abre solo
   // Las listas creadas antes de esta función no tenían índice de IDs: se arma una vez.
   try { if (localStorage.getItem('tc:indexado') === '1') INDEXADO = true; } catch (e) {}
   if (!INDEXADO) (async () => {

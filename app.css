@@ -2071,3 +2071,4 @@ body.arrastra .drop svg{animation:llsalta 1s ease-in-out infinite}
 .chi2 .chr small .tk{margin-right:8px;letter-spacing:-3px;padding-right:3px}
 .chi2 .chr small .fgp{margin-right:3px;vertical-align:-.22em}
 .tk .fg{letter-spacing:0;width:1em;height:1em}
+.chi2 .chr small .tk+.fgp,.chi2 .chr small .tk~.fgp{margin-left:6px}.chi2 .chr small .tk{display:inline-block;margin-right:6px}

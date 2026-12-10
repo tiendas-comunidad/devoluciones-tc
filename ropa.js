@@ -174,7 +174,7 @@ export function crearRopa(cx) {
     e.innerHTML = `<form id="rapf" class="rapf" autocomplete="off"><div><em>Código nuevo: ${esc(cb)}</em><span>Escribe el ID y la talla que trae la etiqueta. Solo se pide una vez; después este código se reconoce solo.</span></div>
       <label>ID<input id="rapi" inputmode="numeric" pattern="\\d{5,8}" required placeholder="1213754"></label><label>Talla<input id="rapt" required placeholder="7" maxlength="5"></label>
       <button class="btn pri" type="submit">Guardar y agregar</button><button class="btn" type="button" id="rapx">Omitir</button></form>`;
-    $('rapi').focus();
+    if (!TACTIL) $('rapi').focus();
     $('rapx').onclick = () => { ULT = null; pintaUlt(false); const mi = $('rmi'); if (mi) mi.focus(); };
     $('rapf').onsubmit = async ev => {
       ev.preventDefault();

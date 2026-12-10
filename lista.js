@@ -105,7 +105,7 @@ function cuadro(html, botones, alAbrir) {
 window.tcConfirmar = async go => {
   const r = await cuadro(`<h3>¿Borrar todas las marcas?</h3><p>Se borra todo lo que se marcó en esta lista, también en el celular del colaborador. No se puede deshacer.</p><input id="tcbor" autocomplete="off" autocapitalize="characters" placeholder="Escribe BORRAR">`,
     [{ t: 'Cancelar', v: () => false }, { t: 'Borrar todo', cls: 'dan', v: () => true }],
-    v => { const i = v.querySelector('#tcbor'), b = v.querySelector('[data-k="1"]'); b.disabled = true; i.oninput = () => { b.disabled = i.value.trim().toUpperCase() !== 'BORRAR'; }; setTimeout(() => i.focus(), 50); });
+    v => { const i = v.querySelector('#tcbor'), b = v.querySelector('[data-k="1"]'); b.disabled = true; i.oninput = () => { b.disabled = i.value.trim().toUpperCase() !== 'BORRAR'; }; if (!matchMedia('(pointer: coarse)').matches) setTimeout(() => i.focus(), 50); });
   if (r) go();
 };
 const fecha = t => { const d = new Date(t && t.toMillis ? t.toMillis() : t); return isNaN(d) ? '' : d.toLocaleString('es-MX', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); };
