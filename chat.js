@@ -179,7 +179,7 @@ export function crearChat(cx) {
     return `<div class="chi2${n ? ' nl' : ''}" data-ir="${esc(c.id)}" role="link" tabindex="0">
       <button type="button" class="cav" data-av="${esc(c.id)}" aria-label="Ver foto de ${esc(nombreChat(c))}">${avChat(c, 54)}${p && enLinea(p) === 'en línea' ? '<i class="onl" aria-label="En línea"></i>' : ''}</button>
       <div class="chm"><div class="chr"><b>${esc(nombreChat(c))}</b></div>
-      <div class="chr"><small>${tk}${n > 1 ? `<span class="chnv">${n > 9 ? '9+' : n} mensajes nuevos</span>` : esc(quien) + prevFig(c, prev)}${u.t && !vacio ? `<span class="cht"> · ${hace(ms(u.t))}</span>` : ''}</small></div></div>
+      <div class="chr"><small>${tk}${n > 1 ? `<span class="chnv">${n > 9 ? '9+' : n} mensajes nuevos</span>` : `<span class="cpv">${esc(quien) + prevFig(c, prev)}</span>`}${u.t && !vacio ? `<span class="cht"> · ${hace(ms(u.t))}</span>` : ''}</small></div></div>
       <span class="chic">${silenciado(c) ? `<i class="ici" title="Silenciado">${ICL.mute}</i>` : ''}${mio(c, 'fijo') ? `<i class="ici" title="Anclado">${ICL.pin}</i>` : ''}${n ? `<i class="cnb dot" aria-label="${n > 0 ? n + ' sin leer' : 'Sin leer'}"></i>` : ''}</span>
       <button type="button" class="chx" data-cm="${esc(c.id)}" aria-label="Opciones de ${esc(nombreChat(c))}">⋯</button></div>`;
   }

@@ -1234,6 +1234,9 @@ dialog[open]::backdrop{animation:mvFondo .25s ease}
 .chats2 .chi2{padding:9px 14px;gap:14px}
 .chats2 .chi2 .chr small{display:flex;min-width:0;gap:0}
 .chats2 .chi2 .chr small>*:first-child{min-width:0}
+/* palomitas e íconos no se encogen ni se montan; el texto se corta con puntos suspensivos */
+.chats2 .chi2 .chr small .tk{flex:none;padding-right:5px;margin:0 4px 0 0}
+.chats2 .chi2 .chr small .cpv{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chats2 .chi2 .chr small .cht{flex:none;font-size:inherit;color:inherit;font-weight:inherit}
 .chats2 .chi2.nl .chr b,.chats2 .chi2.nl .chr small{color:var(--tx);font-weight:750}
 .chats2 .chi2 .chnv{font-weight:750}
