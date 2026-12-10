@@ -596,7 +596,7 @@ function vTablero() {
   $('gmod').onclick = e => { const b = e.target.closest('[data-gm]'); if (!b) return; GT = b.dataset.gm; lsGes('tc:ges:tab', GT); dTablero(); };
   $('gsub').onclick = e => { const b = e.target.closest('[data-gsb]'); if (!b) return; GS = b.dataset.gsb; lsGes('tc:ges:sub', GS); dTablero(); };
   $('tgen').onclick = e => { if (e.target.closest('#solb')) revisarSols(true); else if (e.target.closest('#avbb')) verAvb(); };
-  $('grupos').addEventListener('click', e => { const r = e.target.closest('[data-rses]'); if (r) location.hash = 'ropa=' + r.dataset.rses; });
+  $('grupos').addEventListener('click', e => { const r = e.target.closest('[data-rses]'); if (r) hojaRopa(r.dataset.rses); });
   $('grupos').onclick = e => { const b = e.target.closest('[data-mas]'); if (b) { menuLista(b.dataset.mas); return; } const d = e.target.closest('[data-det]'); if (d) detalleLista(d.dataset.det); };
   $('hist').onclick = e => { const h = e.target.closest('[data-g]'); if (!h) return; const s = document.querySelector(`.grupo[data-g="${CSS.escape(h.dataset.g)}"]`); if (s) { s.scrollIntoView({ behavior: 'smooth', block: 'start' }); s.classList.remove('resalta'); void s.offsetWidth; s.classList.add('resalta'); } };
 }
@@ -692,6 +692,37 @@ function gruposListas(L) {
     }).join('');
 }
 // Ropa en Gestión: mismos indicadores que calzado, con las sesiones de escaneo de cada colaborador
+// Detalle de una sesión de ropa para el jefe: tiempos, ritmo, bitácora, deshacer y manejo de la sesión.
+async function hojaRopa(id) {
+  const s = (RSES || []).find(x => x.id === id); if (!s) return;
+  const pu = (USU || []).find(u => u.uid === s.de) || { nombre: s.deNombre || '?' }, fin = ropaFin(s), p = s.n - (s.ok || 0), pc = s.n ? Math.round((s.ok || 0) / s.n * 100) : 0;
+  const hr = t => new Date(ms(t)).toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+  let E = []; try { E = await api.ropaEscDe(id); } catch (e) {}
+  const oks = E.filter(x => x.ok).map(x => ms(x.ok)).filter(Boolean).sort((a, b) => a - b), mins = oks.length > 1 ? (oks[oks.length - 1] - oks[0]) / 6e4 : 0, rit = mins >= 10 ? Math.round(oks.length / (mins / 60)) : 0;
+  const kv = (a, b) => `<div class="bitr"><small>${a}</small><b>${b}</b></div>`;
+  hojaApp(`<div class="dh"><h2>${esc(pu.nombre)}</h2><p class="sub">Sesión de ropa · ${fin ? 'Terminada' : 'En curso'}</p></div><div class="db">
+    ${kv('Avance', `${pc}% · ${nf(s.ok || 0)} de ${nf(s.n)} pz`)}${kv('Por procesar', `${nf(p)} ${pl(p, 'pieza', 'piezas')}`)}${kv('Inicio', hr(s.creada))}${kv('Último movimiento', s.act ? `${hr(s.act)} (${hace(ms(s.act))})` : '—')}${kv('Ritmo de acomodo', rit ? `${nf(rit)} pz/h` : 'Se calcula con 10 min de trabajo')}
+    <div class="sep"></div><div class="botones" style="display:grid;gap:8px">
+      <button class="btn" id="hr-ab">Abrir sesión</button><button class="btn sec" id="hr-bit">Bitácora</button>
+      <button class="btn sec" id="hr-ter">${fin && s.estado === 'terminada' ? 'Reabrir sesión' : 'Terminar sesión'}</button>
+      <button class="btn sec" id="hr-und" ${oks.length ? '' : 'disabled'}>Deshacer última acomodada</button><button class="btn sec" id="hr-esc" ${E.length ? '' : 'disabled'}>Quitar última escaneada</button>
+      <button class="btn sec" id="hr-del" style="color:var(--mal,#c0392b)">Eliminar sesión</button></div></div>`, (h, cierra) => {
+    const q = x => h.querySelector('#' + x), hecho = async (f, m) => { try { await f(); toast(m); cierra(); } catch (e) { toast(e.message); } };
+    q('hr-ab').onclick = () => { cierra(); location.hash = 'ropa=' + id; };
+    q('hr-bit').onclick = () => { cierra(); bitacoraRopa(s, pu, E); };
+    q('hr-ter').onclick = () => hecho(() => api.ropaTerminar(id, s.estado !== 'terminada'), s.estado === 'terminada' ? 'Sesión reabierta' : 'Sesión terminada');
+    q('hr-und').onclick = () => { const u = E.filter(x => x.ok).sort((a, b) => ms(b.ok) - ms(a.ok))[0]; if (u) hecho(() => api.ropaAcomodar(id, [u.eid], false), 'Se deshizo la última acomodada'); };
+    q('hr-esc').onclick = () => { const u = E[E.length - 1]; if (u) hecho(() => api.ropaDeshacer(id, u.eid, !!u.ok), 'Se quitó la última escaneada'); };
+    let c = 0; q('hr-del').onclick = e => { if (!c++) { e.target.textContent = 'Toca otra vez: se borra para siempre'; return; } hecho(() => api.ropaBorrarSesion(id), 'Sesión eliminada'); };
+  });
+}
+function bitacoraRopa(s, pu, E) {
+  const d = $('dlg'), dia = t => new Date(t).toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+  const ev = []; E.forEach(x => { const nom = (USU || []).find(u => u.uid === x.por)?.nombre || pu.nombre; if (ms(x.t)) ev.push({ t: ms(x.t), pn: nom, a: `Escaneó ${x.id || x.c}${x.ta ? ' · talla ' + x.ta : ''}` }); (x.h || []).forEach(h => ev.push({ t: +h.t || 0, pn: h.pn, a: `${h.a === 'Ubicado' ? 'Acomodó' : 'Deshizo'} ${x.id || x.c}` })); });
+  ev.sort((a, b) => b.t - a.t);
+  d.innerHTML = `<div class="dh"><h2>${fig('historial')} Bitácora</h2><p class="sub">Ropa de ${esc(pu.nombre)} · lo más nuevo primero</p></div><div class="db"><div class="bitl">${ev.length ? ev.slice(0, 300).map(x => `<div class="bitr"><small>${dia(x.t)}</small><b>${esc(x.pn || '—')}</b><span>${esc(x.a)}</span></div>`).join('') : '<p class="nota">Sin movimientos.</p>'}</div><div class="sep"></div><button class="btn sec" id="bitx">Cerrar</button></div>`;
+  if (!d.open) d.showModal(); $('bitx').onclick = () => d.close();
+}
 function dRopaG() {
   $('gpie').innerHTML = '<a href="#ropa">Ver todas las sesiones de ropa y ubicaciones ›</a>';
   if (!RSES) { $('tlink').innerHTML = ''; $('kpis').innerHTML = ''; $('hist').hidden = true; $('grupos').innerHTML = SKEL(); return; }

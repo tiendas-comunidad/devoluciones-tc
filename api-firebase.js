@@ -942,6 +942,15 @@ export async function ropaBorrar(sid) {   // solo sesiones vacías (lo hace el j
   const e = await getDocs(query(collection(db, 'ropa', sid, 'esc'), limit(1))); if (!e.empty) return;
   await deleteDoc(doc(db, 'ropa', sid));
 }
+export async function ropaEscDe(sid) {   // lectura única de las piezas de una sesión (para el jefe)
+  const s = await getDocs(query(collection(db, 'ropa', sid, 'esc'), orderBy('t')));
+  return s.docs.map(d => ({ ...d.data({ serverTimestamps: 'estimate' }), eid: d.id }));
+}
+export async function ropaBorrarSesion(sid) {   // el jefe borra la sesión completa con sus piezas (permanente)
+  const e = await getDocs(collection(db, 'ropa', sid, 'esc')), ids = e.docs.map(d => d.ref);
+  for (let i = 0; i < ids.length; i += 400) { const b = writeBatch(db); ids.slice(i, i + 400).forEach(r => b.delete(r)); await b.commit(); }
+  await deleteDoc(doc(db, 'ropa', sid));
+}
 export async function ropaDescartar(sid, eids) {   // nueva sesión sin guardar: se borra lo escaneado
   for (let i = 0; i < eids.length; i += 400) { const b = writeBatch(db); eids.slice(i, i + 400).forEach(e => b.delete(doc(db, 'ropa', sid, 'esc', e))); if (i + 400 >= eids.length) b.update(doc(db, 'ropa', sid), { n: 0, ok: 0, estado: 'terminada', fin: serverTimestamp() }); await b.commit(); }
 }
