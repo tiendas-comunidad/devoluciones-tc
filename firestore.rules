@@ -146,7 +146,7 @@ service cloud.firestore {
     // Productividad del día (uid_aaaammdd): cada quien suma la suya; el jefe ve todas
     match /prod/{p} {
       allow read: if esJefe() || (dentro() && p.split('_')[0] == request.auth.uid);
-      allow create, update: if equipo() && p.split('_')[0] == request.auth.uid && request.resource.data.uid == request.auth.uid;
+      allow create, update: if esJefe() || (equipo() && p.split('_')[0] == request.auth.uid && request.resource.data.uid == request.auth.uid);
       allow delete: if esJefe();
     }
     // Configuración general (metas): la lee el equipo, la cambia el jefe

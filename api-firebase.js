@@ -251,6 +251,30 @@ export function watchDispositivos(cb) { return onSnapshot(collection(db, 'dispos
 export function watchProd(dia, cb) { const q0 = ME.jefe ? query(collection(db, 'prod'), where('d', '==', dia)) : null;
   if (q0) return onSnapshot(q0, s => cb(s.docs.map(d => ({ id: d.id, ...d.data() }))), () => cb([]));
   return onSnapshot(doc(db, 'prod', ME.uid + '_' + dia), d => cb(d.exists() ? [{ id: d.id, ...d.data() }] : []), () => cb([])); }
+// Recalcula la productividad de hoy desde lo ya guardado (marcas de las listas y piezas de ropa acomodadas hoy).
+// L: [{id, tipo: 'cal'|'bou'|'ped'}], ropaIds: sesiones de ropa de hoy, nombres: {nombre: uid}, previo: [{uid, cal, ropa, bou, ped}]
+export async function recalcularProd(L, ropaIds, nombres, previo) {
+  const t0 = new Date(); t0.setHours(0, 0, 0, 0); const ini = +t0, R = {};
+  const suma = m => Object.values(m || {}).reduce((a, v) => a + (+v || 0), 0), cuenta = (u, k, n) => { if (!u || !n) return; (R[u] = R[u] || {})[k] = ((R[u] || {})[k] || 0) + n; };
+  for (const l of L) {
+    const s = await getDocs(sub(l.id, 'marcas'));
+    s.forEach(d => { let prev = 0; ((d.data().h) || []).slice().sort((x, y) => (x.t || 0) - (y.t || 0)).forEach(e => { const v = suma(e.m); if ((e.t || 0) >= ini) cuenta(nombres[e.pn], l.tipo, v - prev); prev = v; }); });
+  }
+  for (const sid of ropaIds) {
+    const s = await getDocs(collection(db, 'ropa', sid, 'esc'));
+    s.forEach(d => { const x = d.data(), t = x.ok && x.ok.toMillis ? x.ok.toMillis() : 0; if (t >= ini && x.okPor) cuenta(x.okPor, 'ropa', 1); });
+  }
+  const inv = Object.fromEntries(Object.entries(nombres).map(([n, u]) => [u, n])), P = new Map((previo || []).map(x => [x.uid, x])), dia = diaHoy(); let personas = 0, piezas = 0;
+  const b = writeBatch(db);
+  for (const [uid, v] of Object.entries(R)) {
+    const p = P.get(uid) || {}, o = { uid, d: dia, t: serverTimestamp() }; let pz = 0;
+    for (const k of ['cal', 'ropa', 'bou', 'ped']) { const n = Math.max(0, Math.max(+p[k] || 0, Math.round(v[k] || 0))); o[k] = n; pz += n; }
+    o.pz = pz; o.n = p.n || inv[uid] || '';
+    b.set(doc(db, 'prod', uid + '_' + dia), o, { merge: true }); personas++; piezas += pz;
+  }
+  if (personas) await rapido(b.commit()).catch(e => falla(e));
+  return { personas, piezas };
+}
 export function watchMetas(cb) { return onSnapshot(doc(db, 'config', 'metas'), d => cb(d.exists() ? d.data() : {}), () => cb({})); }
 export async function guardarMetas(x) { try { await rapido(setDoc(doc(db, 'config', 'metas'), x)); } catch (e) { falla(e); } }
 // ---- Bitácora ----

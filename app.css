@@ -489,7 +489,8 @@ body.enconv .aviso.demo{display:none}
 .visor img{max-width:100%;max-height:calc(100% - 80px);object-fit:contain}
 .vbar{display:flex;gap:10px;margin-top:14px}
 .thead .acc .btn svg{flex:0 0 auto}
-@media(max-width:899px){.nit[href="#reportes"]{display:none}}
+/* Reportes ahora va en la barra de abajo en el celular: se quita el ícono de arriba */
+@media(max-width:899px){.who a[href="#reportes"]{display:none}}
 .fvenc{padding:10px 12px;border-radius:12px;background:var(--hd);color:var(--mu);font-size:13.5px;margin-bottom:4px}
 /* chat: hora sin encimarse, respuestas, videos, archivos, adjuntar, fondos */
 .ctxt{padding-right:0}

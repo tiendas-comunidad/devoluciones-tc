@@ -246,13 +246,13 @@ function top() {
   const nND = ME.jefe ? 0 : nuevas().filter(l => tipoL(l) === 'dev').length, nNR = ME.jefe ? 0 : nN - nND;
   if (nC > nChatAnt && ruta() !== 'chat') try { navigator.vibrate && navigator.vibrate(40); } catch (e) {}
   nChatAnt = nC;
-  const act = h => r === h || (h === 'finalizadas' && r === 'terminadas') || (h === 'tablero' && (r === 'archivadas' || r === 'ropa')) || (h === 'perfil' && r === 'clave') || (h === 'personas' && ['agregar', 'persona', 'est'].includes(r));
+  const act = h => r === h || (h === 'finalizadas' && (r === 'terminadas' || (ME.jefe && r === 'reportes'))) || (h === 'tablero' && (r === 'archivadas' || r === 'ropa')) || (h === 'perfil' && r === 'clave') || (h === 'personas' && ['agregar', 'persona', 'est'].includes(r));
   const its = ME.jefe
-    ? [['tablero', 'Gestión', 'Gestión', 'gestion', nS ? `<span class="dot am" title="Listas sin avance">${nS}</span>` : 0], ['finalizadas', 'Finalizadas', 'Finalizadas', 'fin', nT], ['recibir', 'Generar', 'Generación', 'asignar'], ['personas', 'Equipo', 'Colaboradores', 'equipo'], ['chat', 'Chat', 'Chat', 'chat', nC], ['reportes', 'Reportes', 'Reportes', 'reportes'], ['buscar', 'Buscar', 'Buscar ID', 'buscar']]
+    ? [['tablero', 'Gestión', 'Gestión', 'gestion', nS ? `<span class="dot am" title="Listas sin avance">${nS}</span>` : 0], ['finalizadas', 'Historial', 'Historial', 'fin', nT], ['recibir', 'Generar', 'Generación', 'asignar'], ['personas', 'Equipo', 'Colaboradores', 'equipo'], ['chat', 'Chat', 'Chat', 'chat', nC], ['buscar', 'Buscar', 'Buscar ID', 'buscar']]
     : [['tablero', 'Devolución', 'Devolución', 'listas', nND], ['recoleccion', 'Recolección', 'Recolección', 'recol', nNR], ['finalizadas', 'Finalizadas', 'Finalizadas', 'fin'], ['chat', 'Chat', 'Chat', 'chat', nC], ['perfil', 'Mi perfil', 'Mi perfil', 'perfil']];
   const modoBtn = id => `<button class="lk mo" type="button" id="${id}" title="${oscuro() ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}" aria-label="${oscuro() ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}">${oscuro() ? SOL : LUNA}</button>`;
   const html = `<div class="tr"><a class="brand" href="#" aria-label="Inicio"><img src="logo.svg" alt=""><span class="bn"><span>TIENDAS</span><span>COMUNIDAD</span></span></a>` +
-    `<div class="who">${ME.jefe ? `<a class="lk mo" href="#reportes" title="Reportes" aria-label="Reportes">${nic('reportes')}</a><a class="lk mo" href="#buscar" title="Buscar un ID en todas las listas" aria-label="Buscar un ID en todas las listas">${nic('buscar')}</a>` : ''}${modoBtn('modo')}<a class="me" href="#perfil" title="Mi perfil" aria-label="Mi perfil">${avatar(ME, 36)}</a></div></div>`;
+    `<div class="who">${ME.jefe ? `<a class="lk mo" href="#buscar" title="Buscar un ID en todas las listas" aria-label="Buscar un ID en todas las listas">${nic('buscar')}</a>` : ''}${modoBtn('modo')}<a class="me" href="#perfil" title="Mi perfil" aria-label="Mi perfil">${avatar(ME, 36)}</a></div></div>`;
   const nav = `<a class="sbl" href="#" aria-label="Inicio"><img src="logo.svg" alt=""><span class="bn"><span>TIENDAS</span><span>COMUNIDAD</span></span></a>` +
     `<div class="nis">${its.map(([h, l, ll, k, n]) => `<a class="nit" href="#${h === 'tablero' ? '' : h}"${act(h) ? ' aria-current="page"' : ''}><span class="nic">${nic(k)}${n ? (typeof n === 'string' ? n : `<span class="dot">${n}</span>`) : ''}</span><span class="nl">${l}</span><span class="nll">${ll}</span></a>`).join('')}</div>` +
     `<div class="sbf"><a class="sbme${act('perfil') ? ' on' : ''}" href="#perfil">${avatar(ME, 36)}<span><b>${esc(ME.nombre)}</b><small>${esc(ME.puesto || (ME.delegado ? 'Administrador' : ME.jefe ? 'Jefe Operativo' : 'Colaborador'))} · Mi perfil</small></span></a>` +
@@ -543,7 +543,7 @@ function prodJefe() {
     ${metaT ? barraMeta(tot, metaT) : ''}
     <div class="prl">${filas.map(({ u, x, meta }) => { const pz = Math.max(0, x.pz), h = pzh(x), p = meta ? Math.round(pz / meta * 100) : 0;
       const det = Object.keys(NPROC).filter(k => +x[k] > 0).map(k => `${NPROC[k]} ${nf(x[k])}`).join(' · ');
-      return `<div class="prr"><span class="pra">${avatar(u, 30)}</span><span class="prn"><b>${esc(String(u.nombre).split(' ')[0])}</b><small>${pz ? esc(det) + (h ? ` · ${nf(h)} pz/h` : '') : 'sin piezas hoy'}</small>${barraMeta(pz, meta)}</span><span class="prv"><b>${nf(pz)}</b><small>${meta ? p + '% de ' + nf(meta) : 'pz'}</small></span></div>`; }).join('') || '<p class="nota">Sin colaboradores activos.</p>'}</div></details>`;
+      return `<div class="prr"><span class="pra">${avatar(u, 30)}</span><span class="prn"><b>${esc(String(u.nombre).split(' ')[0])}</b><small>${pz ? esc(det) + (h ? ` · ${nf(h)} pz/h` : '') : 'sin piezas hoy'}</small>${barraMeta(pz, meta)}</span><span class="prv"><b>${nf(pz)}</b><small>${meta ? p + '% de ' + nf(meta) : 'pz'}</small></span></div>`; }).join('') || '<p class="nota">Sin colaboradores activos.</p>'}</div><p class="mas" style="margin:10px 0 0"><button type="button" class="btn sm" id="prcalc">Recalcular hoy</button></p></details>`;
 }
 function metasDlg() {
   const d = $('dlg'), col = soloColabs().sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es')), por = { ...(METAS.por || {}) }, g0 = +METAS.general || 0;
@@ -586,6 +586,11 @@ function vTablero() {
     <div id="hist" class="hist" role="list" aria-label="Quién está trabajando"></div><div id="stats" class="stats anillos"></div><div id="kpis" class="kpis"></div><div id="tlink"></div><div id="grupos" class="grupos"></div>
     <p class="mas" id="gpie"></p></section>`;
   $('metasb').onclick = () => metasDlg();
+  $('prodg').onclick = async e => { const b = e.target.closest('#prcalc'); if (!b) return; e.preventDefault(); if (!api.recalcularProd) { toast('No disponible en el modo de prueba.'); return; }
+    b.disabled = true; b.textContent = 'Recalculando…'; const t0 = new Date().setHours(0, 0, 0, 0), hoy = l => ms(l.t1) >= t0 || ms(l.ult) >= t0 || ms(l.terminada) >= t0;
+    try { const L = [...new Map([...(LISTAS || []), ...(TERM || [])].filter(hoy).map(l => [l.id, l])).values()].map(l => ({ id: l.id, tipo: tipoL(l) === 'dev' ? 'cal' : tipoL(l) })), nom = {}; soloColabs().forEach(u => { nom[u.nombre] = u.uid; });
+      const r = await api.recalcularProd(L, (RSES || []).filter(s => ms(s.act) >= t0 || hoyR(s.creada)).map(s => s.id), nom, PROD || []); toast(r.personas ? `Recalculado: ${nf(r.piezas)} pz de ${r.personas} ${pl(r.personas, 'persona', 'personas')}.` : 'No encontré piezas marcadas hoy.'); } catch (x) { toast(x.message); }
+    b.disabled = false; b.textContent = 'Recalcular hoy'; };
   $('prodg').addEventListener('toggle', e => { try { localStorage.setItem('tc:prodg', e.target.open ? '1' : '0'); } catch (x) {} }, true);
   $('gmod').onclick = e => { const b = e.target.closest('[data-gm]'); if (!b) return; GT = b.dataset.gm; lsGes('tc:ges:tab', GT); dTablero(); };
   $('gsub').onclick = e => { const b = e.target.closest('[data-gsb]'); if (!b) return; GS = b.dataset.gsb; lsGes('tc:ges:sub', GS); dTablero(); };
@@ -658,8 +663,8 @@ function dTablero() {
   const tot = L.reduce((s, l) => s + (l.res?.tot || 0), 0), emp = L.filter(l => l.res && l.res.pend < l.res.tot).length, con = new Set(L.map(l => l.asignado)).size;
   anillos($('stats'), [
     { k: 'l', v: L.length, p: L.length ? emp / L.length : 0, t: pl(L.length, 'lista activa', 'listas activas') },
-    { k: 'p', v: pend, p: tot ? (tot - pend) / tot : 0, t: pl(pend, 'pieza por revisar', 'piezas por revisar') },
-    { k: 'a', v: ahora, p: con ? ahora / con : 0, t: pl(ahora, 'persona marcando', 'personas marcando'), cl: ahora ? 'vivo' : '' },
+    { k: 'p', v: pend, p: tot ? (tot - pend) / tot : 0, t: pl(pend, 'pieza por procesar', 'piezas por procesar') },
+    { k: 'a', v: ahora, p: con ? ahora / con : 0, t: pl(ahora, 'colaborador procesando', 'colaboradores procesando'), cl: ahora ? 'vivo' : '' },
   ]);
   // "historias": cada quien con lista, con un aro de color según su avance (verde y latiendo si está marcando)
   const P = new Map(); L.forEach(l => { const k = l.asignado || ''; const x = P.get(k) || { uid: k, n: l.asignadoNombre || 'Sin asignar', tot: 0, pend: 0, u: 0 }; x.tot += l.res?.tot || 0; x.pend += l.res?.pend || 0; x.u = Math.max(x.u, ms(l.ult) || 0); P.set(k, x); });
@@ -681,7 +686,7 @@ function gruposListas(L) {
   return [...G.entries()].map(([uid, ls]) => ({ uid, ls, n: nombre(uid) || ls[0].asignadoNombre || 'Sin asignar', u: Math.max(0, ...ls.map(l => ms(l.ult))) }))
     .sort((a, b) => b.u - a.u || a.n.localeCompare(b.n)).map(g => {
       const on = Date.now() - g.u < 10 * 60000, pu = (USU || []).find(u => u.uid === g.uid) || { nombre: g.n };
-      return `<section class="grupo" data-g="${esc(g.uid)}"><header>${avatar(pu, 34)}<h2>${esc(g.n)}</h2><span class="act${on ? ' on' : ''}">${on ? 'Marcando ahora' : g.u ? 'Última marca ' + hace(g.u) : 'Sin marcas todavía'}</span></header>
+      return `<section class="grupo" data-g="${esc(g.uid)}"><header>${avatar(pu, 34)}<h2>${esc(g.n)}</h2><span class="act${on ? ' on' : ''}">${on ? 'En proceso ahora' : g.u ? 'Última marca ' + hace(g.u) : 'Sin marcas todavía'}</span></header>
       <div class="grid">${g.ls.sort((a, b) => (ms(b.creada) || 0) - (ms(a.creada) || 0)).map(cartaJefe).join('')}</div></section>`;
     }).join('');
 }
@@ -696,7 +701,7 @@ function dRopaG() {
   anillos($('stats'), [
     { k: 'e', v: n, p: n ? ok / n : 0, t: pl(n, 'pieza escaneada', 'piezas escaneadas') },
     { k: 'p', v: pend, p: n ? ok / n : 0, t: pl(pend, 'pieza por procesar', 'piezas por procesar') },
-    { k: 'a', v: vivos.size, p: per.size ? vivos.size / per.size : 0, t: pl(vivos.size, 'persona en vivo', 'personas en vivo'), cl: vivos.size ? 'vivo' : '' },
+    { k: 'a', v: vivos.size, p: per.size ? vivos.size / per.size : 0, t: pl(vivos.size, 'colaborador procesando', 'colaboradores procesando'), cl: vivos.size ? 'vivo' : '' },
   ]);
   // Indicadores extra: procesado, avance, ritmo de acomodo y lo más viejo sin procesar
   const H = S.filter(s => hoyR(s.creada)), okH = H.reduce((a, s) => a + (s.ok || 0), 0);
@@ -833,9 +838,11 @@ const cifrasDe = (r, id, tipo) => {
 };
 let FTJ = 'dev', FTC = '';
 let FVIS = (() => { try { return localStorage.getItem('tc:fvis') || 't'; } catch (e) { return 't'; } })();
+const tabsHist = k => `<div class="gtabs sub2" role="tablist" aria-label="Historial" style="margin-bottom:10px"><button type="button" role="tab" data-hist="#finalizadas" aria-selected="${k === 'f'}">Finalizadas</button><button type="button" role="tab" data-hist="#reportes" aria-selected="${k === 'r'}">Reportes</button></div>`;
+main.addEventListener('click', e => { const b = e.target.closest('[data-hist]'); if (b) location.hash = b.dataset.hist; });
 function vFinalizadas() {
   main.innerHTML = `<section class="wrap"><div id="terr2"></div>
-    <div class="thead"><div><h1>Finalizadas</h1></div></div>
+    <div class="thead"><div><h1>Historial</h1></div></div>${tabsHist('f')}
     <div class="filtros"><div class="gtabs" id="ftip" role="tablist" aria-label="Tipo de lista"></div>
     <div class="fvis" role="radiogroup" aria-label="Ver como"><button type="button" class="chip" data-fv="t" aria-pressed="${FVIS === 't'}">Tarjetas</button><button type="button" class="chip" data-fv="l" aria-pressed="${FVIS === 'l'}">Tabla</button></div></div>
     <div id="fsum"></div>
@@ -1008,7 +1015,7 @@ function dPersonas() {
       <div class="eqa">${avatar(u, 66)}${on ? '<i class="eqon" title="En línea"></i>' : ''}</div><b>${esc(u.nombre.split(' ').slice(0, 2).join(' '))}</b><small>${esc(u.puesto || 'Colaborador')}</small>
       ${ADM.includes(u.uid) ? '<span class="adm">Administrador</span>' : ''}
       <div class="eqh"><span class="eqr" style="--p:${p}" title="Avance de sus listas"><em>${act.length ? p + '%' : '—'}</em></span><span><b>${nf(hoy)}</b><small>piezas hoy</small></span><span><b>${act.length}</b><small>${pl(act.length, 'lista', 'listas')}</small></span></div>
-      ${marc ? '<span class="eqm">● Marcando ahora</span>' : ''}<button type="button" class="btn sm eqmsg" data-msg="${esc(u.uid)}">${fig('mensaje')} Mensaje</button></article>`;
+      ${marc ? '<span class="eqm">● En proceso ahora</span>' : ''}<button type="button" class="btn sm eqmsg" data-msg="${esc(u.uid)}">${fig('mensaje')} Mensaje</button></article>`;
   };
   $('pl').innerHTML = !USU.length ? '<div class="vacio"><b>Todavía no hay colaboradores.</b>Toca + Agregar para dar de alta a quienes van a llenar listas.</div>'
     : !P.length ? '<div class="vacio"><b>Nadie coincide.</b>Prueba con otro nombre o nómina.</div>'
@@ -1362,8 +1369,9 @@ function pintaBusqueda(q, R) {
 
 // ---------- Reportes (encargado) ----------
 let REP = { per: 'hoy', L: null, tipo: 'dev', sub: 'cal' };
-const okRep = l => REP.tipo === 'dev' ? modDe(l) === REP.sub : tipoL(l) === REP.tipo;
+const okRep = l => REP.tipo === 'dev' ? (REP.sub === 'gen' || modDe(l) === REP.sub) : tipoL(l) === REP.tipo;
 const esRopaRep = () => REP.tipo === 'dev' && REP.sub === 'ropa';
+const esGenRep = () => REP.tipo === 'dev' && REP.sub === 'gen';
 const iniPer = p => { const d = new Date(); d.setHours(0, 0, 0, 0); if (p === 'semana') d.setDate(d.getDate() - 6); if (p === 'mes') d.setDate(1); return p === 'todo' ? 0 : d.getTime(); };
 const PERS = [['hoy', 'Hoy'], ['semana', 'Últimos 7 días'], ['mes', 'Este mes'], ['todo', 'Todo']];
 // Tipos de lista (para separar Mis listas, Estadísticas y Reportes)
@@ -1373,8 +1381,8 @@ const tipoC = k => k === 'bou' ? 'rec' : k === 'ped' ? 'ped' : '';   // para los
 const ETQ = k => k === 'dev' ? ['Ubicado', 'Bodega', 'No ubicado'] : ['Surtido', 'Solicitado', 'No encontrado'];
 const tabsTipo = (id, sel) => `<div class="gtabs" id="${id}" role="tablist" aria-label="Tipo de lista">${TIPOS.map(([k, t]) => `<button type="button" role="tab" data-tt="${k}" aria-selected="${sel === k}" aria-label="${k === 'dev' ? t : 'Recolección ' + t}">${k === 'dev' ? '' : '<small>Recolección</small>'}${t}</button>`).join('')}</div>`;
 function vReportes() {
-  main.innerHTML = `<section class="wrap reps"><div class="thead"><div><h1>Reportes</h1></div></div>
-    <div class="filtros">${tabsTipo('rtip', REP.tipo)}<div class="gtabs sub2" id="rsub" role="tablist" aria-label="Devolución"${REP.tipo === 'dev' ? '' : ' hidden'}><button type="button" role="tab" data-rs="cal" aria-selected="${REP.sub === 'cal'}">${fig('calzado')} Calzado</button><button type="button" role="tab" data-rs="ropa" aria-selected="${REP.sub === 'ropa'}">${fig('ropa')} Ropa</button></div>
+  main.innerHTML = `<section class="wrap reps"><div class="thead"><div><h1>Historial</h1></div></div>${tabsHist('r')}
+    <div class="filtros">${tabsTipo('rtip', REP.tipo)}<div class="gtabs sub2" id="rsub" role="tablist" aria-label="Devolución"${REP.tipo === 'dev' ? '' : ' hidden'}><button type="button" role="tab" data-rs="cal" aria-selected="${REP.sub === 'cal'}">${fig('calzado')} Calzado</button><button type="button" role="tab" data-rs="ropa" aria-selected="${REP.sub === 'ropa'}">${fig('ropa')} Ropa</button><button type="button" role="tab" data-rs="gen" aria-selected="${REP.sub === 'gen'}">General</button></div>
     <div class="chips scr" id="rper" role="radiogroup" aria-label="Periodo" style="margin-top:8px">${PERS.map(([k, n]) => `<button class="chip" type="button" data-p="${k}" aria-pressed="${REP.per === k}">${n}</button>`).join('')}</div></div>
     <div id="rbody" style="margin-top:14px">${SKEL()}</div>
     <button class="fabxl" type="button" id="rxl">${ic('baja', 20)}Excel</button></section>`;
@@ -1402,6 +1410,25 @@ function datosRep() {
   return { T, per, tot: { n: T.length, pz: sum('pz'), U: sum('U'), B: sum('B'), N: sum('N'), pzh: act > 60000 ? pzT / (act / 3600000) : 0, prom: conT ? sum('tot') / conT : 0 },
     act: (LISTAS || []).filter(okRep) };
 }
+// Reporte general de devolución: calzado + ropa juntos, por colaborador
+function datosGenRep() {
+  const C = datosRep(), R = datosRopaRep(), M = new Map();
+  C.per.forEach(p => M.set(p.uid, { uid: p.uid, nombre: p.nombre, cal: p.pz, ropa: 0 }));
+  R.per.forEach(p => { const x = M.get(p.uid) || { uid: p.uid, nombre: p.nombre, cal: 0, ropa: 0 }; x.ropa += p.ok; M.set(p.uid, x); });
+  const per = [...M.values()].map(p => ({ ...p, tot: p.cal + p.ropa })).sort((a, b) => b.tot - a.tot);
+  return { per, cal: per.reduce((a, p) => a + p.cal, 0), ropa: per.reduce((a, p) => a + p.ropa, 0) };
+}
+function pintaGenRep(box) {
+  if (!RSES) { box.innerHTML = SKEL(); return; }
+  const { per, cal, ropa } = datosGenRep(), tot = cal + ropa, usu = uid => (USU || []).find(u => u.uid === uid), mx = Math.max(1, ...per.map(p => p.tot)), mejor = per[0];
+  box.innerHTML = tot ? `<div class="rsum"><article class="rsc r1"><small>Resumen del periodo</small><b>${nf(tot)}</b><span>piezas procesadas de devolución</span><em>Calzado ${nf(cal)} · Ropa ${nf(ropa)}</em></article>
+    ${mejor ? `<article class="rsc r2"><small>Quién procesó más</small><div class="rscp">${avatar(usu(mejor.uid) || { nombre: mejor.nombre }, 54)}<div><b>${esc(String(mejor.nombre).split(' ')[0])}</b><span>${nf(mejor.tot)} piezas</span></div></div><em>Calzado ${nf(mejor.cal)} · Ropa ${nf(mejor.ropa)}</em></article>` : ''}</div>
+    <h2 class="h2s" style="margin-top:22px">Por colaborador</h2><div class="rtab">${per.map((p, i) => `<article class="rcol" style="--d:${i * 60}ms">
+      <header>${avatar(usu(p.uid) || { nombre: p.nombre }, 40)}<div><b>${esc(p.nombre)}</b><small>${nf(p.tot)} piezas procesadas</small></div></header>
+      <div class="rbar"><i style="width:${Math.round(p.tot / mx * 100)}%"></i></div>
+      <dl><div><dt>Calzado</dt><dd>${nf(p.cal)}</dd></div><div><dt>Ropa</dt><dd>${nf(p.ropa)}</dd></div><div><dt>Total</dt><dd class="u">${nf(p.tot)}</dd></div></dl></article>`).join('')}</div>`
+    : `<div class="vacio"><b>No hay piezas procesadas en este periodo.</b>Elige otro periodo arriba.</div>`;
+}
 // Reporte de ropa: sesiones de escaneo del periodo (las más recientes, hasta 60)
 function datosRopaRep() {
   const desde = iniPer(REP.per), S = (RSES || []).filter(s => s.n > 0 && ms(s.creada) >= desde).sort((a, b) => ms(b.creada) - ms(a.creada)), P = new Map();
@@ -1427,6 +1454,7 @@ function pintaRep() {
   const box = $('rbody'); if (!box) return;
   if (esRopaRep()) return pintaRopaRep(box);
   if (!REP.L) return;
+  if (esGenRep()) return pintaGenRep(box);
   const { T, per, tot, act } = datosRep(), mx = Math.max(1, ...per.map(p => p.pz));
   const n1 = x => x ? (Math.round(x * 10) / 10).toLocaleString('es-MX') : '—';
   const usu = uid => (USU || []).find(u => u.uid === uid);
@@ -1436,9 +1464,9 @@ function pintaRep() {
   T.forEach(l => { const d = new Date(ms(l.terminada)); d.setHours(0, 0, 0, 0); dias.set(+d, (dias.get(+d) || 0) + (l.res?.tot || 0)); });
   const fuerte = [...dias.entries()].sort((x, y) => y[1] - x[1])[0];
   const cards = [
-    `<article class="rsc r1"><small>Resumen del periodo</small><b>${nf(tot.pz)}</b><span>piezas revisadas en ${nf(tot.n)} ${pl(tot.n, 'lista', 'listas')}</span><em>${n1(tot.pzh)} piezas/hora · ${tot.prom ? dur(tot.prom) : '—'} por lista</em></article>`,
-    mejor ? `<article class="rsc r2"><small>Quien más revisó</small><div class="rscp">${avatar(usu(mejor.uid) || { nombre: mejor.nombre }, 54)}<div><b>${esc(String(mejor.nombre).split(' ')[0])}</b><span>${nf(mejor.pz)} piezas · ${nf(mejor.n)} ${pl(mejor.n, 'lista', 'listas')}</span></div></div><em>${n1(mejor.pzh)} piezas por hora</em></article>` : '',
-    fuerte ? `<article class="rsc r3"><small>El día más fuerte</small><b>${new Date(fuerte[0]).toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'short' })}</b><span>${nf(fuerte[1])} piezas revisadas</span></article>` : '',
+    `<article class="rsc r1"><small>Resumen del periodo</small><b>${nf(tot.pz)}</b><span>piezas procesadas en ${nf(tot.n)} ${pl(tot.n, 'lista', 'listas')}</span><em>${n1(tot.pzh)} piezas/hora · ${tot.prom ? dur(tot.prom) : '—'} por lista</em></article>`,
+    mejor ? `<article class="rsc r2"><small>Quién procesó más</small><div class="rscp">${avatar(usu(mejor.uid) || { nombre: mejor.nombre }, 54)}<div><b>${esc(String(mejor.nombre).split(' ')[0])}</b><span>${nf(mejor.pz)} piezas · ${nf(mejor.n)} ${pl(mejor.n, 'lista', 'listas')}</span></div></div><em>${n1(mejor.pzh)} piezas por hora</em></article>` : '',
+    fuerte ? `<article class="rsc r3"><small>El día más fuerte</small><b>${new Date(fuerte[0]).toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'short' })}</b><span>${nf(fuerte[1])} piezas procesadas</span></article>` : '',
     tot.pz ? `<article class="rsc r4"><small>Resultado</small><div class="rscd"><i style="--u:${pc(tot.U)};--b:${pc(tot.B)}"></i><ul><li class="u">${E[0]} <b>${pc(tot.U)}%</b></li><li class="b">${E[1]} <b>${pc(tot.B)}%</b></li><li class="n">${E[2]} <b>${pc(tot.N)}%</b></li></ul></div></article>` : '',
   ].filter(Boolean);
   // --- A: gráfica por día (o por hora si es "Hoy") ---
@@ -1467,7 +1495,7 @@ function pintaRep() {
       <dl><div><dt>Piezas/hora</dt><dd>${n1(p.pzh)}</dd></div><div><dt>Promedio por lista</dt><dd>${p.prom ? dur(p.prom) : '—'}</dd></div><div><dt>Tiempo activo</dt><dd>${p.act ? dur(p.act) : '—'}</dd></div>
       <div><dt>${E[0]}</dt><dd class="u">${nf(p.U)}</dd></div><div><dt>${E[1]}</dt><dd class="b">${nf(p.B)}</dd></div><div><dt>${E[2]}</dt><dd class="n">${nf(p.N)}</dd></div></dl></article>`).join('')}</div>`
     : `<div class="vacio"><b>No hay listas terminadas en este periodo.</b>Elige otro periodo arriba.</div>`)
-    + (act.length ? `<p class="nota mas">En curso ahora: ${act.length} ${pl(act.length, 'lista activa', 'listas activas')} con ${nf(act.reduce((s, l) => s + (l.res?.pend || 0), 0))} piezas por revisar (se cuentan cuando las terminen).</p>` : '')
+    + (act.length ? `<p class="nota mas">En curso ahora: ${act.length} ${pl(act.length, 'lista activa', 'listas activas')} con ${nf(act.reduce((s, l) => s + (l.res?.pend || 0), 0))} piezas por procesar (se cuentan cuando las terminen).</p>` : '')
     + (T.length ? `<h2 class="h2s" style="margin-top:22px">Listas del periodo</h2><div class="rtw"><table class="rtb"><thead><tr>${th('l', 'Lista')}${th('c', 'Colaborador')}${th('p', 'Piezas')}${th('d', 'Tiempo')}${th('t', 'Terminó')}</tr></thead><tbody>
       ${TO.map(l => `<tr data-href="${linkLista(l.id)}"><td><b>${esc(titulo(l))}</b></td><td>${esc((l.asignadoNombre || '').split(' ').slice(0, 2).join(' '))}</td><td class="num">${nf(l.res?.tot)}</td><td class="num">${ms(l.t0) ? dur(ms(l.t1) - ms(l.t0)) : '—'}</td><td class="num">${hora(ms(l.terminada))}</td></tr>`).join('')}</tbody></table></div>` : '');
   const rs = $('rsum'); if (rs) rs.onscroll = () => { const k = Math.round(rs.scrollLeft / (rs.firstElementChild.offsetWidth + 12)); $('rdots').querySelectorAll('i').forEach((x, i) => x.classList.toggle('on', i === k)); };
@@ -1476,15 +1504,19 @@ function pintaRep() {
 }
 async function excel() {
   if (!REP.L && !esRopaRep()) return;
+  if (esGenRep() && !RSES) return;
   const b = $('rxl'); b.disabled = true; const t0 = b.innerHTML; b.textContent = 'Preparando…';
   try {
     if (!window.XLSX) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; s.onload = ok; s.onerror = () => no(new Error('No se pudo cargar el generador de Excel. Revisa el internet.')); document.head.appendChild(s); });
-    const RR = esRopaRep() ? datosRopaRep() : null, { T, per } = RR ? { T: [], per: [] } : datosRep(), mn = x => x ? Math.round(x / 60000) : '', f = t => t ? new Date(t).toLocaleString('es-MX') : '';
+    const GG = esGenRep() ? datosGenRep() : null, RR = esRopaRep() ? datosRopaRep() : null, { T, per } = RR || GG ? { T: [], per: [] } : datosRep(), mn = x => x ? Math.round(x / 60000) : '', f = t => t ? new Date(t).toLocaleString('es-MX') : '';
     const E = ETQ(REP.tipo);
     const per1 = per.map(p => ({ Colaborador: p.nombre, Listas: p.n, Piezas: p.pz, [E[0]]: p.U, [E[1]]: p.B, [E[2]]: p.N, 'Piezas por hora': p.pzh ? Math.round(p.pzh * 10) / 10 : '', 'Promedio por lista (min)': mn(p.prom), 'Tiempo activo (min)': mn(p.act) }));
     const lis = T.map(l => { const r = l.res || {}; return { Lista: titulo(l), Colaborador: l.asignadoNombre || '', 'Terminó': f(ms(l.terminada)), 'Inicio (1a pieza)': f(ms(l.t0)), 'Fin (última pieza)': f(ms(l.t1)), 'Total (min)': ms(l.t0) ? mn(ms(l.t1) - ms(l.t0)) : '', 'Activo (min)': mn(l.act), IDs: l.ids || '', Piezas: r.tot || 0, [E[0]]: r.U || 0, [E[1]]: r.B || 0, [E[2]]: r.N || 0, Apoyo: l.apoyo ? 'Sí' : '', 'Bodegas en': l.consolidadaNombre || (r.B ? 'Pendiente' : '') }; });
     const wb = XLSX.utils.book_new();
-    if (RR) {
+    if (GG) {
+      const g1 = GG.per.map(p => ({ Colaborador: p.nombre, Calzado: p.cal, Ropa: p.ropa, Total: p.tot })), T1 = window.tcT || (x => x);
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(g1.length ? g1 : [{ Colaborador: 'Sin piezas en el periodo' }]), T1('Por colaborador'));
+    } else if (RR) {
       const f2 = t => t ? new Date(t).toLocaleString('es-MX') : '', T1 = window.tcT || (x => x);
       const a1 = RR.per.map(p => ({ Colaborador: p.nombre, Sesiones: p.ses, Escaneadas: p.n, Procesadas: p.ok, 'Por procesar': p.n - p.ok })), a2 = RR.S.map(s => ({ Colaborador: s.deNombre || '', Inicio: f2(ms(s.creada)), Estado: ropaFin(s) ? 'Terminada' : 'En curso', Escaneadas: s.n, Procesadas: s.ok || 0 }));
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(a1.length ? a1 : [{ Colaborador: 'Sin sesiones en el periodo' }]), T1('Por colaborador')); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(a2.length ? a2 : [{ Colaborador: 'Sin sesiones en el periodo' }]), T1('Sesiones'));
@@ -1495,7 +1527,7 @@ async function excel() {
     XLSX.utils.book_append_sheet(wb, h1, T0('Por colaborador')); XLSX.utils.book_append_sheet(wb, h2, T0('Listas'));
     }
     const d = new Date(), p2 = n => String(n).padStart(2, '0'), nom = (PERS.find(x => x[0] === REP.per) || [, ''])[1];
-    const nArch = `Reporte ${({ dev: REP.sub === 'ropa' ? 'Devolución Ropa' : 'Devolución Calzado', bou: 'Recolección Boutique', ped: 'Recolección Pedidos' }[REP.tipo] || 'devoluciones')} ${nom} ${p2(d.getDate())}-${p2(d.getMonth() + 1)}-${d.getFullYear()}.xlsx`;
+    const nArch = `Reporte ${({ dev: REP.sub === 'ropa' ? 'Devolución Ropa' : REP.sub === 'gen' ? 'Devolución General' : 'Devolución Calzado', bou: 'Recolección Boutique', ped: 'Recolección Pedidos' }[REP.tipo] || 'devoluciones')} ${nom} ${p2(d.getDate())}-${p2(d.getMonth() + 1)}-${d.getFullYear()}.xlsx`;
     if (window.tcNativa && window.tcGuardar) window.tcGuardar(new Blob([XLSX.write(wb, { bookType: 'xlsx', type: 'array' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), nArch);
     else XLSX.writeFile(wb, nArch);
   } catch (e) { toast(e.message); }
