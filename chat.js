@@ -556,6 +556,7 @@ export function crearChat(cx) {
       const vo = e.target.closest('[data-vo]'); if (vo) { votarEn(cid, vo.closest('.bm').dataset.mid, +vo.dataset.vo); return; }
       const rl = e.target.closest('[data-rell]') || (e.target.closest('.cllm') && e.target.closest('.cllm').querySelector('[data-rell]')); if (rl) { llamar(cid, rl.dataset.rell); return; }
       const dm = e.target.closest('[data-dm]'); if (dm) { api.abrirDM(dm.dataset.dm).then(id => { location.hash = 'chat=' + id; }).catch(err => toast(err.message)); return; }
+      const fw = e.target.closest('[data-fw]'); if (fw) { const mf = (MSG || []).find(y => y.id === fw.dataset.fw); if (mf) reenviar([mf]); return; }
       const im = e.target.closest('[data-foto]'); if (im) { const b0 = im.closest('.bm'); verFoto(im.dataset.foto, b0 && b0.dataset.mid); return; }
       const q = e.target.closest('[data-ir]'); if (q) { irA(q.dataset.ir); return; }
       const pu = e.target.closest('[data-pu]'); if (pu) { const pp = persona(pu.dataset.pu); menuPop(pu, [{ i: 'msg', t: 'Mandar mensaje a ' + pp.nombre.split(' ')[0], f: async () => { location.hash = 'chat=' + await api.abrirDM(pp.uid); } }, pp.foto && { i: 'media', t: 'Ver foto', f: () => verImagen(pp.foto) }].filter(Boolean)); return; }
@@ -681,8 +682,9 @@ export function crearChat(cx) {
     const u = (String(texto).match(/https?:\/\/[^\s<>"']+/) || [])[0]; if (!u) return '';
     const url = u.replace(/[.,;:!?)\]]+$/, ''), pv = pvG()[url];
     if (pv === undefined && !PVX.has(url)) { pedirPrevia(url, cid); return `<div class="cprev esq" aria-hidden="true"><i></i><span><b></b><small></small></span></div>`; }
-    if (!pv || !pv.t) return '';
     let dom = ''; try { dom = new URL(url).hostname.replace(/^www\./, ''); } catch (e) {}
+    if (!pv || !pv.t) { const SIT = { 'instagram.com': 'Instagram', 'youtube.com': 'YouTube', 'youtu.be': 'YouTube', 'facebook.com': 'Facebook', 'fb.watch': 'Facebook', 'tiktok.com': 'TikTok', 'x.com': 'X', 'twitter.com': 'X', 'google.com': 'Google', 'maps.app.goo.gl': 'Google Maps', 'wa.me': 'WhatsApp' }; const nm = SIT[dom] || SIT[dom.split('.').slice(-2).join('.')] || dom;
+      return `<a class="cprev sin" href="${esc(url)}" target="_blank" rel="noopener"><span class="cpi" aria-hidden="true">${esc((nm[0] || '·').toUpperCase())}</span><span><b>${esc(nm)}</b><small>${esc(dom)} · Abrir enlace</small></span></a>`; }
     return `<a class="cprev" href="${esc(url)}" target="_blank" rel="noopener">${pv.img ? `<img src="${esc(pv.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">` : ''}<span><small>${esc(pv.site || dom)}</small><b>${esc(pv.t)}</b>${pv.d ? `<em>${esc(pv.d)}</em>` : ''}</span></a>`;
   }
   function pedirPrevia(url, cid) {
@@ -760,7 +762,7 @@ export function crearChat(cx) {
       if (m.borrado) cuerpo = `<div class="ctxt cdel">${fig('prohibido')} ${propio ? 'Eliminaste este mensaje' : 'Se eliminó este mensaje'}<span class="bsp" style="width:@ESP@px"></span></div>`;
       else {
         if (m.fwd) cuerpo += '<div class="cfwd">↪ Reenviado</div>';
-        if (m.resp) cuerpo += `<div class="cq" data-ir=""${esc(m.resp.id)}"><b>${esc(m.resp.de === me.uid ? 'Tú' : m.resp.deNombre || persona(m.resp.de).nombre)}</b><span>${esc(m.resp.texto || '')}</span></div>`;
+        if (m.resp) cuerpo += `<div class="cq" data-ir=""${esc(m.resp.id)}"><b>${esc((() => { const au = m.resp.de === me.uid ? null : String(m.resp.deNombre || persona(m.resp.de).nombre).split(' ')[0]; return propio ? (au ? 'Respondiste a ' + au : 'Te respondiste') : (au ? 'Respondió a ' + au : 'Te respondió'); })())}</b><span>${esc(m.resp.texto || '')}</span></div>`;
         if (m.sticker) cuerpo += `<img class="cstk" src="${esc(m.sticker.src)}" alt="Sticker" draggable="false">`;
         if (m.unaVez) { const visto = propio ? Object.keys(m.vistos || {}).some(u => u !== me.uid) : !!(m.vistos || {})[me.uid];
           cuerpo += `<button type="button" class="c1v${visto ? ' visto' : ''}" ${!propio && !visto ? `data-uv="${esc(m.id)}"` : 'disabled'}><span class="c1i" aria-hidden="true">1</span><span><b>${m.video ? 'Video' : 'Foto'}</b><small>${visto ? 'Abierta' : propio ? 'Una sola vista' : 'Toca para ver una vez'}</small></span></button>`; }
@@ -791,7 +793,7 @@ export function crearChat(cx) {
       const meta = `${m.exp ? '<i class="ctemp" title="Mensaje temporal">' + fig('temporal') + '</i> ' : ''}${m.prog && !m.borrado ? '<i class="ctemp" title="Mensaje programado">' + fig('reloj') + '</i> ' : ''}${favs.has(m.id) ? fig('estrella', 'fgs') + ' ' : ''}${m.editado && !m.borrado ? 'Editado · ' : ''}${new Date(t).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' })}${tick}`;
       const esp = Math.round(meta.replace(/<[^>]+>/g, '').length * 6.4 + (tick ? 16 : 0) + 14);
       cuerpo = cuerpo.replace('@ESP@', esp);
-      items.push(['m:' + m.id, `<div class="bm${propio ? ' yo' : ''}${!propio && grupo ? ' gav' : ''}${sigue ? ' sigue' : ''}${ultimo ? ' cola' : ''}${SEL && SEL.has(m.id) ? ' sel' : ''}" data-mid="${esc(m.id)}">${nom ? `<button type="button" class="bn2" data-pu="${esc(m.de)}">${esc(m.deNombre || persona(m.de).nombre)}</button>` : ''}${!propio && ultimo && grupo ? `<span class="bav">${avatar(persona(m.de), 28)}</span>` : ''}<div class="bb${solo ? ' med' : ''}${stk ? ' stk' : ''}">${cuerpo}<span class="bt2">${meta}</span></div>${reac}<i class="rsw" aria-hidden="true">↩</i></div>`]);
+      items.push(['m:' + m.id, `<div class="bm${propio ? ' yo' : ''}${!propio && grupo ? ' gav' : ''}${sigue ? ' sigue' : ''}${ultimo ? ' cola' : ''}${SEL && SEL.has(m.id) ? ' sel' : ''}" data-mid="${esc(m.id)}">${nom ? `<button type="button" class="bn2" data-pu="${esc(m.de)}">${esc(m.deNombre || persona(m.de).nombre)}</button>` : ''}${!propio && ultimo && grupo ? `<span class="bav">${avatar(persona(m.de), 28)}</span>` : ''}<div class="bb${solo ? ' med' : ''}${stk ? ' stk' : ''}">${cuerpo}<span class="bt2">${meta}</span>${!m.borrado && !m.unaVez && !stk && (m.foto || m.video || m.archivo || m.lista || /https?:\/\//.test(m.texto || '')) ? `<button type="button" class="cfw" data-fw="${esc(m.id)}" aria-label="Reenviar" title="Reenviar">${GI.fwd}</button>` : ''}</div>${reac}<i class="rsw" aria-hidden="true">↩</i></div>`]);
     }
     if (c && c.temp && !BUS) items.unshift(['temp:' + c.temp, `<div class="cdia ctmp"><span>${fig('temporal')} Mensajes temporales: se borran después de ${esc(tempTxt(c.temp))}</span></div>`]);
     PROG.filter(p => p.cid === cid).sort((a, b) => a.cuando - b.cuando).forEach(p => items.push(['prog:' + p.id + ':' + p.cuando, `<div class="bm yo cprog" data-prog="${esc(p.id)}"><div class="bb"><div class="ctxt">${textoHTML(p.texto)}</div><span class="bt2">${fig('reloj')} ${esc(cuandoTxt(p.cuando))}</span></div></div>`]));

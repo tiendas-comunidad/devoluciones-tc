@@ -23,17 +23,24 @@ const css = `.esc{position:fixed;inset:0;z-index:100;background:#000;display:fle
 .esc .seg[aria-pressed=true] i{background:#22c55e}.esc .seg[aria-pressed=true] i::after{transform:translateX(18px)}
 @media(prefers-reduced-motion:reduce){.esc .mira::after{animation:none}}`;
 
-// Sonidos distintos: encontrado (dos tonos que suben), ya estaba (uno medio), no está en la lista (zumbido grave).
+// Sonidos del lector (pitidos electrónicos, distintos de las campanitas del chat y de los avisos):
+// ok = un pitido corto agudo; ya = dos pitidos medios (repetido/ya estaba); nuevo = tres pitidos que suben (código nuevo, pregunta si se agrega);
+// no = error grave que baja.
 let AC = null;
 export function sonido(t) {
   try {
     AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === 'suspended') AC.resume();
-    const T = { ok: [[880, 0, .09, 'sine'], [1320, .1, .13, 'sine']], ya: [[620, 0, .18, 'triangle']], no: [[180, 0, .34, 'square']] }[t] || [], n = AC.currentTime;
-    T.forEach(([f, d, len, ty]) => { const o = AC.createOscillator(), g = AC.createGain(); o.type = ty; o.frequency.value = f;
-      g.gain.setValueAtTime(.0001, n + d); g.gain.exponentialRampToValueAtTime(t === 'no' ? .1 : .25, n + d + .015); g.gain.exponentialRampToValueAtTime(.0001, n + d + len);
+    const T = {
+      ok: [[2400, 0, .07, 'square', .08]],
+      ya: [[1200, 0, .06, 'square', .07], [1200, .11, .06, 'square', .07]],
+      nuevo: [[600, 0, .07, 'square', .08], [900, .09, .07, 'square', .08], [1350, .18, .11, 'square', .08]],
+      no: [[330, 0, .17, 'sawtooth', .13], [220, .19, .32, 'sawtooth', .13]],
+    }[t] || [], n = AC.currentTime + .01;
+    T.forEach(([f, d, len, ty, vol]) => { const o = AC.createOscillator(), g = AC.createGain(); o.type = ty; o.frequency.value = f;
+      g.gain.setValueAtTime(.0001, n + d); g.gain.exponentialRampToValueAtTime(vol, n + d + .008); g.gain.setValueAtTime(vol, n + d + len - .02); g.gain.exponentialRampToValueAtTime(.0001, n + d + len);
       o.connect(g); g.connect(AC.destination); o.start(n + d); o.stop(n + d + len + .03); });
   } catch (e) {}
-  try { navigator.vibrate && navigator.vibrate({ ok: 40, ya: [30, 60, 30], no: [220] }[t] || 0); } catch (e) {}
+  try { navigator.vibrate && navigator.vibrate({ ok: 40, ya: [30, 60, 30], nuevo: [30, 40, 30, 40, 60], no: [220] }[t] || 0); } catch (e) {}
 }
 
 async function lectorZX() {

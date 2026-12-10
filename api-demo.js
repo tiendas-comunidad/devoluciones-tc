@@ -401,6 +401,8 @@ export function watchDispositivos(cb) { return watch(() => Object.entries(col('d
 export function watchProd(dia, cb) { return watch(() => Object.entries(col('prod')).map(([id, x]) => ({ id, ...x })).filter(x => x.d === dia && (ME.jefe || x.uid === ME.uid)), cb); }
 export function watchMetas(cb) { return watch(() => DB.metas || {}, cb); }
 export async function guardarMetas(x) { await base(); DB.metas = x; guardar(); }
+export async function prodRango(desde) { await base(); return Object.entries(col('prod')).map(([id, x]) => ({ id, ...x })).filter(x => String(x.d) >= desde); }
+export async function metasHistorial() { await base(); return { metas: DB.metas || {} }; }
 export async function bitacora(lid) { await base(); const l = DB.listas[lid], L = [...(l.bit || [])];
   Object.entries(l.marcas || {}).forEach(([i, x]) => (x.h || []).forEach(h => L.push({ ...h, i: +i })));
   return L.sort((a, b) => b.t - a.t); }

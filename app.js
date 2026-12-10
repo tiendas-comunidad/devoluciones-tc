@@ -201,6 +201,7 @@ function render() {
     if (r === 'recibir') return ver('recibir', vRecibir, dRecibir);
     if (r === 'archivadas') return ver('archivadas', vArchivadas);
     if (r === 'reportes') return ver('reportes', vReportes);
+    if (r === 'productividad') return ver('productividad', vProductividad, pintaPrd);
     if (r === 'salud') return ver('salud', vSalud, dSalud);
     if (r === 'buscar') return ver('buscar', vBuscar);
     if (r === 'est') { const uid = location.hash.split('=')[1] || ''; return ver('est:' + uid, () => vEstColab(uid)); }
@@ -246,7 +247,7 @@ function top() {
   const nND = ME.jefe ? 0 : nuevas().filter(l => tipoL(l) === 'dev').length, nNR = ME.jefe ? 0 : nN - nND;
   if (nC > nChatAnt && ruta() !== 'chat') try { navigator.vibrate && navigator.vibrate(40); } catch (e) {}
   nChatAnt = nC;
-  const act = h => r === h || (h === 'finalizadas' && (r === 'terminadas' || (ME.jefe && r === 'reportes'))) || (h === 'tablero' && (r === 'archivadas' || r === 'ropa')) || (h === 'perfil' && r === 'clave') || (h === 'personas' && ['agregar', 'persona', 'est'].includes(r));
+  const act = h => r === h || (h === 'finalizadas' && (r === 'terminadas' || (ME.jefe && (r === 'reportes' || r === 'productividad')))) || (h === 'tablero' && (r === 'archivadas' || r === 'ropa')) || (h === 'perfil' && r === 'clave') || (h === 'personas' && ['agregar', 'persona', 'est'].includes(r));
   const its = ME.jefe
     ? [['tablero', 'Gestión', 'Gestión', 'gestion', nS ? `<span class="dot am" title="Listas sin avance">${nS}</span>` : 0], ['finalizadas', 'Historial', 'Historial', 'fin', nT], ['recibir', 'Generar', 'Generación', 'asignar'], ['personas', 'Equipo', 'Colaboradores', 'equipo'], ['chat', 'Chat', 'Chat', 'chat', nC], ['buscar', 'Buscar', 'Buscar ID', 'buscar']]
     : [['tablero', 'Devolución', 'Devolución', 'listas', nND], ['recoleccion', 'Recolección', 'Recolección', 'recol', nNR], ['finalizadas', 'Finalizadas', 'Finalizadas', 'fin'], ['chat', 'Chat', 'Chat', 'chat', nC], ['perfil', 'Mi perfil', 'Mi perfil', 'perfil']];
@@ -547,7 +548,7 @@ function prodJefe() {
 }
 function metasDlg() {
   const d = $('dlg'), col = soloColabs().sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es')), por = { ...(METAS.por || {}) }, g0 = +METAS.general || 0;
-  d.innerHTML = `<div class="dh"><h2>${fig('meta')} Metas del día</h2><p class="sub">Piezas por colaborador. Quien no tenga meta propia usa la general.</p></div><div class="db mtd">
+  d.innerHTML = `<div class="dh"><h2>${fig('meta')} Metas del día</h2><p class="sub">Se guardan para hoy y siguen igual los días siguientes hasta que las cambies.</p></div><div class="db mtd">
     <div class="mtg"><span>Meta general</span><label><input id="mtg" type="number" min="0" step="10" inputmode="numeric" value="${g0 || ''}" placeholder="0" aria-label="Meta general"><small>pz</small></label></div>
     <div class="mtl">${col.map(u => `<div class="mtr">${avatar(u, 36)}<span><b>${esc(String(u.nombre).split(' ').slice(0, 2).join(' '))}</b><small data-ms="${esc(u.uid)}">${+por[u.uid] > 0 ? 'Meta propia' : 'Usa la general'}</small></span><label><input type="number" min="0" step="10" inputmode="numeric" data-mu="${esc(u.uid)}" value="${+por[u.uid] || ''}" placeholder="${g0 || '—'}" aria-label="Meta de ${esc(u.nombre)}"><small>pz</small></label></div>`).join('') || '<p class="nota">No hay colaboradores activos.</p>'}</div>
     <div class="row2 mtb"><button class="btn" type="button" id="mtx">Cerrar</button><button class="btn pri" type="button" id="mtok">Guardar</button></div></div>`;
@@ -839,6 +840,7 @@ const cifrasDe = (r, id, tipo) => {
 let FTJ = 'dev', FTC = '';
 let FVIS = (() => { try { return localStorage.getItem('tc:fvis') || 't'; } catch (e) { return 't'; } })();
 const tabsHist = k => `<div class="gtabs sub2" role="tablist" aria-label="Historial" style="margin-bottom:10px"><button type="button" role="tab" data-hist="#finalizadas" aria-selected="${k === 'f'}">Finalizadas</button><button type="button" role="tab" data-hist="#reportes" aria-selected="${k === 'r'}">Reportes</button></div>`;
+const vistasRep = k => `<div class="gtabs sub2" role="tablist" aria-label="Ver reportes" style="margin-bottom:10px"><button type="button" role="tab" data-hist="#reportes" aria-selected="${k === 'p'}">Por proceso</button><button type="button" role="tab" data-hist="#productividad" aria-selected="${k === 'd'}">Por día</button></div>`;
 main.addEventListener('click', e => { const b = e.target.closest('[data-hist]'); if (b) location.hash = b.dataset.hist; });
 function vFinalizadas() {
   main.innerHTML = `<section class="wrap"><div id="terr2"></div>
@@ -1367,6 +1369,33 @@ function pintaBusqueda(q, R) {
     : `<div class="vacio"><b>No encontré el ID ${esc(q)}.</b>Revisa el número o prueba escaneando la etiqueta.</div>`;
 }
 
+// ---------- Historial · Productividad por día (con la meta que tenía cada día) ----------
+let PRD = { per: 'semana', D: null, M: null, ab: new Set() };
+const claveDia = t => { const d = new Date(t); return d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0'); };
+const metaEnDia = (M, dia, uid) => { const k = Object.keys(M).filter(x => x.startsWith('metas_') && x.slice(6) <= dia).sort().pop(), m = (k && M[k]) || M.metas || {}; const v = (m.por || {})[uid]; return +v > 0 ? +v : +m.general || 0; };
+function vProductividad() {
+  main.innerHTML = `<section class="wrap reps"><div class="thead"><div><h1>Historial</h1></div></div>${tabsHist('r')}${vistasRep('d')}
+    <div class="chips scr" id="pper" role="radiogroup" aria-label="Periodo">${[['semana', 'Últimos 7 días'], ['mes', 'Este mes'], ['todo', 'Todo']].map(([k, n]) => `<button class="chip" type="button" data-p="${k}" aria-pressed="${PRD.per === k}">${n}</button>`).join('')}</div>
+    <div id="pbody" style="margin-top:14px">${SKEL()}</div></section>`;
+  const cargar = async () => { $('pbody').innerHTML = SKEL(); try { const d = PRD.per === 'todo' ? 0 : iniPer(PRD.per === 'semana' ? 'semana' : 'mes'); [PRD.D, PRD.M] = await Promise.all([api.prodRango(d ? claveDia(d) : '0'), api.metasHistorial()]); pintaPrd(); } catch (e) { $('pbody').innerHTML = `<div class="aviso err">${esc(e.message)}</div>`; } };
+  $('pper').onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; PRD.per = b.dataset.p; $('pper').querySelectorAll('[data-p]').forEach(x => x.setAttribute('aria-pressed', x === b)); cargar(); };
+  $('pbody').addEventListener('toggle', e => { const k = e.target.dataset && e.target.dataset.dia; if (k) e.target.open ? PRD.ab.add(k) : PRD.ab.delete(k); }, true);
+  cargar();
+}
+function pintaPrd() {
+  const box = $('pbody'); if (!box || !PRD.D) return;
+  if (!USU) { box.innerHTML = SKEL(); return; }
+  const col = soloColabs(), U = new Map(col.map(u => [u.uid, u])), P = new Map();
+  PRD.D.filter(x => U.has(x.uid)).forEach(x => { const a = P.get(x.d) || []; a.push(x); P.set(x.d, a); });
+  const dias = [...P.keys()].sort().reverse();
+  box.innerHTML = dias.length ? dias.map(d => {
+    const F = P.get(d).map(x => ({ u: U.get(x.uid), pz: Math.max(0, +x.pz || 0), meta: metaEnDia(PRD.M || {}, d, x.uid) })).sort((a, b) => b.pz - a.pz);
+    const tot = F.reduce((a, f) => a + f.pz, 0), metaT = F.reduce((a, f) => a + f.meta, 0), ok = F.filter(f => f.meta && f.pz >= f.meta).length, nm = F.filter(f => f.meta).length;
+    const f0 = new Date(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8)), tt0 = f0.toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'short' }), tt = tt0.charAt(0).toUpperCase() + tt0.slice(1);
+    return `<details class="prom" data-dia="${d}"${PRD.ab.has(d) ? ' open' : ''}><summary><span class="prmt"><b>${esc(tt)}</b><small>${nm ? `${ok} de ${nm} ${pl(nm, 'cumplió su meta', 'cumplieron su meta')}` : 'Sin meta ese día'}</small></span><span class="prmv">${nf(tot)}<small>${metaT ? 'de ' + nf(metaT) : 'pz'}</small></span><span class="chev" aria-hidden="true">›</span></summary>
+      <div class="prl">${F.map(({ u, pz, meta }) => `<div class="prr"><span class="pra">${avatar(u, 30)}</span><span class="prn"><b>${esc(String(u.nombre).split(' ')[0])}</b>${barraMeta(pz, meta)}</span><span class="prv"><b>${nf(pz)}</b><small>${meta ? Math.round(pz / meta * 100) + '% de ' + nf(meta) : 'pz'}</small></span></div>`).join('')}</div></details>`; }).join('')
+    : `<div class="vacio"><b>No hay productividad registrada en este periodo.</b>Elige otro periodo arriba.</div>`;
+}
 // ---------- Reportes (encargado) ----------
 let REP = { per: 'hoy', L: null, tipo: 'dev', sub: 'cal' };
 const okRep = l => REP.tipo === 'dev' ? (REP.sub === 'gen' || modDe(l) === REP.sub) : tipoL(l) === REP.tipo;
@@ -1381,7 +1410,7 @@ const tipoC = k => k === 'bou' ? 'rec' : k === 'ped' ? 'ped' : '';   // para los
 const ETQ = k => k === 'dev' ? ['Ubicado', 'Bodega', 'No ubicado'] : ['Surtido', 'Solicitado', 'No encontrado'];
 const tabsTipo = (id, sel) => `<div class="gtabs" id="${id}" role="tablist" aria-label="Tipo de lista">${TIPOS.map(([k, t]) => `<button type="button" role="tab" data-tt="${k}" aria-selected="${sel === k}" aria-label="${k === 'dev' ? t : 'Recolección ' + t}">${k === 'dev' ? '' : '<small>Recolección</small>'}${t}</button>`).join('')}</div>`;
 function vReportes() {
-  main.innerHTML = `<section class="wrap reps"><div class="thead"><div><h1>Historial</h1></div></div>${tabsHist('r')}
+  main.innerHTML = `<section class="wrap reps"><div class="thead"><div><h1>Historial</h1></div></div>${tabsHist('r')}${vistasRep('p')}
     <div class="filtros">${tabsTipo('rtip', REP.tipo)}<div class="gtabs sub2" id="rsub" role="tablist" aria-label="Devolución"${REP.tipo === 'dev' ? '' : ' hidden'}><button type="button" role="tab" data-rs="cal" aria-selected="${REP.sub === 'cal'}">${fig('calzado')} Calzado</button><button type="button" role="tab" data-rs="ropa" aria-selected="${REP.sub === 'ropa'}">${fig('ropa')} Ropa</button><button type="button" role="tab" data-rs="gen" aria-selected="${REP.sub === 'gen'}">General</button></div>
     <div class="chips scr" id="rper" role="radiogroup" aria-label="Periodo" style="margin-top:8px">${PERS.map(([k, n]) => `<button class="chip" type="button" data-p="${k}" aria-pressed="${REP.per === k}">${n}</button>`).join('')}</div></div>
     <div id="rbody" style="margin-top:14px">${SKEL()}</div>

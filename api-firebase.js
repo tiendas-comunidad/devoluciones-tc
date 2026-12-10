@@ -275,8 +275,18 @@ export async function recalcularProd(L, ropaIds, nombres, previo) {
   if (personas) await rapido(b.commit()).catch(e => falla(e));
   return { personas, piezas };
 }
-export function watchMetas(cb) { return onSnapshot(doc(db, 'config', 'metas'), d => cb(d.exists() ? d.data() : {}), () => cb({})); }
-export async function guardarMetas(x) { try { await rapido(setDoc(doc(db, 'config', 'metas'), x)); } catch (e) { falla(e); } }
+// Metas por día: config/metas es la vigente (se arrastra a los días siguientes) y config/metas_AAAAMMDD guarda la de ese día.
+export function watchMetas(cb) {
+  let d0 = {}, d1 = null, dia = diaHoy(), u1 = null; const emite = () => cb(d1 || d0);
+  const u0 = onSnapshot(doc(db, 'config', 'metas'), d => { d0 = d.exists() ? d.data() : {}; emite(); }, () => emite());
+  const sigue = () => { dia = diaHoy(); d1 = null; if (u1) u1(); u1 = onSnapshot(doc(db, 'config', 'metas_' + dia), d => { d1 = d.exists() ? d.data() : null; emite(); }, () => emite()); };
+  sigue(); const ti = setInterval(() => { if (diaHoy() !== dia) sigue(); }, 60000);
+  return () => { u0(); if (u1) u1(); clearInterval(ti); };
+}
+export async function guardarMetas(x) { try { const b = writeBatch(db); b.set(doc(db, 'config', 'metas'), x); b.set(doc(db, 'config', 'metas_' + diaHoy()), x); await rapido(b.commit()); } catch (e) { falla(e); } }
+// Historial: productividad de varios días y la meta que tenía cada día
+export async function prodRango(desde) { const s = await getDocs(query(collection(db, 'prod'), where('d', '>=', desde))); return s.docs.map(d => ({ id: d.id, ...d.data() })); }
+export async function metasHistorial() { const s = await getDocs(collection(db, 'config')), M = {}; s.forEach(d => { if (d.id === 'metas' || d.id.startsWith('metas_')) M[d.id] = d.data(); }); return M; }
 // ---- Bitácora ----
 export async function bitacora(lid) {
   const L = [], l = await getDoc(lista(lid));

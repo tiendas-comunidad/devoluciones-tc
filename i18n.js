@@ -28,7 +28,7 @@
     'Escribe tu usuario y tu contraseña.': 'Enter your username and password.', 'Usuario o contraseña incorrectos.': 'Wrong username or password.',
     'Usuario desactivado': 'User deactivated', 'Tu usuario no tiene listas activas. Habla con el encargado.': 'Your user has no active lists. Talk to your manager.',
     // navegación
-    'Secciones': 'Sections', 'Gestión': 'Dashboard', 'Finalizadas': 'Finished', 'Historial': 'History', 'Asignar': 'Assign', 'Asignar devolución': 'Assign return', 'Equipo': 'Team',
+    'Secciones': 'Sections', 'Gestión': 'Dashboard', 'Finalizadas': 'Finished', 'Historial': 'History', 'Productividad': 'Productivity', 'Asignar': 'Assign', 'Asignar devolución': 'Assign return', 'Equipo': 'Team',
     'Colaboradores': 'Team members', 'Reportes': 'Reports', 'Buscar': 'Search', 'Buscar ID': 'Find ID', 'Mis listas': 'My lists', 'Mi perfil': 'My profile',
     'Salir': 'Sign out', 'Inicio': 'Start', 'Encargado': 'Manager', 'Colaborador': 'Team member', 'Encargado · Mi perfil': 'Manager · My profile',
     'Colaborador · Mi perfil': 'Team member · My profile', 'Cambiar a modo oscuro': 'Switch to dark mode', 'Cambiar a modo claro': 'Switch to light mode',

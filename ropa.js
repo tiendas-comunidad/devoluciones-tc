@@ -146,7 +146,7 @@ export function crearRopa(cx) {
       const cb = raw.replace(/\$$/, ''); let m = CODS.get(cb);
       if (m === undefined && api.codigo) { try { m = await api.codigo(cb); } catch (e) { m = null; } CODS.set(cb, m); }
       if (m && m.id) x = { c: cb, id: m.id, ta: m.ta };
-      else { sonido('ya'); aprender(cb); return; }
+      else { sonido('nuevo'); aprender(cb); return; }
     }
     if (!x) { sonido('no'); flash({ tipo: 'no', titulo: 'Código no válido', sub: raw ? `Leí «${raw}». Debe ser ID + talla + $, como 131258006$.` : '' }); return; }
     if (yo().jefe && !SID) { flash({ tipo: 'no', titulo: 'Elige una sesión', sub: 'El escaneo lo hace el colaborador desde su usuario.' }); sonido('no'); return; }

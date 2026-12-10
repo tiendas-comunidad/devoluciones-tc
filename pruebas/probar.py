@@ -25,7 +25,7 @@ ENCIMADOS = """() => { const r = [];
   }); return r.slice(0, 5); }"""
 
 RUTAS = {
-  'encargado': ['', '#recibir', '#personas', '#reportes', '#finalizadas', '#chat', '#ropa', '#salud', '#perfil', '#buscar'],
+  'encargado': ['', '#recibir', '#personas', '#reportes', '#productividad', '#finalizadas', '#chat', '#ropa', '#salud', '#perfil', '#buscar'],
   'juan': ['', '#recoleccion', '#ropa', '#finalizadas', '#chat', '#perfil'],
   'ana': ['', '#recoleccion', '#ropa', '#chat'],
 }

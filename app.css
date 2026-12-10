@@ -2089,3 +2089,39 @@ body.arrastra .drop svg{animation:llsalta 1s ease-in-out infinite}
 .thead{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}.thead .metasb{flex:none;margin-top:4px}
 .mtd .mtr>:first-child{flex:none!important;width:36px;height:36px;min-width:36px;border-radius:50%}
 .mtd .mtr>:nth-child(2){flex:1;min-width:0}
+
+/* Historial · Productividad por día */
+.prom{margin-top:8px;border-radius:12px;background:var(--card);box-shadow:inset 0 0 0 1px var(--bd2)}
+.prom>summary{display:flex;align-items:center;gap:10px;padding:10px 14px;cursor:pointer;list-style:none;min-height:56px}.prom>summary::-webkit-details-marker{display:none}
+.prmt{flex:1;min-width:0;display:flex;flex-direction:column}.prmt b{font-size:15px}.prmt small{color:var(--mu);font-size:12.5px}
+.prmv{flex:none;font:700 19px/1.1 var(--lab);display:flex;align-items:baseline;gap:4px}.prmv small{color:var(--mu);font:500 12px var(--txt)}
+.prom .chev{flex:none;color:var(--mu);transition:transform .2s}.prom[open] .chev{transform:rotate(90deg)}
+.prom .prl{margin:0;padding:2px 14px 12px}
+
+/* ===== Chat: identidad propia de Tiendas Comunidad (no es copia de otra app) ===== */
+/* Burbujas: redondas y agrupadas (los mensajes seguidos se unen); las enviadas llevan degradado en los colores de la marca */
+.conv .bm:not(.yo) .bb,.conv .bm:not(.yo).cola .bb{border-radius:18px;box-shadow:0 1px 1px rgba(11,20,40,.1)}
+.conv .bm.yo .bb,.conv .bm.yo.cola .bb{border-radius:18px;background:linear-gradient(135deg,var(--chyo),color-mix(in srgb,var(--chyo) 55%,#8E5BE8))}
+.conv .bm:not(.yo).sigue .bb{border-top-left-radius:5px}.conv .bm:not(.yo):not(.cola) .bb{border-bottom-left-radius:5px}
+.conv .bm.yo.sigue .bb{border-top-right-radius:5px}.conv .bm.yo:not(.cola) .bb{border-bottom-right-radius:5px}
+.conv .bm .bb.med,.conv .bm .bb.stk{background:none;box-shadow:none}
+/* respuesta: caja punteada con "↩" en lugar de la barra de color */
+.conv .cq,.conv .crep .cq,.conv .crep .cq.yo{border-left:0;border:1.5px dashed color-mix(in srgb,var(--ac) 50%,transparent);border-radius:10px;background:transparent;padding:5px 10px}
+.conv .cq b::before{content:"\21A9\00a0"}
+.conv .bm.yo .cq{border-color:rgba(255,255,255,.55);background:transparent}
+.conv .crep .cq b,.conv .crep .cq.yo b{color:var(--ac)}
+/* fechas: línea a los lados en lugar de una pastilla */
+.conv .cdia{align-items:center;gap:12px;padding:0 6px}
+.conv .cdia::before,.conv .cdia::after{content:"";flex:1;height:1px;background:var(--bd2)}
+/* reenviar: botón cuadrado al lado del mensaje */
+.cfw{position:absolute;top:50%;transform:translateY(-50%);width:30px;height:30px;padding:0;border-radius:9px;border:1px solid var(--bd);background:var(--card);color:var(--mu);display:grid;place-items:center;cursor:pointer;box-shadow:none}
+.cfw svg{width:16px;height:16px}.cfw:active{transform:translateY(-50%) scale(.92)}
+.bm:not(.yo) .cfw{right:-38px}.bm.yo .cfw{left:-38px}
+/* tarjeta de enlace sin vista previa: inicial del sitio */
+.cprev.sin{align-items:center}
+.cprev .cpi{display:grid;place-items:center;flex:0 0 40px;width:40px;height:40px;border-radius:10px;background:var(--ac);color:#fff;display:grid;place-items:center;font:700 18px var(--lab)}
+.cprev.sin small{text-transform:none}
+
+/* fechas en mayúsculas pequeñas, con línea a los lados */
+.conv .cdia span{text-transform:uppercase;letter-spacing:.06em;font-size:11.5px}
+.conv .bb .cprev{margin-bottom:16px}
