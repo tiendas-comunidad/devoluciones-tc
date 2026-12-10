@@ -110,6 +110,9 @@ function marcarVista(id) { const V = leerVistas() || new Set(); V.add(id); guard
 
 // ---------- sesión ----------
 iniciarSalud({ api, yo: () => ME });
+// En el celular, al abrir un cuadro de diálogo no se abre el teclado solo (el navegador enfoca el primer campo)
+try { const tact = matchMedia('(pointer: coarse)').matches, orig = HTMLDialogElement.prototype.showModal;
+  if (tact) HTMLDialogElement.prototype.showModal = function () { orig.call(this); const a = document.activeElement; if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && this.contains(a)) { a.blur(); this.setAttribute('tabindex', '-1'); this.focus({ preventScroll: true }); } }; } catch (e) {}
 api.onAuth(me => {
   stop.forEach(f => f()); stop = []; LISTAS = null; USU = null; TERM = null; MIST = null; ERR = ''; vista = ''; CONS = null;
   ME = me;

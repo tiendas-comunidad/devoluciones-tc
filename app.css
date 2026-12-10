@@ -2068,3 +2068,6 @@ body.arrastra .drop svg{animation:llsalta 1s ease-in-out infinite}
 .infe .fg{width:24px;height:24px}
 .rec .ri .fg{width:26px;height:26px;color:var(--ac)}
 .nver{white-space:nowrap;max-width:calc(100vw - 24px);font-size:13.5px}.nver b{white-space:nowrap}.nver span{padding:7px 12px;font-size:13.5px}
+.chi2 .chr small .tk{margin-right:8px;letter-spacing:-3px;padding-right:3px}
+.chi2 .chr small .fgp{margin-right:3px;vertical-align:-.22em}
+.tk .fg{letter-spacing:0;width:1em;height:1em}
