@@ -12,7 +12,11 @@ const inicio = './index.html' + (DEMO ? '?demo=1' : '');
 $('aback').href = inicio;
 // "Mis listas": si se llegó desde la app, se regresa en el historial (vuelve a la misma pantalla, sin cargar todo otra vez)
 const H0 = history.length, DESDE_APP = (() => { try { const r = new URL(document.referrer); return r.origin === location.origin && !/lista\.html/.test(r.pathname); } catch (e) { return false; } })();
-$('aback').addEventListener('click', e => { if (!DESDE_APP) return; e.preventDefault(); history.go(-(history.length - H0 + 1)); });
+// Abierta encima de la app (emb=1): regresar y salir hacia la app se le piden a la app de abajo
+const EMB = new URLSearchParams(location.search).get('emb') === '1' && window.parent !== window;
+const irApp = u => { if (EMB) { const h = new URL(u, location.href); if (/index\.html$/.test(h.pathname) && (!h.hash || h.hash === '#recoleccion' || h.hash === '#')) window.parent.postMessage({ t: 'tc-lista-cerrar' }, location.origin); else window.parent.postMessage({ t: 'tc-lista-ir', u: h.href }, location.origin); return true; } return false; };
+if (EMB) document.addEventListener('click', e => { const a = e.target.closest('a[href]'); if (!a || a.target === '_blank') return; const h = new URL(a.getAttribute('href'), location.href); if (h.origin === location.origin && /index\.html$|\/$/.test(h.pathname) && irApp(h.href)) e.preventDefault(); }, true);
+$('aback').addEventListener('click', e => { if (EMB || !DESDE_APP) return; e.preventDefault(); history.go(-(history.length - H0 + 1)); });
 
 // En el celular la página nunca puede ser más ancha que la pantalla. Si algo (un texto, una fila) la ensancha,
 // Chrome agranda todo el lienzo y la lista se ve estirada y movida. Se fija el ancho al de la pantalla y se avisa
@@ -419,7 +423,7 @@ api.onAuth(async me => {
       term.disabled = true; term.textContent = 'Terminando…'; estado0 = 'finalizada';
       try { await api.terminarLista(lid, r, meta.tipo); if (api.finPush) api.finPush(lid);
         if (navigator.onLine === false) try { sessionStorage.setItem('tc:aviso', 'Lista terminada sin señal: se sube sola en cuanto vuelva la señal. No borres la app ni sus datos.'); } catch (x) {}
-        location.replace(inicio + '#finalizadas'); }
+        if (!irApp(inicio + '#finalizadas')) location.replace(inicio + '#finalizadas'); }
       catch (e) { estado0 = 'activa'; confirmar = false; botonTerminar(); aviso('No se pudo terminar: ' + e.message); }
     };
     term.onclick = async () => {

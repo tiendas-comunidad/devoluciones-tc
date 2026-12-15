@@ -94,6 +94,27 @@ function hojaApp(html, alAbrir) {
 }
 const falta = r => (r && r.pend > 0 ? `<span class="fal">Faltan <b>${nf(r.pend)}</b> ${pl(r.pend, 'pieza', 'piezas')}</span>` : `<span class="ok">${ic('ok', 18)}</span><span class="ok">Completa</span>`);
 const linkLista = id => `lista.html?id=${encodeURIComponent(id)}${dq}`;
+// La lista se abre ENCIMA de la app (sin salir de ella): al regresar no se vuelve a cargar todo ni sale el logo.
+// En el APK se abre como antes (su escáner nativo vive en la página principal).
+function abrirListaEnApp(url) {
+  if (document.getElementById('lemb')) return;
+  const u = new URL(url, location.href); u.searchParams.set('emb', '1');
+  const w = document.createElement('div'); w.id = 'lemb'; w.className = 'lemb';
+  w.innerHTML = `<iframe src="${esc(u.href)}" title="Lista" allow="camera; clipboard-write; fullscreen"></iframe>`;
+  document.body.appendChild(w); document.documentElement.classList.add('con-lemb');
+  let at = null;
+  const fr = w.firstChild;
+  const cierra = () => { removeEventListener('message', msg); w.remove(); document.documentElement.classList.remove('con-lemb'); };
+  const msg = e => { if (e.source !== fr.contentWindow || !e.data) return;
+    if (e.data.t === 'tc-lista-cerrar') { cierra(); if (at) atrasQuitar(at); }
+    else if (e.data.t === 'tc-lista-ir' && e.data.u) { cierra(); if (at) atrasQuitar(at, true); location.href = e.data.u; } };
+  addEventListener('message', msg);
+  at = atrasAbrir(() => cierra());   // atrás del celular (después de los pasos de la propia lista) la cierra
+}
+document.addEventListener('click', e => {
+  const a = e.target.closest('a[href*="lista.html?"]'); if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button || window.tcNativa) return;
+  e.preventDefault(); abrirListaEnApp(a.getAttribute('href'));
+}, true);
 // Chat del equipo (ver chat.js)
 const listasParaCompartir = () => [...(LISTAS || []).map(l => ({ id: l.id, titulo: titulo(l), sub: (ME.jefe ? (l.asignadoNombre || '') + ' · ' : '') + 'activa' })),
   ...((ME.jefe ? TERM : MIST) || []).map(l => ({ id: l.id, titulo: titulo(l), sub: (ME.jefe ? (l.asignadoNombre || '') + ' · ' : '') + 'finalizada' }))];

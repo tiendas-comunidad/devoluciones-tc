@@ -56,7 +56,11 @@ async def flujos(b):
     pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
     await entrar(pg, 'juan')
     # marcar una pieza en una lista de calzado
+    # la lista se abre encima de la app (iframe): se prueba que abra y luego se entra directo a su página
     await pg.click('text=WILLIAMS'); await pg.wait_for_timeout(2300)
+    if not await pg.is_visible('#lemb'): falla('lista', 'no se abrió encima de la app')
+    href = await pg.evaluate("document.querySelector('#lemb iframe').src.replace('&emb=1','')")
+    await pg.goto(href); await pg.wait_for_timeout(2300)
     await pg.evaluate("location.hash='#5'"); await pg.wait_for_timeout(800)
     await pg.locator('#v2 button:visible', has_text='Ubicado').first.click(); await pg.wait_for_timeout(1000)
     await pg.evaluate("location.hash='#5'"); await pg.wait_for_timeout(600)
