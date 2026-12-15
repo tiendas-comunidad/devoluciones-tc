@@ -103,7 +103,7 @@ export async function crearUsuario({ nombre, nombres, apellidos, puesto, nomina,
 }
 // Bases de Generación (modo de prueba: en memoria de esta pestaña)
 const BASES = {};
-export async function guardarBase(nombre, obj, meta) { await espera(200); BASES[nombre] = { obj: JSON.parse(JSON.stringify(obj)), meta: { ...(meta || {}), v: Date.now(), fecha: new Date().toLocaleString('es-MX'), por: ME.nombre } }; }
+export async function guardarBase(nombre, obj, meta) { await espera(200); BASES[nombre] = { obj: JSON.parse(JSON.stringify(obj)), meta: { ...(meta || {}), v: Date.now(), fecha: new Date().toLocaleString('es-MX'), por: ME.nombre } };  avisarBasesD(nombre); }
 export async function infoBase(nombre) { if (nombre === 'ropa' && !BASES.ropa) return { fecha: 'datos de prueba', n: 0 }; return BASES[nombre] ? BASES[nombre].meta : null; }
 export async function leerBase(nombre) { if (nombre === 'ropa' && !BASES.ropa) return indiceRopaDemo(); return BASES[nombre] ? BASES[nombre].obj : null; }
 // Fotos en la nube (modo de prueba: en memoria)
@@ -115,7 +115,9 @@ export async function cfgGen() { return { ...GENCFG }; }
 export async function guardarCfgGen(x) { GENCFG = { ...GENCFG, ...x }; }
 export async function fotosArt(ids) { const o = {}; ids.forEach(i => { if (FOTOSN[i]) o[i] = FOTOSN[i]; }); return o; }
 // Inventario (modo de prueba: en este navegador)
-export async function guardarInventario(x) { await base(); await espera(300); DB.inventario = { fecha: x.fecha || '', n: x.n, txt: x.txt, por: ME.nombre }; DB.tallaseq = mezclaEq(DB.tallaseq, eqDeTxt(x.txt)); guardar(); }
+export async function guardarInventario(x) { await base(); await espera(300); DB.inventario = { fecha: x.fecha || '', n: x.n, txt: x.txt, por: ME.nombre }; DB.tallaseq = mezclaEq(DB.tallaseq, eqDeTxt(x.txt)); guardar(); avisarBasesD('inventario'); }
+function avisarBasesD(que) { try { localStorage.setItem('tc:demo:bases', JSON.stringify({ v: Date.now(), que, uid: ME && ME.uid, por: ME && ME.nombre })); dispatchEvent(new StorageEvent('storage', { key: 'tc:demo:bases', newValue: localStorage.getItem('tc:demo:bases') })); } catch (e) {} }
+export function watchBases(cb) { const f = e => { if (e.key === 'tc:demo:bases' && e.newValue) cb(JSON.parse(e.newValue)); }; addEventListener('storage', f); try { const x = localStorage.getItem('tc:demo:bases'); cb(x ? JSON.parse(x) : null); } catch (e) { cb(null); } return () => removeEventListener('storage', f); }
 export async function tallasEq() { await base(); return DB.tallaseq || {}; }
 export async function listarCodigos() { await base(); return Object.entries(CODD()).map(([c, x]) => ({ c, ...x })); }
 export async function infoInventario() { await base(); return DB.inventario ? { fecha: DB.inventario.fecha, n: DB.inventario.n, por: DB.inventario.por } : null; }

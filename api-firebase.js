@@ -432,7 +432,11 @@ export async function guardarBase(nombre, obj, meta) {
     await b.commit();
   } catch (e) { falla(e); }
   await cachePut('base:' + nombre, { v, obj });
+  avisarBases(nombre);
 }
+// Señal para todos los equipos: "esta base cambió". Cada app recarga esos datos sin recargar la página (no se pierde nada).
+async function avisarBases(que) { try { await setDoc(doc(db, 'config', 'bases'), { v: serverTimestamp(), que, uid: ME.uid, por: ME.nombre }); } catch (e) {} }
+export function watchBases(cb) { return onSnapshot(doc(db, 'config', 'bases'), s => { if (!s.exists()) return cb(null); const d = s.data(); if (!d.v) return; INVM = null; cb({ ...d, v: ms0(d.v) }); }, () => {}); }
 export async function infoBase(nombre) { try { const m = await getDoc(doc(db, 'bases', nombre)); return m.exists() ? m.data() : null; } catch (e) { return null; } }
 export async function leerBase(nombre) {
   const m = await infoBase(nombre); if (!m) return null;
@@ -498,6 +502,7 @@ export async function guardarInventario(x) {
   // Equivalencias de talla (ta → eq) acumuladas: no se pierden cuando un ID sale del inventario
   // Se guardan junto al inventario (inventario/tallaseq), que todo el equipo puede leer
   try { const nue = eqDeTxt(x.txt); if (Object.keys(nue).length) { const viejo = (await tallasEq()) || (await leerBase('tallaseq').catch(() => null)) || {}; await guardarEq(mezclaEq(viejo, nue)); } } catch (e) {}
+  avisarBases('inventario');
 }
 async function guardarEq(M) {
   const txt = await gzB64(JSON.stringify(M)), P = partir(txt, 700000), v = Date.now(), b = writeBatch(db);

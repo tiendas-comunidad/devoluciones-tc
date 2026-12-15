@@ -17,7 +17,13 @@ export function reportar(msg, extra) {
   } catch (e) {}
 }
 
-function forzarActualizacion() {
+// Última vez que la persona tocó o escribió algo (para no recargar en medio de un proceso)
+let ULTACC = 0; ['pointerdown', 'keydown', 'input'].forEach(t => addEventListener(t, () => { ULTACC = Date.now(); }, { capture: true, passive: true }));
+const ocupado = () => { const a = document.activeElement; return !!document.querySelector('dialog[open]') || !!(a && /^(INPUT|TEXTAREA)$/.test(a.tagName) && a.value) || Date.now() - ULTACC < 45000; };
+let FZ = 0;
+async function forzarActualizacion() {
+  if (ocupado() && FZ++ < 40) { setTimeout(forzarActualizacion, 15000); return; }   // espera hasta 10 min a que dejen de trabajar
+  try { if (api && api.sincronizado) await Promise.race([api.sincronizado(), new Promise(r => setTimeout(r, 10000))]); } catch (e) {}
   try { if (+sessionStorage.getItem('tc:forz') >= 2) return; sessionStorage.setItem('tc:forz', String(+sessionStorage.getItem('tc:forz') + 1)); } catch (e) {}
   const o = document.createElement('div'); o.className = 'forzar';
   o.innerHTML = '<div><span class="spin"></span><b>Actualizando la app…</b><small>Hay una versión nueva obligatoria. Tarda unos segundos.</small></div>';

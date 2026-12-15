@@ -294,6 +294,7 @@ async function pedirDefecto(rec) {
 }
 // ---------- Existencia en bodegas (del inventario que sube el jefe) ----------
 let INVP = null;
+if (api.watchBases) api.watchBases(d => { if (d) INVP = null; });   // el jefe subió inventario nuevo: la próxima consulta ya lo usa
 function pintaExi() {
   const box = $('blocks'); if (!box || !D || $('v2').hidden) return;
   const h = location.hash.slice(1), i = /^\d+$/.test(h) ? +h : -1; if (i < 0 || box.querySelector('.exb')) return;

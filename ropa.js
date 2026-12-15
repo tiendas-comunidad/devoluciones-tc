@@ -75,7 +75,7 @@ export function crearRopa(cx) {
   // ---------- montar / salir ----------
   // Inventario (para la talla eq): se lee una vez
   // Inventario + equivalencias guardadas (EQ): la talla eq no se pierde aunque el ID salga del inventario
-  let INV = null, EQ = {}; const cargaInv = async () => { if (INV === null) { INV = ''; try { const [x, q] = await Promise.all([api.inventario ? api.inventario() : null, api.tallasEq ? api.tallasEq() : {}]); INV = (x && x.txt) || ''; EQ = q || {}; } catch (e) { INV = ''; } if (INV || Object.keys(EQ).length) pintar(); } return INV; };
+  let INV = null, EQ = {}; const cargaInv = async () => { if (INV === null) { INV = ''; try { const [x, q] = await Promise.all([api.inventario ? api.inventario() : null, api.tallasEq ? api.tallasEq() : {}]); INV = (x && x.txt) || ''; EQ = q || {}; } catch (e) { INV = ''; } if (INV || Object.keys(EQ).length) { pintar(); if (ULT && $('rult')) pintaUlt(false); } } return INV; };
   const tl = (id, ta) => { const e = tallaEq(INV, id, ta, EQ); return e ? `${e} · ${ta}` : String(ta ?? ''); };
   function montar(main) {
     MODO = yo().jefe ? 'cel' : lsG('tc:ropa:modo', innerWidth >= 900 ? 'pc' : 'cel');
@@ -88,11 +88,12 @@ export function crearRopa(cx) {
     stopS = api.watchRopa((v, e) => { if (v) { SES = v; ERR = ''; elegir(); } else ERR = e || ''; pintar(); });
     document.addEventListener('keydown', teclas, true);
     if (!IDX) cargarIndice();
+    try { if (sessionStorage.getItem('tc:ropa:nueva') === '1') NUEVA = true; } catch (e) {}   // tocó Iniciar y la app se recargó
     INV = null; cargaInv();   // cada vez que se entra se revisa si hay inventario nuevo
     pintar();
   }
   function salir() {
-    if (stopS) stopS(); if (stopE) stopE(); stopS = stopE = null; SID = ''; ESC = null; SES = null; UNO = null; NUEVA = false;
+    if (stopS) stopS(); if (stopE) stopE(); stopS = stopE = null; SID = ''; ESC = null; SES = null; UNO = null; NUEVA = false; try { sessionStorage.removeItem('tc:ropa:nueva'); } catch (e) {}
     document.removeEventListener('keydown', teclas, true);
     const u = document.querySelector('.runo'); if (u) u.remove();
   }
@@ -257,7 +258,7 @@ export function crearRopa(cx) {
   function pInicio(b) {
     if (b.dataset.m === 'ini') return; b.dataset.m = 'ini';
     b.innerHTML = `<div class="rini"><b>Sin devolución en curso</b><span>Cuando tengas las prendas listas, inicia la devolución y escanéalas.</span><button class="btn pri" type="button" id="rini">Iniciar devolución</button></div>`;
-    $('rini').onclick = () => { NUEVA = true; ULT = null; MIOS = []; abrirSes(''); const mi = $('rmi'); if (mi && !TACTIL) mi.focus(); };
+    $('rini').onclick = () => { NUEVA = true; try { sessionStorage.setItem('tc:ropa:nueva', '1'); } catch (e) {} ULT = null; MIOS = []; abrirSes(''); const mi = $('rmi'); if (mi && !TACTIL) mi.focus(); };
   }
   async function terminarDev() {
     const s = ses(); if (!s || s.estado !== 'activa') return;
@@ -629,5 +630,8 @@ export function crearRopa(cx) {
     } catch (e) { toast(e.message); }
   }
 
-  return { montar, salir, pintar, leerCodigo, _escanear: escanear };
+  // Base actualizada por el jefe: se recargan solo esos datos; la sesión y lo escaneado siguen igual
+  addEventListener('tc:bases', e => { const q = e.detail && e.detail.que; if (!$('rbody')) { if (q === 'inventario') INV = null; if (q === 'ropa') IDX = null; return; }
+    if (q === 'inventario') { INV = null; cargaInv(); } if (q === 'ropa') cargarIndice(); });
+  return { montar, salir, pintar, leerCodigo, revisar: () => revisarIndice(), _escanear: escanear };
 }

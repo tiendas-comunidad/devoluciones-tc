@@ -18,6 +18,8 @@ const vistos = new Set();
 const RELL = new Set();     // listas a las que ya se les calculó el inicio con sus marcas    // ids de envíos del artefacto ya recibidos
 
 const IC = {
+  abajo: '<path d="m6 9 6 6 6-6"/>',
+  cal: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   imprimir: '<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/>',
   buscar: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
   ok: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
@@ -140,6 +142,14 @@ api.onAuth(me => {
     } else if (me.activo) {
       stop.push(api.watchMisListas((v, e) => { if (v) { LISTAS = v; revisarNuevas(); } else ERR = e; pintar(); }));
       stop.push(api.watchMisTerminadas((v, e) => { if (v) MIST = v; else ERR = e; pintar(); }));
+    }
+    if ((me.jefe || me.activo) && api.watchBases) {
+      // Una base cambió (la subió el jefe): se avisa a las pantallas para que recarguen solo esos datos, sin recargar la página
+      let bv0 = -1; const NOMB = { inventario: 'el inventario', ropa: 'las ubicaciones de ropa', dommy: 'el DOMMY', ubp: 'las ubicaciones del portal', curvas: 'las curvas' };
+      stop.push(api.watchBases(d => { if (bv0 < 0 || !d) { bv0 = Math.max(0, bv0, d ? d.v : 0); return; } if (d.v <= bv0) return; bv0 = d.v;
+        window.dispatchEvent(new CustomEvent('tc:bases', { detail: d }));
+        if (d.uid === ME.uid) { if (ME.jefe && ['dommy', 'ubp'].includes(d.que) && ROPA.revisar) ROPA.revisar(); return; }
+        if (NOMB[d.que]) avisoBases(d); }));
     }
     if (me.jefe || me.activo) {
       // productividad de hoy y metas (el jefe ve a todos; cada colaborador, la suya)
@@ -455,6 +465,21 @@ const SALUDOS = {
 // Cómo llama la app a cada quien: su apodo, o si no tiene, su primer nombre.
 const llamame = () => (ME && (ME.apodo || String(ME.nombre || '').split(' ')[0])) || '';
 const salFig = t => { const i = t.lastIndexOf(' '); return `${esc(t.slice(0, i + 1))}<span class="nowrap">${esc(t.slice(i + 1))} ${figMomento()}</span>`; };
+// Aviso de base actualizada: barra abajo con "Ver qué cambió" (no interrumpe; se quita sola a los 12 s)
+const BASEINFO = {
+  inventario: ['Inventario nuevo', 'Las existencias en bodegas y las tallas (CH, M, G…) ya usan el inventario nuevo. Si estabas escaneando o marcando, todo sigue igual: no se perdió nada.'],
+  ropa: ['Ubicaciones de ropa nuevas', 'Al escanear y al acomodar ropa ya sale la ubicación nueva de cada prenda. Lo que ya escaneaste sigue en tu devolución.'],
+  dommy: ['DOMMY nuevo', 'Las listas nuevas que te mande el encargado ya salen con los datos del DOMMY nuevo. Tus listas abiertas no cambian.'],
+  ubp: ['Ubicaciones del portal nuevas', 'Las listas nuevas y la ropa usan las ubicaciones del portal de hoy. Tus listas abiertas no cambian.'],
+  curvas: ['Curvas nuevas', 'El botón Curva de cada pieza ya muestra las curvas nuevas.'],
+};
+function avisoBases(d) { const [t, det] = BASEINFO[d.que] || ['Datos nuevos', 'Ya tienes los datos nuevos.'];
+  let b = document.querySelector('.bavi'); if (!b) { b = document.createElement('div'); b.className = 'bavi'; b.setAttribute('role', 'status'); document.body.appendChild(b); }
+  const hr = new Date(d.v).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' });
+  b.innerHTML = `<span class="bavt">${ic('ok', 20)}<b>${esc(t)}</b></span><button type="button" class="bavb">Ver qué cambió</button>`;
+  b.querySelector('.bavb').onclick = () => { b.classList.remove('va'); hojaApp(`<div class="dh"><h2>${esc(t)}</h2><p class="sub">${esc(String(d.por || 'El encargado').split(' ')[0])} lo actualizó a las ${hr}</p></div><div class="db"><p style="margin:0 0 14px">${esc(det)}</p><div class="botones"><button class="btn pri" type="button" data-cierra>Entendido</button></div></div>`,
+    (h, cierra) => { const x = h.querySelector('[data-cierra]'); if (x) x.onclick = cierra; }); };
+  b.classList.remove('va'); void b.offsetWidth; b.classList.add('va'); clearTimeout(b._t); b._t = setTimeout(() => b.classList.remove('va'), 12000); }
 function saludo(nombre) {
   const d = new Date(), h = d.getHours(), en = window.tcIdioma && window.tcIdioma() === 'en';
   const t = h < 6 ? 'madrugada' : h < 12 ? 'manana' : h < 19 ? 'tarde' : 'noche';
@@ -862,19 +887,25 @@ const fISO = t => { if (!t) return ''; const d = new Date(t); return d.getFullYe
 const dISO = v => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3]).getTime() : 0; };
 function syncHF() { try { localStorage.setItem('tc:hf', JSON.stringify(HF)); } catch (e) {} REP.per = HF.per; PRD.per = HF.per; REP.tipo = ['bou', 'ped'].includes(HF.pro) ? HF.pro : 'dev'; REP.sub = ['cal', 'ropa', 'gen'].includes(HF.pro) ? HF.pro : 'cal'; FTJ = REP.tipo; }
 const histHead = (k, extra = '') => { const d0 = HF.per === 'rango' ? HF.d0 : iniPer(HF.per), d1 = HF.per === 'rango' ? HF.d1 : (HF.per === 'todo' ? 0 : new Date().setHours(0, 0, 0, 0));
-  const opt = (v, t, on) => `<option value="${esc(v)}"${on ? ' selected' : ''}>${esc(t)}</option>`;
+  const opt = (v, t, on) => `<option value="${esc(v)}"${on ? ' selected' : ''}>${esc(t)}</option>`, cv = ic('abajo', 14);
+  const fc = t => new Date(t).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }).replace('.', '');
+  const perT = HF.per !== 'rango' ? (PERS.find(p => p[0] === HF.per) || [, ''])[1] : `${fc(HF.d0)} – ${fc(HF.d1 || Date.now())} ${new Date(HF.d1 || Date.now()).getFullYear()}`;
+  const col = soloColabs().sort((a, b) => String(a.nombre).localeCompare(String(b.nombre))), colN = HF.col ? ((col.find(u => u.uid === HF.col) || {}).nombre || 'Uno').split(' ')[0] : 'Todos';
+  // Píldoras: cada filtro muestra su valor; el select va encima (transparente) para que se abra al tocar
+  const pil = (lab, val, sel) => `<label class="hpil"><span>${lab}</span><b>${esc(val)}</b>${cv}${sel}</label>`;
   return `<div class="thead"><div><h1>Historial</h1></div></div>
   <div class="gtabs hvis" role="tablist" aria-label="Historial">${[['f', '#finalizadas', 'Terminadas'], ['r', '#reportes', 'Por colaborador'], ['d', '#productividad', 'Por día']].map(([x, h, t]) => `<button type="button" role="tab" data-hist="${h}" aria-selected="${k === x}">${t}</button>`).join('')}</div>
-  <div class="hbar" role="group" aria-label="Filtros">
-    ${k === 'd' ? '' : `<label class="hf"><span>Proceso</span><select data-hf="pro">${HPROC.map(([x, t]) => opt(x, t, HF.pro === x)).join('')}</select></label>`}
-    <label class="hf"><span>Periodo</span><select data-hf="per">${[...PERS, ['rango', 'Elegir fechas']].map(([x, t]) => opt(x, t, HF.per === x)).join('')}</select></label>
-    <label class="hf"><span>Desde</span><input type="date" data-hf="d0" value="${fISO(d0)}" max="${fISO(Date.now())}"></label>
-    <label class="hf"><span>Hasta</span><input type="date" data-hf="d1" value="${fISO(d1)}" max="${fISO(Date.now())}"></label>
-    <label class="hf"><span>Colaborador</span><select data-hf="col">${opt('', 'Todos', !HF.col)}${soloColabs().sort((a, b) => String(a.nombre).localeCompare(String(b.nombre))).map(u => opt(u.uid, u.nombre, HF.col === u.uid)).join('')}</select></label>
-    <div class="hacc">${extra}<button class="btn" type="button" data-hprint>${ic('imprimir', 18)}Imprimir</button></div>
-  </div>`; };
+  <div class="hbar" role="group" aria-label="Filtros"><div class="hpils">
+    ${k === 'd' ? '' : pil('Proceso', (HPROC.find(p => p[0] === HF.pro) || [, ''])[1], `<select data-hf="pro" aria-label="Proceso">${HPROC.map(([x, t]) => opt(x, t, HF.pro === x)).join('')}</select>`)}
+    <details class="hpop"><summary class="hpil">${ic('cal', 15)}<b>${esc(perT)}</b>${cv}</summary><div class="hpopc">
+      <div class="hper">${PERS.map(([x, t]) => `<button type="button" class="chip" data-hper="${x}" aria-pressed="${HF.per === x}">${t}</button>`).join('')}</div>
+      <div class="hfec"><label><span>Desde</span><input type="date" data-hf="d0" value="${fISO(d0)}" max="${fISO(Date.now())}"></label><label><span>Hasta</span><input type="date" data-hf="d1" value="${fISO(d1)}" max="${fISO(Date.now())}"></label></div></div></details>
+    ${pil('Colaborador', colN, `<select data-hf="col" aria-label="Colaborador">${opt('', 'Todos', !HF.col)}${col.map(u => opt(u.uid, u.nombre, HF.col === u.uid)).join('')}</select>`)}
+  </div><div class="hacc">${extra}<button class="btn" type="button" data-hprint title="Imprimir" aria-label="Imprimir">${ic('imprimir', 18)}</button></div></div>`; };
+document.addEventListener('click', e => { document.querySelectorAll('.hpop[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; }); });   // el panel del periodo se cierra al tocar fuera
 const reHist = () => { if (vista === 'finalizadas') { vFinalizadas(); dFinalizadas(); } else if (vista === 'reportes') vReportes(); else vProductividad(); };
-main.addEventListener('click', e => { const b = e.target.closest('[data-hist]'); if (b) { location.hash = b.dataset.hist; return; } if (e.target.closest('[data-hprint]')) window.print(); });
+main.addEventListener('click', e => { const b = e.target.closest('[data-hist]'); if (b) { location.hash = b.dataset.hist; return; } if (e.target.closest('[data-hprint]')) window.print();
+  const pr = e.target.closest('[data-hper]'); if (pr && ['finalizadas', 'reportes', 'productividad'].includes(vista)) { HF.per = pr.dataset.hper; syncHF(); reHist(); } });
 main.addEventListener('change', e => { const f = e.target.closest('[data-hf]'); if (!f || !['finalizadas', 'reportes', 'productividad'].includes(vista)) return; const k = f.dataset.hf, v = f.value;
   if (k === 'pro' || k === 'col') HF[k] = v;
   else if (k === 'per') { HF.per = v; if (v === 'rango' && !HF.d0) { HF.d0 = iniPer('semana'); HF.d1 = new Date().setHours(0, 0, 0, 0); } }
