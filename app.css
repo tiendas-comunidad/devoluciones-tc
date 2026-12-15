@@ -2181,3 +2181,19 @@ body.arrastra .drop svg{animation:llsalta 1s ease-in-out infinite}
   .mc{grid-area:c}.mf{grid-area:f}.ml{grid-area:l;flex-direction:row;gap:6px;align-items:baseline}.ma{grid-area:a}.monr>span:last-child{position:absolute;right:6px;top:6px}.monr>span:last-child:empty{display:none}
   .monr:has(.mas) .mf{margin-right:34px}.mont{grid-template-columns:1fr 1fr;gap:4px 10px}}
 .grupos>.mon{grid-column:1/-1;width:100%}#grupos:has(>.mon){display:block}
+
+/* Generación: lista mandada = los tres pasos hechos */
+.gpasos[data-p="4"] .gpl b{width:100%;background:var(--S)}
+
+/* Revisión de textos (15/12): nada encimado, cortado ni fuera de su caja */
+.gbx .invc.gb{margin:0;padding:14px 0 4px;background:none;border:0;border-top:1px solid var(--bd2);border-radius:0;box-shadow:none}
+.gbx .invc.gb .nota{margin-top:0}
+.rloc.sin>b{line-height:1.1;overflow-wrap:anywhere}.rloc.sin small{display:block;margin-top:5px;line-height:1.2}
+.rcd .rloc.sin{min-width:0;max-width:42%;flex:0 1 auto}.rcd .rloc.sin>b{font-size:17px}
+.rult .rloc.sin>b{font-size:24px}.rult .rloc.sin.big>b{font-size:30px}
+.rcd .rbok{white-space:nowrap;min-width:0}
+.eqh{gap:8px;flex-wrap:wrap}.eqh>span:not(.eqr){min-width:0;text-align:center}.eqh small{white-space:nowrap}
+.eqg{grid-template-columns:repeat(auto-fill,minmax(178px,1fr))}
+.nowrap{white-space:nowrap}
+.hvis button{white-space:nowrap}@media(max-width:420px){.hvis button{font-size:13.5px;padding-left:6px;padding-right:6px}}
+.eqh>span:not(.eqr)>b{display:block;line-height:1.2}.eqh>span:not(.eqr)>small{display:block;line-height:1.25;margin-top:1px}

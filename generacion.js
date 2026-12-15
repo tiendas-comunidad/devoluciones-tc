@@ -239,7 +239,7 @@ export function crearGeneracion(cx) {
   }
   function htmlBases() {
     return `<section class="gcard" id="gbases"><div class="gh"><span class="gn">${fig('ajustes')}</span><div><h2>Bases</h2><p class="sub">Solo jefe y administradores. Todo se guarda en la nube de la app y lo usan todos.</p></div></div>
-      <div class="gb"><div class="gbtit"><b>${fig('actualizar')} Actualización diaria</b><span id="gas">—</span></div>
+      <div class="gb"><div class="gbtit"><b>${fig('actualizar')} Actualización diaria</b><span id="gas">Sube aquí los archivos que deja la tarea diaria.</span></div>
         <label class="btn" style="width:100%"><input type="file" id="gall" multiple accept=".json,.txt,.tsv,.dat" hidden>${cx.ic('sub', 18)}Actualizar con los archivos de la tarea diaria</label>
         <p class="nota">Elige juntos base_ubp.json, base_curvas.json, el inventario (.txt) y los paquetes de fotos (.dat); cada uno se guarda donde va.</p></div>
       <div class="gb"><div class="gbtit"><b>${fig('libro')} DOMMY</b><span id="gdi">Revisando…</span></div>

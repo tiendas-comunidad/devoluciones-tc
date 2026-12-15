@@ -454,6 +454,7 @@ const SALUDOS = {
 };
 // Cómo llama la app a cada quien: su apodo, o si no tiene, su primer nombre.
 const llamame = () => (ME && (ME.apodo || String(ME.nombre || '').split(' ')[0])) || '';
+const salFig = t => { const i = t.lastIndexOf(' '); return `${esc(t.slice(0, i + 1))}<span class="nowrap">${esc(t.slice(i + 1))} ${figMomento()}</span>`; };
 function saludo(nombre) {
   const d = new Date(), h = d.getHours(), en = window.tcIdioma && window.tcIdioma() === 'en';
   const t = h < 6 ? 'madrugada' : h < 12 ? 'manana' : h < 19 ? 'tarde' : 'noche';
@@ -468,7 +469,7 @@ function figMomento() { const h = new Date().getHours(); return fig(h < 6 ? 'mad
 let MT = (() => { try { return localStorage.getItem('tc:mias:tab') || ''; } catch (e) { return ''; } })(), MMOD = 'dev';
 function vMias(modo) {
   MMOD = modo === 'rec' ? 'rec' : 'dev'; if (MMOD === 'dev') MT = 'dev'; else if (!['bou', 'ped'].includes(MT)) MT = '';
-  main.innerHTML = `<section class="wrap">${errBox()}<h1>${MMOD === 'dev' ? 'Devolución' : 'Recolección'}</h1><p class="sub sal" translate="no">${esc(saludo(llamame()))} ${figMomento()}</p>
+  main.innerHTML = `<section class="wrap">${errBox()}<h1>${MMOD === 'dev' ? 'Devolución' : 'Recolección'}</h1><p class="sub sal" translate="no">${salFig(saludo(llamame()))}</p>
     <div class="gtabs mtabs" id="mtabs" role="tablist" aria-label="Tipo de lista"></div><div id="miprod"></div>
     <div class="srch">${ic('buscar', 18)}<input id="bq" type="search" placeholder="Buscar por nombre o movimiento" aria-label="Buscar lista" autocomplete="off"></div>
     <div id="mias"></div><div id="inst"></div></section>`;
@@ -583,7 +584,7 @@ function dSalud() {
 // ---------- tablero (encargado) ----------
 function vTablero() {
   main.innerHTML = `<section class="wrap"><div id="terr"></div>
-    <div class="thead"><div><h1>Gestión</h1><p class="sub sal">${esc(saludo(llamame()))} ${figMomento()}</p></div><button type="button" class="btn sm metasb" id="metasb">${fig('meta')} Metas</button></div>
+    <div class="thead"><div><h1>Gestión</h1><p class="sub sal">${salFig(saludo(llamame()))}</p></div><button type="button" class="btn sm metasb" id="metasb">${fig('meta')} Metas</button></div>
     <div class="gaten"><div id="tgen"></div><div id="tlink"></div></div><div id="prodg"></div>
     <div class="gproc"><div class="gtabs gmod" id="gmod" role="tablist" aria-label="Proceso"></div><div class="gtabs sub2 gsub" id="gsub" role="tablist" aria-label="Devolución"></div>
     <div id="kpis" class="kpis"></div><div id="grupos" class="grupos"></div></div>
@@ -1252,10 +1253,10 @@ function vRecibir() {
     <div id="rl"></div>
     <details class="gbx" id="gbx"><summary><span>${fig('ajustes')} Bases</span><small>DOMMY, ubicaciones, curvas, fotos e inventario · sirven para todas las pestañas</small></summary>
     <div id="genB"></div>
-    <div class="invc"><div class="invt"><b>${fig('tienda')} Existencia en bodegas</b><span id="invf">Revisando…</span></div>
+    <div class="invc gb"><div class="gbtit"><b>${fig('tienda')} Existencia en bodegas</b><span id="invf">Revisando…</span></div>
       <p class="nota" style="margin:6px 0 10px">Sube el archivo de inventario del sistema (.txt). En cada pieza de las listas sale el botón <b>Existencia en bodegas</b> con Piso de venta, Inventario en riesgo, Tapanco, Bodega ropa y Recepción.</p>
       <label class="btn" style="width:100%"><input type="file" id="invi" accept=".txt,.tsv,.csv,text/plain" hidden>${ic('sub', 18)}Cargar inventario</label><p class="err" id="inve" role="alert"></p></div>
-    <div class="invc" id="codc"><div class="invt"><b>${fig('ropa')} Códigos de etiquetas de ropa</b><span id="codf">Los que se registraron a mano al escanear</span></div>
+    <div class="invc gb" id="codc"><div class="gbtit"><b>${fig('ropa')} Códigos de etiquetas de ropa</b><span id="codf">Los que se registraron a mano al escanear</span></div>
       <p class="nota" style="margin:6px 0 10px">Revisa que cada código tenga un ID que exista y una talla de ese ID, y descarga el respaldo en Excel.</p>
       <button class="btn" type="button" id="codb" style="width:100%">Revisar y respaldar códigos</button><div id="codr"></div></div></details></section>`;
   const lsT = (k, v) => { try { if (v === undefined) return localStorage.getItem(k) || ''; localStorage.setItem(k, v); } catch (e) { return ''; } };
@@ -1348,7 +1349,7 @@ async function enviar(it) {
   try {
     const nid = await api.crearLista(it.D, { uid: p.uid, nombre: p.nombre }, (n, t) => { it.av = n / t; dRecibir(); });
     api.avisarPush(p.uid, 'Lista nueva', `${it.D.b || it.D.t || 'Lista'} · ${nf(it.D.r.length)} IDs`, 'nueva-' + nid);
-    it.estado = 'enviada'; it.a = p.nombre; it.D = { ...it.D, im: {} };
+    it.estado = 'enviada'; it.a = p.nombre; it.D = { ...it.D, im: {} }; pasoGen(4);   // los tres pasos quedan hechos
     if (it.origen === 'artefacto' && window.opener) { try { window.opener.postMessage({ t: 'tc-enviada', id: it.id, a: p.nombre }, '*'); } catch (e) {} }
   } catch (e) { it.estado = 'error'; it.msg = e.message; }
   dRecibir();
