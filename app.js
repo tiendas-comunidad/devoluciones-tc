@@ -677,14 +677,14 @@ function vTablero() {
     b.disabled = false; b.textContent = 'Recalcular hoy'; };
   $('prodg').addEventListener('toggle', e => { try { localStorage.setItem('tc:prodg', e.target.open ? '1' : '0'); } catch (x) {} }, true);
   $('gmod').onclick = e => { const b = e.target.closest('[data-gm]'); if (!b) return; GT = b.dataset.gm; lsGes('tc:ges:tab', GT); dTablero(); };
-  $('gsub').onclick = e => { const b = e.target.closest('[data-gsb]'); if (!b) return; GS = b.dataset.gsb; lsGes('tc:ges:sub', GS); dTablero(); };
+  $('gsub').onclick = e => { const o = e.target.closest('[data-gbo]'); if (o) { GB = o.dataset.gbo; lsGes('tc:ges:bou', GB); if (GB === 'pend') cargarPend(); dTablero(); return; } const b = e.target.closest('[data-gsb]'); if (!b) return; GS = b.dataset.gsb; lsGes('tc:ges:sub', GS); dTablero(); };
   $('tgen').onclick = e => { if (e.target.closest('#solb')) revisarSols(true); else if (e.target.closest('#avbb')) verAvb(); };
   $('grupos').addEventListener('click', e => { const r = e.target.closest('[data-rses]'); if (r) hojaRopa(r.dataset.rses); });
   $('grupos').onclick = e => { const b = e.target.closest('[data-mas]'); if (b) { menuLista(b.dataset.mas); return; } const d = e.target.closest('[data-det]'); if (d) detalleLista(d.dataset.det); };
 }
 // ---- Gestión por módulos: Devolución (Calzado / Ropa), Recolección Boutique y Recolección Pedidos ----
 const lsGes = (k, v) => { try { if (v === undefined) return localStorage.getItem(k) || ''; localStorage.setItem(k, v); } catch (e) { return ''; } };
-let GT = ['dev', 'bou', 'ped'].includes(lsGes('tc:ges:tab')) ? lsGes('tc:ges:tab') : 'dev', GS = lsGes('tc:ges:sub') === 'ropa' ? 'ropa' : 'cal';
+let GT = ['dev', 'bou', 'ped'].includes(lsGes('tc:ges:tab')) ? lsGes('tc:ges:tab') : 'dev', GS = lsGes('tc:ges:sub') === 'ropa' ? 'ropa' : 'cal', GB = lsGes('tc:ges:bou') === 'pend' ? 'pend' : 'lis';
 const modDe = l => tipoL(l) === 'dev' ? (l.cat === 'Ropa' ? 'ropa' : 'cal') : tipoL(l);
 const modAct = () => GT === 'dev' ? GS : GT;
 let RSES = null, RW = null;
@@ -705,9 +705,12 @@ function gTabs() {
   const T = [['dev', '', 'Devolución', nDev, sDev], ['bou', 'Recolección', 'Boutique', cu('bou'), st('bou')], ['ped', 'Recolección', 'Pedidos', cu('ped'), st('ped')]];
   const h = T.map(([k, sm, t, n, s]) => `<button type="button" role="tab" data-gm="${k}" aria-selected="${GT === k}">${sm ? `<small>${sm}</small>` : ''}${t}${bd(n, s)}</button>`).join('');
   if ($('gmod').dataset.h !== h) { $('gmod').innerHTML = h; $('gmod').dataset.h = h; }
-  const h2 = GT === 'dev' ? `<button type="button" role="tab" data-gsb="cal" aria-selected="${GS === 'cal'}">${fig('calzado')} Calzado${bd(cu('cal'), st('cal'))}</button><button type="button" role="tab" data-gsb="ropa" aria-selected="${GS === 'ropa'}">${fig('ropa')} Ropa${bd(RG.length)}</button>` : '';
-  $('gsub').hidden = GT !== 'dev';
-  if ($('gsub').dataset.h !== h2) { $('gsub').innerHTML = h2; $('gsub').dataset.h = h2; }
+  let h2b = '';
+  const h2 = GT === 'bou' ? '' : GT === 'dev' ? `<button type="button" role="tab" data-gsb="cal" aria-selected="${GS === 'cal'}">${fig('calzado')} Calzado${bd(cu('cal'), st('cal'))}</button><button type="button" role="tab" data-gsb="ropa" aria-selected="${GS === 'ropa'}">${fig('ropa')} Ropa${bd(RG.length)}</button>` : '';
+  if (GT === 'bou') { if (PEND === null) cargarPend(); const np = itemsPend().reduce((a, x) => a + x.n, 0);
+    h2b = `<button type="button" role="tab" data-gbo="lis" aria-selected="${GB === 'lis'}">Listas${bd(cu('bou'), st('bou'))}</button><button type="button" role="tab" data-gbo="pend" aria-selected="${GB === 'pend'}">Pendientes${np ? ` <span class="mtn">${nf(np)}</span>` : ''}</button>`; }
+  $('gsub').hidden = GT === 'ped';
+  { const hh = GT === 'bou' ? h2b : h2; if ($('gsub').dataset.h !== hh) { $('gsub').innerHTML = hh; $('gsub').dataset.h = hh; } }
 }
 function dTablero() {
   $('terr').innerHTML = errBox(); ropaWatch();
@@ -720,6 +723,7 @@ function dTablero() {
   gTabs();
   const m = modAct();
   if (m === 'ropa') return dRopaG();
+  if (m === 'bou' && GB === 'pend') return dPend();
   $('gpie').innerHTML = '<a href="#reportes" data-rhoy>Ver reporte de hoy</a> · <a href="#archivadas">Ver listas archivadas</a>';
   if (!LISTAS) { $('tlink').innerHTML = ''; $('kpis').innerHTML = ''; $('grupos').innerHTML = SKEL(); return; }
   avisarSinAvance();
@@ -737,6 +741,75 @@ function dTablero() {
   $('grupos').innerHTML = monitor(L.map(l => { const r = l.res || {}, u = ms(l.ult) || 0;
     return { uid: l.asignado || '', nombre: (USU || []).find(x => x.uid === l.asignado)?.nombre || l.asignadoNombre || 'Sin asignar', lista: titulo(l), alta: l.creada, tot: r.tot || 0, pend: r.pend || 0, u,
       on: !!u && Date.now() - u < 10 * 60000, para: r.pend > 0 && !!u && Date.now() - u > minSinAvance() * 60000, attr: 'data-det', id: l.id, mas: true }; }));
+}
+// ---- Pendientes de recolección boutique: lo marcado como No encontrado, por tienda y folio; se manda como lista a alguien ----
+let PEND = null, PCARGA = false; const PSEL = new Set();
+async function cargarPend() {
+  if (PCARGA || !api.pendientesRec) return; PCARGA = true;
+  try { PEND = await api.pendientesRec(); } catch (e) { PEND = { listas: [], resueltos: {}, err: e.message }; }
+  PCARGA = false; if (vista === 'tablero') dTablero();
+}
+function itemsPend() {
+  if (!PEND || !PEND.listas) return [];
+  const R = PEND.resueltos || {}, out = [];
+  PEND.listas.forEach(({ lid, meta, D, N }) => {
+    const C = (D.c || []).map(c => String(c).trim().toUpperCase()), ix = n => C.indexOf(n), v = (r, n) => (ix(n) >= 0 ? String(r[ix(n)] ?? '').trim() : '');
+    Object.entries(N || {}).forEach(([i, x]) => {
+      const k = lid + '_' + i; if (R[k]) return; const r = (D.r || [])[+i]; if (!r) return;
+      const L0 = ((D.l || [])[+i] || [])[0], ubi = Array.isArray(L0) ? L0.filter(Boolean).join(' · ') : '';
+      out.push({ k, lid, i: +i, id: String(r[0] ?? ''), talla: v(r, 'TALLA'), tienda: v(r, 'TIENDA') || meta.tienda || D.tienda || '', folio: v(r, 'PEDIDO'),
+        desc: [v(r, 'MARCA'), v(r, 'MODELO'), v(r, 'COLOR')].filter(Boolean).join(' · '), ubi, n: +x.n || 0, pn: x.pn || '', t: x.t || 0, D });
+    });
+  });
+  return out.sort((a, b) => a.tienda.localeCompare(b.tienda) || a.folio.localeCompare(b.folio) || b.t - a.t);
+}
+function dPend() {
+  $('tlink').innerHTML = ''; $('gpie').innerHTML = '';
+  $('kpis').innerHTML = `<p class="sub" style="margin:0;grid-column:1/-1">No encontrados de los folios boutique. Elige cuáles y mándalos como lista para volver a buscarlos. <button type="button" class="lk" id="pref">Actualizar</button></p>`;
+  if (!PEND) { $('grupos').innerHTML = SKEL(); return; }
+  if (PEND.err) { $('grupos').innerHTML = `<div class="aviso err">${esc(PEND.err)}</div>`; return; }
+  const I = itemsPend(); [...PSEL].forEach(k => { if (!I.some(x => x.k === k)) PSEL.delete(k); });
+  if (!I.length) { $('grupos').innerHTML = `<div class="vacio"><b>No hay pendientes.</b>Las piezas marcadas como No encontrado en los folios boutique aparecen aquí.</div>`; return; }
+  const G = new Map(); I.forEach(x => { const g = x.tienda + '|' + x.folio; if (!G.has(g)) G.set(g, []); G.get(g).push(x); });
+  const hr = t => t ? `${hoyR(t) ? 'Hoy' : new Date(t).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })} · ${new Date(t).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' })}` : '';
+  const sel = I.filter(x => PSEL.has(x.k)), nps = sel.reduce((a, x) => a + x.n, 0), nf2 = new Set(sel.map(x => x.folio)).size, nt = new Set(sel.map(x => x.tienda)).size;
+  $('grupos').innerHTML = `<div class="pqw"><div class="pq">${[...G.entries()].map(([g, X]) => { const todo = X.every(x => PSEL.has(x.k)), [t, f] = g.split('|');
+      return `<div class="pqh"><label class="pqc"><input type="checkbox" data-pg="${esc(g)}"${todo ? ' checked' : ''} aria-label="Elegir todo ${esc(t)} folio ${esc(f)}"></label><b>${esc(t || 'Sin tienda')}</b>${f ? `<span class="pqf">Folio ${esc(f)}</span>` : ''}<small>${X.length} ${pl(X.length, 'ID', 'IDs')} · ${nf(X.reduce((a, x) => a + x.n, 0))} pz</small></div>` +
+        X.map(x => `<div class="pqr"><label class="pqc"><input type="checkbox" data-pk="${esc(x.k)}"${PSEL.has(x.k) ? ' checked' : ''} aria-label="Elegir ${esc(x.id)}"></label>
+          <div><span class="pqi">${esc(x.id)}</span>${x.talla ? `<span class="pqt">T ${esc(x.talla)}</span>` : ''}</div>
+          <div class="c3">${esc(x.desc || '—')}<small>${esc(x.ubi || 'Sin ubicación')}</small></div>
+          <div class="c4">Marcó ${esc(String(x.pn || '').split(' ')[0] || '—')}<small>${hr(x.t)}</small></div>
+          <div class="pqn">${nf(x.n)} pz</div><div class="c6"><button class="btn sm" type="button" data-penc="${esc(x.k)}">Ya se encontró</button></div></div>`).join(''); }).join('')}</div>
+    <div class="pbar"><span><b>${nps ? `${nf(nps)} ${pl(nps, 'pieza seleccionada', 'piezas seleccionadas')}` : 'Nada seleccionado'}</b><small>${nps ? `de ${nf2} ${pl(nf2, 'folio', 'folios')} · ${nt} ${pl(nt, 'tienda', 'tiendas')}` : 'Marca las piezas que quieres mandar'}</small></span>
+      <select id="pasig" aria-label="Asignar a"><option value="">Asignar a…</option>${soloColabs().map(u => `<option value="${esc(u.uid)}">${esc(u.nombre)}</option>`).join('')}</select>
+      <button class="btn" type="button" id="pmand"${nps ? '' : ' disabled'}>Mandar como lista</button></div></div>`;
+  const gr = $('grupos');
+  gr.onchange = e => { const c = e.target; if (c.dataset.pk) { c.checked ? PSEL.add(c.dataset.pk) : PSEL.delete(c.dataset.pk); dPend(); } else if (c.dataset.pg) { G.get(c.dataset.pg).forEach(x => c.checked ? PSEL.add(x.k) : PSEL.delete(x.k)); dPend(); } };
+  gr.onclick = async e => {
+    const b = e.target.closest('[data-penc]'); if (b) { b.disabled = true; await api.resolverPend([b.dataset.penc], { e: 'enc' }); PEND.resueltos[b.dataset.penc] = { e: 'enc' }; PSEL.delete(b.dataset.penc); toast('Quitada de pendientes.'); gTabs(); dPend(); return; }
+    if (e.target.closest('#pmand')) mandarPend(I.filter(x => PSEL.has(x.k)));
+  };
+  $('kpis').onclick = e => { if (e.target.closest('#pref')) { PEND = null; cargarPend(); dPend(); } };
+}
+async function mandarPend(S) {
+  const uid = $('pasig') && $('pasig').value, p = (USU || []).find(u => u.uid === uid);
+  if (!S.length) return; if (!p) { toast('Elige a quién se la mandas.'); $('pasig').focus(); return; }
+  if (!enLinea()) { toast('Sin internet: conéctate para mandar la lista.'); return; }
+  const b = $('pmand'); b.disabled = true; b.textContent = 'Mandando…';
+  try {
+    const base = S[0].D, C = base.c, tiendas = [...new Set(S.map(x => x.tienda).filter(Boolean))], T = tiendas.length === 1 ? tiendas[0] : 'VARIAS TIENDAS';
+    const col = (D, n) => (D.c || []).findIndex(c => String(c).trim().toUpperCase() === String(n).trim().toUpperCase());
+    const D2 = { t: 'RECOLECCIÓN BOUTIQUE', modo: 'rec', tienda: T, cat: base.cat || 'Ropa', folios: [...new Set(S.map(x => x.folio).filter(Boolean))], key: `Pendientes ${T}`, b: `PENDIENTES · ${T}`, arch: T, c: C,
+      r: [], f: [], s: [], u: [], l: [], cv: [], cvf: base.cvf, ta: [], im: {}, d: new Date().toISOString() };
+    S.forEach(x => { const D = x.D, r = D.r[x.i];
+      D2.r.push(C.map(c => /^PIEZAS$/i.test(String(c).trim()) ? String(x.n) : String((col(D, c) >= 0 ? r[col(D, c)] : '') ?? '')));
+      ['f', 's', 'u', 'l', 'cv', 'ta'].forEach(k => D2[k].push(Array.isArray(D[k]) ? D[k][x.i] : (k === 'l' ? [] : ''))); });
+    const nid = await api.crearLista(D2, { uid: p.uid, nombre: p.nombre });
+    api.avisarPush(p.uid, 'Lista nueva', `${D2.b} · ${nf(D2.r.length)} IDs`, 'nueva-' + nid);
+    await api.resolverPend(S.map(x => x.k), { e: 'asig', l: nid, a: p.nombre });
+    S.forEach(x => { PEND.resueltos[x.k] = { e: 'asig' }; PSEL.delete(x.k); });
+    toast(`Lista de pendientes mandada a ${p.nombre}.`); gTabs(); dPend();
+  } catch (e) { toast(e.message); b.disabled = false; b.textContent = 'Mandar como lista'; }
 }
 // Indicadores iguales en calzado y ropa: procesado, procesado hoy, ritmo y lo más viejo sin procesar
 function kpisG(k, tot, pend, t0, t1, vj, okLoc, X = {}) {

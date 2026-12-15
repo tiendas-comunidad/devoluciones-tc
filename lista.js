@@ -41,6 +41,16 @@ function guardaAncho() {
     }
   }
 }
+// Zoom del celular (pellizcar con "Forzar zoom" o Ampliación): la lista queda agrandada y cortada de los dos lados.
+// Se regresa sola a tamaño normal y se avisa al encargado.
+let ZOOM_AV = false;
+function quitaZoom() {
+  const vv = window.visualViewport; if (!vv || vv.scale <= 1.02 || !matchMedia('(pointer: coarse)').matches) return;
+  const m = document.querySelector('meta[name=viewport]'); if (m) { const c = m.content; m.content = c.replace(/,?maximum-scale=[\d.]+/, '') + ',maximum-scale=1.0001'; setTimeout(() => { m.content = c; }, 120); }
+  if (!ZOOM_AV) { ZOOM_AV = true; reportar(`Lista con zoom del celular (x${vv.scale.toFixed(2)}): se regresó a tamaño normal`); }
+}
+if (window.visualViewport) visualViewport.addEventListener('resize', () => setTimeout(quitaZoom, 400));
+[500, 2000].forEach(t => setTimeout(quitaZoom, t));
 addEventListener('resize', () => { const de = document.documentElement; de.style.width = de.style.maxWidth = document.body.style.maxWidth = ''; setTimeout(guardaAncho, 60); });
 [300, 1200, 3000, 6000].forEach(t => setTimeout(guardaAncho, t));
 
@@ -120,7 +130,7 @@ body.ro .bt button,body.ro .dact .big,body.ro .dact .pm button,body.ro td.bx but
 .rchips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 .rchips button{min-height:44px;padding:0 14px;border-radius:12px;border:1.5px solid var(--Bk);background:var(--card);color:var(--tx);font-weight:700;font-size:14.5px}
 .rchips button b{margin-left:4px;color:var(--Bk)}.rchips button.z{border-color:var(--bd);color:var(--mu);font-weight:600}
-body.rec .bt button{white-space:normal;line-height:1.1;font-size:14px}body.rec .bt button span{white-space:normal}
+body.modo-rec .bt button{white-space:normal;line-height:1.1;font-size:14px}body.modo-rec .bt button span{white-space:normal}
 .rdb{display:flex;align-items:center;justify-content:center;width:100%;min-height:46px;border-radius:12px;border:1.5px dashed var(--N);background:var(--card);color:var(--N);font-weight:700;font-size:15px}
 .ronote{max-width:1400px;margin:8px auto 0;padding:10px 14px;border-radius:10px;background:var(--hd);border:1px solid var(--bd);font-size:14px;font-weight:600;color:var(--tx)}`;
 document.head.appendChild(st);
@@ -144,11 +154,12 @@ window.tcConfirmar = async go => {
 const fecha = t => { const d = new Date(t && t.toMillis ? t.toMillis() : t); return isNaN(d) ? '' : d.toLocaleString('es-MX', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); };
 // Botón Terminar devolución (colaborador, lista activa): solo se puede cuando ya no faltan piezas.
 let term = null, confirmar = false;
+const txtTerminar = () => (META && META.tipo === 'ped') ? 'Terminar pedido' : (D && D.modo === 'rec') ? 'Terminar folio boutique' : 'Terminar devolución';
 function botonTerminar() {
   if (!term || !D) return;
   const r = resumen(D, last), sb = solPend();
   if (r.pend > 0 || sb > 0) { confirmar = false; term.disabled = true; term.classList.remove('ok2'); term.textContent = r.pend > 0 ? `Faltan ${r.pend} ${r.pend === 1 ? 'pieza' : 'piezas'} por marcar para terminar` : `${sb} ${sb === 1 ? 'pieza solicitada' : 'piezas solicitadas'} sin recibir: cámbialas a Surtido o No encontrado`; }
-  else { term.disabled = false; term.textContent = confirmar ? 'Toca otra vez para confirmar' : 'Terminar devolución'; term.classList.toggle('ok2', confirmar); }
+  else { term.disabled = false; term.textContent = confirmar ? 'Toca otra vez para confirmar' : txtTerminar(); term.classList.toggle('ok2', confirmar); }
 }
 // 8C Revisión final: lo que va a salir antes de terminar (no ubicados y bodega a la vista).
 async function revision() {
@@ -435,11 +446,11 @@ api.onAuth(async me => {
       if (!n.classList || !n.classList.contains('fin') || soloVer) return;
       const b = n.querySelector('button'); if (!b) return;
       b.textContent = 'Ahora no'; b.classList.add('fin2');
-      const t = document.createElement('button'); t.type = 'button'; t.className = 'fin1'; t.textContent = 'Revisar y terminar';
+      const t = document.createElement('button'); t.type = 'button'; t.className = 'fin1'; t.textContent = txtTerminar();
       b.before(t); t.onclick = async () => { n.remove(); if (await revision()) terminarYa(); }; setTimeout(() => t.focus(), 50);
     }))).observe(document.body, { childList: true });
   }
-  document.body.classList.toggle('rec', D.modo === 'rec');
+  document.body.classList.toggle('modo-rec', D.modo === 'rec');   // OJO: no usar la clase "rec" en body (es la del renglón de recolección y volvía flex toda la página)
   window.__IMGS = {};
   // Tablero (1C): tiempo de trabajo activo; el rato actual cuenta si la última marca fue hace menos de 10 min.
   window.__tcTiempo = () => { if (!TM || !TM.t0) return null; let a = TM.act || 0; const g = Date.now() - (TM.t1 || 0); if (!soloVer && g > 0 && g <= PAUSA) a += g; return a; };

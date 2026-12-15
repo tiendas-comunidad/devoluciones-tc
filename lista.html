@@ -840,8 +840,10 @@ function paint(){
   const pz=ST.map(t=>sumK(t.k)),pend=ALL.filter(i=>rem(i)>0),left=rd(TOT-pz.reduce((a,b)=>a+b,0));
   ring(pz,left);
   const tile=(k,lb,c,f,o,v)=>`<button type="button" class="tile" data-f="${k}" style="--c:${c};--f:${f};--o:${o}" aria-pressed="${flt===k}"><b>${v}</b><span>${lb}</span></button>`;
-  $('chips').innerHTML=tile('pend','Pendientes','var(--ink)','var(--blk)','#fff',pend.length)+ORD.map(k=>tile(k,STL(k).l,SI[k],SC[k],k==='B'?'#2a2200':'#fff',marked(k).length)).join('');
-  const nv={pend:pend.length};ORD.forEach(k=>{nv[k]=marked(k).length});
+  // Recolección: los indicadores cuentan PIEZAS (no IDs); devolución de calzado: IDs
+  const nP=REC?rd(pend.reduce((a,i)=>a+rem(i),0)):pend.length,nK=k=>REC?sumK(k):marked(k).length;
+  $('chips').innerHTML=tile('pend','Pendientes','var(--ink)','var(--blk)','#fff',nP)+ORD.map(k=>tile(k,STL(k).l,SI[k],SC[k],k==='B'?'#2a2200':'#fff',nK(k))).join('');
+  const nv={pend:nP};ORD.forEach(k=>{nv[k]=nK(k)});
   if(PREVT)for(const k in nv)if(PREVT[k]!==nv[k])countUp($('chips').querySelector(`[data-f="${k}"] b`),PREVT[k],nv[k]);
   PREVT=nv;
   let cards='',rows='',vis=0,lk=null;
@@ -908,8 +910,8 @@ function jump(k){
 $('ruta').addEventListener('click',e=>{const b=e.target.closest('[data-rp]');if(b)jump(b.dataset.rp)});
 // ---- 8B solo faltantes en un toque ----
 function faltaH(pend){
-  const f=$('falta');if(!f)return;const n=pend.length,show=n>0&&n<=10&&n<R.length&&flt!=='pend';
-  if(show)f.innerHTML=`<b>Faltan ${n}</b>${pl(n,'ID','IDs')}<span>Ver</span>`;
+  const f=$('falta');if(!f)return;const n=pend.length,show=n>0&&n<=10&&n<R.length&&flt!=='pend',np=rd(pend.reduce((a,i)=>a+rem(i),0));
+  if(show)f.innerHTML=REC?`<b>Faltan ${np}</b>${pl(np,'pieza','piezas')}<span>Ver</span>`:`<b>Faltan ${n}</b>${pl(n,'ID','IDs')}<span>Ver</span>`;
   if(f.hidden===show)f.hidden=!show;
 }
 $('falta').onclick=()=>{flt='pend';qs='';$('q').value='';psel=null;$('pbl').textContent='Ubicación';$('pb').setAttribute('aria-pressed','false');paint();

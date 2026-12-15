@@ -391,6 +391,27 @@ export async function consolidarBodegas(fuentes, persona, avance) {
 export async function misListasTodas() {   // colaborador: todas sus listas (para sus estadísticas)
   try { return docsDe(await getDocs(query(collection(db, 'listas'), where('asignado', '==', ME.uid)))); } catch (e) { falla(e); }
 }
+// ---- Pendientes de recolección boutique (solo el encargado): piezas marcadas como No encontrado ----
+// Devuelve las listas boutique con No encontrados (renglones + cuántas piezas por renglón) y lo ya resuelto (config/pendrec).
+export async function pendientesRec(dias = 45) {
+  const desde = Date.now() - dias * 864e5, t = x => (x && x.toMillis ? x.toMillis() : +x || 0);
+  let L = []; try { L = docsDe(await getDocs(query(collection(db, 'listas'), where('tipo', '==', 'rec')))); } catch (e) { falla(e); }
+  L = L.filter(l => l.res && l.res.N > 0 && t(l.creada) >= desde);
+  const out = [];
+  for (const l of L) {
+    try {
+      const [{ D }, ms] = await Promise.all([cargarLista(l.id), getDocs(sub(l.id, 'marcas'))]);
+      const N = {}; ms.forEach(d => { const x = d.data(), n = Number((x.m || {}).N) || 0; if (n > 0) N[d.id] = { n, pn: x.pn || l.asignadoNombre || '', t: t(x.t) || t(l.ult) }; });
+      if (Object.keys(N).length) out.push({ lid: l.id, meta: l, D, N });
+    } catch (e) {}
+  }
+  let R = {}; try { const s = await getDoc(doc(db, 'config', 'pendrec')); R = (s.exists() && s.data().m) || {}; } catch (e) {}
+  return { listas: out, resueltos: R };
+}
+export async function resolverPend(keys, val) {
+  const m = {}; keys.forEach(k => { m[k] = { ...val, t: Date.now(), p: ME.nombre }; });
+  try { await setDoc(doc(db, 'config', 'pendrec'), { m }, { merge: true }); } catch (e) { falla(e); }
+}
 export async function todasListas(desde) {   // todas (sin renglones); con desde: solo las terminadas desde esa fecha
   try { return docsDe(await getDocs(desde ? query(collection(db, 'listas'), where('terminada', '>=', new Date(desde))) : collection(db, 'listas'))); } catch (e) { falla(e); }
 }
