@@ -1853,6 +1853,7 @@ body.arrastra .drop svg{animation:llsalta 1s ease-in-out infinite}
 .rchips{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:9px;max-height:90px;transition:max-height .3s cubic-bezier(.22,1,.36,1),opacity .2s,margin-top .3s}
 .rctl.mini .rchips{max-height:0;opacity:0;margin-top:0;overflow:hidden;pointer-events:none}
 .rctl.mini .rring{flex-basis:40px;width:40px;height:40px}.rctl.mini .rring b{font-size:12px}
+.rring b{display:flex;align-items:center;justify-content:center}.rring b small{font-size:.62em;margin-left:1px}.rring b.c3{font-size:12px;letter-spacing:-.04em}.rctl.mini .rring b.c3{font-size:10px}   /* 100% cabe dentro del anillo */
 .rtile{--c:var(--ink);--f:var(--blk);display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:1px;min-height:50px;padding:4px 8px 5px;border:1.5px solid var(--bd);border-radius:10px;background:var(--card);text-align:left;min-width:0;color:var(--tx);cursor:pointer}
 .rtile b{font:700 24px/1 var(--lab);color:var(--c)}.rtile span{font-size:11.5px;font-weight:600;color:var(--mu);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;line-height:1.15}
 .rtile.pk{--c:var(--S);--f:var(--S)}.rtile.rp2{--c:var(--ac);--f:var(--ac)}.rtile.su{--c:var(--Bk);--f:var(--B)}
@@ -2220,3 +2221,29 @@ html.con-hoja,html.con-hoja body{overflow:hidden}
 
 .sonb{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
 .u2inc{display:flex;align-items:center;justify-content:center;gap:8px}
+
+/* ---- Terminar devolución de ropa: pasos (TXT y terminar), hoja del celular y aviso en la computadora ---- */
+.tfpasos{display:flex;flex-direction:column;gap:10px;margin:14px 0 16px}
+.tfpaso,.tfav{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1.5px solid var(--bd2);border-radius:14px;background:var(--hd)}
+.tfn{flex:0 0 30px;height:30px;border-radius:50%;display:grid;place-items:center;font-weight:800;background:var(--blk);color:#fff;font-size:15px}
+.tft{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.25}.tft b{font-size:16px}.tft small{color:var(--mu);font-size:13px}
+.tfpaso .btn,.tfav .btn{min-height:42px;flex:none}
+.tfpaso.hecho{background:var(--St);border-color:color-mix(in srgb,var(--S) 40%,var(--bd2))}.tfpaso.hecho .tfn{background:var(--S)}.tfpaso.hecho .tft small{color:var(--S);font-weight:700}
+.tfpaso.bloq .tfn{background:var(--pend);color:var(--mu)}
+.tfpaso.espera .tfn{background:var(--B);color:#3A2600}.tfpaso.espera .tft small{color:var(--Bk);font-weight:700}
+.tfav{background:var(--Bt);border-color:var(--B);margin:0 0 10px}.tfav .tfn{background:var(--B);color:#3A2600}
+.tfav.ok{background:var(--St);border-color:color-mix(in srgb,var(--S) 45%,var(--bd2))}.tfav.ok .tfn{background:var(--S);color:#fff}
+.tfbg{position:fixed;inset:0;z-index:330;background:rgba(6,10,20,.5);opacity:0;transition:opacity .25s}.tfbg.on{opacity:1}
+.tfhoja{position:fixed;left:0;right:0;bottom:0;z-index:331;max-height:88dvh;overflow:auto;background:var(--card);color:var(--tx);border-radius:28px 28px 0 0;padding:10px 18px calc(18px + env(safe-area-inset-bottom));box-shadow:var(--sh2);transform:translateY(105%);transition:transform .3s var(--mv-sale)}
+.tfhoja.on{transform:none}
+.tfag{width:44px;height:5px;border-radius:9px;background:var(--bd);margin:0 auto 12px}
+.tfhoja h3,.tfcard h3{margin:0;font-size:21px;color:var(--ink)}.tfhoja>p,.tfcard>p{margin:2px 0 0;color:var(--mu);font-size:14px}
+.tfhoja .acc{display:flex;gap:10px;width:100%}.tfhoja .acc .btn{flex:1 1 0;min-width:0}
+.tfcard{background:var(--card);border:1.5px solid var(--bd2);border-radius:20px;padding:16px;box-shadow:var(--sh1)}.tfcard .acc{margin-top:14px}
+.tfbtn{margin-top:10px}
+@media(prefers-reduced-motion:reduce){.tfhoja,.tfbg{transition:none}}
+
+/* Indicador del escáner: el campo Código está listo (verde) o hay que darle clic (amarillo) */
+.rlisto2{display:inline-flex;align-items:center;gap:8px;padding:5px 12px 5px 10px;border-radius:999px;font:inherit;font-weight:700;border:0}
+.rlisto2.si{background:var(--St);color:var(--S)}.rlisto2.no{background:var(--Bt);color:var(--Bk);cursor:pointer}
+.rlisto2.no:hover{filter:brightness(.97)}

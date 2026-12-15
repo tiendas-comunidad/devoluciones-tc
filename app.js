@@ -60,6 +60,7 @@ function atrasAbrir(cerrar) { const it = { cerrar }; ATR.pila.push(it); ATR.muer
 // Cerrar con un botón no mueve el historial (así no se deshace una navegación que venga justo después): el paso queda "usado"
 function atrasQuitar(it, sinVolver) { const i = ATR.pila.indexOf(it); if (i < 0) return; ATR.pila.splice(i, 1); if (sinVolver) return;
   try { if (history.state && history.state.tcv === 1) { history.replaceState({ tcv: 'usada' }, ''); ATR.muerta = true; ATR.href = location.href; } } catch (e) {} }
+window.tcAtras = { abrir: atrasAbrir, quitar: atrasQuitar };   // para ventanas de otros módulos (cámara, Ubicar una por una)
 addEventListener('hashchange', () => { ATR.muerta = false; });   // si ya se navegó, el paso usado quedó abajo
 addEventListener('popstate', () => {
   const st = history.state;

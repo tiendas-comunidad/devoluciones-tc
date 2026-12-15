@@ -964,6 +964,10 @@ export async function ropaAcomodar(sid, eids, si) {
   if (!ME.jefe) b.set(doc(db, 'prod', ME.uid + '_' + diaHoy()), { uid: ME.uid, n: ME.nombre, d: diaHoy(), pz: increment(si ? eids.length : -eids.length), ropa: increment(si ? eids.length : -eids.length), t: serverTimestamp() }, { merge: true });
   await rapido(b.commit()).catch(e => falla(e));
 }
+// TXT de la devolución: txt {t, f (firma de las piezas)} = ya se descargó; txtPide {t, f} = el celular le pide a la computadora que lo baje
+export async function ropaTxt(sid, f) { await rapido(updateDoc(doc(db, 'ropa', sid), { txt: { t: serverTimestamp(), f }, txtPide: deleteField() })).catch(e => falla(e)); }
+export async function ropaPideTxt(sid, f) { await rapido(updateDoc(doc(db, 'ropa', sid), { txtPide: { t: serverTimestamp(), f } })).catch(e => falla(e)); }
+export async function ropaCancelar(sid) { await rapido(updateDoc(doc(db, 'ropa', sid), { estado: 'terminada', cancelada: true, fin: serverTimestamp() })).catch(e => falla(e)); }
 export async function ropaTerminar(sid, si = true) { await rapido(updateDoc(doc(db, 'ropa', sid), { estado: si ? 'terminada' : 'activa', fin: si ? serverTimestamp() : deleteField() })).catch(e => falla(e)); }
 
 // ---- Vista previa de enlaces y texto de notas de voz (servicio de avisos) ----

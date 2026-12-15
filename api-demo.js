@@ -376,6 +376,9 @@ export function ropaEscanear(sid, x) { const r = ropas()[sid]; const id = 'e' + 
 export async function ropaDeshacer(sid, eid, ok) { const r = ropas()[sid]; if (r.esc[eid]) { delete r.esc[eid]; r.n--; if (ok) r.ok--; } guardar(); }
 export async function ropaTanda(sid, n) { ropas()[sid].tanda = n; guardar(); }
 export async function ropaAcomodar(sid, eids, si) { const r = ropas()[sid]; if (!ME.jefe) sumaProd(si ? eids.length : -eids.length, 0, 'ropa'); eids.forEach(e => { if (!r.esc[e]) return; r.esc[e].h = [...(r.esc[e].h || []), { a: si ? 'Ubicado' : 'Deshizo', pn: ME.nombre, t: Date.now() }]; if (si) { r.esc[e].ok = Date.now(); r.esc[e].okPor = ME.uid; } else { delete r.esc[e].ok; delete r.esc[e].okPor; } }); r.ok += si ? eids.length : -eids.length; guardar(); }
+export async function ropaTxt(sid, f) { const r = ropas()[sid]; if (!r) return; r.txt = { t: Date.now(), f }; delete r.txtPide; guardar(); }
+export async function ropaPideTxt(sid, f) { const r = ropas()[sid]; if (!r) return; r.txtPide = { t: Date.now(), f }; guardar(); }
+export async function ropaCancelar(sid) { const r = ropas()[sid]; if (!r) return; r.estado = 'terminada'; r.cancelada = true; r.fin = Date.now(); guardar(); }
 export async function ropaTerminar(sid, si = true) { const r = ropas()[sid]; r.estado = si ? 'terminada' : 'activa'; if (si) r.fin = Date.now(); guardar(); }
 // Índice de ubicaciones de ropa de prueba: sale de las listas de ejemplo
 export async function indiceRopaDemo() {

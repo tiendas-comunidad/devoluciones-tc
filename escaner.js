@@ -1,7 +1,7 @@
 // Escáner de código de barras con la cámara. escanear() abre la cámara y regresa el texto leído (o null si se cancela).
 // Usa el lector del navegador (Android/Chrome) y, si no existe (iPhone), una librería que se descarga la primera vez.
 let zx = null;
-const css = `.esc{position:fixed;inset:0;z-index:100;background:#000;display:flex;flex-direction:column}
+const css = `.esc{position:fixed;inset:0;z-index:350;background:#000;display:flex;flex-direction:column}
 .esc video{flex:1;min-height:0;width:100%;object-fit:cover}
 .esc .mira{position:absolute;left:50%;top:42%;width:min(78vw,420px);height:min(34vw,180px);transform:translate(-50%,-50%);border-radius:18px;
   box-shadow:0 0 0 100vmax rgba(0,0,0,.45);outline:3px solid rgba(255,255,255,.9)}
@@ -64,6 +64,14 @@ async function escanearNativo() {
 }
 // op.seguido(): ¿escaneo seguido? (la cámara no se cierra: cada código va a op.onSeguido(código) → {tipo:'ok'|'ya'|'no', txt, fin}).
 // op.alternar(): cambia el modo desde la cámara. op.aviso(r): muestra el resultado cuando se usa el escáner de Google.
+// Atrás del celular en páginas sin window.tcAtras (lista de calzado / recolección): la cámara deja un paso en el historial
+const EH = { abierta: null, muerta: false, inst: false };
+function escHist() { if (EH.inst) return; EH.inst = true;
+  addEventListener('hashchange', () => { EH.muerta = false; });
+  addEventListener('popstate', () => { if (EH.abierta) { const f = EH.abierta; EH.abierta = null; f(); return; }
+    if (EH.muerta && location.href !== EH.href) EH.muerta = false;   // se navegó a otra parte
+    if (history.state && history.state.tcesc === 'usada') { EH.muerta = false; try { history.back(); } catch (e) {} return; }
+    if (EH.muerta) { EH.muerta = false; try { history.back(); } catch (e) {} } }); }
 export async function escanear(titulo = 'Apunta al código de barras', op = {}) {
   const seg = () => !!(op.onSeguido && op.seguido && op.seguido());
   if (seg()) {
@@ -83,7 +91,8 @@ export async function escanear(titulo = 'Apunta al código de barras', op = {}) 
   document.body.appendChild(box);
   const video = box.querySelector('video'), msg = box.querySelector('.msg'), fb = box.querySelector('.fb'), cer = box.querySelector('.cer');
   let stream = null, fin = false, ctl = null, ult = '', ultT = 0, nOk = 0, tFb = 0;
-  const cerrar = () => { fin = true; try { ctl && ctl.stop(); } catch (e) {} if (stream) stream.getTracks().forEach(t => t.stop()); box.remove(); };
+  let at = null, propio = false; const cerrar = desdeAtras => { if (fin) return; fin = true; try { ctl && ctl.stop(); } catch (e) {} if (stream) stream.getTracks().forEach(t => t.stop()); box.remove(); if (at && window.tcAtras) window.tcAtras.quitar(at, desdeAtras === true);
+    if (propio) { EH.abierta = null; if (desdeAtras !== true) try { if (history.state && history.state.tcesc === 1) { history.replaceState({ tcesc: 'usada' }, ''); EH.muerta = true; EH.href = location.href; } } catch (e) {} } };
   const sb = box.querySelector('.seg');
   if (sb) sb.onclick = () => { const v = op.alternar ? op.alternar() : false; sb.setAttribute('aria-pressed', String(v)); cer.textContent = v ? 'Listo' : 'Cancelar'; msg.textContent = titulo; };
   return new Promise(async resolve => {
@@ -100,6 +109,8 @@ export async function escanear(titulo = 'Apunta al código de barras', op = {}) 
       if (r.fin) setTimeout(() => { if (!fin) { cerrar(); resolve(null); } }, 900);
     };
     cer.onclick = () => { cerrar(); resolve(null); };
+    if (window.tcAtras) at = window.tcAtras.abrir(() => { cerrar(true); resolve(null); });   // atrás del celular = Cancelar
+    else { escHist(); propio = true; EH.muerta = false; try { if (history.state && history.state.tcesc === 'usada') history.replaceState({ tcesc: 1 }, ''); else history.pushState({ tcesc: 1 }, ''); } catch (e) {} EH.abierta = () => { cerrar(true); resolve(null); }; }
     try {
       if ('BarcodeDetector' in window) {
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } }, audio: false });

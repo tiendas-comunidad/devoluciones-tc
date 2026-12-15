@@ -438,10 +438,22 @@ api.onAuth(async me => {
     const q = L.qty(ix), n = L.cnt(ix, 'U');
     return { tipo: 'ok', txt: `✓ ${ids[ix]} · ${L.lab('U')}${q > 1 ? ` ${n} de ${q}` : ''}`, fin: L.pend() === 0 };
   };
+  // Talla de un renglón (si la lista trae la columna) y pieza abierta en el detalle (#n)
+  const cTa = (D.c || []).findIndex(x => String(x ?? '').trim().toLowerCase() === 'talla');
+  const tallaDe = i => cTa >= 0 ? String(((D.r || [])[i] || [])[cTa] ?? '').trim() : '';
+  const enDetalle = () => { if ($('v2').hidden) return -1; const n = parseInt(location.hash.slice(1), 10); return Number.isInteger(n) && n >= 0 && n < ids.length ? n : -1; };
   const escaneo = async () => {
-    const c = await escanear('Apunta al código de barras de la pieza', soloVer ? {} : { seguido: esSeg, onSeguido: enSeguido, alternar, segTxt: `Cada pieza se marca como ${window.__lista.lab('U')}`, aviso: r => window.__lista.toast(r.txt) });
+    // En el detalle de una pieza (sin escaneo seguido), escanear confirma ESA pieza, igual que "Ubicar una por una" de ropa
+    const i0 = soloVer || esSeg() ? -1 : enDetalle();
+    const tit = i0 >= 0 ? `Escanea ${ids[i0]}${tallaDe(i0) ? ' - ' + tallaDe(i0) : ''}` : 'Apunta al código de barras de la pieza';
+    const c = await escanear(tit, soloVer ? {} : { seguido: esSeg, onSeguido: enSeguido, alternar, segTxt: `Cada pieza se marca como ${window.__lista.lab('U')}`, aviso: r => window.__lista.toast(r.txt) });
     if (!c) return;
     const { ix, q } = busca(c);
+    if (i0 >= 0 && enDetalle() === i0) {
+      const L = window.__lista;
+      if (ix >= 0 && ids[ix] === ids[i0]) { if (L.rem(i0) <= 0) { sonido('ya'); L.toast(`${ids[i0]} ya estaba completo`); return; } L.mark(i0, 'U', '+'); sonido('ok'); return; }
+      sonido('no'); L.toast(ix >= 0 ? `No es esta pieza: escaneaste ${ids[ix]}. Busca la ${ids[i0]}.` : `El código ${c} no está en esta lista.`); return;
+    }
     sonido(ix >= 0 || q ? 'ok' : 'no');
     if (ix >= 0 && !$('v2').hidden) { location.replace('#' + ix); aviso(''); }
     else if (q) { if (!$('v2').hidden) history.back(); setTimeout(() => buscarEn(q), 60); aviso(''); } else aviso(`El código ${c} no está en esta lista.`);

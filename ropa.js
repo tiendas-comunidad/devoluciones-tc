@@ -35,7 +35,7 @@ const ordenLoc = (a, b) => { const x = a[0] || [], y = b[0] || [];
 export function crearRopa(cx) {
   const { api, $, toast } = cx;
   const TACTIL = (() => { try { return matchMedia('(pointer: coarse)').matches; } catch (e) { return false; } })();   // en el celular no se abre el teclado solo
-  let SES = null, ERR = '', SID = '', ESC = null, stopS = null, stopE = null, IDX = null, IDXF = '', MODO = '', TV = 0, UNO = null, VISTO = new Set();
+  let PEND0 = -1, HOJA_VISTA = '', SES = null, ERR = '', SID = '', ESC = null, stopS = null, stopE = null, IDX = null, IDXF = '', MODO = '', TV = 0, UNO = null, VISTO = new Set();
   const BORRADAS = new Set();
   let FLT = 'all', PSEL = null, ROBS = null;
   let QS = '', NUEVA = false, MIOS = [], ESCANER = 0, buf = [], ultK = 0, ULT = null, flashT = 0;
@@ -93,7 +93,7 @@ export function crearRopa(cx) {
     pintar();
   }
   function salir() {
-    if (stopS) stopS(); if (stopE) stopE(); stopS = stopE = null; SID = ''; ESC = null; SES = null; UNO = null; NUEVA = false; try { sessionStorage.removeItem('tc:ropa:nueva'); } catch (e) {}
+    if (stopS) stopS(); if (stopE) stopE(); stopS = stopE = null; SID = ''; ESC = null; SES = null; if (UNO && UNO.at && window.tcAtras) window.tcAtras.quitar(UNO.at, true); UNO = null; NUEVA = false; try { sessionStorage.removeItem('tc:ropa:nueva'); } catch (e) {}
     document.removeEventListener('keydown', teclas, true);
     const u = document.querySelector('.runo'); if (u) u.remove();
   }
@@ -120,7 +120,7 @@ export function crearRopa(cx) {
   }
   function abrirSes(id) {
     if (id !== SID) { FLT = 'all'; PSEL = null; }
-    if (stopE) stopE(); stopE = null; SID = id; ESC = null; TV = 0; VISTO = new Set(); MIOS = [];
+    if (stopE) stopE(); stopE = null; SID = id; ESC = null; TV = 0; PEND0 = -1; AVISO = ''; VISTO = new Set(); MIOS = [];
     if (id) escuchar(id, 0);
     const b = $('rbody'); if (b) { b.innerHTML = ''; b.dataset.m = ''; b.dataset.h = ''; } pintar();
   }
@@ -172,8 +172,8 @@ export function crearRopa(cx) {
     if (!SID || !ESC) return;
     let eid = MIOS.pop(); while (eid && !ESC.some(y => y.eid === eid)) eid = MIOS.pop();
     const y = eid ? ESC.find(z => z.eid === eid) : ESC[ESC.length - 1]; if (!y) return;
+    sonido('des'); flash({ tipo: 'des', titulo: 'Se quitó la última', id: y.id, ta: y.ta, L: locsDe(y), d: y.d });   // antes de borrar: así con 0 piezas sigue en esta pantalla
     await api.ropaDeshacer(SID, y.eid, !!y.ok).catch(e => toast(e.message));
-    sonido('des'); flash({ tipo: 'des', titulo: 'Se quitó la última', id: y.id, ta: y.ta, L: locsDe(y), d: y.d });
   }
   // Aprender un código de barras nuevo: ID y talla de la etiqueta, una sola vez (queda para todos)
   const CODS = new Map();
@@ -254,29 +254,119 @@ export function crearRopa(cx) {
   // ---- computadora: campo Código (como en PPrice) y lo escaneado en una tabla ----
   // Sin devolución activa propia, el colaborador ve "Iniciar devolución" (no se arranca sola)
   // Una sesión propia vacía (0 prendas) también cuenta como "sin devolución": hay que tocar Iniciar
-  const enInicio = () => !yo().jefe && MODO === 'pc' && !NUEVA && !(ses() && ses().estado === 'activa' && ses().de === yo().uid && (ses().n || 0) > 0);
+  // …salvo que acabe de quitar la última con Deshacer: entonces sigue en pantalla con "Cancelar devolución"
+  const enInicio = () => !yo().jefe && MODO === 'pc' && !NUEVA && !(ses() && ses().estado === 'activa' && ses().de === yo().uid && ((ses().n || 0) > 0 || (ULT && ULT.tipo === 'des')));
   function pInicio(b) {
     if (b.dataset.m === 'ini') return; b.dataset.m = 'ini';
     b.innerHTML = `<div class="rini"><b>Sin devolución en curso</b><span>Cuando tengas las prendas listas, inicia la devolución y escanéalas.</span><button class="btn pri" type="button" id="rini">Iniciar devolución</button></div>`;
-    $('rini').onclick = () => { NUEVA = true; try { sessionStorage.setItem('tc:ropa:nueva', '1'); } catch (e) {} ULT = null; MIOS = []; abrirSes(''); const mi = $('rmi'); if (mi && !TACTIL) mi.focus(); };
+    $('rini').onclick = () => { const v = (SES || []).filter(x => x.de === yo().uid && x.estado === 'activa' && !(x.n > 0)); if (api.ropaCancelar) v.forEach(x => api.ropaCancelar(x.id).catch(() => {}));   // las vacías no se quedan abiertas
+      NUEVA = true; try { sessionStorage.setItem('tc:ropa:nueva', '1'); } catch (e) {} ULT = null; MIOS = []; abrirSes(''); const mi = $('rmi'); if (mi && !TACTIL) mi.focus(); };
+  }
+  // ---- Terminar: primero el TXT (para Price Soft), después terminar. Con 0 piezas se cancela. ----
+  // Firma de las piezas: si después de bajar el TXT se agrega o quita una prenda, hay que bajarlo otra vez
+  const firma = () => { const L = (ESC || []).map(y => String(y.eid)).sort(); let h = 0; for (const x of L) for (let i = 0; i < x.length; i++) h = (h * 31 + x.charCodeAt(i)) | 0; return L.length + ':' + (h >>> 0).toString(36); };
+  const txtListo = s => !!(s && s.txt && s.txt.f === firma());
+  const txtPedido = s => !!(s && s.txtPide && s.txtPide.f === firma() && !txtListo(s));
+  const miActiva = () => { const s = ses(); return s && s.estado === 'activa' && s.de === yo().uid && !yo().jefe ? s : null; };
+  const OKSVG = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+  // pasos: en la computadora el paso 1 es "Descargar TXT"; en el celular, "TXT en la computadora"
+  function pasosFin(enCel) {
+    const s = ses(), ok = txtListo(s), pide = txtPedido(s), h = ok ? hora(s.txt.t) : '';
+    const p1 = ok ? `<div class="tfpaso hecho"><span class="tfn">${OKSVG}</span><span class="tft"><b>${enCel ? 'TXT en la computadora' : 'Descargar TXT'}</b><small>${enCel ? 'Descargado en la computadora' : 'Descargado'}${h ? ' ' + esc(h) : ''}</small></span>${enCel ? '' : '<button class="btn" type="button" data-tf="txt">Otra vez</button>'}</div>`
+      : enCel && pide ? `<div class="tfpaso espera"><span class="tfn">1</span><span class="tft"><b>TXT en la computadora</b><small>Esperando a la computadora…</small></span><button class="btn" type="button" data-tf="pide">Otra vez</button></div>`
+      : `<div class="tfpaso"><span class="tfn">1</span><span class="tft"><b>${enCel ? 'TXT en la computadora' : 'Descargar TXT'}</b><small>Pendiente</small></span><button class="btn pri" type="button" data-tf="${enCel ? 'pide' : 'txt'}">${enCel ? 'Mandar' : 'TXT'}</button></div>`;
+    const p2 = `<div class="tfpaso${ok ? '' : ' bloq'}"><span class="tfn">2</span><span class="tft"><b>Terminar devolución</b><small>Se le avisa al encargado</small></span></div>`;
+    return `<div class="tfpasos">${p1}${p2}</div>`;
+  }
+  async function accionFin(k, btn) {
+    if (btn) btn.disabled = true;
+    try {
+      if (k === 'txt') await txt(ses());
+      else if (k === 'pide') { await api.ropaPideTxt(SID, firma()); toast('Listo: la computadora va a descargar el TXT.'); }
+    } catch (e) { toast(e.message); }
+    if (btn) btn.disabled = false; pintaFin();
+  }
+  async function cerrarDev() {
+    const c = cuenta();
+    try { await api.ropaTerminar(SID); } catch (e) { toast(e.message); return false; }
+    if (api.avisoRopaFin) api.avisoRopaFin(`${String(yo().nombre || '').split(' ')[0]} terminó su devolución de ropa`, `${pz(c.n)} escaneadas · ${pz(c.ok)} procesado · TXT descargado`);
+    NUEVA = false; ULT = null; MIOS = []; toast('Devolución terminada. Se avisó al encargado.'); abrirSes(''); return true;
+  }
+  // Computadora: cuadro con 2 pasos (Terminar se activa cuando ya se bajó el TXT)
+  let DFIN = false;
+  function pintaFin() {
+    if (DFIN) { const d = $('dlg'), x = d && d.querySelector('#tfp'); if (x) { x.innerHTML = pasosFin(false); const b = d.querySelector('#rtsi'); if (b) b.disabled = !txtListo(ses()); } }
+    if (HFIN) HFIN.pinta();
   }
   async function terminarDev() {
-    const s = ses(); if (!s || s.estado !== 'activa') return;
-    const c = cuenta(); if (!c.n || c.pend > 0) { toast(`Para terminar, procesa todo: faltan ${pz(c.pend)}.`); return; }
+    const s = miActiva(); if (!s) return;
+    const c = cuenta(); if (!c.n) return cancelarDev();
+    if (c.pend > 0) { toast(`Para terminar, procesa todo: faltan ${pz(c.pend)}.`); return; }
     const ok = await new Promise(r => { const d = $('dlg');
-      d.innerHTML = `<div class="dh"><h2>¿Terminar la devolución?</h2></div><div class="db"><p style="margin:0">Procesaste ${pz(c.n)}. Se le avisa al encargado.</p>
-        <div class="acc rnacc"><button class="btn" type="button" id="rtno">Cancelar</button><button class="btn pri" type="button" id="rtsi">Terminar devolución</button></div></div>`;
-      d.showModal(); $('rtno').onclick = () => { d.close(); r(false); }; $('rtsi').onclick = () => { d.close(); r(true); }; d.addEventListener('cancel', () => r(false), { once: true }); });
+      d.innerHTML = `<div class="dh"><h2>¿Terminar la devolución?</h2></div><div class="db"><p style="margin:0">Procesaste ${pz(c.n)}. Antes de terminar, descarga tu TXT para subirlo en Price Soft.</p>
+        <div id="tfp">${pasosFin(false)}</div>
+        <div class="acc rnacc"><button class="btn" type="button" id="rtno">Cancelar</button><button class="btn pri" type="button" id="rtsi"${txtListo(s) ? '' : ' disabled'}>Terminar devolución</button></div></div>`;
+      DFIN = true; d.showModal(); document.activeElement && document.activeElement.blur && document.activeElement.blur();
+      const fin = v => { DFIN = false; r(v); };
+      d.querySelector('#tfp').onclick = e => { const b = e.target.closest('[data-tf]'); if (b) accionFin(b.dataset.tf, b); };
+      $('rtno').onclick = () => { d.close(); fin(false); }; $('rtsi').onclick = () => { if (!txtListo(ses())) return; d.close(); fin(true); }; d.addEventListener('close', () => { if (DFIN) fin(false); }, { once: true }); });
+    if (ok) await cerrarDev();
+  }
+  // Sin prendas: se cierra sin TXT y sin avisar al encargado
+  async function cancelarDev() {
+    const s = miActiva(); if (!s || cuenta().n) return;
+    const ok = await new Promise(r => { const d = $('dlg');
+      d.innerHTML = `<div class="dh"><h2>¿Cancelar la devolución?</h2></div><div class="db"><p style="margin:0">No tiene prendas. Se cierra sin TXT y no se le avisa al encargado.</p>
+        <div class="acc rnacc" style="margin-top:16px"><button class="btn" type="button" id="rtno">Seguir escaneando</button><button class="btn dan pri" type="button" id="rtsi">Cancelar devolución</button></div></div>`;
+      d.showModal(); document.activeElement && document.activeElement.blur && document.activeElement.blur();
+      $('rtno').onclick = () => { d.close(); r(false); }; $('rtsi').onclick = () => { d.close(); r(true); }; d.addEventListener('cancel', () => r(false), { once: true }); });
     if (!ok) return;
-    try { await api.ropaTerminar(SID); } catch (e) { toast(e.message); return; }
-    if (api.avisoRopaFin) api.avisoRopaFin(`${String(yo().nombre || '').split(' ')[0]} terminó su devolución de ropa`, `${pz(c.n)} escaneadas · ${pz(c.ok)} procesado · ${pz(c.pend)} por procesar`);
-    NUEVA = false; ULT = null; MIOS = []; toast('Devolución terminada. Se avisó al encargado.'); abrirSes('');
+    try { await (api.ropaCancelar ? api.ropaCancelar(SID) : api.ropaTerminar(SID)); } catch (e) { toast(e.message); return; }
+    NUEVA = false; ULT = null; MIOS = []; try { sessionStorage.removeItem('tc:ropa:nueva'); } catch (e) {} toast('Devolución cancelada.'); abrirSes('');
+  }
+  // Celular: hoja que sube sola al procesar la última prenda (y con el botón Terminar devolución)
+  let HFIN = null;
+  function hojaFin() {
+    if (HFIN || !miActiva()) return;
+    const bg = document.createElement('div'), h = document.createElement('div'); bg.className = 'tfbg'; h.className = 'tfhoja'; h.setAttribute('role', 'dialog'); h.setAttribute('aria-label', 'Terminar devolución');
+    document.body.append(bg, h); requestAnimationFrame(() => { bg.classList.add('on'); h.classList.add('on'); });
+    let at = null;
+    const cerrar = desdeAtras => { if (!HFIN) return; HFIN = null; bg.classList.remove('on'); h.classList.remove('on'); setTimeout(() => { bg.remove(); h.remove(); }, 260); if (at && window.tcAtras) window.tcAtras.quitar(at, desdeAtras === true); };
+    const pinta = () => { const s = ses(), c = cuenta(); if (!s || s.estado !== 'activa' || c.pend > 0 || !c.n) { cerrar(); return; }
+      const hh = `<div class="tfag" aria-hidden="true"></div><h3>Todo procesado</h3><p>${pz(c.n)}. Para terminar, baja el TXT en la computadora para Price Soft.</p>${pasosFin(true)}
+        <div class="acc rnacc"><button class="btn" type="button" data-tf="no">Después</button><button class="btn pri" type="button" data-tf="fin"${txtListo(s) ? '' : ' disabled'}>Terminar devolución</button></div>`;
+      if (h.dataset.h !== hh) { h.innerHTML = hh; h.dataset.h = hh; } };
+    HFIN = { pinta, cerrar };
+    h.onclick = async e => { const b = e.target.closest('[data-tf]'); if (!b) return; const k = b.dataset.tf;
+      if (k === 'no') cerrar(); else if (k === 'fin') { if (!txtListo(ses())) return; b.disabled = true; cerrar(); await cerrarDev(); } else accionFin(k, b); };
+    bg.onclick = () => cerrar();
+    if (window.tcAtras) at = window.tcAtras.abrir(() => cerrar(true));
+    pinta();
+  }
+  // Computadora: el celular pidió el TXT → se descarga solo (o, si el navegador no deja, con un toque)
+  let PIDE_HECHO = '', AVISO = '';
+  function revisaPide() {
+    const s = miActiva(); if (!s || MODO !== 'pc' || TACTIL || !ESC) return;
+    if (txtPedido(s)) {
+      const k = s.txtPide.f + '|' + ms(s.txtPide.t); if (PIDE_HECHO === k || !ms(s.txtPide.t)) return; PIDE_HECHO = k;
+      const ua = navigator.userActivation; if (ua && !ua.hasBeenActive) { AVISO = 'pend'; pintaAviso(); return; }
+      AVISO = 'ok'; txt(s).then(() => pintaAviso());
+    }
+    pintaAviso();
+  }
+  function pintaAviso() {
+    const e = $('raviso'); if (!e) return; const s = ses();
+    let hh = '';
+    if (AVISO === 'pend' && txtPedido(s)) hh = `<div class="tfav"><span class="tfn">!</span><span class="tft"><b>El celular pidió el TXT</b><small>El navegador no lo dejó bajar solo. Toca para descargarlo.</small></span><button class="btn pri" type="button" data-tf="txt">Descargar TXT</button></div>`;
+    else if (AVISO && txtListo(s)) hh = `<div class="tfav ok"><span class="tfn">${OKSVG}</span><span class="tft"><b>El celular pidió el TXT: ya se descargó</b><small>${esc(hora(s.txt.t))} · revisa tu carpeta de Descargas y súbelo en Price Soft</small></span><button class="btn" type="button" data-tf="txt">Otra vez</button></div>`;
+    if (e.dataset.h !== hh) { e.innerHTML = hh; e.dataset.h = hh; }
   }
   function pPC(b) {
     if (b.dataset.m !== 'pc') {
       b.dataset.m = 'pc';
       b.innerHTML = `<div class="rpc">
         <div class="rest" id="rest"></div>
+        <div id="raviso"></div>
         <div id="rcnt"></div>
         <form id="rman" class="rcod" autocomplete="off"><label for="rmi">Código:</label><input id="rmi" placeholder="Da clic aquí y escanea" autocomplete="off" spellcheck="false" aria-describedby="rult"><button class="btn pri" type="submit">Agregar</button></form>
         <div class="rult" id="rult" aria-live="polite"></div>
@@ -285,23 +375,31 @@ export function crearRopa(cx) {
         <div class="rotabw"><table class="rotab"><thead><tr><th>#</th><th>Id Art</th><th>Talla</th><th>Código</th><th>Ubicación</th><th>Descripción</th><th>Estado</th></tr></thead><tbody id="rlist"></tbody></table></div></div>`;
       $('rq').oninput = () => { QS = $('rq').value.trim().toLowerCase(); pintar(); };
       $('rdes').onclick = deshacer; $('rxls').onclick = () => excel(ses()); $('rtxt').onclick = () => txt(ses()); $('rnew').onclick = terminarDev;
+      $('raviso').onclick = e => { const b = e.target.closest('[data-tf]'); if (b) accionFin(b.dataset.tf, b).then(() => { AVISO = 'ok'; pintaAviso(); }); };
       const mi = $('rmi');
       $('rman').onsubmit = e => { e.preventDefault(); const v = mi.value.trim(); mi.value = ''; if (v) escanear(v.endsWith('$') ? v : v + '$'); mi.focus(); };
       // el escáner escribe el código y termina en $ (o Enter): se agrega solo
       mi.addEventListener('input', () => { if (mi.value.trim().endsWith('$')) { const v = mi.value.trim(); mi.value = ''; if (!ESCANER) { ESCANER = 1; pintaEstado(); } escanear(v); } });
+      mi.addEventListener('focus', pintaEstado); mi.addEventListener('blur', () => setTimeout(pintaEstado, 0));
+      $('rest').onclick = e => { if (e.target.closest('[data-foco]')) mi.focus(); };
       if (!TACTIL) setTimeout(() => mi.focus(), 50);
       pintaUlt(false);
     }
     pintaEstado();
     const ch = contadores(); if ($('rcnt').dataset.h !== ch) { $('rcnt').innerHTML = ch; $('rcnt').dataset.h = ch; }
-    const s = ses(); $('rdes').disabled = !s || s.estado !== 'activa' || s.de !== yo().uid || !(ESC || []).length; $('rnew').hidden = yo().jefe; { const c = cuenta(); $('rnew').disabled = !s || s.estado !== 'activa' || !c.n || c.pend > 0; $('rnew').title = c.pend > 0 ? `Faltan ${c.pend} por procesar` : ''; }
+    const s = ses(); $('rdes').disabled = !s || s.estado !== 'activa' || s.de !== yo().uid || !(ESC || []).length; $('rnew').hidden = yo().jefe; { const c = cuenta(), cero = !c.n && !!miActiva(); $('rnew').textContent = cero ? 'Cancelar devolución' : 'Terminar devolución'; $('rnew').classList.toggle('dan', cero); $('rnew').disabled = !cero && (!s || s.estado !== 'activa' || !c.n || c.pend > 0); $('rnew').title = c.pend > 0 ? `Faltan ${c.pend} por procesar` : ''; }
+    revisaPide(); pintaFin();
     const L0 = [...(ESC || [])].reverse(), L = QS ? L0.filter(y => [y.id, y.c, y.d, ubiTxt(locsDe(y))].join(' ').toLowerCase().includes(QS)) : L0;
     const h = L.map((y, i) => `<tr class="${y.ok ? 'ok' : ''}${i === 0 ? ' ult' : ''}"><td>${L.length - i}</td><td><b>${esc(y.id)}</b></td><td>${esc(tl(y.id, y.ta))}</td><td class="mono">${esc(y.c)}</td><td>${esc(ubiTxt(locsDe(y)))}${locsDe(y).length > 1 ? `<small class="rotl">${locsDe(y).slice(1).map(q => esc(ubiTxt([q]))).join('<br>')}</small>` : ''}</td><td>${esc(y.d || '')}</td><td>${y.ok ? '<span class="rst ok">Procesado</span>' : '<span class="rst">Por procesar</span>'}</td></tr>`).join('') || `<tr><td colspan="7" class="vacio">${QS ? 'Nada coincide con la búsqueda.' : 'Todavía no hay prendas en esta devolución.'}</td></tr>`;
     if ($('rlist').dataset.h !== h) { $('rlist').innerHTML = h; $('rlist').dataset.h = h; }
   }
   function pintaEstado() {
     const e = $('rest'); if (!e) return;
-    const ok = IDX && IDX.size, h = `<span class="rdot ${ESCANER ? 'on' : ''}"></span>${ESCANER ? 'Escáner conectado' : 'Esperando escáner'}<span class="rsep">·</span>${IDX ? (ok ? `Ubicaciones de ropa: ${IDX.size.toLocaleString('es-MX')} IDs${IDXF ? ' (' + esc(IDXF) + ')' : ''}` : 'Sin base de ubicaciones de ropa: pídele al jefe que la actualice') : 'Cargando ubicaciones…'}`;
+    // El escáner escribe en el campo Código: verde si está seleccionado, amarillo si no (en el celular no aplica)
+    const mi = $('rmi'), listo = !!mi && document.activeElement === mi;
+    const ind = TACTIL ? '' : listo ? '<span class="rlisto2 si"><span class="rdot on"></span>Listo para escanear</span><span class="rsep">·</span>'
+      : '<button type="button" class="rlisto2 no" data-foco="1"><span class="rdot"></span>Da clic en Código para escanear</button><span class="rsep">·</span>';
+    const ok = IDX && IDX.size, h = `${ind}${IDX ? (ok ? `Ubicaciones de ropa: ${IDX.size.toLocaleString('es-MX')} IDs${IDXF ? ' (' + esc(IDXF) + ')' : ''}` : 'Sin base de ubicaciones de ropa: pídele al jefe que la actualice') : 'Cargando ubicaciones…'}`;
     if (e.dataset.h !== h) { e.innerHTML = h; e.dataset.h = h; }
   }
   function pintaUlt(nuevo) {
@@ -415,7 +513,7 @@ export function crearRopa(cx) {
       $('rsesc').onclick = escaneoCel; $('rpb').onclick = hojaUbic;
       $('rfclr').onclick = () => { FLT = 'all'; PSEL = null; QS = ''; $('rq2').value = ''; pintar(); };
       $('rchips').onclick = e => { const x = e.target.closest('[data-f]'); if (!x) return; FLT = FLT === x.dataset.f ? 'all' : x.dataset.f; pintar(); };
-      b.querySelector('.rcel').onclick = e => { const x = e.target.closest('[data-ok]'); if (x) acomodar(x.dataset.ok, x.dataset.si === '1'); };
+      b.querySelector('.rcel').onclick = e => { if (e.target.closest('[data-fin]')) { hojaFin(); return; } if (e.target.closest('[data-can]')) { cancelarDev(); return; } const x = e.target.closest('[data-ok]'); if (x) acomodar(x.dataset.ok, x.dataset.si === '1'); };
       $('rruta').onclick = e => { const x = e.target.closest('[data-rp]'); if (!x) return; const g = document.querySelector(`#rcards .rgp[data-pk="${CSS.escape(x.dataset.rp)}"]`); if (g) window.scrollTo({ top: g.getBoundingClientRect().top + scrollY - ($('rctl').offsetHeight + 8), behavior: RM() ? 'auto' : 'smooth' }); };
       // Barra fija: al bajar se encoge (como en la lista de calzado) y los encabezados de pasillo se pegan debajo
       const ctl = $('rctl');
@@ -428,7 +526,7 @@ export function crearRopa(cx) {
     }
     const c = cuenta(), s = ses(), all = grupos();
     const pc = c.n ? Math.round(c.ok / c.n * 100) : 0;
-    $('rpct').textContent = pc + '%'; $('rrv').style.strokeDashoffset = String(100 - pc); $('rrv').classList.toggle('ok', c.n > 0 && !c.pend);
+    $('rpct').innerHTML = `${pc}<small>%</small>`; $('rpct').classList.toggle('c3', pc >= 100); $('rrv').style.strokeDashoffset = String(100 - pc); $('rrv').classList.toggle('ok', c.n > 0 && !c.pend);
     $('rpcap').textContent = c.n ? `${c.ok} de ${pz(c.n)} procesadas` : 'Sin prendas todavía';
     const meta = `${s && s.estado === 'activa' ? '<i class="rvivo"></i>en vivo' : 'sesión terminada'}${s && s.de !== yo().uid ? ' · ' + esc(s.deNombre) : ''}${c.pend ? ` · faltan ${pz(c.pend)}` : c.n ? ' · ✓ todo procesado' : ''}`;
     if ($('rpmeta').dataset.h !== meta) { $('rpmeta').innerHTML = meta; $('rpmeta').dataset.h = meta; }
@@ -452,7 +550,9 @@ export function crearRopa(cx) {
     const cardsH = P.map(p => `<section class="rgp" data-pk="${esc(p.pk)}"><div class="rgh"><b>${esc(pasLabel(p.pk))}</b><span>${pz(p.G.reduce((a, g) => a + g.e.length - g.ok, 0))}</span></div>` +
       p.G.map(g => { const falta = g.e.length - g.ok, sig = g.e.find(y => !y.ok);
         return `<article class="rcd${VISTO.size && !VISTO.has(g.k) ? ' nuevo' : ''}" data-k="${esc(g.k)}">${locHTML(g.L)}<div class="rci"><div class="rcl"><b>${esc(g.id)}</b><span class="rta">T ${esc(tl(g.id, g.ta))}</span>${falta > 1 ? `<span class="rx">×${falta}</span>` : ''}</div><small>${esc(g.d || '')}</small>${otrasHTML(g.L)}<button type="button" class="rbok" data-ok="${esc(sig.eid)}" data-si="1">Ubicado${falta > 1 ? ` <i>1 de ${falta}</i>` : ''}</button></div></article>`; }).join('') + '</section>').join('')
-      || (filtrando ? '<p class="vacio">Nada por procesar con estos filtros.</p>' : `<div class="rlisto">✓ Todo procesado${c.n ? '' : '. Escanea en la computadora y aquí aparece.'}</div>`);
+      || (filtrando ? '<p class="vacio">Nada por procesar con estos filtros.</p>'
+        : !c.n && miActiva() ? `<div class="tfcard"><h3>Sin prendas</h3><p>Borraste todo lo escaneado. Puedes seguir escaneando en la computadora o cancelar la devolución.</p><div class="acc rnacc"><button class="btn dan pri" type="button" data-can="1">Cancelar devolución</button></div></div>`
+        : `<div class="rlisto">✓ Todo procesado${c.n ? '' : '. Escanea en la computadora y aquí aparece.'}</div>${c.n && miActiva() ? '<button class="btn pri big tfbtn" type="button" data-fin="1">Terminar devolución</button>' : ''}`);
     const box = $('rcards');
     if (box.dataset.h !== cardsH) {
       const antes = new Map([...box.querySelectorAll('.rcd')].map(e => [e.dataset.k, e.getBoundingClientRect().top]));
@@ -465,6 +565,10 @@ export function crearRopa(cx) {
     if ($('rok').dataset.h !== okH) { $('rok').innerHTML = okH; $('rok').dataset.h = okH; }
     const hh = hist(); if ($('rhist').dataset.h !== hh) { $('rhist').innerHTML = hh; $('rhist').dataset.h = hh; enlazarHist($('rhist')); }
     if (UNO) pintaUno();
+    // al procesar la última prenda sube la hoja para terminar (una vez por sesión y firma)
+    const sf = miActiva(), k = SID + '|' + firma();
+    if (sf && c.n && !c.pend && PEND0 > 0 && HOJA_VISTA !== k && !filtrando) { HOJA_VISTA = k; setTimeout(() => { if (!UNO) hojaFin(); }, 350); }
+    PEND0 = c.pend; pintaFin();
   }
   async function acomodar(eid, si) {
     try { await api.ropaAcomodar(SID, [eid], si); try { navigator.vibrate && navigator.vibrate(si ? 25 : 10); } catch (e) {} } catch (e) { toast(e.message); }
@@ -526,11 +630,11 @@ export function crearRopa(cx) {
     if (!cola.length || i < 0) {
       UNO.g = null;
       if (o) { const hoy = c.ok - (UNO.ok0 || 0); o.innerHTML = `<div class="runc fin"><div class="rfo">✓</div><h2>${c.pend ? 'Revisa las que saltaste' : 'Todo procesado'}</h2><p>${hoy > 0 ? `Acomodaste ${pz(hoy)} en esta vuelta. ` : ''}${pz(c.ok)} procesado${c.pend ? ' · ' + pz(c.pend) + ' por procesar' : ''}.</p>${c.pend ? '<button class="btn big" type="button" id="runr">Ver las saltadas</button>' : ''}<button class="btn pri big" type="button" id="runx">Listo</button></div>`;
-        o.querySelector('#runx').onclick = cerrarUno; const rr = o.querySelector('#runr'); if (rr) rr.onclick = () => { UNO.salt = new Set(); UNO.k = ''; UNO.i = 0; pintaUno(); };
+        o.querySelector('#runx').onclick = () => cerrarUno(); const rr = o.querySelector('#runr'); if (rr) rr.onclick = () => { UNO.salt = new Set(); UNO.k = ''; UNO.i = 0; pintaUno(); };
         try { navigator.vibrate && navigator.vibrate([30, 50, 60]); } catch (e) {} }
       return;
     }
-    if (!o) { o = document.createElement('div'); o.className = 'runo'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true'); o.setAttribute('aria-label', 'Ubicar una por una'); document.body.appendChild(o); }
+    if (!o) { o = document.createElement('div'); o.className = 'runo'; o.setAttribute('role', 'dialog'); o.setAttribute('aria-modal', 'true'); o.setAttribute('aria-label', 'Ubicar una por una'); document.body.appendChild(o); if (window.tcAtras) UNO.at = window.tcAtras.abrir(() => cerrarUno(true)); }
     UNO.nav = false;
     const g = cola[i], sig = cola.slice(i + 1).find(x => !UNO.salt.has(x.k)), falta = g.e.length - g.ok, k0 = o.dataset.k;
     UNO.g = g; UNO.k = g.k; UNO.i = i; o.dataset.k = g.k;
@@ -568,7 +672,7 @@ export function crearRopa(cx) {
       <div class="u2acts"><button class="u2b am" type="button" id="runs"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5l7 7-7 7M13 5l7 7-7 7"/></svg><span>Saltar</span></button>
         <button class="u2b ok" type="button" id="runk"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12.5l5 5 10-11"/></svg><span>Ubicado${falta > 1 ? ` (${falta})` : ''}</span></button></div></div>`;
     o.querySelectorAll('.u2lr b').forEach(b => { let f = parseFloat(getComputedStyle(b).fontSize), n = 0; while (b.scrollWidth > b.clientWidth + 1 && f > 22 && n < 40) { f -= 3; b.style.fontSize = f + 'px'; n++; } });
-    o.querySelector('#runx').onclick = cerrarUno;
+    o.querySelector('#runx').onclick = () => cerrarUno();
     const und = o.querySelector('#rund'); if (und) und.onclick = unoDeshacer;
     o.querySelector('#u2p').onclick = () => { UNO.k = cola[i - 1].k; UNO.nav = true; pintaUno(); };
     o.querySelector('#u2n').onclick = () => { UNO.k = cola[i + 1].k; UNO.nav = true; pintaUno(); };
@@ -576,9 +680,10 @@ export function crearRopa(cx) {
     o.querySelector('#runs').onclick = () => { UNO.salt.add(g.k); const j = cola.findIndex((x, n) => n > i && !UNO.salt.has(x.k)); const j2 = j >= 0 ? j : cola.findIndex(x => !UNO.salt.has(x.k)); if (j2 < 0) { UNO.i = -1; UNO.k = ''; } else { UNO.k = cola[j2].k; UNO.nav = true; } pintaUno(); };
     o.querySelector('#runk').onclick = () => { UNO.k = ''; unoMarca(g); };
     o.querySelector('#u2inc').onclick = () => incidencia(g);
-    o.querySelector('#rues').onclick = async () => { const v = await camara(`Escanea la ${g.id} T ${g.ta}`); if (v) unoEscaneo(v); };
+    o.querySelector('#rues').onclick = async () => { const v = await camara(`Escanea ${cod} - ${tallaEq(INV, g.id, g.ta, EQ) || g.ta}`); if (v) unoEscaneo(v); };
   }
-  function cerrarUno() { UNO = null; const o = document.querySelector('.runo'); if (o) o.remove(); }
+  function cerrarUno(desdeAtras) { const at = UNO && UNO.at; UNO = null; const o = document.querySelector('.runo'); if (o) o.remove(); if (at && window.tcAtras) window.tcAtras.quitar(at, desdeAtras === true);
+    const c = cuenta(); if (!desdeAtras && c.n && !c.pend && miActiva()) setTimeout(hojaFin, 300); }
 
   // ---- jefe: avance de todas las sesiones ----
   function pJefe(b) {
@@ -608,8 +713,11 @@ export function crearRopa(cx) {
       if (sin.length) toast(`${sin.length} ${sin.length === 1 ? 'prenda no sale' : 'prendas no salen'} en el TXT porque su talla no se pudo pasar a número: ${sin.slice(0, 5).map(y => y.id + ' ' + y.ta).join(', ')}`);
       if (!L.length) return;
       const blob = new Blob([L.join('\r\n') + '\r\n'], { type: 'text/plain' });
-      if (window.tcGuardar) return window.tcGuardar(blob, 'salida.txt');
-      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'salida.txt'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 60000);
+      if (window.tcGuardar) await window.tcGuardar(blob, 'salida.txt');
+      else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'salida.txt'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 60000); }
+      // queda guardado en la sesión (así el celular sabe que ya se bajó); solo cuenta en la computadora
+      if (s.id === SID && s.estado === 'activa' && s.de === yo().uid && !TACTIL && api.ropaTxt) api.ropaTxt(SID, firma()).catch(() => {});
+      return true;
     } catch (e) { toast(e.message); }
   }
   // ---- Excel: una fila por pieza, con su estado ----
