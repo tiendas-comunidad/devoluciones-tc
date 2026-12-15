@@ -6,7 +6,7 @@ import { crearGeneracion } from './generacion.js';
 import { crearRopa } from './ropa.js';
 import { fig, figPre, sinEmoji } from './figuras.js';
 import { iniciarSalud, avisarVersion, reportar, APPV } from './salud.js';
-import { esc, nf, pl, hace, fechaCorta, ms, leerListaHTML, validarLista, TEMAS, aplicarTema, fotoChica, avatar, leerInventario } from './comun.js';
+import { esc, nf, pl, hace, fechaCorta, ms, leerListaHTML, validarLista, TEMAS, aplicarTema, fotoChica, avatar, leerInventario, tallasDe, existenciaDe } from './comun.js';
 
 const $ = id => document.getElementById(id);
 const main = $('main');
@@ -1233,7 +1233,10 @@ function vRecibir() {
     <div id="genB"></div>
     <div class="invc"><div class="invt"><b>${fig('tienda')} Existencia en bodegas</b><span id="invf">Revisando…</span></div>
       <p class="nota" style="margin:6px 0 10px">Sube el archivo de inventario del sistema (.txt). En cada pieza de las listas sale el botón <b>Existencia en bodegas</b> con Piso de venta, Inventario en riesgo, Tapanco, Bodega ropa y Recepción.</p>
-      <label class="btn" style="width:100%"><input type="file" id="invi" accept=".txt,.tsv,.csv,text/plain" hidden>${ic('sub', 18)}Cargar inventario</label><p class="err" id="inve" role="alert"></p></div></details></section>`;
+      <label class="btn" style="width:100%"><input type="file" id="invi" accept=".txt,.tsv,.csv,text/plain" hidden>${ic('sub', 18)}Cargar inventario</label><p class="err" id="inve" role="alert"></p></div>
+    <div class="invc" id="codc"><div class="invt"><b>${fig('ropa')} Códigos de etiquetas de ropa</b><span id="codf">Los que se registraron a mano al escanear</span></div>
+      <p class="nota" style="margin:6px 0 10px">Revisa que cada código tenga un ID que exista y una talla de ese ID, y descarga el respaldo en Excel.</p>
+      <button class="btn" type="button" id="codb" style="width:100%">Revisar y respaldar códigos</button><div id="codr"></div></div></details></section>`;
   const lsT = (k, v) => { try { if (v === undefined) return localStorage.getItem(k) || ''; localStorage.setItem(k, v); } catch (e) { return ''; } };
   const tab = (attr, pref, k) => { main.querySelectorAll(`[data-${attr}]`).forEach(b => { const on = b.dataset[attr === 'gt' ? 'gt' : 'gs'] === k; b.setAttribute('aria-selected', on); $(pref + b.dataset[attr === 'gt' ? 'gt' : 'gs']).hidden = !on; }); };
   const ponT = k => { tab('gt', 'gp-', k); lsT('tc:gen:tab', k); };
@@ -1251,9 +1254,11 @@ function vRecibir() {
     catch (e) { $('inve').textContent = e.message; }
     pintaInv();
   };
+  $('codb').onclick = revisarCodigos;
   GEN.montar($('genA'), $('genB'));
   GEN.montarRec($('genR'));
-  $('genB').appendChild(main.querySelector('.invc'));
+  $('genB').appendChild(main.querySelector('.invc')); $('genB').appendChild($('codc'));
+  soltarArchivos($('gbx'));
   const f = $('rf'), d = $('drop');
   f.onchange = () => { leerArchivos(f.files); f.value = ''; };
   d.ondragover = e => { e.preventDefault(); d.classList.add('sobre'); };
@@ -1548,6 +1553,49 @@ function pintaRep() {
   const rs = $('rsum'); if (rs) rs.onscroll = () => { const k = Math.round(rs.scrollLeft / (rs.firstElementChild.offsetWidth + 12)); $('rdots').querySelectorAll('i').forEach((x, i) => x.classList.toggle('on', i === k)); };
   box.querySelectorAll('[data-ord]').forEach(b => b.onclick = () => { const k = b.dataset.ord; REPORD = { k, d: REPORD.k === k ? -REPORD.d : (k === 'l' || k === 'c' ? 1 : -1) }; pintaRep(); });
   box.querySelectorAll('tr[data-href]').forEach(t => t.onclick = () => { location.href = t.dataset.href; });
+}
+// Arrastrar y soltar archivos en cualquier botón de carga (label con input file) dentro de "caja"
+function soltarArchivos(caja) {
+  if (!caja || caja.dataset.drop) return; caja.dataset.drop = '1';
+  const zona = e => { const l = e.target.closest && e.target.closest('label'); return l && caja.contains(l) && l.querySelector('input[type=file]') ? l : null; };
+  caja.addEventListener('dragover', e => { const l = zona(e); if (!l) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; caja.querySelectorAll('.soltando').forEach(x => x !== l && x.classList.remove('soltando')); l.classList.add('soltando'); });
+  caja.addEventListener('dragleave', e => { const l = zona(e); if (l && !l.contains(e.relatedTarget)) l.classList.remove('soltando'); });
+  caja.addEventListener('drop', e => { const l = zona(e); if (!l) return; e.preventDefault(); l.classList.remove('soltando');
+    const inp = l.querySelector('input[type=file]'), fs = [...(e.dataTransfer.files || [])]; if (!fs.length || inp.disabled) return;
+    const dt = new DataTransfer(); (inp.multiple ? fs : fs.slice(0, 1)).forEach(f => dt.items.add(f)); inp.files = dt.files; inp.dispatchEvent(new Event('change', { bubbles: true })); });
+}
+// Códigos de etiquetas registrados a mano: validar ID y talla, y descargar respaldo
+async function revisarCodigos() {
+  const b = $('codb'), out = $('codr'); b.disabled = true; b.textContent = 'Revisando…'; out.innerHTML = '';
+  try {
+    const [C, inv, EQ, R] = await Promise.all([api.listarCodigos(), api.inventario ? api.inventario().catch(() => null) : null, api.tallasEq ? api.tallasEq() : {}, api.leerBase ? api.leerBase('ropa').catch(() => null) : null]);
+    const txt = (inv && inv.txt) || '', IX = (R && R.M) || {}, nT = v => String(parseFloat(v));
+    const nom = uid => ((USU || []).find(u => u.uid === uid) || {}).nombre || '';
+    const F = (C || []).map(x => { const TS = tallasDe(txt, x.id, EQ), existe = !!IX[x.id] || TS.length > 0 || (txt && existenciaDe(txt, x.id).hay);
+      const tal = TS.find(([t]) => nT(t) === nT(x.ta)), eq = tal && tal[1] !== tal[0] ? tal[1] : '';
+      const est = !/^\d{5,8}$/.test(String(x.id)) ? 'ID mal escrito' : !existe ? 'El ID no existe' : !isFinite(parseFloat(x.ta)) ? 'Talla con letra' : TS.length && !tal ? 'Talla que el ID no tiene' : !TS.length ? 'Sin tallas para comparar' : 'Correcto';
+      return { 'Código de etiqueta': x.c, ID: x.id, 'Talla sistema': x.ta, 'Talla eq': eq, 'Código en TXT': isFinite(parseFloat(x.ta)) ? x.id + String(Math.round(parseFloat(x.ta) * 2)).padStart(2, '0') + '$' : '', 'Descripción': (IX[x.id] && IX[x.id][1]) || '', 'Tallas del ID': TS.map(([t, e]) => e !== t ? `${e} (${t})` : t).join(', '), Estado: est, 'Registró': nom(x.por), Fecha: x.t ? new Date(ms(x.t)).toLocaleString('es-MX') : '' }; });
+    const mal = F.filter(f => !['Correcto', 'Sin tallas para comparar'].includes(f.Estado)), dud = F.filter(f => f.Estado === 'Sin tallas para comparar');
+    out.innerHTML = `<p class="nota" style="margin:10px 0 6px"><b>${nf(F.length)}</b> códigos · <b style="color:var(--ok)">${nf(F.length - mal.length - dud.length)}</b> correctos · <b style="color:var(--err)">${nf(mal.length)}</b> con error · ${nf(dud.length)} sin tallas para comparar (el ID existe, pero no hay inventario de sus tallas)</p>
+      ${mal.length ? `<div class="tblw"><table class="tbl"><thead><tr><th>Código</th><th>ID</th><th>Talla</th><th>Problema</th><th>Registró</th><th></th></tr></thead><tbody>${mal.map(f => `<tr><td>${esc(f['Código de etiqueta'])}</td><td><b>${esc(f.ID)}</b></td><td>${esc(f['Talla sistema'])}</td><td>${esc(f.Estado)}${f['Tallas del ID'] ? `<br><small>Tallas: ${esc(f['Tallas del ID'])}</small>` : ''}</td><td>${esc(f['Registró'])}</td><td><button class="btn" type="button" data-codfix="${esc(f['Código de etiqueta'])}">Corregir</button></td></tr>`).join('')}</tbody></table></div>` : (F.length ? '<p class="aviso ok" style="margin:6px 0">Todos los códigos revisables están bien.</p>' : '')}
+      ${F.length ? '<button class="btn" type="button" id="codx" style="width:100%;margin-top:8px">Descargar respaldo (Excel)</button>' : ''}`;
+    out.querySelectorAll('[data-codfix]').forEach(bt => bt.onclick = () => { const c = bt.dataset.codfix, f = F.find(x => x['Código de etiqueta'] === c), d = $('dlg');
+      d.innerHTML = `<div class="dh"><h2>Corregir código</h2></div><form class="db" id="cfx" autocomplete="off"><p class="nota" style="margin:0 0 8px">Etiqueta ${esc(c)}</p>
+        <label class="fld">ID<input id="cfi" inputmode="numeric" value="${esc(f.ID)}" required></label><label class="fld">Talla (número o letra)<input id="cft" value="${esc(f['Talla sistema'])}" required maxlength="6"></label><p class="err" id="cfe" role="alert"></p>
+        <div class="acc rnacc"><button class="btn" type="button" id="cfn">Cancelar</button><button class="btn pri" type="submit">Guardar</button></div></form>`;
+      d.showModal(); $('cfn').onclick = () => d.close();
+      $('cfx').onsubmit = async ev => { ev.preventDefault(); const id = $('cfi').value.replace(/\D/g, ''), t0 = $('cft').value.trim().replace(',', '.').toUpperCase(), TS = tallasDe(txt, id, EQ);
+        if (!/^\d{5,8}$/.test(id)) { $('cfe').textContent = 'El ID son 7 números.'; return; }
+        if (!IX[id] && !TS.length && !(txt && existenciaDe(txt, id).hay)) { $('cfe').textContent = `El ID ${id} no existe en la base de ropa ni en el inventario.`; return; }
+        let ta = /^\d+(\.\d)?$/.test(t0) ? t0 : (TS.filter(([, e]) => String(e).toUpperCase() === t0).map(([t]) => t)[0] || null);
+        if (!ta) { $('cfe').textContent = TS.length ? `El ID ${id} no tiene talla ${t0}. Sus tallas: ${TS.map(([t, e]) => e !== t ? `${e} (${t})` : t).join(', ')}.` : 'Escribe la talla en número.'; return; }
+        const n = parseFloat(ta); ta = Number.isInteger(n) ? String(n).padStart(2, '0') : n.toFixed(1);
+        try { await api.guardarCodigo(c, { id, ta }); d.close(); toast('Código corregido.'); revisarCodigos(); } catch (e) { $('cfe').textContent = e.message; } }; });
+    if ($('codx')) $('codx').onclick = async () => { try { if (!window.XLSX) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; s.onload = ok; s.onerror = () => no(new Error('No se pudo cargar Excel.')); document.head.appendChild(s); });
+      const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(F), 'Códigos'); const d = new Date(), p2 = n => String(n).padStart(2, '0'), nArch = `Respaldo códigos ropa ${p2(d.getDate())}-${p2(d.getMonth() + 1)}-${d.getFullYear()}.xlsx`;
+      if (window.tcNativa && window.tcGuardar) window.tcGuardar(new Blob([XLSX.write(wb, { bookType: 'xlsx', type: 'array' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), nArch); else XLSX.writeFile(wb, nArch); } catch (e) { toast(e.message); } };
+  } catch (e) { out.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
+  b.disabled = false; b.textContent = 'Revisar y respaldar códigos';
 }
 async function excel() {
   if (!REP.L && !esRopaRep()) return;

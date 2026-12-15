@@ -234,10 +234,17 @@ export function existenciaDe(txt, id) {
   return { hay: out.some(o => o.total > 0), B: out };
 }
 
-// Talla eq de un ID + talla del sistema (vacío si el inventario no la trae)
-export function tallaEq(txt, id, ta) { if (!txt || !id) return ''; const k = nTa(ta); for (const o of existenciaDe(txt, id).B) for (const y of o.tallas) if (nTa(y[0]) === k && y[2] && nTa(y[2]) !== k) return y[2]; return ''; }
-// Talla del sistema de un ID + talla eq (M, CH…): null si no está en el inventario o si es ambigua
-export function tallaDeEq(txt, id, eq) { if (!txt || !id) return null; const k = nTa(eq), S = new Set(); existenciaDe(txt, id).B.forEach(o => o.tallas.forEach(y => { if (nTa(y[2]) === k) S.add(nTa(y[0])); })); return S.size === 1 ? [...S][0] : null; }
+// Equivalencias acumuladas { id: { ta: eq } }: se juntan en cada inventario y nunca se borran (aunque el ID salga del inventario)
+export function eqDeTxt(txt) { const M = {}; String(txt || '').split('\n').forEach(l => { const p = l.split('|'), id = p[0]; if (!id) return;
+  p.slice(1).forEach(x => x.slice(x.indexOf(':') + 1).split(',').forEach(z => { const k = z.slice(0, z.lastIndexOf('=')), [ta, eq] = k.split('~'); if (ta && eq) (M[id] = M[id] || {})[nTa(ta)] = eq; })); }); return M; }
+export function mezclaEq(viejo, nuevo) { const M = { ...(viejo || {}) }; for (const id in nuevo) M[id] = { ...(M[id] || {}), ...nuevo[id] }; return M; }
+// Pares [talla del sistema, eq] de un ID: inventario actual + equivalencias guardadas
+export function tallasDe(txt, id, EQ) { const M = new Map(); Object.entries((EQ && EQ[id]) || {}).forEach(([t, e]) => M.set(t, e));
+  if (txt && id) existenciaDe(txt, id).B.forEach(o => o.tallas.forEach(y => M.set(nTa(y[0]), y[2] || y[0]))); return [...M]; }
+// Talla eq de un ID + talla del sistema (vacío si no se conoce o es igual)
+export function tallaEq(txt, id, ta, EQ) { const k = nTa(ta), y = tallasDe(txt, id, EQ).find(([t]) => t === k); return y && nTa(y[1]) !== k ? y[1] : ''; }
+// Talla del sistema de un ID + talla eq (M, CH…): null si no se conoce o si es ambigua
+export function tallaDeEq(txt, id, eq, EQ) { const k = nTa(eq), S = new Set(tallasDe(txt, id, EQ).filter(([, e]) => nTa(e) === k).map(([t]) => t)); return S.size === 1 ? [...S][0] : null; }
 // Comprimir texto (gzip) a base64 y al revés (para guardar bases grandes en la nube).
 export async function gzB64(s) {
   const u = new Uint8Array(await new Response(new Blob([s]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());

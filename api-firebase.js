@@ -10,7 +10,7 @@ import {
   addDoc, orderBy, limit, deleteField, arrayUnion, arrayRemove, increment, documentId, Timestamp, disableNetwork, enableNetwork } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { FIREBASE, DOMINIO } from './config.js';
 import { PUSH } from './avisos.js';
-import { tiempoDe, partir, gruposFotos, resumen, errTxt, consolidar, nombreBodegas, diaClave, gzB64, unGzB64, cacheGet, cachePut } from './comun.js';
+import { tiempoDe, partir, gruposFotos, resumen, errTxt, consolidar, nombreBodegas, diaClave, gzB64, unGzB64, cacheGet, cachePut, eqDeTxt, mezclaEq } from './comun.js';
 // Sin señal, Firestore guarda los cambios en el celular y los sube solo al volver. "rapido" no se queda esperando al servidor:
 // si contesta en 1.5 s se ven sus errores; si no (sin señal), el cambio ya quedó guardado y se sube después.
 const rapido = p => Promise.race([p, new Promise(r => setTimeout(r, 1500))]);
@@ -494,7 +494,12 @@ export async function guardarInventario(x) {
   P.forEach((t, k) => b.set(doc(db, 'inventario', 'actual', 'partes', String(k).padStart(3, '0')), { t }));
   b.set(doc(db, 'inventario', 'actual'), { fecha: x.fecha || '', n: x.n, np: P.length, subido: serverTimestamp(), por: ME.nombre });
   try { await b.commit(); } catch (e) { falla(e); }
+  // Equivalencias de talla (ta → eq) acumuladas: no se pierden cuando un ID sale del inventario
+  try { const nue = eqDeTxt(x.txt); if (Object.keys(nue).length) { const M = mezclaEq(await leerBase('tallaseq'), nue); await guardarBase('tallaseq', M, { n: Object.keys(M).length }); } } catch (e) {}
 }
+export async function tallasEq() { try { return (await leerBase('tallaseq')) || {}; } catch (e) { return {}; } }
+// Todos los códigos de etiqueta registrados a mano (para respaldo y revisión)
+export async function listarCodigos() { try { const s = await getDocs(collection(db, 'codigos')); return s.docs.map(d => ({ c: d.id, ...d.data() })); } catch (e) { falla(e); } }
 export async function infoInventario() { try { const m = await getDoc(doc(db, 'inventario', 'actual')); return m.exists() ? m.data() : null; } catch (e) { return null; } }
 let INVC = null;
 // El inventario se guarda en el celular (IndexedDB): solo se vuelve a bajar cuando el jefe sube uno nuevo.

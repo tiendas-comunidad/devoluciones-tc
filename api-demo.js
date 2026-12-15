@@ -1,6 +1,6 @@
 // Modo de prueba: mismas funciones que api-firebase.js, con datos de ejemplo guardados en este navegador.
 // Las pestañas abiertas se avisan entre sí, así se puede probar "en vivo" (encargado en una, persona en otra).
-import { tiempoDe, resumen, canon, consolidar, nombreBodegas, diaClave } from './comun.js';
+import { tiempoDe, resumen, canon, consolidar, nombreBodegas, diaClave, eqDeTxt, mezclaEq } from './comun.js';
 
 export const demo = true;
 const K = 'tcdemo:v2';
@@ -115,7 +115,9 @@ export async function cfgGen() { return { ...GENCFG }; }
 export async function guardarCfgGen(x) { GENCFG = { ...GENCFG, ...x }; }
 export async function fotosArt(ids) { const o = {}; ids.forEach(i => { if (FOTOSN[i]) o[i] = FOTOSN[i]; }); return o; }
 // Inventario (modo de prueba: en este navegador)
-export async function guardarInventario(x) { await base(); await espera(300); DB.inventario = { fecha: x.fecha || '', n: x.n, txt: x.txt, por: ME.nombre }; guardar(); }
+export async function guardarInventario(x) { await base(); await espera(300); DB.inventario = { fecha: x.fecha || '', n: x.n, txt: x.txt, por: ME.nombre }; DB.tallaseq = mezclaEq(DB.tallaseq, eqDeTxt(x.txt)); guardar(); }
+export async function tallasEq() { await base(); return DB.tallaseq || {}; }
+export async function listarCodigos() { await base(); return Object.entries(CODD()).map(([c, x]) => ({ c, ...x })); }
 export async function infoInventario() { await base(); return DB.inventario ? { fecha: DB.inventario.fecha, n: DB.inventario.n, por: DB.inventario.por } : null; }
 export async function inventario() { await base(); await espera(200); return DB.inventario || null; }
 // Olvidé mi contraseña (modo de prueba: en este navegador)

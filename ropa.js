@@ -2,7 +2,7 @@
 // Código de cada prenda: ID + talla×2 (2 dígitos) + "$"  →  131258006$ = ID 1312580, talla 03.
 // Cada tanda se acomoda por ruta (pasillo, cara, tramo, nivel) con la misma base de ubicaciones que el calzado.
 import { fig } from './figuras.js';
-import { esc, tallaEq, tallaDeEq } from './comun.js';
+import { esc, tallaEq, tallaDeEq, tallasDe, existenciaDe } from './comun.js';
 import { sonido, escanear as camara, ICONO_ESCANER } from './escaner.js';
 import { crearMotor, mapaUBP, cargarXLSX } from './generacion.js';
 
@@ -74,8 +74,9 @@ export function crearRopa(cx) {
 
   // ---------- montar / salir ----------
   // Inventario (para la talla eq): se lee una vez
-  let INV = null; const cargaInv = async () => { if (INV === null) { INV = ''; try { const x = api.inventario && await api.inventario(); INV = (x && x.txt) || ''; } catch (e) { INV = ''; } if (INV) pintar(); } return INV; };
-  const tl = (id, ta) => { const e = INV ? tallaEq(INV, id, ta) : ''; return e ? `${e} · ${ta}` : String(ta ?? ''); };
+  // Inventario + equivalencias guardadas (EQ): la talla eq no se pierde aunque el ID salga del inventario
+  let INV = null, EQ = {}; const cargaInv = async () => { if (INV === null) { INV = ''; try { const [x, q] = await Promise.all([api.inventario ? api.inventario() : null, api.tallasEq ? api.tallasEq() : {}]); INV = (x && x.txt) || ''; EQ = q || {}; } catch (e) { INV = ''; } if (INV || Object.keys(EQ).length) pintar(); } return INV; };
+  const tl = (id, ta) => { const e = tallaEq(INV, id, ta, EQ); return e ? `${e} · ${ta}` : String(ta ?? ''); };
   function montar(main) {
     MODO = yo().jefe ? 'cel' : lsG('tc:ropa:modo', innerWidth >= 900 ? 'pc' : 'cel');
     main.innerHTML = `<section class="wrap ropa" id="ropa">${yo().jefe ? '' : '<h1 class="rdh1">Devolución</h1><div class="gtabs mtabs rdevt" role="tablist" aria-label="Devolución"><button type="button" role="tab" data-dv="cal" aria-selected="false">' + fig('calzado') + ' Calzado</button><button type="button" role="tab" aria-selected="true">' + fig('ropa') + ' Ropa</button></div>'}<div class="rhd"><div><button class="lk rback" type="button" id="rback" hidden>‹ Todas las sesiones</button><a class="lk rback" href="#" id="rges" hidden>‹ Gestión</a>${yo().jefe ? '<h1>Devolución de ropa</h1>' : ''}<p class="sub" id="rsub"></p></div>
@@ -188,9 +189,23 @@ export function crearRopa(cx) {
       const id = $('rapi').value.trim().replace(/\D/g, ''), t0 = $('rapt').value.trim().replace(',', '.').toUpperCase();
       if (!/^\d{5,8}$/.test(id)) { toast('El ID son 7 números, como 1213754.'); return; }
       if (!t0) { toast('Escribe la talla.'); return; }
+      await cargaInv();
+      // 1) El ID tiene que existir: en la base de ubicaciones de ropa, en el inventario o en las equivalencias guardadas
+      const i0 = IDX && IDX.get(id), info = i0 && (((i0[0] || []).length && (i0[0][0] || [])[0]) || i0[1]) ? i0 : null, TS = tallasDe(INV, id, EQ), enInv = INV && existenciaDe(INV, id).hay;
+      if (!info && !enInv && !TS.length) { sonido('no'); toast(`El ID ${id} no existe en la base de ropa ni en el inventario. Revisa el número.`); $('rapi').focus(); $('rapi').select(); return; }
+      // 2) Talla con letra: se traduce a la del sistema (M de ese ID → 04 → 08$ en el TXT). Con número: se avisa si ese ID no la tiene.
       let ta = /^\d+(\.\d)?$/.test(t0) ? taCod(t0) : null;
-      // Talla con letra: se busca en el inventario cuál talla del sistema es (M de ese ID → 04 → 08$ en el TXT)
-      if (!ta) { const n = tallaDeEq(await cargaInv(), id, t0); if (!n) { toast(INV ? `No encontré la talla ${t0} del ID ${id} en el inventario. Escríbela en número.` : 'No hay inventario cargado: escribe la talla en número.'); return; } ta = taCod(n); }
+      const lista = TS.map(([t, e]) => e && e !== t ? `${e} (${t})` : t).join(', ');
+      if (!ta) { const n = tallaDeEq(INV, id, t0, EQ); if (!n) { sonido('no'); toast(TS.length ? `El ID ${id} no tiene talla ${t0}. Sus tallas: ${lista}.` : `No conozco las tallas del ID ${id}: escribe la talla en número.`); $('rapt').focus(); $('rapt').select(); return; } ta = taCod(n); }
+      const conoce = TS.some(([t]) => parseFloat(t) === parseFloat(ta)), eq = tallaEq(INV, id, ta, EQ), cod = id + String(Math.round(parseFloat(ta) * 2)).padStart(2, '0') + '$';
+      // 3) Confirmación: el colaborador ve qué prenda es antes de guardar
+      const ok = await new Promise(r => { const d = $('dlg');
+        d.innerHTML = `<div class="dh"><h2>¿Es correcto?</h2></div><div class="db"><div class="rcf"><small>Etiqueta ${esc(cb)}</small><b>${esc(id)}</b><span>${esc((info && info[1]) || 'Sin descripción en la base de ropa')}</span>
+          <div class="rcft"><i>Talla <b>${esc(eq || String(parseFloat(ta)))}</b>${eq ? ` · sistema ${esc(String(parseFloat(ta)))}` : ''}</i><i>En el TXT: <b>${esc(cod)}</b></i></div>
+          ${TS.length && !conoce ? `<p class="aviso warn" style="margin:8px 0 0">Esa talla no aparece para este ID. Sus tallas: ${esc(lista)}.</p>` : ''}</div>
+          <div class="acc rnacc"><button class="btn" type="button" id="rcno">Corregir</button><button class="btn pri" type="button" id="rcsi">Sí, es correcto</button></div></div>`;
+        d.showModal(); $('rcno').onclick = () => { d.close(); r(false); }; $('rcsi').onclick = () => { d.close(); r(true); }; d.addEventListener('cancel', () => r(false), { once: true }); });
+      if (!ok) { $('rapi').focus(); return; }
       try { if (api.guardarCodigo) await api.guardarCodigo(cb, { id, ta }); } catch (err) { toast(err.message); return; }
       CODS.set(cb, { id, ta }); toast('Código guardado.');
       const mi = $('rmi'); if (mi && !TACTIL) mi.focus();
@@ -229,13 +244,16 @@ export function crearRopa(cx) {
     $('rges').hidden = !(yo().jefe && !SID);
     if (ERR) { b.innerHTML = `<div class="aviso err">${esc(ERR)}</div>`; return; }
     if (yo().jefe && !SID) return pJefe(b);
+    // En Escanear, antes de iniciar solo sale "Iniciar devolución" (Acomodar sigue igual)
+    if (enInicio()) { $('rsub').textContent = ''; return pInicio(b); }
     if (MODO === 'pc') pPC(b); else pCel(b);
   }
   const contadores = () => { const c = cuenta(); return `<div class="rcnt2"><div class="rcpp"><small>Por procesar</small><b>${pz(c.pend)}</b></div><div class="rcpk"><small>Procesado</small><b>${pz(c.ok)}</b></div></div>`; };
 
   // ---- computadora: campo Código (como en PPrice) y lo escaneado en una tabla ----
   // Sin devolución activa propia, el colaborador ve "Iniciar devolución" (no se arranca sola)
-  const enInicio = () => !yo().jefe && MODO === 'pc' && !NUEVA && !(ses() && ses().estado === 'activa' && ses().de === yo().uid);
+  // Una sesión propia vacía (0 prendas) también cuenta como "sin devolución": hay que tocar Iniciar
+  const enInicio = () => !yo().jefe && MODO === 'pc' && !NUEVA && !(ses() && ses().estado === 'activa' && ses().de === yo().uid && (ses().n || 0) > 0);
   function pInicio(b) {
     if (b.dataset.m === 'ini') return; b.dataset.m = 'ini';
     b.innerHTML = `<div class="rini"><b>Sin devolución en curso</b><span>Cuando tengas las prendas listas, inicia la devolución y escanéalas.</span><button class="btn pri" type="button" id="rini">Iniciar devolución</button></div>`;
@@ -254,7 +272,6 @@ export function crearRopa(cx) {
     NUEVA = false; ULT = null; MIOS = []; toast('Devolución terminada. Se avisó al encargado.'); abrirSes('');
   }
   function pPC(b) {
-    if (enInicio()) return pInicio(b);
     if (b.dataset.m !== 'pc') {
       b.dataset.m = 'pc';
       b.innerHTML = `<div class="rpc">
@@ -580,7 +597,7 @@ export function crearRopa(cx) {
 
   // ---- TXT "salida": un renglón por pieza con ID + talla×2 (2 dígitos) + $, sin cantidades ----
   // Nunca letras en el TXT: si la talla viene con letra (M), se traduce con el inventario; si no se puede, la prenda no sale
-  const codigoTxt = y => { let ta = String(y.ta || '').replace(',', '.').trim(); if (!/^\d+(\.\d+)?$/.test(ta)) ta = tallaDeEq(INV, y.id, ta) || '';
+  const codigoTxt = y => { let ta = String(y.ta || '').replace(',', '.').trim(); if (!/^\d+(\.\d+)?$/.test(ta)) ta = tallaDeEq(INV, y.id, ta, EQ) || '';
     const n = parseFloat(ta); if (isFinite(n) && n > 0) return String(y.id) + String(Math.round(n * 2)).padStart(2, '0') + '$';
     return RX.test(String(y.c || '')) ? String(y.c) : null; };
   async function txt(s) {
@@ -600,7 +617,7 @@ export function crearRopa(cx) {
     try {
       const X = await cargarXLSX();
       const rows = ESC.map(y => { const L = locsDe(y), p = L[0] || [];
-        return { Hora: hora(y.t), ID: y.id, Talla: (INV && tallaEq(INV, y.id, y.ta)) || y.ta, 'Talla sistema': y.ta, 'Código': y.c, Pasillo: p[0] || '', Cara: p[1] || '', Tramo: p[2] || '', Nivel: p[3] || '', 'Otras ubicaciones': L.slice(1).map(q => q.filter(Boolean).join(' ')).join(' / '), 'Descripción': y.d || '', Estado: y.ok ? 'Procesado' : 'Por procesar', 'Hora ubicado': y.ok ? hora(y.ok) : '' }; });
+        return { Hora: hora(y.t), ID: y.id, Talla: tallaEq(INV, y.id, y.ta, EQ) || y.ta, 'Talla sistema': y.ta, 'Código': y.c, Pasillo: p[0] || '', Cara: p[1] || '', Tramo: p[2] || '', Nivel: p[3] || '', 'Otras ubicaciones': L.slice(1).map(q => q.filter(Boolean).join(' ')).join(' / '), 'Descripción': y.d || '', Estado: y.ok ? 'Procesado' : 'Por procesar', 'Hora ubicado': y.ok ? hora(y.ok) : '' }; });
       const c = cuenta(), res = [{ Concepto: 'Procesado', Piezas: c.ok }, { Concepto: 'Por procesar', Piezas: c.pend }, { Concepto: 'Total escaneado', Piezas: c.n }];
       const wb = X.utils.book_new();
       X.utils.book_append_sheet(wb, X.utils.json_to_sheet(res), 'Resumen');
