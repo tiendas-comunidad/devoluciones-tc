@@ -88,7 +88,7 @@ export function crearRopa(cx) {
     stopS = api.watchRopa((v, e) => { if (v) { SES = v; ERR = ''; elegir(); } else ERR = e || ''; pintar(); });
     document.addEventListener('keydown', teclas, true);
     if (!IDX) cargarIndice();
-    cargaInv();
+    INV = null; cargaInv();   // cada vez que se entra se revisa si hay inventario nuevo
     pintar();
   }
   function salir() {

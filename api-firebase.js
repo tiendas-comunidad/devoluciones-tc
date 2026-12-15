@@ -494,10 +494,25 @@ export async function guardarInventario(x) {
   P.forEach((t, k) => b.set(doc(db, 'inventario', 'actual', 'partes', String(k).padStart(3, '0')), { t }));
   b.set(doc(db, 'inventario', 'actual'), { fecha: x.fecha || '', n: x.n, np: P.length, subido: serverTimestamp(), por: ME.nombre });
   try { await b.commit(); } catch (e) { falla(e); }
+  INVM = null; INVC = null;   // en este equipo se vuelve a leer el que se acaba de subir
   // Equivalencias de talla (ta → eq) acumuladas: no se pierden cuando un ID sale del inventario
-  try { const nue = eqDeTxt(x.txt); if (Object.keys(nue).length) { const M = mezclaEq(await leerBase('tallaseq'), nue); await guardarBase('tallaseq', M, { n: Object.keys(M).length }); } } catch (e) {}
+  // Se guardan junto al inventario (inventario/tallaseq), que todo el equipo puede leer
+  try { const nue = eqDeTxt(x.txt); if (Object.keys(nue).length) { const viejo = (await tallasEq()) || (await leerBase('tallaseq').catch(() => null)) || {}; await guardarEq(mezclaEq(viejo, nue)); } } catch (e) {}
 }
-export async function tallasEq() { try { return (await leerBase('tallaseq')) || {}; } catch (e) { return {}; } }
+async function guardarEq(M) {
+  const txt = await gzB64(JSON.stringify(M)), P = partir(txt, 700000), v = Date.now(), b = writeBatch(db);
+  P.forEach((t, k) => b.set(doc(db, 'inventario', 'tallaseq', 'partes', String(k).padStart(3, '0')), { t, v }));
+  b.set(doc(db, 'inventario', 'tallaseq'), { np: P.length, v, n: Object.keys(M).length, por: ME.nombre });
+  await b.commit(); EQC = { v, M }; cachePut('tallaseq', EQC);
+}
+let EQC = null;
+export async function tallasEq() {
+  try { const m = await getDoc(doc(db, 'inventario', 'tallaseq')); if (!m.exists()) return {}; const { v, np } = m.data();
+    if (EQC && EQC.v === v) return EQC.M; const c = await cacheGet('tallaseq'); if (c && c.v === v) return (EQC = c).M;
+    const s = await getDocs(collection(db, 'inventario', 'tallaseq', 'partes')); const txt = s.docs.filter(d => +d.id < np).sort((a, b) => (a.id < b.id ? -1 : 1)).map(d => d.data().t).join('');
+    EQC = { v, M: JSON.parse(await unGzB64(txt)) }; cachePut('tallaseq', EQC); return EQC.M; }
+  catch (e) { const c = await cacheGet('tallaseq').catch(() => null); return (c && c.M) || {}; }
+}
 // Todos los códigos de etiqueta registrados a mano (para respaldo y revisión)
 export async function listarCodigos() { try { const s = await getDocs(collection(db, 'codigos')); return s.docs.map(d => ({ c: d.id, ...d.data() })); } catch (e) { falla(e); } }
 export async function infoInventario() { try { const m = await getDoc(doc(db, 'inventario', 'actual')); return m.exists() ? m.data() : null; } catch (e) { return null; } }
@@ -511,11 +526,13 @@ export async function inventario() {
     let m = INVM && Date.now() - INVM.t < 300000 ? INVM.m : null;
     if (!m) { m = await infoInventario(); INVM = { m, t: Date.now() }; }
     if (!m) { const c = await cacheGet('inventario'); return c ? (INVC = c) : null; }   // sin señal: lo guardado
-    if (INVC && INVC.fecha === m.fecha && INVC.np === m.np) return INVC;
-    const c = await cacheGet('inventario'); if (c && c.fecha === m.fecha && c.np === m.np && c.txt) return (INVC = c);
+    // La copia guardada sirve solo si es la misma subida (mismo corte, partes y hora de subida): volver a subir el mismo corte la renueva
+    const sub = ms0(m.subido), igual = c => c && c.fecha === m.fecha && c.np === m.np && (c.sub || 0) === sub && c.txt;
+    if (igual(INVC)) return INVC;
+    const c = await cacheGet('inventario'); if (igual(c)) return (INVC = c);
     let s; try { s = await getDocs(collection(db, 'inventario', 'actual', 'partes')); } catch (e) { if (c) return (INVC = c); falla(e); }
     const txt = s.docs.filter(d => +d.id < m.np).sort((a, b) => (a.id < b.id ? -1 : 1)).map(d => d.data().t).join('');
-    INVC = { fecha: m.fecha, np: m.np, n: m.n, txt }; cachePut('inventario', INVC);
+    INVC = { fecha: m.fecha, np: m.np, n: m.n, sub, txt }; cachePut('inventario', INVC);
     return INVC;
   })();
   try { return await INVP2; } finally { INVP2 = null; }
