@@ -15,6 +15,8 @@ const css = `.esc{position:fixed;inset:0;z-index:350;background:#000;display:fle
 .esc .fb.on{opacity:1;transform:translate(-50%,0)}
 .esc .fb.ok{background:#16a34a}.esc .fb.ya{background:#b45309}.esc .fb.no{background:#dc2626}
 .esc .mira{transition:outline-color .15s}
+.esc .tarj{position:absolute;left:12px;right:12px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:2;max-height:72vh;overflow:auto;background:var(--card,#fff);color:var(--tx,#17202E);border-radius:22px;padding:16px;box-shadow:0 14px 40px rgba(0,0,0,.45);text-align:left}
+.esc.con-tarj .pie{visibility:hidden}
 .esc.f-ok .mira{outline-color:#22c55e}.esc.f-ya .mira{outline-color:#f59e0b}.esc.f-no .mira{outline-color:#ef4444}
 .esc .pie .seg{display:flex;align-items:center;gap:12px;min-height:0;padding:8px 16px 8px 10px;border-radius:999px;background:rgba(255,255,255,.14);color:#fff;font:600 15px/1.2 system-ui,sans-serif;text-align:left}
 .esc .seg small{display:block;font-weight:500;font-size:12.5px;opacity:.8}
@@ -74,7 +76,8 @@ function escHist() { if (EH.inst) return; EH.inst = true;
     if (EH.muerta) { EH.muerta = false; try { history.back(); } catch (e) {} } }); }
 export async function escanear(titulo = 'Apunta al código de barras', op = {}) {
   const seg = () => !!(op.onSeguido && op.seguido && op.seguido());
-  if (seg()) {
+  if (op.web) {}
+  else if (seg()) {
     let primera = true;
     for (;;) {
       const n = await escanearNativo();
@@ -85,12 +88,20 @@ export async function escanear(titulo = 'Apunta al código de barras', op = {}) 
   } else { const n = await escanearNativo(); if (n !== undefined) return n; }
   if (!document.getElementById('esc-css')) { const s = document.createElement('style'); s.id = 'esc-css'; s.textContent = css; document.head.appendChild(s); }
   const box = document.createElement('div'); box.className = 'esc'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Escanear código');
-  box.innerHTML = `<video playsinline muted autoplay></video><div class="mira" aria-hidden="true"></div><div class="fb" role="status"></div><div class="pie"><div class="msg">${titulo}</div>` +
-    (op.onSeguido ? `<button type="button" class="seg" aria-pressed="${seg()}"><i></i><span>Escaneo seguido<small>${op.segTxt || 'La cámara sigue abierta'}</small></span></button>` : '') +
+  box.innerHTML = `<video playsinline muted autoplay></video><div class="mira" aria-hidden="true"></div><div class="fb" role="status"></div><div class="tarj" hidden></div><div class="pie"><div class="msg">${titulo}</div>` +
+    (op.onSeguido && !op.sinSeg ? `<button type="button" class="seg" aria-pressed="${seg()}"><i></i><span>Escaneo seguido<small>${op.segTxt || 'La cámara sigue abierta'}</small></span></button>` : '') +
     `<button type="button" class="cer">${seg() ? 'Listo' : 'Cancelar'}</button></div>`;
   document.body.appendChild(box);
   const video = box.querySelector('video'), msg = box.querySelector('.msg'), fb = box.querySelector('.fb'), cer = box.querySelector('.cer');
-  let stream = null, fin = false, ctl = null, ult = '', ultT = 0, nOk = 0, tFb = 0;
+  let stream = null, fin = false, ctl = null, ult = '', ultT = 0, nOk = 0, tFb = 0, ocupado = false;
+  // Herramientas para onSeguido: tomar el cuadro de la cámara, mostrar una tarjeta encima y cambiar el mensaje
+  const tarj = box.querySelector('.tarj');
+  const H = {
+    frame: () => { const c = document.createElement('canvas'); c.width = video.videoWidth || 1280; c.height = video.videoHeight || 720; try { c.getContext('2d').drawImage(video, 0, 0, c.width, c.height); } catch (e) {} return c; },
+    tarjeta: html => { tarj.innerHTML = html; tarj.hidden = false; box.classList.add('con-tarj'); return tarj; },
+    quitar: () => { tarj.hidden = true; tarj.innerHTML = ''; box.classList.remove('con-tarj'); },
+    msg: t => { msg.textContent = t || titulo; },
+  };
   let at = null, propio = false; const cerrar = desdeAtras => { if (fin) return; fin = true; try { ctl && ctl.stop(); } catch (e) {} if (stream) stream.getTracks().forEach(t => t.stop()); box.remove(); if (at && window.tcAtras) window.tcAtras.quitar(at, desdeAtras === true);
     if (propio) { EH.abierta = null; if (desdeAtras !== true) try { if (history.state && history.state.tcesc === 1) { history.replaceState({ tcesc: 'usada' }, ''); EH.muerta = true; EH.href = location.href; } } catch (e) {} } };
   const sb = box.querySelector('.seg');
@@ -101,10 +112,16 @@ export async function escanear(titulo = 'Apunta al código de barras', op = {}) 
       if (!seg()) { try { navigator.vibrate && navigator.vibrate(40); } catch (e) {} cerrar(); resolve(v); return; }
       const t = Date.now(); if (v === ult && t - ultT < 2200) { ultT = t; return; }   // el mismo código sigue enfrente
       ult = v; ultT = t;
-      const r = op.onSeguido(v) || {}; if (r.tipo === 'ok') nOk++;
-      fb.className = 'fb on ' + (r.tipo || ''); fb.textContent = r.txt || v;
+      if (ocupado) return;
+      const r0 = op.onSeguido(v, H);
+      if (r0 && typeof r0.then === 'function') { ocupado = true; r0.then(r => { ocupado = false; H.quitar(); ultT = Date.now(); muestra(r || {}); }, () => { ocupado = false; H.quitar(); }); return; }
+      muestra(r0 || {});
+    };
+    const muestra = r => {
+      if (fin) return; if (r.tipo === 'ok') nOk++; if (!r.txt && !r.tipo) return;
+      fb.className = 'fb on ' + (r.tipo || ''); fb.textContent = r.txt || '';
       box.classList.remove('f-ok', 'f-ya', 'f-no'); box.classList.add('f-' + (r.tipo || 'ok'));
-      msg.textContent = nOk ? `${nOk} ${nOk === 1 ? 'pieza marcada' : 'piezas marcadas'} · sigue escaneando` : titulo;
+      msg.textContent = nOk ? (op.cuentaTxt ? op.cuentaTxt(nOk) : `${nOk} ${nOk === 1 ? 'pieza marcada' : 'piezas marcadas'} · sigue escaneando`) : titulo;
       clearTimeout(tFb); tFb = setTimeout(() => { fb.classList.remove('on'); box.classList.remove('f-ok', 'f-ya', 'f-no'); }, 1700);
       if (r.fin) setTimeout(() => { if (!fin) { cerrar(); resolve(null); } }, 900);
     };

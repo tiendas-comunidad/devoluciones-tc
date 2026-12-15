@@ -1,5 +1,5 @@
 // Guarda la página en el teléfono para que abra sin señal. Las marcas las guarda Firestore por su cuenta.
-const V = 'tc-v127';
+const V = 'tc-v128';
 const APP = ['./', './index.html', './lista.html', './app.js', './lista.js', './api.js', './api-firebase.js', './api-demo.js',
   './comun.js', './config.js', './avisos.js', './app.css', './modo.js', './i18n.js', './escaner.js', './chat.js', './llamadas.js', './grupal.js', './stickers.js', './ropa.js', './salud.js', './version.js', './figuras.js', './generacion.js', './fuentes.css', './letras.css', './logo.svg', './icono.svg', './badge.svg', './manifest.webmanifest'];
 
@@ -36,8 +36,8 @@ self.addEventListener('fetch', e => {
         return r;
       }).catch(() => c.match(e.request, { ignoreSearch: true }).then(m2 => m2 || c.match('./index.html')).then(m2 => m2 || Response.error()));
     })));
-  } else if (u.hostname === 'www.gstatic.com' && u.pathname.startsWith('/firebasejs/')) {
-    // librerías de Firebase: lo guardado primero
+  } else if ((u.hostname === 'www.gstatic.com' && u.pathname.startsWith('/firebasejs/')) || (u.hostname === 'cdn.jsdelivr.net' && /tesseract/.test(u.pathname))) {
+    // librerías de Firebase y el lector de etiquetas: lo guardado primero
     e.respondWith(caches.match(e.request).then(m => m || fetch(e.request).then(r => {
       const c = r.clone(); caches.open(V).then(x => x.put(e.request, c)); return r;
     })));

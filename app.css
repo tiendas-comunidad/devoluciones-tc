@@ -2247,3 +2247,20 @@ html.con-hoja,html.con-hoja body{overflow:hidden}
 .rlisto2{display:inline-flex;align-items:center;gap:8px;padding:5px 12px 5px 10px;border-radius:999px;font:inherit;font-weight:700;border:0}
 .rlisto2.si{background:var(--St);color:var(--S)}.rlisto2.no{background:var(--Bt);color:var(--Bk);cursor:pointer}
 .rlisto2.no:hover{filter:brightness(.97)}
+
+/* ---- Escanear con cámara en el celular y tarjeta de etiqueta leída (sobre la cámara) ---- */
+.rcamb{display:flex;align-items:center;justify-content:center;gap:10px;margin:0 0 10px}
+.etq-t{margin:0;font-size:19px;color:var(--ink)}
+.etq-s{margin:2px 0 10px;color:var(--mu);font-size:13.5px}
+.etq-dat,.etq-in{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:10px;margin:0 0 10px}
+.etq-dat div{background:var(--hd);border-radius:14px;padding:10px 12px}
+.etq-dat small{display:block;color:var(--mu);font-size:12.5px;font-weight:700}
+.etq-dat b{font:800 26px/1.1 var(--lab);color:var(--ink)}
+.etq-ok{display:flex;align-items:center;gap:8px;padding:9px 12px;border-radius:12px;background:var(--St);color:var(--S);font-weight:700;font-size:14px;margin:0 0 12px}
+.etq-ok.warn{background:var(--Bt);color:var(--Bk)}
+.etq-chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}.etq-chips .btn{min-height:44px;min-width:64px;font-weight:800}
+.etq-acc{display:flex;gap:10px}.etq-acc .btn{flex:1 1 0;min-width:0}
+.etq-in label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:700;color:var(--mu)}
+.etq-in input{min-height:48px;border-radius:12px;border:1.5px solid var(--bd);background:var(--card);color:var(--tx);font:800 20px var(--lab);padding:0 12px;width:100%}
+.etq-err{margin:0 0 10px;padding:8px 12px;border-radius:12px;background:var(--Nt);color:var(--N);font-weight:700;font-size:13.5px}
+.etq-pie{margin:10px 0 0;text-align:center}

@@ -487,7 +487,9 @@ export function crearGeneracion(cx) {
     const M = new Map(), vistos = new Set();
     for (const r of todas) {
       const id = String(r.id_art ?? '').trim(); if (!id) continue;
-      const vk = r.__tienda + '|' + r.__folio + '|' + id; if (vistos.has(vk)) continue; vistos.add(vk);   // el mismo ID puede venir repetido por bodega
+      // El mismo ID viene en un renglón por bodega (BODEGA ROPA, PISO DE VENTA…) y cada uno trae sus propias piezas: se suman.
+      // Solo se descarta un renglón repetido de la misma bodega.
+      const vk = r.__tienda + '|' + r.__folio + '|' + id + '|' + String(r.an_bodega || r.as_bodega || '').trim(); if (vistos.has(vk)) continue; vistos.add(vk);
       const k = r.__tienda + '|' + r.__folio, f = M.get(k) || { tienda: r.__tienda, folio: r.__folio, filas: new Map() }; M.set(k, f);
       for (let n = 1; n <= 35; n++) {
         const q = parseFloat(String(r['an_di' + n] ?? '').replace(/[^\d.]/g, '')) || 0; if (q <= 0) continue;
