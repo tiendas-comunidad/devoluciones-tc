@@ -562,7 +562,7 @@ export function crearRopa(cx) {
         <button type="button" class="u2inc" id="u2inc">${fig('alerta')} Reportar incidencia (con foto)</button>
         <section class="u2g"><div><small>Talla</small><b>${esc(tl(g.id, g.ta))}</b></div><div><small>Código de la etiqueta</small><b class="u2cod">${esc(cod)}</b></div></section>
         ${R.length > 1 ? `<section class="u2rt"><small>Ruta</small><div class="rurt">${ruta}</div></section>` : ''}
-        <div class="rusg">${sig ? `<small>Sigue</small><span>${esc(ubiTxt(sig.L))}</span><b>${esc(sig.id)} · T ${esc(sig.ta)}</b>` : '<small>Sigue</small><span>Es la última de la ruta ' + fig('fiesta') + '</span>'}</div>
+        <div class="rusg">${sig ? `<small>Sigue</small><span>${esc(ubiTxt(sig.L))}</span><b>${esc(sig.id)} · T ${esc(tl(sig.id, sig.ta))}</b>` : '<small>Sigue</small><span>Es la última de la ruta ' + fig('fiesta') + '</span>'}</div>
         ${UNO.hechas.length ? '<button type="button" class="lk u2und" id="rund">↶ Deshacer el último Ubicado</button>' : ''}
       </div>
       <div class="u2acts"><button class="u2b am" type="button" id="runs"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5l7 7-7 7M13 5l7 7-7 7"/></svg><span>Saltar</span></button>
