@@ -96,13 +96,13 @@ async def flujos(b):
     ctx = await b.new_context(viewport={'width': 1300, 'height': 860})
     pj = await ctx.new_page(); errs = []; pj.on('pageerror', lambda e: errs.append(str(e)))
     await entrar(pj, 'encargado')
-    if not await pj.evaluate("!!document.getElementById('gmod')"): falla('gestión', 'no salen las pestañas de módulos')
+    if not await pj.evaluate("!!document.getElementById('gmod')"): falla('monitor', 'no salen las pestañas de módulos')
     await pj.click('[data-gsb=ropa]'); await pj.wait_for_timeout(900)
     await pj.click('[data-gsb=cal]'); await pj.wait_for_timeout(600)
     if await pj.is_visible('#metasb'):
         await pj.click('#metasb'); await pj.wait_for_timeout(400); await pj.click('#mtx')
-    await pj.click('[data-mas] >> nth=0'); await pj.wait_for_timeout(400); await pj.click('#bitb'); await pj.wait_for_timeout(900)
-    if not await pj.evaluate("!!document.getElementById('bitl')"): falla('gestión', 'no abre la bitácora')
+    await pj.click('.monr .cov >> nth=0'); await pj.wait_for_timeout(500); await pj.click('.hoja [data-x=mas]'); await pj.wait_for_timeout(500); await pj.click('#bitb'); await pj.wait_for_timeout(900)
+    if not await pj.evaluate("!!document.getElementById('bitl')"): falla('monitor', 'no abre la bitácora')
     if errs: falla('jefe', 'error JS: ' + errs[0])
     await ctx.close()
 

@@ -344,7 +344,7 @@ api.onAuth(async me => {
   ME = me; if (!window.__salud) { window.__salud = 1; iniciarSalud({ api, yo: () => ME, senal: false }); }
   document.body.classList.toggle('jefe', !!me.jefe);
   if (api.procesarPendientes) setTimeout(() => api.procesarPendientes(), 1500);
-  $('abl').textContent = me.jefe ? 'Gestión' : 'Mis listas';
+  $('abl').textContent = me.jefe ? 'Monitor' : 'Mis listas';
   if (!lid) { falla('Falta el número de la lista.'); return; }
   // Marcas y datos se piden al mismo tiempo; la lista se muestra cuando llegan los dos.
   let M0 = null, avisar = null, T0 = [];

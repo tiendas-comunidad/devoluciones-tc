@@ -2173,7 +2173,7 @@ body.arrastra .drop svg{animation:llsalta 1s ease-in-out infinite}
 
 /* Gestión: monitor (un renglón por lista o sesión) */
 .mon{background:var(--card);border:1.5px solid var(--bd);border-radius:16px;overflow:hidden}
-.monh,.monr,.mont{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1.3fr) 90px 40px;gap:12px;align-items:center;padding:10px 14px}
+.monh,.monr,.mont{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1.3fr) 90px;gap:12px;align-items:center;padding:10px 14px}
 .monh{background:var(--hd);font-size:12px;font-weight:800;color:var(--mu);text-transform:uppercase;letter-spacing:.03em}
 .monr{position:relative;border-top:1px solid var(--bd)}.monr:hover{background:var(--hd)}.monr .cov{position:absolute;inset:0;background:none;border:0;cursor:pointer}
 .monr .mas{position:relative;z-index:1}.monr.para{box-shadow:inset 4px 0 0 var(--am,#d97706)}
@@ -2184,8 +2184,7 @@ body.arrastra .drop svg{animation:llsalta 1s ease-in-out infinite}
 .ma b{font-size:13px;min-width:38px;text-align:right}.n{text-align:right}.mf{display:flex;flex-direction:column;align-items:flex-end}
 .mont{border-top:1.5px solid var(--bd);background:var(--hd);font-size:13px;grid-template-columns:repeat(5,auto);justify-content:space-between}.mont b{font-weight:800}
 @media(max-width:700px){.monh{display:none}.monr{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"c f" "l l" "a a";gap:6px 10px;padding:10px 12px}
-  .mc{grid-area:c}.mf{grid-area:f}.ml{grid-area:l;flex-direction:row;gap:6px;align-items:baseline}.ma{grid-area:a}.monr>span:last-child{position:absolute;right:6px;top:6px}.monr>span:last-child:empty{display:none}
-  .monr:has(.mas) .mf{margin-right:34px}.mont{grid-template-columns:1fr 1fr;gap:4px 10px}}
+  .mc{grid-area:c}.mf{grid-area:f}.ml{grid-area:l;flex-direction:row;gap:6px;align-items:baseline}.ma{grid-area:a}.mont{grid-template-columns:1fr 1fr;gap:4px 10px}}
 .grupos>.mon{grid-column:1/-1;width:100%}#grupos:has(>.mon){display:block}
 
 /* Generación: lista mandada = los tres pasos hechos */
@@ -2212,3 +2211,12 @@ body.arrastra .drop svg{animation:llsalta 1s ease-in-out infinite}
 /* Historial en computadora: las tarjetas de resumen se ven todas, en rejilla (sin carrusel cortado ni puntitos) */
 @media(min-width:900px){.rsum{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));overflow:visible;margin:0;padding:4px 0 6px}.rsum .rsc{flex:none;min-width:0}.rdots{display:none}}
 .gtabs.hvis>button{white-space:nowrap}@media(max-width:420px){.gtabs.hvis>button{font-size:13.5px;padding-left:4px;padding-right:4px;min-width:0}}
+
+/* Hoja: se desplaza fluida y no arrastra la página de atrás */
+.hoja{overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+html.con-hoja,html.con-hoja body{overflow:hidden}
+/* Enlaces legibles en modo oscuro */
+@media(prefers-color-scheme:dark){main a:not([class]),main a.lk,main a.atras,main .nota a,main p a{color:#C4BEFF}}
+
+.sonb{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.u2inc{display:flex;align-items:center;justify-content:center;gap:8px}

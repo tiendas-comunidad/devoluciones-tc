@@ -1,6 +1,6 @@
 // Página principal: entrar, "Mis listas" (cada persona), tablero en vivo, personas y recibir listas (encargado).
 import { api, DEMO } from './api.js';
-import { escanear, ICONO_ESCANER } from './escaner.js';
+import { escanear, ICONO_ESCANER, sonido } from './escaner.js';
 import { crearChat } from './chat.js';
 import { crearGeneracion } from './generacion.js';
 import { crearRopa } from './ropa.js';
@@ -53,16 +53,42 @@ function barra(r) {
 const estadoL = (l, para) => { const r = l.res || {}; return r.tot && !r.pend ? 'ok' : para ? 'para' : r.pend < r.tot ? 'curso' : 'sin'; };
 const pctL = l => { const r = l.res || {}; return r.tot ? Math.round((r.tot - r.pend) / r.tot * 100) : 0; };
 // Hoja que sube desde abajo (detalle de una lista, etc.)
+// Atrás del celular: si hay una hoja o un cuadro abierto, lo cierra (no cambia de pantalla).
+// Cada ventana deja un paso en el historial; al cerrarla con un botón, ese paso se quita.
+const ATR = { pila: [], muerta: false };
+function atrasAbrir(cerrar) { const it = { cerrar }; ATR.pila.push(it); ATR.muerta = false; try { history.pushState({ tcv: 1 }, ''); } catch (e) {} return it; }
+// Cerrar con un botón no mueve el historial (así no se deshace una navegación que venga justo después): el paso queda "usado"
+function atrasQuitar(it, sinVolver) { const i = ATR.pila.indexOf(it); if (i < 0) return; ATR.pila.splice(i, 1); if (sinVolver) return;
+  try { if (history.state && history.state.tcv === 1) { history.replaceState({ tcv: 'usada' }, ''); ATR.muerta = true; ATR.href = location.href; } } catch (e) {} }
+addEventListener('hashchange', () => { ATR.muerta = false; });   // si ya se navegó, el paso usado quedó abajo
+addEventListener('popstate', () => {
+  const st = history.state;
+  if (ATR.muerta && location.href !== ATR.href) ATR.muerta = false;   // ya se había navegado a otra parte
+  if (ATR.muerta) { ATR.muerta = false; const it = ATR.pila.pop(); if (it) { it.cerrar(true); return; } try { history.back(); } catch (e) {} return; }
+  if (st && st.tcv === 'usada') { try { history.back(); } catch (e) {} return; }
+  const it = ATR.pila.pop(); if (it) it.cerrar(true); else VOLVER = true;   // sin ventana abierta: es un regreso de pantalla
+});
+let VOLVER = false; const SCR = new Map();
+// El cuadro (dialog) también se cierra con atrás
+addEventListener('DOMContentLoaded', () => {}); (() => { const d = document.getElementById('dlg'); if (!d) return; let it = null;
+  new MutationObserver(() => { if (d.open && !it) it = atrasAbrir(() => { const x = it; it = null; ATR.pila.includes(x); d.close(); }); else if (!d.open && it) { const x = it; it = null; atrasQuitar(x); } }).observe(d, { attributes: true, attributeFilter: ['open'] }); })();
 function hojaApp(html, alAbrir) {
   const bg = document.createElement('div'), h = document.createElement('div'); bg.className = 'hojabg'; h.className = 'hoja'; h.setAttribute('role', 'dialog');
   h.innerHTML = `<div class="hjm" aria-hidden="true"></div>${html}`;
   document.body.append(bg, h); requestAnimationFrame(() => { bg.classList.add('on'); h.classList.add('on'); });
-  const cierra = () => { h.classList.remove('on'); bg.classList.remove('on'); h.style.transform = ''; setTimeout(() => { h.remove(); bg.remove(); }, 260); removeEventListener('hashchange', cierra); };
-  bg.onclick = cierra; addEventListener('hashchange', cierra);
-  let y0 = 0, dy = 0;
-  h.addEventListener('touchstart', e => { if (h.scrollTop > 0) { y0 = -1; return; } y0 = e.touches[0].clientY; dy = 0; h.style.transition = 'none'; }, { passive: true });
-  h.addEventListener('touchmove', e => { if (y0 < 0) return; dy = Math.max(0, e.touches[0].clientY - y0); h.style.transform = `translateY(${dy}px)`; }, { passive: true });
-  h.addEventListener('touchend', () => { h.style.transition = ''; if (y0 >= 0 && dy > 90) cierra(); else h.style.transform = ''; y0 = 0; });
+  let abierta = true; document.documentElement.classList.add('con-hoja');
+  const cierra = desdeAtras => { if (!abierta) return; abierta = false; h.classList.remove('on'); bg.classList.remove('on'); h.style.transform = ''; setTimeout(() => { h.remove(); bg.remove(); if (!document.querySelector('.hoja')) document.documentElement.classList.remove('con-hoja'); }, 260);
+    removeEventListener('hashchange', porHash); atrasQuitar(at, desdeAtras === true || desdeAtras === 'hash'); };
+  const porHash = () => cierra('hash'), at = atrasAbrir(cierra);
+  bg.onclick = () => cierra(); addEventListener('hashchange', porHash);
+  // Arrastrar hacia abajo para cerrar solo cuando el contenido ya está hasta arriba; si no, se desplaza normal (fluido)
+  let y0 = -1, dy = 0, arr = false;
+  const fin = () => { h.style.transition = ''; if (arr && dy > 90) cierra(); else h.style.transform = ''; y0 = -1; dy = 0; arr = false; };
+  h.addEventListener('touchstart', e => { y0 = e.touches[0].clientY; dy = 0; arr = false; }, { passive: true });
+  h.addEventListener('touchmove', e => { if (y0 < 0) return; const d = e.touches[0].clientY - y0;
+    if (!arr && d > 6 && h.scrollTop <= 0) { arr = true; h.style.transition = 'none'; }
+    if (arr) { dy = Math.max(0, d); h.style.transform = `translateY(${dy}px)`; if (e.cancelable) e.preventDefault(); } }, { passive: false });
+  h.addEventListener('touchend', fin); h.addEventListener('touchcancel', fin);
   if (alAbrir) alAbrir(h, cierra); return cierra;
 }
 const falta = r => (r && r.pend > 0 ? `<span class="fal">Faltan <b>${nf(r.pend)}</b> ${pl(r.pend, 'pieza', 'piezas')}</span>` : `<span class="ok">${ic('ok', 18)}</span><span class="ok">Completa</span>`);
@@ -168,6 +194,9 @@ api.onAuth(me => {
   pintar();
 });
 addEventListener('hashchange', pintar);
+// Los módulos del menú (barra de abajo y lateral) y las vistas hermanas de Historial no se apilan: atrás sale del nivel, no recorre los módulos
+document.addEventListener('click', e => { const a = e.target.closest('a.nit, [data-hist]'); if (!a || e.ctrlKey || e.metaKey) return; const h = a.dataset.hist || a.getAttribute('href'); if (!h || !h.startsWith('#')) return;
+  e.preventDefault(); e.stopPropagation(); if (location.hash === h || (h === '#' && !location.hash)) return; location.replace(h === '#' ? location.pathname + location.search + '#' : h); }, true);
 // El encabezado se esconde al bajar y vuelve al subir (en celular)
 { let y0 = 0, tk = false;
   addEventListener('scroll', () => { if (tk) return; tk = true; requestAnimationFrame(() => { tk = false;
@@ -225,7 +254,9 @@ function render() {
 }
 // Arma la página una vez (esqueleto) y en cada cambio solo actualiza los datos, para no borrar lo que se escribe.
 function ver(k, esqueleto, datos) {
-  if (vista !== k) { const antes = vista; if (vista.startsWith('conv:')) chat.alSalirConv(); if (vista === 'ropa') ROPA.salir(); vista = k; main.innerHTML = ''; esqueleto(); window.scrollTo(0, 0); entrada(antes, k); }
+  if (vista !== k) { const antes = vista; if (antes) SCR.set(antes, scrollY); if (vista.startsWith('conv:')) chat.alSalirConv(); if (vista === 'ropa') ROPA.salir(); vista = k; main.innerHTML = ''; esqueleto(); window.scrollTo(0, 0); entrada(antes, k);
+    if (VOLVER && SCR.get(k)) { const y = SCR.get(k); setTimeout(() => window.scrollTo(0, y), 60); setTimeout(() => window.scrollTo(0, y), 400); } }
+  VOLVER = false;
   if (datos) datos();
 }
 // Al cambiar de pantalla: el chat entra desde la derecha, al regresar la lista vuelve desde la izquierda, las pestañas suben suave.
@@ -241,12 +272,14 @@ const NI = {
   fin: '<circle cx="12" cy="12" r="9"/><path d="m7.8 12.3 2.9 2.9 5.6-5.8"/>',
   asignar: '<path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M4 14v4.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V14"/>',
   equipo: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6.5 6.5-6.5s6.5 2.9 6.5 6.5"/><circle cx="17.5" cy="9" r="2.6"/><path d="M16.5 13.6c2.9.2 5 2.6 5 5.9"/>',
-  listas: '<rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="M8 8h8M8 12h8M8 16h5"/>',
+  // Devolución: escáner con flecha de regreso (opción H)
+  listas: '<path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M15 12H8m3-3-3 3 3 3"/>',
   perfil: '<circle cx="12" cy="8.5" r="4"/><path d="M4 20.5c0-4.4 3.6-7.5 8-7.5s8 3.1 8 7.5"/>',
   reportes: '<path d="M4 20V11M10 20V5M16 20v-6M21.5 20h-19"/>',
   buscar: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/>',
   chat: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v9a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 4v-4h0A1.5 1.5 0 0 1 4 15.5z"/><path d="M8.5 9h7M8.5 12.5h4.5"/>',
-  recol: '<path d="M5 8h14l-1.2 11.2A2 2 0 0 1 15.8 21H8.2a2 2 0 0 1-2-1.8z"/><path d="M9 8V6.5a3 3 0 0 1 6 0V8"/>',
+  // Recolección: canasta (opción I)
+  recol: '<path d="M3 10h18l-2 10H5L3 10z"/><path d="m7 10 4-6M17 10l-4-6"/><path d="M9 14v3M12 14v3M15 14v3"/>',
   ropa: '<path d="M10 5.5a2 2 0 1 1 2.8 1.8c-.5.2-.8.7-.8 1.2V9.5"/><path d="M12 9.5 3.6 15.2A1.6 1.6 0 0 0 4.5 18h15a1.6 1.6 0 0 0 .9-2.8z"/>',
   salir: '<path d="M15 4h3.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H15"/><path d="M10 16.5 14.5 12 10 7.5M14.5 12H4"/>',
 };
@@ -260,7 +293,7 @@ function top() {
   nChatAnt = nC;
   const act = h => r === h || (h === 'finalizadas' && (r === 'terminadas' || (ME.jefe && (r === 'reportes' || r === 'productividad')))) || (h === 'tablero' && (r === 'archivadas' || r === 'ropa')) || (h === 'perfil' && r === 'clave') || (h === 'personas' && ['agregar', 'persona', 'est'].includes(r));
   const its = ME.jefe
-    ? [['tablero', 'Gestión', 'Gestión', 'gestion', nS ? `<span class="dot am" title="Listas sin avance">${nS}</span>` : 0], ['finalizadas', 'Historial', 'Historial', 'fin', nT], ['recibir', 'Generar', 'Generación', 'asignar'], ['personas', 'Equipo', 'Colaboradores', 'equipo'], ['chat', 'Chat', 'Chat', 'chat', nC], ['buscar', 'Buscar', 'Buscar ID', 'buscar']]
+    ? [['tablero', 'Monitor', 'Monitor', 'gestion', nS ? `<span class="dot am" title="Listas sin avance">${nS}</span>` : 0], ['finalizadas', 'Historial', 'Historial', 'fin', nT], ['recibir', 'Generar', 'Generación', 'asignar'], ['personas', 'Equipo', 'Colaboradores', 'equipo'], ['chat', 'Chat', 'Chat', 'chat', nC], ['buscar', 'Buscar', 'Buscar ID', 'buscar']]
     : [['tablero', 'Devolución', 'Devolución', 'listas', nND], ['recoleccion', 'Recolección', 'Recolección', 'recol', nNR], ['finalizadas', 'Finalizadas', 'Finalizadas', 'fin'], ['chat', 'Chat', 'Chat', 'chat', nC], ['perfil', 'Mi perfil', 'Mi perfil', 'perfil']];
   const modoBtn = id => `<button class="lk mo" type="button" id="${id}" title="${oscuro() ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}" aria-label="${oscuro() ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}">${oscuro() ? SOL : LUNA}</button>`;
   const html = `<div class="tr"><a class="brand" href="#" aria-label="Inicio"><img src="logo.svg" alt=""><span class="bn"><span>TIENDAS</span><span>COMUNIDAD</span></span></a>` +
@@ -594,7 +627,7 @@ function saludAviso() {
   return `<a class="avt" href="#salud">${fig('salud')} ${E.length ? `<b>${E.length}</b> ${pl(E.length, 'error', 'errores')} en celulares (24 h)` : ''}${E.length && V.length ? ' · ' : ''}${V.length ? `<b>${V.length}</b> con versión vieja` : ''} · Ver</a>`;
 }
 function vSalud() {
-  main.innerHTML = `<section class="wrap narrow"><a class="atras" href="#">‹ Gestión</a><h1>Salud de la app</h1><p class="sub">Errores que salen en los celulares y la versión que tiene cada uno. Versión actual: <b>${APPV}</b>.</p>
+  main.innerHTML = `<section class="wrap narrow"><a class="atras" href="#">‹ Monitor</a><h1>Salud de la app</h1><p class="sub">Errores que salen en los celulares y la versión que tiene cada uno. Versión actual: <b>${APPV}</b>.</p>
     <h2 class="q2">Versión de cada celular</h2><div id="sdv"></div><h2 class="q2" style="margin-top:18px">Errores</h2><div id="sde"></div></section>`;
   $('sde').onclick = async e => { const b = e.target.closest('#sdl'); if (!b) return; try { await api.borrarErrores(ERRS.map(x => x.id)); toast('Errores borrados.'); } catch (x) { toast(x.message); } };
 }
@@ -609,7 +642,7 @@ function dSalud() {
 // ---------- tablero (encargado) ----------
 function vTablero() {
   main.innerHTML = `<section class="wrap"><div id="terr"></div>
-    <div class="thead"><div><h1>Gestión</h1><p class="sub sal">${salFig(saludo(llamame()))}</p></div><button type="button" class="btn sm metasb" id="metasb">${fig('meta')} Metas</button></div>
+    <div class="thead"><div><h1>Monitor</h1><p class="sub sal">${salFig(saludo(llamame()))}</p></div><button type="button" class="btn sm metasb" id="metasb">${fig('meta')} Metas</button></div>
     <div class="gaten"><div id="tgen"></div><div id="tlink"></div></div><div id="prodg"></div>
     <div class="gproc"><div class="gtabs gmod" id="gmod" role="tablist" aria-label="Proceso"></div><div class="gtabs sub2 gsub" id="gsub" role="tablist" aria-label="Devolución"></div>
     <div id="kpis" class="kpis"></div><div id="grupos" class="grupos"></div></div>
@@ -665,7 +698,7 @@ function dTablero() {
   gTabs();
   const m = modAct();
   if (m === 'ropa') return dRopaG();
-  $('gpie').innerHTML = '<a href="#archivadas">Ver listas archivadas</a>';
+  $('gpie').innerHTML = '<a href="#reportes" data-rhoy>Ver reporte de hoy</a> · <a href="#archivadas">Ver listas archivadas</a>';
   if (!LISTAS) { $('tlink').innerHTML = ''; $('kpis').innerHTML = ''; $('grupos').innerHTML = SKEL(); return; }
   avisarSinAvance();
   LISTAS.forEach(l => { if (!l.t0 && l.res && l.res.pend < l.res.tot && !RELL.has(l.id)) { RELL.add(l.id); api.rellenarTiempo(l.id).catch(() => {}); } });
@@ -699,14 +732,13 @@ function monitor(R) {
   const hr = t => new Date(ms(t)).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' });
   R.sort((a, b) => b.para - a.para || b.on - a.on || b.u - a.u || a.nombre.localeCompare(b.nombre));
   const tot = R.reduce((a, r) => a + r.tot, 0), pend = R.reduce((a, r) => a + r.pend, 0), hechas = tot - pend;
-  return `<div class="mon" role="table" aria-label="Monitor"><div class="monh" role="row"><span>Colaborador</span><span>Lista</span><span>Avance</span><span class="n">Faltan</span><span></span></div>
+  return `<div class="mon" role="table" aria-label="Monitor"><div class="monh" role="row"><span>Colaborador</span><span>Lista</span><span>Avance</span><span class="n">Faltan</span></div>
     ${R.map(r => { const pc = r.tot ? Math.round((r.tot - r.pend) / r.tot * 100) : 0, pu = (USU || []).find(u => u.uid === r.uid) || { nombre: r.nombre };
       return `<div class="monr${r.para ? ' para' : ''}" role="row"><button type="button" class="cov" ${r.attr}="${esc(r.id)}" aria-label="Ver ${esc(r.lista)} de ${esc(r.nombre)}"></button>
         <span class="mc">${avatar(pu, 30)}<b>${esc(String(r.nombre).split(' ').slice(0, 2).join(' '))}</b>${r.on ? '<i class="mon-on">Trabajando</i>' : r.para ? `<i class="mon-pa">Sin avance ${dur(Date.now() - r.u)}</i>` : ''}</span>
         <span class="ml"><b>${esc(r.lista)}</b><small>${hoyR(r.alta) ? 'Hoy' : esc(new Date(ms(r.alta)).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }))} · ${hr(r.alta)}</small></span>
         <span class="ma"><span class="mbar"><i style="width:${pc}%"></i></span><b>${pc}%</b></span>
-        <span class="n mf"><b>${nf(r.pend)}</b><small>de ${nf(r.tot)}</small></span>
-        <span>${r.mas ? `<button class="mas" type="button" data-mas="${esc(r.id)}" aria-label="Más opciones" title="Más opciones">⋯</button>` : ''}</span></div>`; }).join('')}
+        <span class="n mf"><b>${nf(r.pend)}</b><small>de ${nf(r.tot)}</small></span></div>`; }).join('')}
     <div class="mont" role="row"><span>${nf(R.length)} ${pl(R.length, R[0] && R[0].attr === 'data-rses' ? 'devolución' : 'lista', R[0] && R[0].attr === 'data-rses' ? 'devoluciones' : 'listas')}</span><span>Piezas <b>${nf(tot)}</b></span><span>Hechas <b>${nf(hechas)}</b></span><span>Faltan <b>${nf(pend)}</b></span><span>Avance <b>${tot ? Math.round(hechas / tot * 100) : 0}%</b></span></div></div>`;
 }
 // Ropa en Gestión: mismos indicadores que calzado, con las sesiones de escaneo de cada colaborador
@@ -829,7 +861,7 @@ function menuLista(id) {
     <div class="chips">${per.length ? per.map(u => `<button class="chip" type="button" data-re="${esc(u.uid)}">${esc(u.nombre)}</button>`).join('') : '<span class="nota">No hay otros colaboradores activos.</span>'}</div>
     <div class="sep"></div>
     <div class="acc"><button class="btn" type="button" id="bitb">${fig('historial')} Bitácora</button><button class="btn" type="button" id="arch">Archivar</button><button class="btn dan" type="button" id="borr">Borrar</button></div>
-    <p class="nota">Archivar la quita del celular de ${esc((l.asignadoNombre || 'la persona').split(' ')[0])} y de Gestión; las marcas se guardan, las fotos se borran para ahorrar espacio.</p>
+    <p class="nota">Archivar la quita del celular de ${esc((l.asignadoNombre || 'la persona').split(' ')[0])} y del Monitor; las marcas se guardan, las fotos se borran para ahorrar espacio.</p>
     <div class="sep"></div><button class="btn" type="button" id="cer" style="width:100%">Cerrar</button></div>`;
   d.showModal();
   $('cer').onclick = () => d.close();
@@ -860,7 +892,7 @@ function vArchivadas() {
   $('arl').onclick = async e => {
     const r = e.target.closest('[data-re]'), b = e.target.closest('[data-bo]');
     try {
-      if (r) { await api.reactivar(r.dataset.re); toast('La lista regresó a Gestión (sin fotos).'); cargar(); }
+      if (r) { await api.reactivar(r.dataset.re); toast('La lista regresó al Monitor (sin fotos).'); cargar(); }
       if (b) { if (b.dataset.ok !== '1') { b.dataset.ok = '1'; b.textContent = 'Sí, borrar'; return; } await api.borrarLista(b.dataset.bo); toast('Lista borrada.'); cargar(); }
     } catch (err) { toast(err.message); }
   };
@@ -903,6 +935,8 @@ const histHead = (k, extra = '') => { const d0 = HF.per === 'rango' ? HF.d0 : in
     ${pil('Colaborador', colN, `<select data-hf="col" aria-label="Colaborador">${opt('', 'Todos', !HF.col)}${col.map(u => opt(u.uid, u.nombre, HF.col === u.uid)).join('')}</select>`)}
   </div><div class="hacc">${extra}<button class="btn" type="button" data-hprint title="Imprimir" aria-label="Imprimir">${ic('imprimir', 18)}</button></div></div>`; };
 document.addEventListener('click', e => { document.querySelectorAll('.hpop[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; }); });   // el panel del periodo se cierra al tocar fuera
+document.addEventListener('click', e => { const s = e.target.closest('[data-son]'); if (s) { sonido(s.dataset.son); return; }
+  const r = e.target.closest('[data-rhoy]'); if (r) { HF.per = 'hoy'; HF.pro = GT === 'dev' ? GS : GT; syncHF(); } });
 const reHist = () => { if (vista === 'finalizadas') { vFinalizadas(); dFinalizadas(); } else if (vista === 'reportes') vReportes(); else vProductividad(); };
 main.addEventListener('click', e => { const b = e.target.closest('[data-hist]'); if (b) { location.hash = b.dataset.hist; return; } if (e.target.closest('[data-hprint]')) window.print();
   const pr = e.target.closest('[data-hper]'); if (pr && ['finalizadas', 'reportes', 'productividad'].includes(vista)) { HF.per = pr.dataset.hper; syncHF(); reHist(); } });
@@ -969,7 +1003,7 @@ function dFinalizadas() {
   if (CONS && CONS.estado === 'hecha') {
     const r = CONS.res;
     cb.innerHTML = `<div class="okc">${ic('ok', 22)}<span>Se creó <b>${esc(r.nombre)}</b> (${nf(r.ids)} ${pl(r.ids, 'ID', 'IDs')}, ${nf(r.piezas)} ${pl(r.piezas, 'pieza', 'piezas')}) y se mandó a <b>${esc(r.a)}</b>${r.apoyo ? ' como <b>apoyo</b>' : ''}.</span></div>
-      <div class="bts"><a class="btn sm" href="#">Ver en Gestión</a><button class="btn sm" type="button" id="cok">Listo</button></div>`;
+      <div class="bts"><a class="btn sm" href="#">Ver en Monitor</a><button class="btn sm" type="button" id="cok">Listo</button></div>`;
   } else if (CONS && CONS.estado === 'creando') {
     cb.innerHTML = `<p class="q">${esc(CONS.msg || 'Trabajando…')}</p><div class="prg"><i style="width:${Math.round((CONS.av || 0) * 100)}%"></i></div>`;
   } else if (sel && PC.length) {
@@ -1181,7 +1215,7 @@ function permisoAdmin(u) {
   if (!u) return;
   const si = !ADM.includes(u.uid), d = $('dlg');
   d.innerHTML = `<div class="dh"><h2>${si ? 'Hacer administrador' : 'Quitar administrador'}</h2><p class="sub">${esc(u.nombre)}</p></div><div class="db">
-    ${si ? `<p>Va a poder hacer todo lo que tú haces: asignar y reasignar listas, ver Gestión, Finalizadas, Reportes y tiempos, consolidar, agregar y editar colaboradores y restablecer contraseñas.</p>
+    ${si ? `<p>Va a poder hacer todo lo que tú haces: asignar y reasignar listas, ver el Monitor, Finalizadas, Reportes y tiempos, consolidar, agregar y editar colaboradores y restablecer contraseñas.</p>
     <p class="nota">Lo único que no puede es dar o quitar permisos de administrador. Ya no verá la pantalla de colaborador; le aparece la vista de jefe la próxima vez que abra la app.</p>`
     : `<p>Vuelve a ser colaborador normal: solo verá las listas que le mandes.</p><p class="nota">El cambio se aplica la próxima vez que abra la app.</p>`}
     <p class="err" id="ade" role="alert"></p>
@@ -1355,7 +1389,7 @@ function dRecibir() {
     const cab = `<div class="lt"><b>${esc(D.b || D.t || 'Lista')}</b><span class="fe">${esc(fechaCorta(D.d))}</span></div>
       <div class="ln">${nf(D.r.length)} ${pl(D.r.length, 'ID', 'IDs')} · ${nf(tot(D))} piezas · ${nfo ? `${nf(nfo)} fotos` : 'sin fotos'} · ${it.origen === 'artefacto' ? 'desde el artefacto' : esc(it.origen)}</div>`;
     if (it.estado === 'enviada') return `<div class="rc">${cab}<div class="okc">${ic('ok', 22)}<span>Enviada a ${esc(it.a)}. Ya le aparece en su celular.</span></div>
-      <div class="bts"><a class="btn sm" href="#">Ver en Gestión</a><button class="btn sm" type="button" data-qu="${it.k}">Quitar de aquí</button></div></div>`;
+      <div class="bts"><a class="btn sm" href="#">Ver en Monitor</a><button class="btn sm" type="button" data-qu="${it.k}">Quitar de aquí</button></div></div>`;
     if (it.estado === 'enviando') return `<div class="rc">${cab}<div class="prg"><i style="width:${Math.round((it.av || 0) * 100)}%"></i></div><p class="nota">Mandando a ${esc(p?.nombre || '')}…</p></div>`;
     // vista previa: así le llega a la persona elegida (sus pasillos y su tarjeta)
     const pi = D.c.findIndex(c => /^pasillo$/i.test(String(c).trim())), pas = pi >= 0 ? [...new Set(D.r.map(r => String(r[pi] ?? '').trim()).filter(Boolean))].sort((x, y) => x.localeCompare(y, 'es', { numeric: true })) : [];
@@ -1831,6 +1865,8 @@ function vPerfil(sec) {
         ${mrow('#perfil=idioma', 'idioma', 'Idioma · Language', 'Idioma de la app', `<span class="mval">${idi}</span>`)}
         ${mrow('#perfil=chats', 'chat', 'Chats', 'Sonido, vibración, letra y fondo')}
         ${mrow('#perfil=avisos', 'avisos', 'Avisos', ME.jefe ? 'Listas sin avance' : 'Listas nuevas', `<span class="mval">${notTxt}</span>`)}</nav>
+      <div class="pset"><div class="q" style="margin-top:0">Sonidos del escáner</div><p class="nota" style="margin:0 0 10px">Toca cada uno para oírlo (sube el volumen del celular).</p>
+        <div class="sonb">${[['ok', 'Correcto'], ['ya', 'Repetido'], ['nuevo', 'Código nuevo'], ['des', 'Deshacer'], ['no', 'Error']].map(([k, t]) => `<button class="btn" type="button" data-son="${k}">${t}</button>`).join('')}</div></div>
       <p class="nota">Apariencia, pantalla e idioma se guardan en este celular o computadora (el color también en tu cuenta).</p>`;
     else if (sec === 'apariencia') cuerpo = `<div class="pset"><div class="q" style="margin-top:4px">Modo</div>${op('modo', window.tcModo ? window.tcModo() : '', [['claro', SOL + 'Claro'], ['oscuro', LUNA + 'Oscuro'], ['', '<span class="au" aria-hidden="true">A</span>Automático']])}<div class="q">Color de la app</div><p class="sub">Los colores de Ubicado, Bodega y No ubicado no cambian.</p>
       <div class="sws" role="radiogroup" aria-label="Color de la app">${TEMAS.map(([k, n, c]) => `<button type="button" role="radio" class="sw" data-t="${k}" aria-checked="${k === sel}" title="${n}" aria-label="${n}"><i style="background:${c}"></i><span>${n}</span></button>`).join('')}
