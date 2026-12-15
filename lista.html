@@ -18,7 +18,9 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0}
 /* Nada puede hacer la página más ancha que el celular (si algo no cabe, se recorta en su lugar en vez de estirar toda la lista) */
-html{overflow-x:hidden}.sh,.ctl,main,.cards,.dm,.dact{overflow-x:clip}img,svg,video,canvas{max-width:100%}
+html{overflow-x:hidden}.sh,.ctl,main,.cards,.dm,.dact{overflow-x:clip}
+/* "Letra grande" de la app (zoom) en celulares: en algunos Chrome el zoom estira la lista más que la pantalla. En la lista del celular no se usa zoom. */
+@media (max-width:899px){html[data-letra]{zoom:1!important}}img,svg,video,canvas{max-width:100%}
 body{background:var(--bg);color:var(--tx);font:15px/1.4 var(--txt);font-variant-numeric:tabular-nums;padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 [hidden]{display:none!important}
 button,input{font:inherit;color:inherit}
@@ -502,6 +504,9 @@ button[aria-pressed=true]{--hole:var(--c)}
 /* ---- 2C + 5B ruta de pasillos ---- */
 .ruta{display:flex;align-items:center;gap:3px;margin:8px -10px 0;padding:2px 10px 3px;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain}
 .ruta::-webkit-scrollbar{display:none}
+/* la ruta (muchos pasillos) nunca ensancha la página: lo que no cabe se desplaza dentro de la fila */
+.ruta{contain:layout paint;max-width:calc(100% + 20px)}
+html.sinruta .ruta{display:none!important}
 .rp{flex:0 0 auto;display:inline-flex;align-items:center;gap:4px;min-height:36px;max-width:150px;padding:0 12px;border-radius:999px;border:1.5px solid var(--bd);background:var(--card);color:var(--tx);font:700 16px/1 var(--lab);letter-spacing:.03em;white-space:nowrap;overflow:hidden;transition:background .25s,color .25s,border-color .25s,transform .15s,box-shadow .25s}
 .rp small{font:700 10px/1 var(--txt);opacity:.7;letter-spacing:0}
 .rp i{font-style:normal;font-size:13px}

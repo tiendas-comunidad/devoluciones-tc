@@ -26,11 +26,13 @@ function guardaAncho() {
   if (innerWidth > W + 2 || de.scrollWidth > W + 2) {
     de.style.width = W + 'px'; de.style.maxWidth = W + 'px'; document.body.style.maxWidth = W + 'px';
     if (scrollX) window.scrollTo(0, scrollY);
+    // si sigue más ancha, se esconde la fila de la ruta de pasillos (lo único que crece con la lista)
+    if (de.scrollWidth > W + 2 && !de.classList.contains('sinruta')) { de.classList.add('sinruta'); if (scrollX) window.scrollTo(0, scrollY); }
     if (!ANCHO_AV) {
       ANCHO_AV = true;
       setTimeout(() => { try {
         const malos = [...document.querySelectorAll('body *')].filter(e => { const r = e.getBoundingClientRect(); return r.width > W + 2 && ![...e.children].some(c => c.getBoundingClientRect().width > W + 2); }).slice(0, 4);
-        reportar(`Lista más ancha que el celular (pantalla ${W}, lienzo ${innerWidth}/${de.scrollWidth}): ` + malos.map(e => e.tagName.toLowerCase() + '.' + [...e.classList].join('.') + ' ' + Math.round(e.getBoundingClientRect().width) + ' «' + String(e.textContent || '').trim().slice(0, 30) + '»').join(' | '));
+        reportar(`Lista más ancha que el celular (pantalla ${W}, lienzo ${innerWidth}/${de.scrollWidth}${de.classList.contains('sinruta') ? ', sin ruta' : ''}): ` + malos.map(e => e.tagName.toLowerCase() + '.' + [...e.classList].join('.') + ' ' + Math.round(e.getBoundingClientRect().width) + ' «' + String(e.textContent || '').trim().slice(0, 30) + '»').join(' | '));
       } catch (e) {} }, 400);
     }
   }
