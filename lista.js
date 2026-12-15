@@ -364,6 +364,8 @@ api.onAuth(async me => {
     $('d').textContent = JSON.stringify(D);
     $('aw').textContent = me.jefe ? `Asignada a ${meta.asignadoNombre || '—'}` : '';
     document.title = (meta.mov || meta.titulo || 'Lista') + ' · Tiendas Comunidad'; META = meta;
+    // regresar a la pantalla de donde viene la lista: recolección (boutique y pedidos) o devolución
+    if (!me.jefe && (meta.tipo === 'rec' || meta.tipo === 'ped')) $('aback').href = inicio + '#recoleccion';
   } catch (e) { falla(e.message); return; }
   await primeras;
   listo = true; last = M0;

@@ -17,6 +17,8 @@
 --S:#1F9D58;--St:#11301F;--N:#DD4444;--Nt:#3A1717;--Bk:#F2B200;--Bt:#352B0E;--Pt:#251E44;--P:#9A86F5;--M:#C08A55;--Mt:#2E2418;--warn:#3A1717;--sub:#3A3210}}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0}
+/* Nada puede hacer la página más ancha que el celular (si algo no cabe, se recorta en su lugar en vez de estirar toda la lista) */
+html{overflow-x:hidden}.sh,.ctl,main,.cards,.dm,.dact{overflow-x:clip}img,svg,video,canvas{max-width:100%}
 body{background:var(--bg);color:var(--tx);font:15px/1.4 var(--txt);font-variant-numeric:tabular-nums;padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 [hidden]{display:none!important}
 button,input{font:inherit;color:inherit}
@@ -185,7 +187,7 @@ td.bx button[data-k=B][aria-pressed=true]{color:#2a2200}
 .nv{width:46px;height:40px;border:0;border-radius:9px;background:transparent;display:grid;place-items:center;color:var(--tx)}
 .nv:disabled{opacity:.25}
 .nv:not(:disabled):active{background:var(--card)}
-#pos{min-width:58px;text-align:center;font:700 19px/1 var(--lab);letter-spacing:.03em}
+#pos{min-width:58px;text-align:center;font:700 19px/1 var(--lab);letter-spacing:.03em;white-space:nowrap}
 .dpend{justify-self:end;text-align:right;font-size:12px;font-weight:600;color:var(--mu);line-height:1.1}
 .dpend b{display:block;font:700 22px/1 var(--lab);color:var(--tx)}
 .dprog{display:flex;height:5px;margin:0 -10px;background:var(--bd2)}
@@ -212,7 +214,7 @@ td.bx button[data-k=B][aria-pressed=true]{color:#2a2200}
 .pill.ste.kB{color:#2a2200}
 .hmain{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px 12px;margin-top:1px}
 .hid{flex:1 1 118px;min-width:0}
-.idv{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:8px;font:700 clamp(36px,11.6vw,48px)/1 var(--lab);color:var(--ink);letter-spacing:.02em;border-radius:8px}
+.idv{all:unset;cursor:pointer;max-width:100%;white-space:nowrap;display:inline-flex;align-items:center;gap:8px;font:700 clamp(36px,11.6vw,48px)/1 var(--lab);color:var(--ink);letter-spacing:.02em;border-radius:8px}
 .idv:focus-visible{outline:3px solid #f5b400;outline-offset:2px}
 .idv .ic{opacity:.55;color:var(--mu)}
 .hsub{font-size:15.5px;margin-top:5px;line-height:1.3;color:var(--tx)}
@@ -304,6 +306,7 @@ td.bx button[data-k=B][aria-pressed=true]{color:#2a2200}
 .dact .dsc .big{flex:1}
 .dact .big{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:70px;border-radius:12px;border:2px solid var(--c);background:var(--card);color:var(--tx);font:700 18px/1.05 var(--lab);letter-spacing:.02em;padding:6px 4px}
 .dact .big .ic{color:var(--ci)}
+.dact .big span{display:block;max-width:100%;text-align:center}.dact .big b{max-width:100%;white-space:nowrap}
 .dact .big b{font:700 24px/1 var(--lab)}
 .dact .tri.uno .big{min-height:62px}
 @media(max-width:345px){.dact .tri{gap:6px}.dact .big{font-size:16px;padding:6px 2px}.ab{padding-left:8px}.ab small.cp{font-size:10px;letter-spacing:.02em}}
@@ -1089,6 +1092,7 @@ function show(i){
   const L=locs(i),[loc1,loc2]=L.length?locHTML(L,meta+cvD):[(F[i]?'<section class="loc none">Sin ubicación registrada en la base de datos</section>':''),meta+cvD];
   $('blocks').innerHTML=warnD+loc1+hero+loc2;
   ajustaLoc($('blocks'));
+  requestAnimationFrame(ajustaDet);
   // estados fijos abajo, con reparto por piezas
   const done=a>0&&r<=0,nx=done?nextPend(i):null;
   const sum=done?`<div class="dnx${q>1?'':' solo'}">${q>1?'<span>Todas las piezas asignadas. Usa − para cambiar el reparto.</span>':''}<button type="button" class="nx" data-go="${nx===null?'':nx}">${nx===null?'Volver a la lista':'Siguiente'}${ic('next',20)}</button></div>`
@@ -1099,7 +1103,15 @@ function show(i){
 }
 // números de la ubicación: si no caben en su columna se achican (así "06" nunca se encima con la Cara)
 function ajustaLoc(r){r.querySelectorAll('.lq b').forEach(b=>{b.style.fontSize='';let f=parseFloat(getComputedStyle(b).fontSize),n=0;while(b.scrollWidth>b.clientWidth+1&&f>22&&n<40){f-=3;b.style.fontSize=f+'px';n++}})}
-addEventListener('resize',()=>{const b=$('blocks');if(b&&!$('v2').hidden)ajustaLoc(b)});
+// Letra grande del celular (Tamaño de fuente / Escala de texto): lo que no cabe se achica en vez de encimarse o salirse
+function encoge(el,ancho,min){if(!el)return;el.style.fontSize='';let f=parseFloat(getComputedStyle(el).fontSize),n=0;while(el.scrollWidth>ancho()+1&&f>min&&n<40){f-=1.5;el.style.fontSize=f+'px';n++}}
+function ajustaDet(){const v=$('v2');if(!v||v.hidden)return;
+  const id=v.querySelector('.idv'),hid=v.querySelector('.hid');if(id&&hid)encoge(id,()=>hid.clientWidth,20);
+  v.querySelectorAll('.dact .big').forEach(b=>{const w=()=>b.clientWidth-8;b.querySelectorAll('span,b').forEach(s=>encoge(s,w,11))});
+  // contador "4 / 16": lo que queda del encabezado después de los demás botones
+  const p=$('pos'),nav=p&&p.parentNode,h=nav&&nav.parentNode;if(h){const otros=[...h.children].filter(x=>x!==nav&&getComputedStyle(x).display!=='none').reduce((a,x)=>a+x.offsetWidth,0),bt=[...nav.children].filter(x=>x!==p).reduce((a,x)=>a+x.offsetWidth,0),gap=parseFloat(getComputedStyle(h).columnGap)||0;
+    encoge(p,()=>h.clientWidth-otros-bt-gap*(h.children.length-1)-2,15)}}
+addEventListener('resize',()=>{const b=$('blocks');if(b&&!$('v2').hidden){ajustaLoc(b);ajustaDet()}});
 // al terminar un ID: ir al siguiente que todavía tenga piezas sin marcar
 const nextPend=i=>{const p=NAV.indexOf(i),o=p<0?[]:[...NAV.slice(p+1),...NAV.slice(0,p)];let j=o.find(x=>rem(x)>0);if(j===undefined)j=ALL.find(x=>x!==i&&rem(x)>0);return j===undefined?null:j};
 $('dst').addEventListener('click',e=>{
