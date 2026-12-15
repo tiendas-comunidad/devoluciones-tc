@@ -313,7 +313,7 @@ async function verExi(id) {
     if (!inv) { v.querySelector('.exsub').textContent = `ID ${id}`; v.querySelector('.exl').innerHTML = '<p>Todavía no se carga el inventario. Pídele a tu jefe que lo suba en Generación → Bases.</p>'; return; }
     const x = existenciaDe(inv.txt, id), tot = x.B.reduce((a, o) => a + o.total, 0);
     v.querySelector('.exsub').textContent = `ID ${id} · inventario del ${inv.fecha || '—'} · ${tot} ${tot === 1 ? 'pieza' : 'piezas'} en total`;
-    v.querySelector('.exl').innerHTML = x.B.map(o => `<div class="exr${o.total ? '' : ' cero'}"><div class="exh"><b>${esc(o.nombre)}</b><span>${o.total ? o.total + ' pz' : '—'}</span></div>${o.tallas.length ? `<div class="ext">${o.tallas.map(([t, q]) => `<i>${esc(t)}<b>×${q}</b></i>`).join('')}</div>` : ''}</div>`).join('')
+    v.querySelector('.exl').innerHTML = x.B.map(o => `<div class="exr${o.total ? '' : ' cero'}"><div class="exh"><b>${esc(o.nombre)}</b><span>${o.total ? o.total + ' pz' : '—'}</span></div>${o.tallas.length ? `<div class="ext">${o.tallas.map(([t, q, e]) => `<i>${esc(e && e !== t ? e + ' (' + t + ')' : t)}<b>×${q}</b></i>`).join('')}</div>` : ''}</div>`).join('')
       + (x.hay ? '' : '<p style="color:var(--mu);font-size:14px">Este ID no tiene existencia en esas bodegas según el inventario.</p>');
   } catch (e) { INVP = null; if (v.isConnected) { v.querySelector('.exsub').textContent = `ID ${id}`; v.querySelector('.exl').innerHTML = `<p>No se pudo leer el inventario: ${esc(e.message)}</p>`; } }
 }

@@ -81,6 +81,8 @@ async def flujos(b):
     # ropa: escanear en "computadora" y acomodar una por una
     await pg.goto(DEMO + '#ropa'); await pg.wait_for_timeout(1300)
     await pg.evaluate("document.querySelector('[data-rm=pc]').click()"); await pg.wait_for_timeout(500)
+    if not await pg.is_visible('#rini'): falla('ropa', 'no sale Iniciar devolución')
+    else: await pg.click('#rini'); await pg.wait_for_timeout(400)
     for c in ['131258006$', '131258006$', '121375414$']:
         await pg.fill('#rmi', c); await pg.keyboard.press('Enter'); await pg.wait_for_timeout(500)
     if 'No tienes permiso' in await pg.evaluate("document.getElementById('rbody').innerText"): falla('ropa', 'error de permiso al escanear')

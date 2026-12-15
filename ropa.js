@@ -2,11 +2,13 @@
 // Código de cada prenda: ID + talla×2 (2 dígitos) + "$"  →  131258006$ = ID 1312580, talla 03.
 // Cada tanda se acomoda por ruta (pasillo, cara, tramo, nivel) con la misma base de ubicaciones que el calzado.
 import { fig } from './figuras.js';
-import { esc } from './comun.js';
+import { esc, tallaEq, tallaDeEq } from './comun.js';
 import { sonido, escanear as camara, ICONO_ESCANER } from './escaner.js';
 import { crearMotor, mapaUBP, cargarXLSX } from './generacion.js';
 
 const RX = /^(\d{5,8})(\d{2})\$$/;
+// Talla de código: número del sistema con 2 dígitos (3 → 03, 3.5 → 3.5)
+const taCod = v => { const n = parseFloat(v); return Number.isInteger(n) ? String(n).padStart(2, '0') : n.toFixed(1); };
 const ES_BARRAS = c => /^\d{8,14}\$?$/.test(c);   // código de barras de la etiqueta (ej. 2939724423207): no trae el ID
 const coll = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
 const LSEC = /^(PASILLO PRINCIPAL|OFERTA CALZADO|OUTLET)$/i;
@@ -71,6 +73,9 @@ export function crearRopa(cx) {
   }
 
   // ---------- montar / salir ----------
+  // Inventario (para la talla eq): se lee una vez
+  let INV = null; const cargaInv = async () => { if (INV === null) { INV = ''; try { const x = api.inventario && await api.inventario(); INV = (x && x.txt) || ''; } catch (e) { INV = ''; } if (INV) pintar(); } return INV; };
+  const tl = (id, ta) => { const e = INV ? tallaEq(INV, id, ta) : ''; return e ? `${e} · ${ta}` : String(ta ?? ''); };
   function montar(main) {
     MODO = yo().jefe ? 'cel' : lsG('tc:ropa:modo', innerWidth >= 900 ? 'pc' : 'cel');
     main.innerHTML = `<section class="wrap ropa" id="ropa">${yo().jefe ? '' : '<h1 class="rdh1">Devolución</h1><div class="gtabs mtabs rdevt" role="tablist" aria-label="Devolución"><button type="button" role="tab" data-dv="cal" aria-selected="false">' + fig('calzado') + ' Calzado</button><button type="button" role="tab" aria-selected="true">' + fig('ropa') + ' Ropa</button></div>'}<div class="rhd"><div><button class="lk rback" type="button" id="rback" hidden>‹ Todas las sesiones</button><a class="lk rback" href="#" id="rges" hidden>‹ Gestión</a>${yo().jefe ? '<h1>Devolución de ropa</h1>' : ''}<p class="sub" id="rsub"></p></div>
@@ -82,10 +87,11 @@ export function crearRopa(cx) {
     stopS = api.watchRopa((v, e) => { if (v) { SES = v; ERR = ''; elegir(); } else ERR = e || ''; pintar(); });
     document.addEventListener('keydown', teclas, true);
     if (!IDX) cargarIndice();
+    cargaInv();
     pintar();
   }
   function salir() {
-    if (stopS) stopS(); if (stopE) stopE(); stopS = stopE = null; SID = ''; ESC = null; SES = null; UNO = null;
+    if (stopS) stopS(); if (stopE) stopE(); stopS = stopE = null; SID = ''; ESC = null; SES = null; UNO = null; NUEVA = false;
     document.removeEventListener('keydown', teclas, true);
     const u = document.querySelector('.runo'); if (u) u.remove();
   }
@@ -149,6 +155,7 @@ export function crearRopa(cx) {
       else { sonido('nuevo'); aprender(cb); return; }
     }
     if (!x) { sonido('no'); flash({ tipo: 'no', titulo: 'Código no válido', sub: raw ? `Leí «${raw}». Debe ser ID + talla + $, como 131258006$.` : '' }); return; }
+    if (enInicio()) { sonido('no'); toast('Primero toca Iniciar devolución.'); return; }
     if (yo().jefe && !SID) { flash({ tipo: 'no', titulo: 'Elige una sesión', sub: 'El escaneo lo hace el colaborador desde su usuario.' }); sonido('no'); return; }
     if (!SID || (ses() && ses().estado !== 'activa')) { const id = await api.ropaNueva(); NUEVA = false; abrirSes(id); await new Promise(r => setTimeout(r, 60)); }
     const s = ses(), tanda = 1, info = IDX && IDX.get(x.id), L = info ? info[0] : [], d = info ? info[1] : '';
@@ -171,8 +178,8 @@ export function crearRopa(cx) {
   function aprender(cb) {
     ULT = null; const e = $('rult'); if (!e) { toast('Código nuevo: escanéalo en la computadora para registrarlo.'); return; }
     e.className = 'rult mini ya rapr';
-    e.innerHTML = `<form id="rapf" class="rapf" autocomplete="off"><div><em>Código nuevo: ${esc(cb)}</em><span>Escribe el ID y la talla que trae la etiqueta. Solo se pide una vez; después este código se reconoce solo.</span></div>
-      <label>ID<input id="rapi" inputmode="numeric" pattern="\\d{5,8}" required placeholder="1213754"></label><label>Talla<input id="rapt" required placeholder="7" maxlength="5"></label>
+    e.innerHTML = `<form id="rapf" class="rapf" autocomplete="off"><div><em>Código nuevo: ${esc(cb)}</em><span>Escribe el ID y la talla que trae la etiqueta (número o letra: M, CH, XG…). Solo se pide una vez; después este código se reconoce solo.</span></div>
+      <label>ID<input id="rapi" inputmode="numeric" pattern="\\d{5,8}" required placeholder="1213754"></label><label>Talla<input id="rapt" required placeholder="M" maxlength="6"></label>
       <button class="btn pri" type="submit">Guardar y agregar</button><button class="btn" type="button" id="rapx">Omitir</button></form>`;
     if (!TACTIL) $('rapi').focus();
     $('rapx').onclick = () => { ULT = null; pintaUlt(false); const mi = $('rmi'); if (mi) mi.focus(); };
@@ -181,7 +188,9 @@ export function crearRopa(cx) {
       const id = $('rapi').value.trim().replace(/\D/g, ''), t0 = $('rapt').value.trim().replace(',', '.').toUpperCase();
       if (!/^\d{5,8}$/.test(id)) { toast('El ID son 7 números, como 1213754.'); return; }
       if (!t0) { toast('Escribe la talla.'); return; }
-      const ta = /^\d+(\.\d)?$/.test(t0) ? (t0.includes('.') ? t0 : t0.padStart(2, '0')) : t0;
+      let ta = /^\d+(\.\d)?$/.test(t0) ? taCod(t0) : null;
+      // Talla con letra: se busca en el inventario cuál talla del sistema es (M de ese ID → 04 → 08$ en el TXT)
+      if (!ta) { const n = tallaDeEq(await cargaInv(), id, t0); if (!n) { toast(INV ? `No encontré la talla ${t0} del ID ${id} en el inventario. Escríbela en número.` : 'No hay inventario cargado: escribe la talla en número.'); return; } ta = taCod(n); }
       try { if (api.guardarCodigo) await api.guardarCodigo(cb, { id, ta }); } catch (err) { toast(err.message); return; }
       CODS.set(cb, { id, ta }); toast('Código guardado.');
       const mi = $('rmi'); if (mi && !TACTIL) mi.focus();
@@ -205,7 +214,9 @@ export function crearRopa(cx) {
   const pz = n => `${n} ${n === 1 ? 'pz' : 'pzs'}`;
   const locHTML = (L, big) => { const p = L[0] || []; if (!p.length || !p[0]) return `<div class="rloc sin${big ? ' big' : ''}"><b>Sin ubicación</b><small>No está en la base</small></div>`;
     const lb = pasLabel(p[0]), num = /^\d+$/.test(p[0]) ? p[0] : (String(p[0]).match(/\d+$/) || [''])[0], txt = num ? lb.slice(0, lb.length - num.length).trim() : lb;
-    return `<div class="rloc${big ? ' big' : ''}"><small>${esc(txt || 'Pasillo')}</small><b>${esc(num || '')}</b><span>${[['Cara', p[1]], ['Tramo', p[2]], ['Nivel', p[3]]].filter(x => x[1]).map(x => `<i>${x[0]} <b>${esc(x[1])}</b></i>`).join('')}</span>${L.length > 1 ? `<em>+${L.length - 1} más</em>` : ''}</div>`; };
+    return `<div class="rloc${big ? ' big' : ''}"><small>${esc(txt || 'Pasillo')}</small><b>${esc(num || '')}</b><span>${[['Cara', p[1]], ['Tramo', p[2]], ['Nivel', p[3]]].filter(x => x[1]).map(x => `<i>${x[0]} <b>${esc(x[1])}</b></i>`).join('')}</span></div>`; };
+  // Otras ubicaciones del ID (como en las listas de calzado): todas, debajo de la principal
+  const otrasHTML = L => L.length > 1 ? `<div class="rotr"><small>Otras ubicaciones</small>${L.slice(1).map(q => `<span>${esc(ubiTxt([q]))}</span>`).join('')}</div>` : '';
   const ubiTxt = L => { const p = L[0] || []; return p[0] ? [pasLabel(p[0]), p[1] && 'Cara ' + p[1], p[2] && 'Tramo ' + p[2], p[3] && 'Nivel ' + p[3]].filter(Boolean).join(' · ') : 'Sin ubicación'; };
 
   // ---------- pintar ----------
@@ -213,7 +224,7 @@ export function crearRopa(cx) {
     const b = $('rbody'); if (!b) return;
     document.querySelectorAll('.rmod [data-rm]').forEach(x => x.setAttribute('aria-selected', String(x.dataset.rm === MODO)));
     const s = ses();
-    $('rsub').textContent = s ? `${s.de === yo().uid ? 'Tu sesión' : s.deNombre} · ${s.estado === 'activa' ? 'en curso' : 'terminada'} · desde ${hora(s.creada)}` : (yo().jefe ? 'Avance del equipo' : 'Da clic en Código y escanea la primera prenda');
+    $('rsub').textContent = s ? `${s.de === yo().uid ? 'Tu sesión' : s.deNombre} · ${s.estado === 'activa' ? 'en curso' : 'terminada'} · desde ${hora(s.creada)}` : (yo().jefe ? 'Avance del equipo' : enInicio() ? '' : 'Devolución nueva · sin prendas todavía');
     $('rback').hidden = !(yo().jefe && SID);
     $('rges').hidden = !(yo().jefe && !SID);
     if (ERR) { b.innerHTML = `<div class="aviso err">${esc(ERR)}</div>`; return; }
@@ -223,7 +234,27 @@ export function crearRopa(cx) {
   const contadores = () => { const c = cuenta(); return `<div class="rcnt2"><div class="rcpp"><small>Por procesar</small><b>${pz(c.pend)}</b></div><div class="rcpk"><small>Procesado</small><b>${pz(c.ok)}</b></div></div>`; };
 
   // ---- computadora: campo Código (como en PPrice) y lo escaneado en una tabla ----
+  // Sin devolución activa propia, el colaborador ve "Iniciar devolución" (no se arranca sola)
+  const enInicio = () => !yo().jefe && MODO === 'pc' && !NUEVA && !(ses() && ses().estado === 'activa' && ses().de === yo().uid);
+  function pInicio(b) {
+    if (b.dataset.m === 'ini') return; b.dataset.m = 'ini';
+    b.innerHTML = `<div class="rini"><b>Sin devolución en curso</b><span>Cuando tengas las prendas listas, inicia la devolución y escanéalas.</span><button class="btn pri" type="button" id="rini">Iniciar devolución</button></div>`;
+    $('rini').onclick = () => { NUEVA = true; ULT = null; MIOS = []; abrirSes(''); const mi = $('rmi'); if (mi && !TACTIL) mi.focus(); };
+  }
+  async function terminarDev() {
+    const s = ses(); if (!s || s.estado !== 'activa') return;
+    const c = cuenta(); if (!c.n || c.pend > 0) { toast(`Para terminar, procesa todo: faltan ${pz(c.pend)}.`); return; }
+    const ok = await new Promise(r => { const d = $('dlg');
+      d.innerHTML = `<div class="dh"><h2>¿Terminar la devolución?</h2></div><div class="db"><p style="margin:0">Procesaste ${pz(c.n)}. Se le avisa al encargado.</p>
+        <div class="acc rnacc"><button class="btn" type="button" id="rtno">Cancelar</button><button class="btn pri" type="button" id="rtsi">Terminar devolución</button></div></div>`;
+      d.showModal(); $('rtno').onclick = () => { d.close(); r(false); }; $('rtsi').onclick = () => { d.close(); r(true); }; d.addEventListener('cancel', () => r(false), { once: true }); });
+    if (!ok) return;
+    try { await api.ropaTerminar(SID); } catch (e) { toast(e.message); return; }
+    if (api.avisoRopaFin) api.avisoRopaFin(`${String(yo().nombre || '').split(' ')[0]} terminó su devolución de ropa`, `${pz(c.n)} escaneadas · ${pz(c.ok)} procesado · ${pz(c.pend)} por procesar`);
+    NUEVA = false; ULT = null; MIOS = []; toast('Devolución terminada. Se avisó al encargado.'); abrirSes('');
+  }
   function pPC(b) {
+    if (enInicio()) return pInicio(b);
     if (b.dataset.m !== 'pc') {
       b.dataset.m = 'pc';
       b.innerHTML = `<div class="rpc">
@@ -231,11 +262,11 @@ export function crearRopa(cx) {
         <div id="rcnt"></div>
         <form id="rman" class="rcod" autocomplete="off"><label for="rmi">Código:</label><input id="rmi" placeholder="Da clic aquí y escanea" autocomplete="off" spellcheck="false" aria-describedby="rult"><button class="btn pri" type="submit">Agregar</button></form>
         <div class="rult" id="rult" aria-live="polite"></div>
-        <div class="racc"><button class="btn" type="button" id="rdes">Deshacer última <kbd>Ctrl Z</kbd></button><button class="btn" type="button" id="rxls">Excel</button><button class="btn" type="button" id="rtxt">TXT</button><button class="btn" type="button" id="rnew">＋ Nueva sesión</button></div>
+        <div class="racc"><button class="btn" type="button" id="rdes">Deshacer última <kbd>Ctrl Z</kbd></button><button class="btn" type="button" id="rxls">Excel</button><button class="btn" type="button" id="rtxt">TXT</button><button class="btn" type="button" id="rnew">Terminar devolución</button></div>
         <label class="rbus"><span aria-hidden="true">⌕</span><input id="rq" type="search" placeholder="Buscar ID, código o descripción" autocomplete="off" aria-label="Buscar en lo escaneado"></label>
         <div class="rotabw"><table class="rotab"><thead><tr><th>#</th><th>Id Art</th><th>Talla</th><th>Código</th><th>Ubicación</th><th>Descripción</th><th>Estado</th></tr></thead><tbody id="rlist"></tbody></table></div></div>`;
       $('rq').oninput = () => { QS = $('rq').value.trim().toLowerCase(); pintar(); };
-      $('rdes').onclick = deshacer; $('rxls').onclick = () => excel(ses()); $('rtxt').onclick = () => txt(ses()); $('rnew').onclick = nueva;
+      $('rdes').onclick = deshacer; $('rxls').onclick = () => excel(ses()); $('rtxt').onclick = () => txt(ses()); $('rnew').onclick = terminarDev;
       const mi = $('rmi');
       $('rman').onsubmit = e => { e.preventDefault(); const v = mi.value.trim(); mi.value = ''; if (v) escanear(v.endsWith('$') ? v : v + '$'); mi.focus(); };
       // el escáner escribe el código y termina en $ (o Enter): se agrega solo
@@ -245,14 +276,14 @@ export function crearRopa(cx) {
     }
     pintaEstado();
     const ch = contadores(); if ($('rcnt').dataset.h !== ch) { $('rcnt').innerHTML = ch; $('rcnt').dataset.h = ch; }
-    const s = ses(); $('rdes').disabled = !s || s.estado !== 'activa' || s.de !== yo().uid || !(ESC || []).length; $('rnew').hidden = yo().jefe;
+    const s = ses(); $('rdes').disabled = !s || s.estado !== 'activa' || s.de !== yo().uid || !(ESC || []).length; $('rnew').hidden = yo().jefe; { const c = cuenta(); $('rnew').disabled = !s || s.estado !== 'activa' || !c.n || c.pend > 0; $('rnew').title = c.pend > 0 ? `Faltan ${c.pend} por procesar` : ''; }
     const L0 = [...(ESC || [])].reverse(), L = QS ? L0.filter(y => [y.id, y.c, y.d, ubiTxt(locsDe(y))].join(' ').toLowerCase().includes(QS)) : L0;
-    const h = L.map((y, i) => `<tr class="${y.ok ? 'ok' : ''}${i === 0 ? ' ult' : ''}"><td>${L.length - i}</td><td><b>${esc(y.id)}</b></td><td>${esc(y.ta)}</td><td class="mono">${esc(y.c)}</td><td>${esc(ubiTxt(locsDe(y)))}</td><td>${esc(y.d || '')}</td><td>${y.ok ? '<span class="rst ok">Procesado</span>' : '<span class="rst">Por procesar</span>'}</td></tr>`).join('') || `<tr><td colspan="7" class="vacio">${QS ? 'Nada coincide con la búsqueda.' : 'Da clic en Código y escanea. Cada prenda aparece aquí y en el celular.'}</td></tr>`;
+    const h = L.map((y, i) => `<tr class="${y.ok ? 'ok' : ''}${i === 0 ? ' ult' : ''}"><td>${L.length - i}</td><td><b>${esc(y.id)}</b></td><td>${esc(tl(y.id, y.ta))}</td><td class="mono">${esc(y.c)}</td><td>${esc(ubiTxt(locsDe(y)))}${locsDe(y).length > 1 ? `<small class="rotl">${locsDe(y).slice(1).map(q => esc(ubiTxt([q]))).join('<br>')}</small>` : ''}</td><td>${esc(y.d || '')}</td><td>${y.ok ? '<span class="rst ok">Procesado</span>' : '<span class="rst">Por procesar</span>'}</td></tr>`).join('') || `<tr><td colspan="7" class="vacio">${QS ? 'Nada coincide con la búsqueda.' : 'Todavía no hay prendas en esta devolución.'}</td></tr>`;
     if ($('rlist').dataset.h !== h) { $('rlist').innerHTML = h; $('rlist').dataset.h = h; }
   }
   function pintaEstado() {
     const e = $('rest'); if (!e) return;
-    const ok = IDX && IDX.size, h = `<span class="rdot ${ESCANER ? 'on' : ''}"></span>${ESCANER ? 'Escáner conectado' : 'Da clic en Código y escanea'}<span class="rsep">·</span>${IDX ? (ok ? `Ubicaciones de ropa: ${IDX.size.toLocaleString('es-MX')} IDs${IDXF ? ' (' + esc(IDXF) + ')' : ''}` : 'Sin base de ubicaciones de ropa: pídele al jefe que la actualice') : 'Cargando ubicaciones…'}`;
+    const ok = IDX && IDX.size, h = `<span class="rdot ${ESCANER ? 'on' : ''}"></span>${ESCANER ? 'Escáner conectado' : 'Esperando escáner'}<span class="rsep">·</span>${IDX ? (ok ? `Ubicaciones de ropa: ${IDX.size.toLocaleString('es-MX')} IDs${IDXF ? ' (' + esc(IDXF) + ')' : ''}` : 'Sin base de ubicaciones de ropa: pídele al jefe que la actualice') : 'Cargando ubicaciones…'}`;
     if (e.dataset.h !== h) { e.innerHTML = h; e.dataset.h = h; }
   }
   function pintaUlt(nuevo) {
@@ -260,7 +291,7 @@ export function crearRopa(cx) {
     const u = ULT;
     if (!u) { e.className = 'rult mini vacio'; e.innerHTML = `<span>Lo último que escanees aparece aquí con su ubicación.</span>`; return; }
     e.className = 'rult mini ' + u.tipo;
-    e.innerHTML = u.id ? `${locHTML(u.L || [])}<div class="rinfo">${u.titulo ? `<em>${esc(u.titulo)}</em>` : ''}<b>${esc(u.id)}</b><span class="rta big">Talla ${esc(u.ta)}</span><small>${esc(u.d || '')}</small></div>` : `<div class="rmsg"><b>${esc(u.titulo)}</b><span>${esc(u.sub || '')}</span></div>`;
+    e.innerHTML = u.id ? `${locHTML(u.L || [])}<div class="rinfo">${u.titulo ? `<em>${esc(u.titulo)}</em>` : ''}<b>${esc(u.id)}</b><span class="rta big">Talla ${esc(tl(u.id, u.ta))}</span><small>${esc(u.d || '')}</small>${otrasHTML(u.L || [])}</div>` : `<div class="rmsg"><b>${esc(u.titulo)}</b><span>${esc(u.sub || '')}</span></div>`;
     if (nuevo && !RM()) { e.classList.remove('rlate'); void e.offsetWidth; e.classList.add('rlate'); }
   }
   // Empezar de nuevo: no se guarda nada hasta la primera prenda (así no quedan sesiones vacías)
@@ -402,7 +433,7 @@ export function crearRopa(cx) {
     const filtrando = !!(QS || PSEL !== null || FLT !== 'all');
     const cardsH = P.map(p => `<section class="rgp" data-pk="${esc(p.pk)}"><div class="rgh"><b>${esc(pasLabel(p.pk))}</b><span>${pz(p.G.reduce((a, g) => a + g.e.length - g.ok, 0))}</span></div>` +
       p.G.map(g => { const falta = g.e.length - g.ok, sig = g.e.find(y => !y.ok);
-        return `<article class="rcd${VISTO.size && !VISTO.has(g.k) ? ' nuevo' : ''}" data-k="${esc(g.k)}">${locHTML(g.L)}<div class="rci"><div class="rcl"><b>${esc(g.id)}</b><span class="rta">T ${esc(g.ta)}</span>${falta > 1 ? `<span class="rx">×${falta}</span>` : ''}</div><small>${esc(g.d || '')}</small><button type="button" class="rbok" data-ok="${esc(sig.eid)}" data-si="1">Ubicado${falta > 1 ? ` <i>1 de ${falta}</i>` : ''}</button></div></article>`; }).join('') + '</section>').join('')
+        return `<article class="rcd${VISTO.size && !VISTO.has(g.k) ? ' nuevo' : ''}" data-k="${esc(g.k)}">${locHTML(g.L)}<div class="rci"><div class="rcl"><b>${esc(g.id)}</b><span class="rta">T ${esc(tl(g.id, g.ta))}</span>${falta > 1 ? `<span class="rx">×${falta}</span>` : ''}</div><small>${esc(g.d || '')}</small>${otrasHTML(g.L)}<button type="button" class="rbok" data-ok="${esc(sig.eid)}" data-si="1">Ubicado${falta > 1 ? ` <i>1 de ${falta}</i>` : ''}</button></div></article>`; }).join('') + '</section>').join('')
       || (filtrando ? '<p class="vacio">Nada por procesar con estos filtros.</p>' : `<div class="rlisto">✓ Todo procesado${c.n ? '' : '. Escanea en la computadora y aquí aparece.'}</div>`);
     const box = $('rcards');
     if (box.dataset.h !== cardsH) {
@@ -412,7 +443,7 @@ export function crearRopa(cx) {
       VISTO = new Set(all.map(g => g.k));
     }
     const okH = OK.sort((a, b) => b.tok - a.tok).map(g => { const ult = [...g.e].reverse().find(y => y.ok);
-      return `<div class="rokr"><span class="rokc">✓</span><b>${esc(g.id)}</b><span class="rta">T ${esc(g.ta)}</span>${g.ok > 1 ? `<span class="rx">×${g.ok}</span>` : ''}<small>${esc(ubiTxt(g.L))} · ${hora(g.tok)}</small><button type="button" class="lk" data-ok="${esc(ult.eid)}" data-si="0" aria-label="Regresar ${esc(g.id)} a por procesar">Deshacer</button></div>`; }).join('') || `<p class="vacio">${filtrando ? 'Nada procesado con estos filtros.' : 'Aquí se van juntando las prendas que marques como Ubicado.'}</p>`;
+      return `<div class="rokr"><span class="rokc">✓</span><b>${esc(g.id)}</b><span class="rta">T ${esc(tl(g.id, g.ta))}</span>${g.ok > 1 ? `<span class="rx">×${g.ok}</span>` : ''}<small>${esc(ubiTxt(g.L))} · ${hora(g.tok)}</small><button type="button" class="lk" data-ok="${esc(ult.eid)}" data-si="0" aria-label="Regresar ${esc(g.id)} a por procesar">Deshacer</button></div>`; }).join('') || `<p class="vacio">${filtrando ? 'Nada procesado con estos filtros.' : 'Aquí se van juntando las prendas que marques como Ubicado.'}</p>`;
     if ($('rok').dataset.h !== okH) { $('rok').innerHTML = okH; $('rok').dataset.h = okH; }
     const hh = hist(); if ($('rhist').dataset.h !== hh) { $('rhist').innerHTML = hh; $('rhist').dataset.h = hh; enlazarHist($('rhist')); }
     if (UNO) pintaUno();
@@ -449,7 +480,7 @@ export function crearRopa(cx) {
     inp.onchange = async () => {
       const f = inp.files[0]; if (!f) return;
       const d = document.createElement('div'); d.className = 'rpsh-w';
-      d.innerHTML = `<div class="rpbg"></div><div class="rpsh" role="dialog" aria-label="Incidencia"><div class="rpshd"><div><b>¿Qué pasó con esta prenda?</b><small>${esc(g.id)} · T ${esc(g.ta)}</small></div><button type="button" class="rpx" aria-label="Cancelar">✕</button></div>
+      d.innerHTML = `<div class="rpbg"></div><div class="rpsh" role="dialog" aria-label="Incidencia"><div class="rpshd"><div><b>¿Qué pasó con esta prenda?</b><small>${esc(g.id)} · T ${esc(tl(g.id, g.ta))}</small></div><button type="button" class="rpx" aria-label="Cancelar">✕</button></div>
         <div class="rplist"><div class="inch">${['Dañada', 'Manchada', 'Faltante', 'Etiqueta incorrecta', 'Sin ubicación real', 'Otro'].map(x => `<button type="button" data-m="${x}" aria-pressed="false">${x}</button>`).join('')}</div>
         <textarea id="incn" rows="2" maxlength="140" placeholder="Detalle (opcional)"></textarea><button type="button" class="btn pri big" id="inok">Mandar al jefe</button></div></div>`;
       document.body.appendChild(d); let sel = '';
@@ -461,7 +492,7 @@ export function crearRopa(cx) {
           const bm = await createImageBitmap(f), k = Math.min(1, 1600 / Math.max(bm.width, bm.height)), c = document.createElement('canvas');
           c.width = Math.round(bm.width * k); c.height = Math.round(bm.height * k); c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height);
           const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.82)), r = await api.subirFoto(blob, { dias: 30 });
-          await api.avisoJefes({ tipo: 'def', ropa: SID, foto: r.id, titulo: 'Incidencia en ropa', cuerpo: `ID ${g.id} · Talla ${g.ta}${g.d ? ' · ' + g.d : ''}\n${ubiTxt(g.L)}${nota ? '\nIncidencia: ' + nota : ''}\nReporta: ${yo().nombre}` });
+          await api.avisoJefes({ tipo: 'def', ropa: SID, foto: r.id, titulo: 'Incidencia en ropa', cuerpo: `ID ${g.id} · Talla ${tl(g.id, g.ta)}${g.d ? ' · ' + g.d : ''}\n${ubiTxt(g.L)}${nota ? '\nIncidencia: ' + nota : ''}\nReporta: ${yo().nombre}` });
           cierra(); toast('Incidencia enviada al jefe.');
         } catch (e) { bt.disabled = false; bt.textContent = 'Mandar al jefe'; toast('No se pudo mandar: ' + e.message); }
       };
@@ -511,7 +542,7 @@ export function crearRopa(cx) {
           <p>${desc.length ? `<b>${esc(desc[0])}</b> ${esc(desc.slice(1).join(', '))}` : '<span class="u2sd">Sin descripción en la base</span>'}</p></div>
           <div class="u2pz"><small>${falta > 1 ? 'Piezas' : 'Pieza'}</small><b>${falta}</b></div></section>
         <button type="button" class="u2inc" id="u2inc">${fig('alerta')} Reportar incidencia (con foto)</button>
-        <section class="u2g"><div><small>Talla</small><b>${esc(g.ta)}</b></div><div><small>Código de la etiqueta</small><b class="u2cod">${esc(cod)}</b></div></section>
+        <section class="u2g"><div><small>Talla</small><b>${esc(tl(g.id, g.ta))}</b></div><div><small>Código de la etiqueta</small><b class="u2cod">${esc(cod)}</b></div></section>
         ${R.length > 1 ? `<section class="u2rt"><small>Ruta</small><div class="rurt">${ruta}</div></section>` : ''}
         <div class="rusg">${sig ? `<small>Sigue</small><span>${esc(ubiTxt(sig.L))}</span><b>${esc(sig.id)} · T ${esc(sig.ta)}</b>` : '<small>Sigue</small><span>Es la última de la ruta ' + fig('fiesta') + '</span>'}</div>
         ${UNO.hechas.length ? '<button type="button" class="lk u2und" id="rund">↶ Deshacer el último Ubicado</button>' : ''}
@@ -548,13 +579,16 @@ export function crearRopa(cx) {
   }
 
   // ---- TXT "salida": un renglón por pieza con ID + talla×2 (2 dígitos) + $, sin cantidades ----
-  const codigoTxt = y => { const n = parseFloat(String(y.ta || '').replace(',', '.'));
-    if (isFinite(n) && n > 0) return String(y.id) + String(Math.round(n * 2)).padStart(2, '0') + '$';
-    return RX.test(String(y.c || '')) ? String(y.c) : String(y.id) + String(y.ta || '') + '$'; };
+  // Nunca letras en el TXT: si la talla viene con letra (M), se traduce con el inventario; si no se puede, la prenda no sale
+  const codigoTxt = y => { let ta = String(y.ta || '').replace(',', '.').trim(); if (!/^\d+(\.\d+)?$/.test(ta)) ta = tallaDeEq(INV, y.id, ta) || '';
+    const n = parseFloat(ta); if (isFinite(n) && n > 0) return String(y.id) + String(Math.round(n * 2)).padStart(2, '0') + '$';
+    return RX.test(String(y.c || '')) ? String(y.c) : null; };
   async function txt(s) {
     if (!s || !ESC || !ESC.length) { toast('Todavía no hay piezas en esta sesión.'); return; }
     try {
-      const L = [...ESC].sort((a, b) => ms(a.t) - ms(b.t)).map(codigoTxt);
+      await cargaInv(); const T0 = [...ESC].sort((a, b) => ms(a.t) - ms(b.t)), L = T0.map(codigoTxt).filter(Boolean), sin = T0.filter(y => !codigoTxt(y));
+      if (sin.length) toast(`${sin.length} ${sin.length === 1 ? 'prenda no sale' : 'prendas no salen'} en el TXT porque su talla no se pudo pasar a número: ${sin.slice(0, 5).map(y => y.id + ' ' + y.ta).join(', ')}`);
+      if (!L.length) return;
       const blob = new Blob([L.join('\r\n') + '\r\n'], { type: 'text/plain' });
       if (window.tcGuardar) return window.tcGuardar(blob, 'salida.txt');
       const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'salida.txt'; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 60000);
@@ -566,7 +600,7 @@ export function crearRopa(cx) {
     try {
       const X = await cargarXLSX();
       const rows = ESC.map(y => { const L = locsDe(y), p = L[0] || [];
-        return { Hora: hora(y.t), ID: y.id, Talla: y.ta, 'Código': y.c, Pasillo: p[0] || '', Cara: p[1] || '', Tramo: p[2] || '', Nivel: p[3] || '', 'Otras ubicaciones': L.slice(1).map(q => q.filter(Boolean).join(' ')).join(' / '), 'Descripción': y.d || '', Estado: y.ok ? 'Procesado' : 'Por procesar', 'Hora ubicado': y.ok ? hora(y.ok) : '' }; });
+        return { Hora: hora(y.t), ID: y.id, Talla: (INV && tallaEq(INV, y.id, y.ta)) || y.ta, 'Talla sistema': y.ta, 'Código': y.c, Pasillo: p[0] || '', Cara: p[1] || '', Tramo: p[2] || '', Nivel: p[3] || '', 'Otras ubicaciones': L.slice(1).map(q => q.filter(Boolean).join(' ')).join(' / '), 'Descripción': y.d || '', Estado: y.ok ? 'Procesado' : 'Por procesar', 'Hora ubicado': y.ok ? hora(y.ok) : '' }; });
       const c = cuenta(), res = [{ Concepto: 'Procesado', Piezas: c.ok }, { Concepto: 'Por procesar', Piezas: c.pend }, { Concepto: 'Total escaneado', Piezas: c.n }];
       const wb = X.utils.book_new();
       X.utils.book_append_sheet(wb, X.utils.json_to_sheet(res), 'Resumen');

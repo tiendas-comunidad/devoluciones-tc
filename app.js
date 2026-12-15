@@ -539,8 +539,8 @@ function prodJefe() {
   const col = soloColabs(), P = new Map(PROD.map(x => [x.uid, x]));
   const filas = col.map(u => ({ u, x: P.get(u.uid) || { pz: 0, act: 0 }, meta: metaDe(u.uid) })).sort((a, b) => b.x.pz - a.x.pz);
   const tot = filas.reduce((a, f) => a + Math.max(0, f.x.pz), 0), metaT = filas.reduce((a, f) => a + f.meta, 0);
-  const abierto = (() => { try { return localStorage.getItem('tc:prodg') !== '0'; } catch (e) { return true; } })();
-  return `<details class="prodg"${abierto ? ' open' : ''}><summary><span><b>Productividad de hoy</b><small>${nf(tot)} pz del equipo${metaT ? ` · meta ${nf(metaT)}` : ''}</small></span></summary>
+  const abierto = (() => { try { return localStorage.getItem('tc:prodg') === '1'; } catch (e) { return false; } })();
+  return `<details class="prodg"${abierto ? ' open' : ''}><summary><span><b>Equipo hoy</b><small>${nf(tot)} pz en todos los procesos${metaT ? ` · ${Math.round(tot / metaT * 100)}% de la meta de ${nf(metaT)}` : ''}</small></span></summary>
     ${metaT ? barraMeta(tot, metaT) : ''}
     <div class="prl">${filas.map(({ u, x, meta }) => { const pz = Math.max(0, x.pz), h = pzh(x), p = meta ? Math.round(pz / meta * 100) : 0;
       const det = Object.keys(NPROC).filter(k => +x[k] > 0).map(k => `${NPROC[k]} ${nf(x[k])}`).join(' · ');
@@ -583,8 +583,9 @@ function dSalud() {
 function vTablero() {
   main.innerHTML = `<section class="wrap"><div id="terr"></div>
     <div class="thead"><div><h1>Gestión</h1><p class="sub sal">${esc(saludo(llamame()))} ${figMomento()}</p></div><button type="button" class="btn sm metasb" id="metasb">${fig('meta')} Metas</button></div>
-    <div class="gtabs gmod" id="gmod" role="tablist" aria-label="Módulo"></div><div class="gtabs sub2 gsub" id="gsub" role="tablist" aria-label="Devolución"></div><div id="tgen"></div><div id="prodg"></div>
-    <div id="hist" class="hist" role="list" aria-label="Quién está trabajando"></div><div id="stats" class="stats anillos"></div><div id="kpis" class="kpis"></div><div id="tlink"></div><div id="grupos" class="grupos"></div>
+    <div class="gaten"><div id="tgen"></div><div id="tlink"></div></div><div id="prodg"></div>
+    <div class="gproc"><div class="gtabs gmod" id="gmod" role="tablist" aria-label="Proceso"></div><div class="gtabs sub2 gsub" id="gsub" role="tablist" aria-label="Devolución"></div>
+    <div id="kpis" class="kpis"></div><div id="grupos" class="grupos"></div></div>
     <p class="mas" id="gpie"></p></section>`;
   $('metasb').onclick = () => metasDlg();
   $('prodg').onclick = async e => { const b = e.target.closest('#prcalc'); if (!b) return; e.preventDefault(); if (!api.recalcularProd) { toast('No disponible en el modo de prueba.'); return; }
@@ -598,21 +599,6 @@ function vTablero() {
   $('tgen').onclick = e => { if (e.target.closest('#solb')) revisarSols(true); else if (e.target.closest('#avbb')) verAvb(); };
   $('grupos').addEventListener('click', e => { const r = e.target.closest('[data-rses]'); if (r) hojaRopa(r.dataset.rses); });
   $('grupos').onclick = e => { const b = e.target.closest('[data-mas]'); if (b) { menuLista(b.dataset.mas); return; } const d = e.target.closest('[data-det]'); if (d) detalleLista(d.dataset.det); };
-  $('hist').onclick = e => { const h = e.target.closest('[data-g]'); if (!h) return; const s = document.querySelector(`.grupo[data-g="${CSS.escape(h.dataset.g)}"]`); if (s) { s.scrollIntoView({ behavior: 'smooth', block: 'start' }); s.classList.remove('resalta'); void s.offsetWidth; s.classList.add('resalta'); } };
-}
-// Anillos de avance con el número al centro: el anillo se llena y el número cuenta hasta su valor
-function anillos(box, X) {
-  if (!box.querySelector('.anl')) box.innerHTML = X.map(x => `<div class="anl ${x.cl || ''}" data-k="${x.k}"><svg viewBox="0 0 44 44" aria-hidden="true"><circle class="anf" cx="22" cy="22" r="18"/><circle class="anv" cx="22" cy="22" r="18" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg><b data-v="0">0</b><span></span></div>`).join('');
-  const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  X.forEach(x => {
-    const el = box.querySelector(`[data-k="${x.k}"]`); if (!el) return;
-    el.className = 'anl ' + (x.cl || ''); el.querySelector('span').textContent = x.t; el.setAttribute('aria-label', x.v + ' ' + x.t);
-    requestAnimationFrame(() => { el.querySelector('.anv').style.strokeDashoffset = String(100 - Math.max(0, Math.min(100, x.p * 100))); });
-    const b = el.querySelector('b'), de = +b.dataset.v || 0, a = x.v; if (de === a) return; b.dataset.v = a;
-    if (quieto) { b.textContent = nf(a); return; }
-    const t0 = performance.now(), d = 700, paso = t => { const k = Math.min(1, (t - t0) / d), e = 1 - Math.pow(1 - k, 3); b.textContent = nf(Math.round(de + (a - de) * e)); if (k < 1) requestAnimationFrame(paso); };
-    requestAnimationFrame(paso);
-  });
 }
 // ---- Gestión por módulos: Devolución (Calzado / Ropa), Recolección Boutique y Recolección Pedidos ----
 const lsGes = (k, v) => { try { if (v === undefined) return localStorage.getItem(k) || ''; localStorage.setItem(k, v); } catch (e) { return ''; } };
@@ -626,18 +612,18 @@ const ropaFin = s => s.estado === 'terminada' || (s.n > 0 && (s.ok || 0) >= s.n)
 // En Gestión solo las sesiones en proceso; las terminadas pasan a Reportes
 const ropaG = () => (RSES || []).filter(s => s.n > 0 && !ropaFin(s));
 const ropaStall = s => s.n - (s.ok || 0) > 0 && ms(s.act) && Date.now() - ms(s.act) > minSinAvance() * 60000;
-function ropaWatch() { if (!RW && api.watchRopa) RW = api.watchRopa(v => { if (v) { RSES = v; if (vista === 'tablero') dTablero(); else if (vista === 'mias') dMias(); else if (vista === 'reportes') pintaRep(); } }); }
+function ropaWatch() { if (!RW && api.watchRopa) RW = api.watchRopa(v => { if (v) { if (RSES && ME.jefe) v.forEach(s => { const a = RSES.find(x => x.id === s.id); if (a && a.estado === 'activa' && s.estado === 'terminada' && s.de !== ME.uid) { toast(`${String(s.deNombre || '').split(' ')[0]} terminó su devolución de ropa.`); notificar('Devolución de ropa terminada', `${s.deNombre || ''} · ${nf(s.n || 0)} pz`, '#', 'rf-' + s.id); } }); RSES = v; if (vista === 'tablero') dTablero(); else if (vista === 'mias') dMias(); else if (vista === 'reportes') pintaRep(); } }); }
 function gTabs() {
   const L = LISTAS || [], cu = k => L.filter(l => modDe(l) === k).length;
   const RG = ropaG(), rp = RG.reduce((a, s) => a + s.n - (s.ok || 0), 0);
   const nDev = cu('cal') + cu('ropa') + RG.filter(s => s.n - (s.ok || 0) > 0).length;
   const st = k => L.filter(l => modDe(l) === k && sinAvance().includes(l)).length;
   const sDev = st('cal') + st('ropa') + RG.filter(ropaStall).length;
-  const bd = (n, s) => n ? ` <span class="mtn${s ? ' nv' : ''}">${nf(n)}</span>` : '';
+  const bd = n => n ? ` <span class="mtn">${nf(n)}</span>` : '';
   const T = [['dev', '', 'Devolución', nDev, sDev], ['bou', 'Recolección', 'Boutique', cu('bou'), st('bou')], ['ped', 'Recolección', 'Pedidos', cu('ped'), st('ped')]];
   const h = T.map(([k, sm, t, n, s]) => `<button type="button" role="tab" data-gm="${k}" aria-selected="${GT === k}">${sm ? `<small>${sm}</small>` : ''}${t}${bd(n, s)}</button>`).join('');
   if ($('gmod').dataset.h !== h) { $('gmod').innerHTML = h; $('gmod').dataset.h = h; }
-  const h2 = GT === 'dev' ? `<button type="button" role="tab" data-gsb="cal" aria-selected="${GS === 'cal'}">${fig('calzado')} Calzado${bd(cu('cal'), st('cal'))}</button><button type="button" role="tab" data-gsb="ropa" aria-selected="${GS === 'ropa'}">${fig('ropa')} Ropa${rp ? ` <span class="mtn${RG.some(ropaStall) ? ' nv' : ''}">${nf(rp)} pz</span>` : ''}</button>` : '';
+  const h2 = GT === 'dev' ? `<button type="button" role="tab" data-gsb="cal" aria-selected="${GS === 'cal'}">${fig('calzado')} Calzado${bd(cu('cal'), st('cal'))}</button><button type="button" role="tab" data-gsb="ropa" aria-selected="${GS === 'ropa'}">${fig('ropa')} Ropa${bd(RG.length)}</button>` : '';
   $('gsub').hidden = GT !== 'dev';
   if ($('gsub').dataset.h !== h2) { $('gsub').innerHTML = h2; $('gsub').dataset.h = h2; }
 }
@@ -651,10 +637,9 @@ function dTablero() {
   { const h = prodJefe(); if ($('prodg').dataset.h !== h) { $('prodg').innerHTML = h; $('prodg').dataset.h = h; } };
   gTabs();
   const m = modAct();
-  if ($('stats').dataset.m !== m) { $('stats').innerHTML = ''; $('stats').dataset.m = m; $('kpis').innerHTML = ''; }
   if (m === 'ropa') return dRopaG();
-  $('kpis').innerHTML = ''; $('gpie').innerHTML = '<a href="#archivadas">Ver listas archivadas</a>';
-  if (!LISTAS) { $('tlink').innerHTML = ''; $('grupos').innerHTML = SKEL(); return; }
+  $('gpie').innerHTML = '<a href="#archivadas">Ver listas archivadas</a>';
+  if (!LISTAS) { $('tlink').innerHTML = ''; $('kpis').innerHTML = ''; $('grupos').innerHTML = SKEL(); return; }
   avisarSinAvance();
   LISTAS.forEach(l => { if (!l.t0 && l.res && l.res.pend < l.res.tot && !RELL.has(l.id)) { RELL.add(l.id); api.rellenarTiempo(l.id).catch(() => {}); } });
   const L = LISTAS.filter(l => modDe(l) === m), SA = sinAvance().filter(l => modDe(l) === m);
@@ -662,23 +647,23 @@ function dTablero() {
   const pend = L.reduce((s, l) => s + (l.res?.pend || 0), 0);
   const ahora = new Set(L.filter(vivo).map(l => l.asignado)).size;
   const tot = L.reduce((s, l) => s + (l.res?.tot || 0), 0), emp = L.filter(l => l.res && l.res.pend < l.res.tot).length, con = new Set(L.map(l => l.asignado)).size;
-  anillos($('stats'), [
-    { k: 'l', v: L.length, p: L.length ? emp / L.length : 0, t: pl(L.length, 'lista activa', 'listas activas') },
-    { k: 'p', v: pend, p: tot ? (tot - pend) / tot : 0, t: pl(pend, 'pieza por procesar', 'piezas por procesar') },
-    { k: 'a', v: ahora, p: con ? ahora / con : 0, t: pl(ahora, 'colaborador procesando', 'colaboradores procesando'), cl: ahora ? 'vivo' : '' },
-  ]);
-  // "historias": cada quien con lista, con un aro de color según su avance (verde y latiendo si está marcando)
-  const P = new Map(); L.forEach(l => { const k = l.asignado || ''; const x = P.get(k) || { uid: k, n: l.asignadoNombre || 'Sin asignar', tot: 0, pend: 0, u: 0 }; x.tot += l.res?.tot || 0; x.pend += l.res?.pend || 0; x.u = Math.max(x.u, ms(l.ult) || 0); P.set(k, x); });
-  historias([...P.values()]);
+  { const H = L.filter(l => ms(l.ult) && hoyR(l.ult)), d0 = new Date().setHours(0, 0, 0, 0);
+    const vj = L.filter(l => l.res && l.res.pend > 0).sort((a, b) => ms(a.creada) - ms(b.creada))[0];
+    kpisG(m, tot, pend, Math.min(...H.map(l => Math.max(d0, ms(l.t0) || ms(l.creada) || d0))), Math.max(...H.map(l => ms(l.ult))), vj && { n: vj.asignadoNombre, p: vj.res.pend, c: vj.creada }, 0, { act: L.length, u: pl(L.length, 'lista activa', 'listas activas'), viv: ahora, con }); }
   const nomMod = { cal: 'de devolución de calzado', bou: 'de recolección Boutique', ped: 'de recolección de pedidos' }[m] || '';
   if (!L.length) { $('grupos').innerHTML = `<div class="vacio"><b>No hay listas activas ${nomMod}.</b>Créalas en <a href="#recibir">Generación</a>.</div>`; return; }
   $('grupos').innerHTML = gruposListas(L);
 }
-function historias(X) {
-  const HS = X.sort((a, b) => (Date.now() - b.u < 6e5) - (Date.now() - a.u < 6e5) || b.u - a.u);
-  $('hist').hidden = !HS.length;
-  $('hist').innerHTML = HS.map(x => { const pu = (USU || []).find(u => u.uid === x.uid) || { nombre: x.n }, pc = x.tot ? Math.round((x.tot - x.pend) / x.tot * 100) : 0, on = x.on != null ? x.on : Date.now() - x.u < 10 * 60000;
-    return `<button type="button" class="hi${on ? ' on' : ''}" role="listitem" data-g="${esc(x.uid)}" style="--p:${pc}" aria-label="${esc(pu.nombre)}: ${pc}%${on ? ', trabajando ahora' : ''}"><span class="hia">${avatar(pu, 58)}</span><small>${esc(String(pu.nombre).split(' ')[0])}</small><em>${pc}%</em></button>`; }).join('');
+// Indicadores iguales en calzado y ropa: procesado, procesado hoy, ritmo y lo más viejo sin procesar
+function kpisG(k, tot, pend, t0, t1, vj, okLoc, X = {}) {
+  const ok = tot - pend, P = (PROD || []).filter(x => +x[k] > 0), sum = P.reduce((a, x) => a + (+x[k] || 0), 0), okH = sum || okLoc || 0;
+  const hrs = isFinite(t0) && t1 > t0 ? (t1 - t0) / 36e5 : 0, ritmo = hrs >= 1 / 6 ? Math.round(okH / hrs) : 0;
+  const kp = (t, v, s, cl = '') => `<div class="kpi ${cl}"><small>${t}</small><b>${v}</b>${s ? `<span>${s}</span>` : ''}</div>`;
+  $('kpis').innerHTML = kp('Por procesar', `${nf(pend)} pz`, `${nf(X.act || 0)} ${X.u || ''}${tot ? ` · ${Math.round(ok / tot * 100)}% de avance` : ''}`)
+    + kp('Procesado hoy', `${nf(okH)} pz`, sum ? `${nf(P.length)} ${pl(P.length, 'colaborador', 'colaboradores')}` : 'del equipo')
+    + kp('Ritmo de hoy', ritmo ? `${nf(ritmo)} pz/h` : '—', ritmo ? 'promedio del equipo' : 'Se calcula con 10 min de trabajo')
+    + kp('Trabajando ahora', `${nf(X.viv || 0)} de ${nf(X.con || 0)}`, 'colaboradores con avance en 10 min', X.viv ? 'ok' : '')
+    + kp('Pendiente más antigua', vj ? hace(ms(vj.c)) : '—', vj ? `${esc(String(vj.n || '').split(' ')[0])} · ${nf(vj.p)} pz` : 'Nada pendiente', vj && !hoyR(vj.c) ? 'am' : '');
 }
 function gruposListas(L) {
   const G = new Map();
@@ -694,7 +679,7 @@ function gruposListas(L) {
 // Ropa en Gestión: mismos indicadores que calzado, con las sesiones de escaneo de cada colaborador
 // Detalle de una sesión de ropa para el jefe: tiempos, ritmo, bitácora, deshacer y manejo de la sesión.
 async function hojaRopa(id) {
-  const s = (RSES || []).find(x => x.id === id); if (!s) return;
+  const s = (RSES || []).find(x => x.id === id) || (HR || []).find(x => x.id === id); if (!s) return;
   const pu = (USU || []).find(u => u.uid === s.de) || { nombre: s.deNombre || '?' }, fin = ropaFin(s), p = s.n - (s.ok || 0), pc = s.n ? Math.round((s.ok || 0) / s.n * 100) : 0;
   const hr = t => new Date(ms(t)).toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
   let E = []; try { E = await api.ropaEscDe(id); } catch (e) {}
@@ -725,42 +710,32 @@ function bitacoraRopa(s, pu, E) {
 }
 function dRopaG() {
   $('gpie').innerHTML = '<a href="#ropa">Ver todas las sesiones de ropa y ubicaciones ›</a>';
-  if (!RSES) { $('tlink').innerHTML = ''; $('kpis').innerHTML = ''; $('hist').hidden = true; $('grupos').innerHTML = SKEL(); return; }
+  if (!RSES) { $('tlink').innerHTML = ''; $('kpis').innerHTML = ''; $('grupos').innerHTML = SKEL(); return; }
   const S = ropaG(), now = Date.now();
-  const n = S.reduce((a, s) => a + s.n, 0), ok = S.reduce((a, s) => a + (s.ok || 0), 0), pend = n - ok;
+  // Mismos indicadores que calzado
+  const n = S.reduce((a, s) => a + s.n, 0);
+  const pend = S.reduce((a, s) => a + s.n - (s.ok || 0), 0), ok = n - pend;
   const viv = s => s.estado === 'activa' && now - ms(s.act) < 10 * 60000;
   const per = new Set(S.map(s => s.de)), vivos = new Set(S.filter(viv).map(s => s.de));
-  anillos($('stats'), [
-    { k: 'e', v: n, p: n ? ok / n : 0, t: pl(n, 'pieza escaneada', 'piezas escaneadas') },
-    { k: 'p', v: pend, p: n ? ok / n : 0, t: pl(pend, 'pieza por procesar', 'piezas por procesar') },
-    { k: 'a', v: vivos.size, p: per.size ? vivos.size / per.size : 0, t: pl(vivos.size, 'colaborador procesando', 'colaboradores procesando'), cl: vivos.size ? 'vivo' : '' },
-  ]);
-  // Indicadores extra: procesado, avance, ritmo de acomodo y lo más viejo sin procesar
-  const H = S.filter(s => hoyR(s.creada)), okH = H.reduce((a, s) => a + (s.ok || 0), 0);
-  const t0 = Math.min(...H.map(s => ms(s.creada)).filter(Boolean)), t1 = Math.max(...H.map(s => ms(s.act)).filter(Boolean));
-  const hrs = H.length && t1 > t0 ? (t1 - t0) / 36e5 : 0, ritmo = hrs >= 1 / 6 ? Math.round(okH / hrs) : 0;
-  const vieja = S.filter(s => s.n - (s.ok || 0) > 0).sort((a, b) => ms(a.creada) - ms(b.creada))[0];
-  const kp = (t, v, s, cl = '') => `<div class="kpi ${cl}"><small>${t}</small><b>${v}</b>${s ? `<span>${s}</span>` : ''}</div>`;
-  $('kpis').innerHTML = kp('Procesado', `${nf(ok)} pz`, n ? `${Math.round(ok / n * 100)}% del total` : 'Sin piezas', 'ok')
-    + kp('Procesado hoy', `${nf(okH)} pz`, `${nf(H.length)} ${pl(H.length, 'sesión', 'sesiones')} hoy`)
-    + kp('Ritmo de acomodo', ritmo ? `${nf(ritmo)} pz/h` : '—', ritmo ? 'promedio de hoy' : 'Se calcula con 10 min de trabajo')
-    + kp('Pendiente más antigua', vieja ? hace(ms(vieja.creada)) : '—', vieja ? `${esc(String(vieja.deNombre || '').split(' ')[0])} · ${nf(vieja.n - (vieja.ok || 0))} pz` : 'Nada pendiente', vieja && !hoyR(vieja.creada) ? 'am' : '');
+  const nA = S.length, emp = S.filter(s => s.ok > 0).length;
+  { const H = S.filter(s => ms(s.act) && hoyR(s.act)), d0 = new Date().setHours(0, 0, 0, 0);
+    const okH = S.filter(s => hoyR(s.creada)).reduce((a, s) => a + (s.ok || 0), 0);
+    const t0 = Math.min(...H.map(s => Math.max(d0, ms(s.creada)))), t1 = Math.max(...H.map(s => ms(s.act)));
+    const V = S.filter(s => s.n - (s.ok || 0) > 0).map(s => ({ n: s.deNombre, p: s.n - (s.ok || 0), c: s.creada })).sort((a, b) => ms(a.c) - ms(b.c));
+    kpisG('ropa', n, pend, t0, t1, V[0], okH, { act: nA, u: pl(nA, 'devolución en curso', 'devoluciones en curso'), viv: vivos.size, con: per.size }); }
   const SA = S.filter(ropaStall);
   $('tlink').innerHTML = SA.length ? `<div class="avt am"><b>${SA.length}</b> ${pl(SA.length, 'sesión de ropa lleva', 'sesiones de ropa llevan')} más de ${minSinAvance()} min sin avance: ${esc(SA.map(s => `${String(s.deNombre || '').split(' ')[0]} (${s.n - (s.ok || 0)} pz)`).join(', '))}</div>` : '';
   const P = new Map(); S.forEach(s => { const x = P.get(s.de) || { uid: s.de, n: s.deNombre || '—', tot: 0, pend: 0, u: 0, on: false }; x.tot += s.n; x.pend += s.n - (s.ok || 0); x.u = Math.max(x.u, ms(s.act) || 0); x.on = x.on || viv(s); P.set(s.de, x); });
-  historias([...P.values()]);
   const hr = t => new Date(ms(t)).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' });
   const carta = s => { const p = s.n - (s.ok || 0), pc = Math.round((s.ok || 0) / s.n * 100), para = ropaStall(s), pu = (USU || []).find(u => u.uid === s.de) || { nombre: s.deNombre || '?' };
     return `<article class="li lc2 lcard est-${!p ? 'ok' : para ? 'para' : s.ok ? 'curso' : 'sin'}${para ? ' stall' : ''}"><button type="button" class="cov" data-rses="${esc(s.id)}" aria-label="Abrir sesión de ${esc(pu.nombre)}"></button>
       ${para ? `<div class="stl">Sin avance desde hace ${dur(now - ms(s.act))}</div>` : ''}<div class="lt">${avatar(pu, 30)}<b>${hoyR(s.creada) ? 'Hoy' : esc(new Date(ms(s.creada)).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }))} · ${hr(s.creada)}${viv(s) ? ' <span class="tg rvv">En vivo</span>' : ''}</b><span class="pct">${pc}<small>%</small></span></div>
       ${barra({ tot: s.n, pend: p, U: s.ok || 0 })}<div class="ln2">${p ? `<span class="fal">Por procesar <b>${nf(p)}</b> ${pl(p, 'pieza', 'piezas')}</span>` : `<span class="ok">${ic('ok', 18)}</span><span class="ok">Todo procesado</span>`}<span class="fe">${nf(s.n)} pz</span></div></article>`; };
   const G = [...P.values()].sort((a, b) => b.on - a.on || b.u - a.u);
-  const LR = (LISTAS || []).filter(l => modDe(l) === 'ropa');
   $('grupos').innerHTML = (G.length ? G.map(g => { const pu = (USU || []).find(u => u.uid === g.uid) || { nombre: g.n };
     return `<section class="grupo" data-g="${esc(g.uid)}"><header>${avatar(pu, 34)}<h2>${esc(g.n)}</h2><span class="act${g.on ? ' on' : ''}">${g.on ? 'Trabajando ahora' : g.u ? 'Último movimiento ' + hace(g.u) : ''}</span></header>
       <div class="grid">${S.filter(s => s.de === g.uid).sort((a, b) => ms(b.creada) - ms(a.creada)).map(carta).join('')}</div></section>`; }).join('')
-    : `<div class="vacio"><b>No hay ropa escaneada hoy.</b>Cuando un colaborador escanee en Devolución de ropa, aparece aquí en vivo.</div>`)
-    + (LR.length ? `<h2 class="q2" style="margin-top:18px">Listas de ropa</h2>` + gruposListas(LR) : '');
+    : `<div class="vacio"><b>No hay ropa escaneada hoy.</b>Cuando un colaborador escanee en Devolución de ropa, aparece aquí en vivo.</div>`);
 }
 // Listas sin avance: ya empezaron, les faltan piezas y nadie marca desde hace más de X minutos.
 const minSinAvance = () => { try { return parseInt(localStorage.getItem('tc:sinav') || '20', 10) || 20; } catch (e) { return 20; } };
@@ -870,19 +845,30 @@ const cifrasDe = (r, id, tipo) => {
 };
 let FTJ = 'dev', FTC = '';
 let FVIS = (() => { try { return localStorage.getItem('tc:fvis') || 't'; } catch (e) { return 't'; } })();
-const tabsHist = k => `<div class="gtabs sub2" role="tablist" aria-label="Historial" style="margin-bottom:10px"><button type="button" role="tab" data-hist="#finalizadas" aria-selected="${k === 'f'}">Finalizadas</button><button type="button" role="tab" data-hist="#reportes" aria-selected="${k === 'r'}">Reportes</button></div>`;
-const vistasRep = k => `<div class="gtabs sub2" role="tablist" aria-label="Ver reportes" style="margin-bottom:10px"><button type="button" role="tab" data-hist="#reportes" aria-selected="${k === 'p'}">Por proceso</button><button type="button" role="tab" data-hist="#productividad" aria-selected="${k === 'd'}">Por día</button></div>`;
-main.addEventListener('click', e => { const b = e.target.closest('[data-hist]'); if (b) location.hash = b.dataset.hist; });
+// Historial: tres vistas (Terminadas, Por colaborador, Por día) con el mismo filtro de proceso y periodo
+const HPROC = [['cal', 'Calzado'], ['ropa', 'Ropa'], ['gen', 'Calzado y ropa'], ['bou', 'Boutique'], ['ped', 'Pedidos']];
+let HF = (() => { try { const x = JSON.parse(localStorage.getItem('tc:hf') || '{}'); return { pro: HPROC.some(p => p[0] === x.pro) ? x.pro : 'cal', per: ['hoy', 'semana', 'mes', 'todo'].includes(x.per) ? x.per : 'semana' }; } catch (e) { return { pro: 'cal', per: 'semana' }; } })();
+function syncHF() { try { localStorage.setItem('tc:hf', JSON.stringify(HF)); } catch (e) {} REP.per = HF.per; PRD.per = HF.per; REP.tipo = ['bou', 'ped'].includes(HF.pro) ? HF.pro : 'dev'; REP.sub = ['cal', 'ropa', 'gen'].includes(HF.pro) ? HF.pro : 'cal'; FTJ = REP.tipo; }
+const histHead = k => `<div class="thead"><div><h1>Historial</h1></div></div>
+  <div class="gtabs hvis" role="tablist" aria-label="Historial">${[['f', '#finalizadas', 'Terminadas'], ['r', '#reportes', 'Por colaborador'], ['d', '#productividad', 'Por día']].map(([x, h, t]) => `<button type="button" role="tab" data-hist="${h}" aria-selected="${k === x}">${t}</button>`).join('')}</div>
+  <div class="hfil">${k === 'd' ? '<p class="nota" style="margin:0">Piezas de todos los procesos, con la meta de cada día.</p>' : `<div class="chips scr" role="radiogroup" aria-label="Proceso">${HPROC.map(([x, t]) => `<button class="chip" type="button" data-hp="${x}" aria-pressed="${HF.pro === x}">${t}</button>`).join('')}</div>`}
+  <div class="chips scr" role="radiogroup" aria-label="Periodo">${PERS.map(([x, t]) => `<button class="chip" type="button" data-hper="${x}" aria-pressed="${HF.per === x}">${t}</button>`).join('')}</div></div>`;
+main.addEventListener('click', e => { const b = e.target.closest('[data-hist]'); if (b) { location.hash = b.dataset.hist; return; }
+  const f = e.target.closest('[data-hp],[data-hper]'); if (!f || !['finalizadas', 'reportes', 'productividad'].includes(vista)) return;
+  if (f.dataset.hp) HF.pro = f.dataset.hp; else HF.per = f.dataset.hper; syncHF();
+  if (vista === 'finalizadas') { vFinalizadas(); dFinalizadas(); } else if (vista === 'reportes') vReportes(); else vProductividad(); });
+// Sesiones de ropa del periodo (consulta por fecha, sin el límite de la vista en vivo)
+let HR = null, HRD = -1;
+async function ropaHist(forzar) { const d = iniPer(HF.per); if (!forzar && HR && HRD <= d) return HR; if (!api.ropaDesde) return (HR = RSES || []); HR = (await api.ropaDesde(d)) || []; HRD = d; return HR; }
 function vFinalizadas() {
   main.innerHTML = `<section class="wrap"><div id="terr2"></div>
-    <div class="thead"><div><h1>Historial</h1></div></div>${tabsHist('f')}
-    <div class="filtros"><div class="gtabs" id="ftip" role="tablist" aria-label="Tipo de lista"></div>
-    <div class="fvis" role="radiogroup" aria-label="Ver como"><button type="button" class="chip" data-fv="t" aria-pressed="${FVIS === 't'}">Tarjetas</button><button type="button" class="chip" data-fv="l" aria-pressed="${FVIS === 'l'}">Tabla</button></div></div>
+    ${histHead('f')}
+    <div class="filtros"><div class="fvis" role="radiogroup" aria-label="Ver como"><button type="button" class="chip" data-fv="t" aria-pressed="${FVIS === 't'}">Tarjetas</button><button type="button" class="chip" data-fv="l" aria-pressed="${FVIS === 'l'}">Tabla</button></div></div>
     <div id="fsum"></div>
     <div id="cons" class="cons"></div><div id="tlist" class="grid"></div>
-    <p class="nota" style="margin:14px 0 0">Se muestran las terminadas en los últimos 60 días (y las que tienen bodegas por consolidar). Las anteriores están en Reportes y en Buscar ID.</p></section>`;
+    <p class="nota" style="margin:14px 0 0">Las listas terminadas se guardan aquí 60 días (y las que tienen bodegas por consolidar). Las anteriores están en Por colaborador y en Buscar ID.</p></section>`;
+  syncHF(); if (['ropa', 'gen'].includes(HF.pro)) ropaHist().then(() => { if (vista === 'finalizadas') dFinalizadas(); }).catch(() => {});
   document.querySelector('.fvis').onclick = e => { const b = e.target.closest('[data-fv]'); if (!b) return; FVIS = b.dataset.fv; try { localStorage.setItem('tc:fvis', FVIS); } catch (x) {} document.querySelectorAll('.fvis [data-fv]').forEach(x => x.setAttribute('aria-pressed', x === b)); dFinalizadas(); };
-  $('ftip').onclick = e => { const b = e.target.closest('[data-tt]'); if (!b) return; FTJ = b.dataset.tt; dFinalizadas(); };
   $('cons').onclick = e => {
     const c = e.target.closest('[data-pa]'); if (c && CONS && CONS.estado === 'elegir') { CONS.para = c.dataset.pa; dFinalizadas(); return; }
     if (e.target.closest('#cbtn')) { CONS = { estado: 'elegir', para: '', sel: null }; dFinalizadas(); return; }
@@ -957,19 +943,26 @@ function dFinalizadas() {
     if (CONS) CONS = null;
     cb.innerHTML = T.length ? '<p class="sub" style="margin:0">No hay bodegas pendientes por consolidar.</p>' : '';
   }
-  cb.hidden = !cb.innerHTML || FTJ !== 'dev';   // consolidar bodegas: solo devoluciones
-  $('ftip').innerHTML = TIPOS.map(([k, t]) => { const n = T.filter(l => tipoL(l) === k).length; return `<button type="button" role="tab" data-tt="${k}" aria-selected="${FTJ === k}" aria-label="${k === 'dev' ? t : 'Recolección ' + t}">${k === 'dev' ? '' : '<small>Recolección</small>'}${t}${n ? ` <span class="mtn">${n}</span>` : ''}</button>`; }).join('');
-  const TV = T.filter(l => tipoL(l) === FTJ);
+  cb.hidden = !cb.innerHTML || !['cal', 'gen'].includes(HF.pro);   // consolidar bodegas: solo calzado
+  const d0 = iniPer(HF.per), enPro = l => HF.pro === 'gen' ? tipoL(l) === 'dev' : ['bou', 'ped'].includes(HF.pro) ? tipoL(l) === HF.pro : tipoL(l) === 'dev' && modDe(l) === HF.pro;
+  const TV = HF.pro === 'ropa' ? [] : T.filter(l => enPro(l) && (ms(l.terminada) >= d0 || l.porConsolidar));
+  const RT = ['ropa', 'gen'].includes(HF.pro) ? (HR || []).filter(s => s.n > 0 && ropaFin(s) && ms(s.fin || s.act || s.creada) >= d0) : [];
   // resumen de los últimos 7 días (tarjetas que se deslizan)
-  { const sem = TV.filter(l => Date.now() - ms(l.terminada) < 7 * 864e5), E = ETQ(FTJ), s = k => sem.reduce((x, l) => x + (l.res?.[k] || 0), 0), pz = s('tot');
+  { const sem = TV.filter(l => ms(l.terminada) >= d0), E = ETQ(FTJ), s = k => sem.reduce((x, l) => x + (l.res?.[k] || 0), 0), pz = s('tot');
     const quien = new Map(); sem.forEach(l => quien.set(l.asignadoNombre || '—', (quien.get(l.asignadoNombre || '—') || 0) + (l.res?.tot || 0)));
     const top = [...quien.entries()].sort((x, y) => y[1] - x[1])[0], pc = k => pz ? Math.round(s(k) / pz * 100) : 0;
-    const C = sem.length ? [`<article class="rsc r1"><small>Esta semana</small><b>${nf(sem.length)}</b><span>${pl(sem.length, 'lista finalizada', 'listas finalizadas')} · ${nf(pz)} piezas</span></article>`,
-      top ? `<article class="rsc r2"><small>Quien más terminó</small><b>${esc(String(top[0]).split(' ')[0])}</b><span>${nf(top[1])} piezas en 7 días</span></article>` : '',
-      pz ? `<article class="rsc r4"><small>Resultado de la semana</small><div class="rscd"><i style="--u:${pc('U')};--b:${pc('B')}"></i><ul><li class="u">${E[0]} <b>${pc('U')}%</b></li><li class="b">${E[1]} <b>${pc('B')}%</b></li><li class="n">${E[2]} <b>${pc('N')}%</b></li></ul></div></article>` : ''].filter(Boolean) : [];
+    const C = sem.length ? [`<article class="rsc r1"><small>${esc((PERS.find(p => p[0] === HF.per) || [, ''])[1])}</small><b>${nf(sem.length)}</b><span>${pl(sem.length, 'lista finalizada', 'listas finalizadas')} · ${nf(pz)} piezas</span></article>`,
+      top ? `<article class="rsc r2"><small>Quien más terminó</small><b>${esc(String(top[0]).split(' ')[0])}</b><span>${nf(top[1])} piezas en el periodo</span></article>` : '',
+      pz ? `<article class="rsc r4"><small>Resultado del periodo</small><div class="rscd"><i style="--u:${pc('U')};--b:${pc('B')}"></i><ul><li class="u">${E[0]} <b>${pc('U')}%</b></li><li class="b">${E[1]} <b>${pc('B')}%</b></li><li class="n">${E[2]} <b>${pc('N')}%</b></li></ul></div></article>` : ''].filter(Boolean) : [];
     const fs = $('fsum'); const h = C.length ? `<div class="rsum" id="fsc">${C.join('')}</div><div class="rdots" id="fdots">${C.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : '';
     if (fs.dataset.h !== h) { fs.innerHTML = h; fs.dataset.h = h; const sc = $('fsc'); if (sc) sc.onscroll = () => { const k = Math.round(sc.scrollLeft / (sc.firstElementChild.offsetWidth + 12)); $('fdots').querySelectorAll('i').forEach((x, i) => x.classList.toggle('on', i === k)); }; } }
   box.classList.toggle('grid', FVIS !== 'l');
+  const ropaCards = () => RT.map(s => { const pu = (USU || []).find(u => u.uid === s.de) || { nombre: s.deNombre || '?' };
+    return `<article class="li lc2 lcard est-ok"><button type="button" class="cov" data-rses="${esc(s.id)}" aria-label="Ver devolución de ropa de ${esc(pu.nombre)}"></button>
+      <div class="lt">${avatar(pu, 30)}<b>Ropa · ${esc(String(pu.nombre).split(' ')[0])}</b><span class="fe">${new Date(ms(s.creada)).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })} · ${hora(ms(s.creada))}</span></div>
+      ${barra({ tot: s.n, pend: s.n - (s.ok || 0), U: s.ok || 0 })}<div class="ln2"><span class="fal"><b>${nf(s.n)}</b> ${pl(s.n, 'pieza', 'piezas')}</span><span class="fe">${nf(s.ok || 0)} procesadas</span></div></article>`; }).join('');
+  if (!box.dataset.rr) { box.dataset.rr = '1'; box.addEventListener('click', e => { const r = e.target.closest('[data-rses]'); if (r) hojaRopa(r.dataset.rses); }); }
+  if (HF.pro === 'ropa') { box.innerHTML = HR ? (RT.length ? ropaCards() : '<div class="vacio"><b>No hay devoluciones de ropa terminadas en este periodo.</b>Elige otro periodo arriba.</div>') : SKEL(); return; }
   if (FVIS === 'l' && TV.length && !sel) {
     const E = ETQ(FTJ);
     box.innerHTML = `<div class="rtw"><table class="rtb"><thead><tr><th><button type="button">Lista</button></th><th><button type="button">Colaborador</button></th><th><button type="button">Piezas</button></th><th><button type="button">${E[0]}</button></th><th><button type="button">${E[1]}</button></th><th><button type="button">${E[2]}</button></th><th><button type="button">Terminó</button></th></tr></thead><tbody>
@@ -982,8 +975,8 @@ function dFinalizadas() {
   box.innerHTML = TV.length ? TV.map(l => { const r = l.res || {}, puede = sel && l.porConsolidar, on = puede && CONS.sel.has(l.id); return `<article class="li lc2 lcard est-${l.porConsolidar ? 'para' : 'ok'}${puede ? ' selc' : ''}${on ? ' on' : ''}">${puede ? '' : `<a class="cov" href="${linkLista(l.id)}" aria-label="Abrir ${esc(titulo(l))}"></a>`}
       ${puede ? `<label class="selk"><input type="checkbox" data-sel="${esc(l.id)}"${on ? ' checked' : ''}> Juntar sus ${nf(r.B)} ${pl(r.B, 'pieza', 'piezas')} de bodega</label>` : ''}
       <div class="lt"><b>${esc(titulo(l))}</b><span class="fe">${esc((l.asignadoNombre || '').split(' ')[0])} · ${hace(ms(l.terminada)) || ''}</span>${l.consolidada ? '' : `<button class="mas" type="button" data-regm="${esc(l.id)}" aria-label="Más opciones" title="Más opciones">⋯</button>`}</div>${tagApoyo(l)}${estadoB(l)}
-      ${barra(r)}<div class="ln2"><span class="fal"><b>${nf(r.tot)}</b> ${pl(r.tot, 'pieza', 'piezas')}</span>${tiempo(l, true)}</div>${cifrasDe(r, l.id, l.tipo)}</article>`; }).join('')
-    : (T.length ? '<div class="vacio"><b>No hay listas finalizadas de este tipo.</b>Elige otra pestaña arriba.</div>' : '') || '<div class="vacio"><b>Todavía no hay listas finalizadas.</b>Cuando un colaborador termine una lista, aparece aquí con su resultado.</div>';
+      ${barra(r)}<div class="ln2"><span class="fal"><b>${nf(r.tot)}</b> ${pl(r.tot, 'pieza', 'piezas')}</span>${tiempo(l, true)}</div>${cifrasDe(r, l.id, l.tipo)}</article>`; }).join('') + ropaCards()
+    : ropaCards() || '<div class="vacio"><b>No hay nada terminado en este periodo.</b>Elige otro proceso o periodo arriba.</div>';
 }
 async function consolidarYa() {
   const p = (USU || []).find(u => u.uid === CONS.para); if (!p) return;
@@ -1405,11 +1398,9 @@ let PRD = { per: 'semana', D: null, M: null, ab: new Set() };
 const claveDia = t => { const d = new Date(t); return d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0'); };
 const metaEnDia = (M, dia, uid) => { const k = Object.keys(M).filter(x => x.startsWith('metas_') && x.slice(6) <= dia).sort().pop(), m = (k && M[k]) || M.metas || {}; const v = (m.por || {})[uid]; return +v > 0 ? +v : +m.general || 0; };
 function vProductividad() {
-  main.innerHTML = `<section class="wrap reps"><div class="thead"><div><h1>Historial</h1></div></div>${tabsHist('r')}${vistasRep('d')}
-    <div class="chips scr" id="pper" role="radiogroup" aria-label="Periodo">${[['semana', 'Últimos 7 días'], ['mes', 'Este mes'], ['todo', 'Todo']].map(([k, n]) => `<button class="chip" type="button" data-p="${k}" aria-pressed="${PRD.per === k}">${n}</button>`).join('')}</div>
+  syncHF(); main.innerHTML = `<section class="wrap reps">${histHead('d')}
     <div id="pbody" style="margin-top:14px">${SKEL()}</div></section>`;
-  const cargar = async () => { $('pbody').innerHTML = SKEL(); try { const d = PRD.per === 'todo' ? 0 : iniPer(PRD.per === 'semana' ? 'semana' : 'mes'); [PRD.D, PRD.M] = await Promise.all([api.prodRango(d ? claveDia(d) : '0'), api.metasHistorial()]); pintaPrd(); } catch (e) { $('pbody').innerHTML = `<div class="aviso err">${esc(e.message)}</div>`; } };
-  $('pper').onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; PRD.per = b.dataset.p; $('pper').querySelectorAll('[data-p]').forEach(x => x.setAttribute('aria-pressed', x === b)); cargar(); };
+  const cargar = async () => { $('pbody').innerHTML = SKEL(); try { const d = iniPer(PRD.per); [PRD.D, PRD.M] = await Promise.all([api.prodRango(d ? claveDia(d) : '0'), api.metasHistorial()]); pintaPrd(); } catch (e) { $('pbody').innerHTML = `<div class="aviso err">${esc(e.message)}</div>`; } };
   $('pbody').addEventListener('toggle', e => { const k = e.target.dataset && e.target.dataset.dia; if (k) e.target.open ? PRD.ab.add(k) : PRD.ab.delete(k); }, true);
   cargar();
 }
@@ -1441,15 +1432,11 @@ const tipoC = k => k === 'bou' ? 'rec' : k === 'ped' ? 'ped' : '';   // para los
 const ETQ = k => k === 'dev' ? ['Ubicado', 'Bodega', 'No ubicado'] : ['Surtido', 'Solicitado', 'No encontrado'];
 const tabsTipo = (id, sel) => `<div class="gtabs" id="${id}" role="tablist" aria-label="Tipo de lista">${TIPOS.map(([k, t]) => `<button type="button" role="tab" data-tt="${k}" aria-selected="${sel === k}" aria-label="${k === 'dev' ? t : 'Recolección ' + t}">${k === 'dev' ? '' : '<small>Recolección</small>'}${t}</button>`).join('')}</div>`;
 function vReportes() {
-  main.innerHTML = `<section class="wrap reps"><div class="thead"><div><h1>Historial</h1></div></div>${tabsHist('r')}${vistasRep('p')}
-    <div class="filtros">${tabsTipo('rtip', REP.tipo)}<div class="gtabs sub2" id="rsub" role="tablist" aria-label="Devolución"${REP.tipo === 'dev' ? '' : ' hidden'}><button type="button" role="tab" data-rs="cal" aria-selected="${REP.sub === 'cal'}">${fig('calzado')} Calzado</button><button type="button" role="tab" data-rs="ropa" aria-selected="${REP.sub === 'ropa'}">${fig('ropa')} Ropa</button><button type="button" role="tab" data-rs="gen" aria-selected="${REP.sub === 'gen'}">General</button></div>
-    <div class="chips scr" id="rper" role="radiogroup" aria-label="Periodo" style="margin-top:8px">${PERS.map(([k, n]) => `<button class="chip" type="button" data-p="${k}" aria-pressed="${REP.per === k}">${n}</button>`).join('')}</div></div>
+  syncHF(); main.innerHTML = `<section class="wrap reps">${histHead('r')}
     <div id="rbody" style="margin-top:14px">${SKEL()}</div>
     <button class="fabxl" type="button" id="rxl">${ic('baja', 20)}Excel</button></section>`;
-  $('rper').onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; const antes = REP.per; REP.per = b.dataset.p; $('rper').querySelectorAll('[data-p]').forEach(x => x.setAttribute('aria-pressed', x === b)); if (REP.cargado && (REP.cargado === 'todo' || (REP.per !== 'todo' && iniPer(REP.per) >= iniPer(REP.cargado)))) pintaRep(); else cargar(); };
-  const cargar = async () => { $('rbody').innerHTML = SKEL(); try { REP.L = await api.todasListas(REP.per === 'todo' ? 0 : iniPer(REP.per)); REP.cargado = REP.per; pintaRep(); } catch (e) { $('rbody').innerHTML = `<div class="aviso err">${esc(e.message)}</div>`; } };
-  $('rtip').onclick = e => { const b = e.target.closest('[data-tt]'); if (!b) return; REP.tipo = b.dataset.tt; $('rtip').querySelectorAll('[data-tt]').forEach(x => x.setAttribute('aria-selected', x === b)); $('rsub').hidden = REP.tipo !== 'dev'; pintaRep(); };
-  $('rsub').onclick = e => { const b = e.target.closest('[data-rs]'); if (!b) return; REP.sub = b.dataset.rs; $('rsub').querySelectorAll('[data-rs]').forEach(x => x.setAttribute('aria-selected', x === b)); pintaRep(); };
+  const cargar = async () => { $('rbody').innerHTML = SKEL(); try { const ya = REP.L && REP.cargado && (REP.cargado === 'todo' || (REP.per !== 'todo' && iniPer(REP.per) >= iniPer(REP.cargado)));
+    const [L] = await Promise.all([ya ? REP.L : api.todasListas(REP.per === 'todo' ? 0 : iniPer(REP.per)), ['ropa', 'gen'].includes(HF.pro) ? ropaHist() : null]); REP.L = L; if (!ya) REP.cargado = REP.per; pintaRep(); } catch (e) { $('rbody').innerHTML = `<div class="aviso err">${esc(e.message)}</div>`; } };
   ropaWatch();
   $('rxl').onclick = excel;
   cargar();
@@ -1479,7 +1466,7 @@ function datosGenRep() {
   return { per, cal: per.reduce((a, p) => a + p.cal, 0), ropa: per.reduce((a, p) => a + p.ropa, 0) };
 }
 function pintaGenRep(box) {
-  if (!RSES) { box.innerHTML = SKEL(); return; }
+  if (!HR && !RSES) { box.innerHTML = SKEL(); return; }
   const { per, cal, ropa } = datosGenRep(), tot = cal + ropa, usu = uid => (USU || []).find(u => u.uid === uid), mx = Math.max(1, ...per.map(p => p.tot)), mejor = per[0];
   box.innerHTML = tot ? `<div class="rsum"><article class="rsc r1"><small>Resumen del periodo</small><b>${nf(tot)}</b><span>piezas procesadas de devolución</span><em>Calzado ${nf(cal)} · Ropa ${nf(ropa)}</em></article>
     ${mejor ? `<article class="rsc r2"><small>Quién procesó más</small><div class="rscp">${avatar(usu(mejor.uid) || { nombre: mejor.nombre }, 54)}<div><b>${esc(String(mejor.nombre).split(' ')[0])}</b><span>${nf(mejor.tot)} piezas</span></div></div><em>Calzado ${nf(mejor.cal)} · Ropa ${nf(mejor.ropa)}</em></article>` : ''}</div>
@@ -1491,13 +1478,13 @@ function pintaGenRep(box) {
 }
 // Reporte de ropa: sesiones de escaneo del periodo (las más recientes, hasta 60)
 function datosRopaRep() {
-  const desde = iniPer(REP.per), S = (RSES || []).filter(s => s.n > 0 && ms(s.creada) >= desde).sort((a, b) => ms(b.creada) - ms(a.creada)), P = new Map();
+  const desde = iniPer(REP.per), S = (HR || RSES || []).filter(s => s.n > 0 && ms(s.creada) >= desde).sort((a, b) => ms(b.creada) - ms(a.creada)), P = new Map();
   S.forEach(s => { const p = P.get(s.de) || { uid: s.de, nombre: s.deNombre || '—', ses: 0, n: 0, ok: 0 }; p.ses++; p.n += s.n; p.ok += s.ok || 0; P.set(s.de, p); });
   const per = [...P.values()].sort((a, b) => b.n - a.n), n = S.reduce((a, s) => a + s.n, 0), ok = S.reduce((a, s) => a + (s.ok || 0), 0);
   return { S, per, n, ok };
 }
 function pintaRopaRep(box) {
-  if (!RSES) { box.innerHTML = SKEL(); return; }
+  if (!HR && !RSES) { box.innerHTML = SKEL(); return; }
   const { S, per, n, ok } = datosRopaRep(), usu = uid => (USU || []).find(u => u.uid === uid), mx = Math.max(1, ...per.map(p => p.n)), pc = n ? Math.round(ok / n * 100) : 0;
   box.innerHTML = S.length ? `<div class="rsum"><article class="rsc r1"><small>Resumen del periodo</small><b>${nf(n)}</b><span>piezas escaneadas en ${nf(S.length)} ${pl(S.length, 'sesión', 'sesiones')}</span><em>${nf(ok)} procesadas · ${pc}%</em></article></div>
     <h2 class="h2s" style="margin-top:22px">Por colaborador</h2><div class="rtab">${per.map((p, i) => `<article class="rcol" style="--d:${i * 60}ms">
@@ -1564,7 +1551,7 @@ function pintaRep() {
 }
 async function excel() {
   if (!REP.L && !esRopaRep()) return;
-  if (esGenRep() && !RSES) return;
+  if (esGenRep() && !HR && !RSES) return;
   const b = $('rxl'); b.disabled = true; const t0 = b.innerHTML; b.textContent = 'Preparando…';
   try {
     if (!window.XLSX) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; s.onload = ok; s.onerror = () => no(new Error('No se pudo cargar el generador de Excel. Revisa el internet.')); document.head.appendChild(s); });

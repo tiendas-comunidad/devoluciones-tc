@@ -197,6 +197,8 @@ export function avatar(p, z = 32) {
 export const BODEGAS_INV = [['PISO DE VENTA', 'Piso de venta'], ['INVENTARIO EN RIESGO', 'Inventario en riesgo'], ['BODEGA TAPANCO', 'Tapanco'], ['BODEGA ROPA', 'Bodega ropa'], ['RECEPCION', 'Recepción']];
 // Lee el archivo del sistema (texto con tabuladores: bo_cve_n, id_art, …, talla_1…35, ta_1…35, bodega_desc, fec_sust…)
 // y lo deja compacto: un renglón por ID → "id|b:talla=cant,talla=cant|b:…" (b = número de bodega de BODEGAS_INV).
+// Talla equivalente (eq): la del sistema (ta) es la del código (03 = 06$); la eq es la que entiende la gente (CH, M, G, 7/8…).
+const nTa = v => { const x = String(v ?? '').trim().toUpperCase(); return /^\d+(\.\d+)?$/.test(x) ? String(parseFloat(x)) : x; };
 export function leerInventario(texto) {
   const L = String(texto).split(/\r?\n/), H = (L[0] || '').split('\t').map(x => x.trim()), ix = k => H.indexOf(k);
   const iId = ix('id_art'), iBo = ix('bodega_desc'), iF = ix('fec_sust');
@@ -210,7 +212,8 @@ export function leerInventario(texto) {
     filas++; if (!fecha && iF >= 0) fecha = String(a[iF] || '').trim().slice(0, 16);
     const b = nom.indexOf(String(a[iBo] || '').trim().toUpperCase()); if (b < 0) continue;
     const e = M.get(id) || {}; const t = e[b] || (e[b] = {});
-    Q.forEach((qi, k) => { const q = Math.round(+(a[qi] || 0)); if (!q) return; const ta = String(a[T[k][0]] || a[T[k][1]] || '').trim().replace(/[|:,=]/g, ' ') || '?'; t[ta] = (t[ta] || 0) + q; });
+    Q.forEach((qi, k) => { const q = Math.round(+(a[qi] || 0)); if (!q) return; const lim = v => String(v || '').trim().replace(/[|:,=~]/g, ' '), ta = lim(a[T[k][0]] || a[T[k][1]]) || '?', eq = lim(a[T[k][1]]);
+      const key = eq && nTa(eq) !== nTa(ta) ? ta + '~' + eq : ta; t[key] = (t[key] || 0) + q; });
     M.set(id, e);
   }
   if (filas < 100) throw new Error('El archivo trae muy pocos renglones; revisa que sea el inventario completo.');
@@ -225,12 +228,16 @@ export function existenciaDe(txt, id) {
   if (!id || k < 0) return { hay: false, B: out };
   const fin = p.indexOf('\n', k + 1), lin = p.slice(k + 1, fin < 0 ? undefined : fin);
   lin.split('|').slice(1).forEach(x => { const [b, r] = [x.slice(0, x.indexOf(':')), x.slice(x.indexOf(':') + 1)]; const o = out[+b]; if (!o) return;
-    r.split(',').filter(Boolean).forEach(z => { const i = z.lastIndexOf('='), q = +z.slice(i + 1); o.tallas.push([z.slice(0, i), q]); o.total += q; }); });
+    r.split(',').filter(Boolean).forEach(z => { const i = z.lastIndexOf('='), q = +z.slice(i + 1), [ta, eq] = z.slice(0, i).split('~'); o.tallas.push([ta, q, eq || ta]); o.total += q; }); });
   const num = t => (/^\d+(\.\d+)?$/.test(t) ? +t : NaN);
   out.forEach(o => { if (o.tallas.every(([t]) => !isNaN(num(t)))) o.tallas.sort((a, b) => num(a[0]) - num(b[0])); });
   return { hay: out.some(o => o.total > 0), B: out };
 }
 
+// Talla eq de un ID + talla del sistema (vacío si el inventario no la trae)
+export function tallaEq(txt, id, ta) { if (!txt || !id) return ''; const k = nTa(ta); for (const o of existenciaDe(txt, id).B) for (const y of o.tallas) if (nTa(y[0]) === k && y[2] && nTa(y[2]) !== k) return y[2]; return ''; }
+// Talla del sistema de un ID + talla eq (M, CH…): null si no está en el inventario o si es ambigua
+export function tallaDeEq(txt, id, eq) { if (!txt || !id) return null; const k = nTa(eq), S = new Set(); existenciaDe(txt, id).B.forEach(o => o.tallas.forEach(y => { if (nTa(y[2]) === k) S.add(nTa(y[0])); })); return S.size === 1 ? [...S][0] : null; }
 // Comprimir texto (gzip) a base64 y al revés (para guardar bases grandes en la nube).
 export async function gzB64(s) {
   const u = new Uint8Array(await new Response(new Blob([s]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());

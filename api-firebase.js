@@ -347,6 +347,8 @@ export async function avisoJefes(x) {
   try { await rapido(addDoc(collection(db, 'avisosbod'), { ...x, de: ME.uid, deNombre: ME.nombre, t: serverTimestamp(), visto: false })); } catch (e) { falla(e); }
   llamar('/aviso-jefes', { titulo: x.titulo || 'Aviso', cuerpo: x.cuerpo || '', tag: 'ab-' + Date.now(), url: './#avisosbod' }).catch(() => {});
 }
+// Aviso al jefe y administradores cuando un colaborador termina su devolución de ropa (solo notificación)
+export function avisoRopaFin(titulo, cuerpo) { llamar('/aviso-jefes', { titulo, cuerpo, tag: 'rf-' + Date.now(), url: './#' }).catch(() => {}); }
 export function watchAvisosBod(cb) {
   return onSnapshot(query(collection(db, 'avisosbod'), where('visto', '==', false)), s => cb(docsDe(s)), () => cb([]));
 }
@@ -905,6 +907,8 @@ export function watchRopa(cb) {
   return onSnapshot(q, { includeMetadataChanges: true }, s => cb(s.docs.map(rsDe).sort((a, b) => ms0(b.creada) - ms0(a.creada))), e => cb(null, errTxt(e)));
 }
 const ms0 = t => (t && t.toMillis ? t.toMillis() : +t || 0);
+// Sesiones de ropa desde una fecha (para Historial): sin el límite de 60 de la vista en vivo
+export async function ropaDesde(desde) { try { const s = await getDocs(desde ? query(collection(db, 'ropa'), where('creada', '>=', new Date(desde))) : collection(db, 'ropa')); return s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => ms0(b.creada) - ms0(a.creada)); } catch (e) { falla(e); } }
 export function watchRopaEsc(sid, cb) {
   return onSnapshot(query(collection(db, 'ropa', sid, 'esc'), orderBy('t')), { includeMetadataChanges: true },
     s => cb(s.docs.map(d => ({ ...d.data({ serverTimestamps: 'estimate' }), eid: d.id, pend: d.metadata.hasPendingWrites }))), e => cb(null, errTxt(e)));

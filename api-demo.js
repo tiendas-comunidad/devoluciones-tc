@@ -241,6 +241,7 @@ export async function buscarID(q) {
 export const pushListo = () => false;
 export async function activarPush() { return null; }
 export async function avisarPush() { return null; }
+export function avisoRopaFin() {}
 export function actividad() {}
 export function finPush() {}
 
@@ -363,6 +364,7 @@ export async function servidoresLlamada() { return [{ urls: ['stun:stun.l.google
 // ---- Devolución de ropa (modo de prueba) ----
 const ropas = () => (DB.ropa = DB.ropa || {});
 export function watchRopa(cb) { return watch(() => Object.entries(ropas()).map(([id, r]) => { const { esc, ...m } = r; return { id, ...m }; }).filter(r => ME.jefe || r.de === ME.uid).sort((a, b) => b.creada - a.creada), cb); }
+export async function ropaDesde(desde) { return Object.entries(ropas()).map(([id, r]) => { const { esc, ...m } = r; return { id, ...m }; }).filter(r => (r.creada || 0) >= (desde || 0)).sort((a, b) => b.creada - a.creada); }
 export function watchRopaEsc(sid, cb) { return watch(() => { const r = ropas()[sid]; return r ? Object.entries(r.esc || {}).map(([eid, x]) => ({ ...x, eid })).sort((a, b) => a.t - b.t || (a.eid < b.eid ? -1 : 1)) : []; }, cb); }
 export async function ropaNueva() { await base(); const id = 'r' + uid(), t = Date.now(); ropas()[id] = { de: ME.uid, deNombre: ME.nombre, creada: t, act: t, estado: 'activa', tanda: 1, n: 0, ok: 0, esc: {} }; guardar(); return id; }
 let rsec = 0;
