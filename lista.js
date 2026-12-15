@@ -4,12 +4,39 @@ import { fig } from './figuras.js';
 import { api, DEMO } from './api.js';
 import { escanear, sonido, ICONO_ESCANER } from './escaner.js';
 import { resumen, canon, limpio, esc, ms, tiempoDe, existenciaDe } from './comun.js';
-import { iniciarSalud } from './salud.js';
+import { iniciarSalud, reportar } from './salud.js';
 
 const $ = id => document.getElementById(id);
 const lid = new URLSearchParams(location.search).get('id');
 const inicio = './index.html' + (DEMO ? '?demo=1' : '');
 $('aback').href = inicio;
+// "Mis listas": si se llegó desde la app, se regresa en el historial (vuelve a la misma pantalla, sin cargar todo otra vez)
+const H0 = history.length, DESDE_APP = (() => { try { const r = new URL(document.referrer); return r.origin === location.origin && !/lista\.html/.test(r.pathname); } catch (e) { return false; } })();
+$('aback').addEventListener('click', e => { if (!DESDE_APP) return; e.preventDefault(); history.go(-(history.length - H0 + 1)); });
+
+// En el celular la página nunca puede ser más ancha que la pantalla. Si algo (un texto, una fila) la ensancha,
+// Chrome agranda todo el lienzo y la lista se ve estirada y movida. Se fija el ancho al de la pantalla y se avisa
+// al encargado cuál elemento no cabía (para corregirlo de raíz).
+let ANCHO_AV = false;
+function guardaAncho() {
+  if (!matchMedia('(pointer: coarse)').matches) return;
+  const port = matchMedia('(orientation: portrait)').matches, W = Math.round((port ? Math.min : Math.max)(screen.width || 0, screen.height || 0));
+  if (!W || W >= 900) return;
+  const de = document.documentElement;
+  if (innerWidth > W + 2 || de.scrollWidth > W + 2) {
+    de.style.width = W + 'px'; de.style.maxWidth = W + 'px'; document.body.style.maxWidth = W + 'px';
+    if (scrollX) window.scrollTo(0, scrollY);
+    if (!ANCHO_AV) {
+      ANCHO_AV = true;
+      setTimeout(() => { try {
+        const malos = [...document.querySelectorAll('body *')].filter(e => { const r = e.getBoundingClientRect(); return r.width > W + 2 && ![...e.children].some(c => c.getBoundingClientRect().width > W + 2); }).slice(0, 4);
+        reportar(`Lista más ancha que el celular (pantalla ${W}, lienzo ${innerWidth}/${de.scrollWidth}): ` + malos.map(e => e.tagName.toLowerCase() + '.' + [...e.classList].join('.') + ' ' + Math.round(e.getBoundingClientRect().width) + ' «' + String(e.textContent || '').trim().slice(0, 30) + '»').join(' | '));
+      } catch (e) {} }, 400);
+    }
+  }
+}
+addEventListener('resize', () => { const de = document.documentElement; de.style.width = de.style.maxWidth = document.body.style.maxWidth = ''; setTimeout(guardaAncho, 60); });
+[300, 1200, 3000, 6000].forEach(t => setTimeout(guardaAncho, t));
 
 let ME = null, D = null, SY = null, last = {}, listo = false, pend = 0, soloVer = false, estado0 = '', EVM = {}, SOLM = {}, DEFM = {}, META = null, HM = {};
 const st = document.createElement('style');
@@ -475,7 +502,7 @@ api.onAuth(async me => {
   if (fl && /^[UBN]$/.test(fl)) { const t = document.querySelector(`#chips [data-f="${fl}"]`); if (t && t.getAttribute('aria-pressed') !== 'true') t.click(); }
   $('carga').hidden = true;
   estado(navigator.onLine === false ? 'off' : 'ok');
-  botonTerminar();
+  botonTerminar(); setTimeout(guardaAncho, 50);
   // Las fotos llegan después, sin detener la lista.
   if (meta.nfotos || meta.nf) api.cargarFotos(lid, meta.nf).then(im => Object.assign(window.__IMGS, im)).catch(() => {});
 
