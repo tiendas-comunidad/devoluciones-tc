@@ -2154,3 +2154,30 @@ body.arrastra .drop svg{animation:llsalta 1s ease-in-out infinite}
 
 /* Bases: soltar archivos sobre los botones de carga */
 #gbx label.soltando{outline:2.5px dashed var(--pri,#4b2a8c);outline-offset:3px;background:var(--hd)}
+
+/* Historial: barra de filtros (proceso, periodo, desde, hasta, colaborador) con el estilo de las tarjetas de la app */
+.hbar{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px 12px;align-items:end;background:var(--card);border:1.5px solid var(--bd);border-radius:16px;padding:12px 14px;margin:0 0 14px}
+.hf{display:flex;flex-direction:column;gap:5px;min-width:0}.hf span{font-weight:700;font-size:12.5px;color:var(--mu)}
+.hf select,.hf input{min-height:42px;width:100%;padding:0 10px;border-radius:10px;border:1.5px solid var(--bd);background:var(--bg);color:var(--tx);font:inherit;font-size:15px}
+.hf select:focus,.hf input:focus{outline:none;border-color:var(--pri,var(--ac))}
+.hacc{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;align-items:center;border-top:1px solid var(--bd);padding-top:10px}
+.hacc .fvis{margin:0 auto 0 0}.hacc .btn{min-height:40px}
+@media(max-width:700px){.hbar{grid-template-columns:1fr 1fr}.hf:first-child{grid-column:1/-1}.hacc .btn{flex:1}}
+@media print{.side,.nav,.bnav,.hbar,.hvis,.fabxl{display:none!important}}
+
+/* Gestión: monitor (un renglón por lista o sesión) */
+.mon{background:var(--card);border:1.5px solid var(--bd);border-radius:16px;overflow:hidden}
+.monh,.monr,.mont{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1.3fr) 90px 40px;gap:12px;align-items:center;padding:10px 14px}
+.monh{background:var(--hd);font-size:12px;font-weight:800;color:var(--mu);text-transform:uppercase;letter-spacing:.03em}
+.monr{position:relative;border-top:1px solid var(--bd)}.monr:hover{background:var(--hd)}.monr .cov{position:absolute;inset:0;background:none;border:0;cursor:pointer}
+.monr .mas{position:relative;z-index:1}.monr.para{box-shadow:inset 4px 0 0 var(--am,#d97706)}
+.mc{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}.mc b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mc i{font-style:normal;font-size:11.5px;font-weight:700;border-radius:999px;padding:2px 8px}.mon-on{background:#E1F5EE;color:#085041}.mon-pa{background:#FAEEDA;color:#633806}
+.ml{display:flex;flex-direction:column;min-width:0}.ml b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ml small,.mf small{color:var(--mu);font-size:12px}
+.ma{display:flex;align-items:center;gap:8px}.mbar{flex:1;height:8px;border-radius:99px;background:var(--bd);overflow:hidden}.mbar i{display:block;height:100%;background:var(--ok,#16a34a);border-radius:99px}
+.ma b{font-size:13px;min-width:38px;text-align:right}.n{text-align:right}.mf{display:flex;flex-direction:column;align-items:flex-end}
+.mont{border-top:1.5px solid var(--bd);background:var(--hd);font-size:13px;grid-template-columns:repeat(5,auto);justify-content:space-between}.mont b{font-weight:800}
+@media(max-width:700px){.monh{display:none}.monr{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"c f" "l l" "a a";gap:6px 10px;padding:10px 12px}
+  .mc{grid-area:c}.mf{grid-area:f}.ml{grid-area:l;flex-direction:row;gap:6px;align-items:baseline}.ma{grid-area:a}.monr>span:last-child{position:absolute;right:6px;top:6px}.monr>span:last-child:empty{display:none}
+  .monr:has(.mas) .mf{margin-right:34px}.mont{grid-template-columns:1fr 1fr;gap:4px 10px}}
+.grupos>.mon{grid-column:1/-1;width:100%}#grupos:has(>.mon){display:block}
