@@ -29,6 +29,7 @@ async function forzarActualizacion() {
   o.innerHTML = '<div><span class="spin"></span><b>Actualizando la app…</b><small>Hay una versión nueva obligatoria. Tarda unos segundos.</small></div>';
   document.body.appendChild(o);
   const limpiar = async () => {
+    await frescos();
     try { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); } catch (e) {}
     try { for (const k of await caches.keys()) await caches.delete(k); } catch (e) {}
     location.reload();
@@ -38,11 +39,33 @@ async function forzarActualizacion() {
   navigator.serviceWorker.getRegistration().then(r => r && r.update()).catch(() => {});
   setTimeout(limpiar, 7000);
 }
+// Baja de GitHub una copia fresca de cada archivo (sin usar la copia guardada del navegador) antes de recargar.
+async function frescos() {
+  try {
+    const t = await (await fetch('./sw.js', { cache: 'reload' })).text();
+    const L = ['./', ...(t.match(/'\.\/[^']+'/g) || []).map(x => x.slice(1, -1))];
+    await Promise.race([Promise.allSettled(L.map(u => fetch(u, { cache: 'reload' }))), new Promise(r => setTimeout(r, 8000))]);
+  } catch (e) {}
+}
+// Botón siempre visible cuando hay versión nueva: no depende de esperar a que dejes de usar la app.
+function botonNueva() {
+  if (document.querySelector('.nver')) return;
+  const t = document.createElement('button'); t.type = 'button'; t.className = 'nver'; t.innerHTML = '<b>Hay una versión nueva</b><span>Actualizar</span>';
+  t.onclick = async () => {
+    t.innerHTML = '<b>Actualizando…</b><span>un momento</span>'; t.disabled = true;
+    try { if (api && api.sincronizado) await Promise.race([api.sincronizado(), new Promise(r => setTimeout(r, 6000))]); } catch (e) {}
+    await frescos();
+    try { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); } catch (e) {}
+    try { for (const k of await caches.keys()) await caches.delete(k); } catch (e) {}
+    location.reload();
+  };
+  document.body.appendChild(t);
+}
 async function revisarVersion() {
   try {
     const r = await fetch('./version.json?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return;
     const j = await r.json();
-    if (j && +j.min > APPV) forzarActualizacion(); else try { sessionStorage.removeItem('tc:forz'); } catch (e) {}
+    if (j && +j.min > APPV) { botonNueva(); forzarActualizacion(); } else try { sessionStorage.removeItem('tc:forz'); } catch (e) {}
   } catch (e) {}
 }
 
