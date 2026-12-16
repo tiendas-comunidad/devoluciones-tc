@@ -105,7 +105,10 @@ async def flujos(b):
     await pj.click('[data-gsb=cal]'); await pj.wait_for_timeout(600)
     if await pj.is_visible('#metasb'):
         await pj.click('#metasb'); await pj.wait_for_timeout(400); await pj.click('#mtx')
-    await pj.click('.monr .cov >> nth=0'); await pj.wait_for_timeout(500); await pj.evaluate("[...document.querySelectorAll('[data-ac=reas]')].find(x => x.offsetParent).click()"); await pj.wait_for_timeout(500); await pj.click('#bitb'); await pj.wait_for_timeout(900)
+    await pj.click('.monr .mxrad >> nth=0'); await pj.wait_for_timeout(500); await pj.evaluate("[...document.querySelectorAll('[data-ac=reas]')].find(x => x.offsetParent).click()"); await pj.wait_for_timeout(500)
+    if not await pj.evaluate("!!document.querySelector('.sp-p')"): falla('monitor', 'Reasignar no abre el selector de personas')
+    await pj.keyboard.press('Escape'); await pj.wait_for_timeout(300)
+    await pj.evaluate("[...document.querySelectorAll('[data-ac=bit]')].find(x => x.offsetParent).click()"); await pj.wait_for_timeout(900)
     if not await pj.evaluate("!!document.getElementById('bitl')"): falla('monitor', 'no abre la bitácora')
     if errs: falla('jefe', 'error JS: ' + errs[0])
     await ctx.close()

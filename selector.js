@@ -13,7 +13,7 @@ let ABIERTO = null;
 
 function cerrar() { if (!ABIERTO) return; const a = ABIERTO; ABIERTO = null; removeEventListener('keydown', a.tecla, true); removeEventListener('resize', a.cierra); a.w.remove(); if (a.at && window.tcAtras) window.tcAtras.quitar(a.at); try { a.sel.focus({ preventScroll: true }); } catch (e) {} }
 
-function abrir(sel) {
+function abrir(sel, ancla) {
   if (ABIERTO) return;
   const ops = [...sel.options].map((o, i) => ({ i, v: o.value, t: o.textContent.trim(), sub: o.dataset.sub || '', est: o.dataset.est || '', off: o.disabled }));
   const buscar = ops.length > 7, movil = matchMedia('(max-width:700px)').matches, cur = sel.value, rec = buscar ? leerRec(sel).filter(v => v && ops.some(o => o.v === v)) : [];
@@ -32,7 +32,7 @@ function abrir(sel) {
     <div class="sp-l" role="listbox">${pinta('')}</div></div>`;
   document.body.appendChild(w);
   const p = w.querySelector('.sp-p'), l = w.querySelector('.sp-l'), q = w.querySelector('.sp-q');
-  if (!movil) { const r = sel.closest('label,.hpil') ? sel.closest('label,.hpil').getBoundingClientRect() : sel.getBoundingClientRect(), W = Math.min(360, innerWidth - 16), ancho = Math.max(W, Math.min(r.width, 360));
+  if (!movil) { const r = ancla ? ancla.getBoundingClientRect() : sel.closest('label,.hpil') ? sel.closest('label,.hpil').getBoundingClientRect() : sel.getBoundingClientRect(), W = Math.min(360, innerWidth - 16), ancho = Math.max(W, Math.min(r.width, 360));
     p.style.width = ancho + 'px'; p.style.left = Math.max(8, Math.min(r.left, innerWidth - ancho - 8)) + 'px';
     const abajo = innerHeight - r.bottom - 12, arriba = r.top - 12, bajo = abajo >= 260 || abajo >= arriba;
     p.style[bajo ? 'top' : 'bottom'] = (bajo ? r.bottom + 6 : innerHeight - r.top + 6) + 'px'; l.style.maxHeight = Math.max(160, (bajo ? abajo : arriba) - (buscar ? 110 : 60)) + 'px'; }
@@ -46,6 +46,7 @@ function abrir(sel) {
   const on = l.querySelector('.on'); if (on) on.scrollIntoView({ block: 'center' });
 }
 
+export const abrirSelector = (sel, ancla) => abrir(sel, ancla);
 export function iniciarSelector() {
   const propio = e => { const s = e.target.closest && e.target.closest('select'); return s && !s.multiple && !(s.size > 1) && !s.disabled && !s.dataset.nativo && !s.querySelector('optgroup') && !s.closest('[data-nativo]') ? s : null; };
   document.addEventListener('mousedown', e => { if (propio(e)) e.preventDefault(); }, true);   // evita que se abra la lista nativa

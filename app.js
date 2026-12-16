@@ -4,7 +4,7 @@ import { escanear, ICONO_ESCANER, sonido } from './escaner.js';
 import { crearChat } from './chat.js';
 import { crearGeneracion } from './generacion.js';
 import { crearRopa } from './ropa.js';
-import { iniciarSelector } from './selector.js';
+import { iniciarSelector, abrirSelector } from './selector.js';
 import { fig, figPre, sinEmoji } from './figuras.js';
 import { iniciarSalud, avisarVersion, reportar, APPV } from './salud.js';
 import { esc, nf, pl, hace, fechaCorta, ms, leerListaHTML, validarLista, TEMAS, aplicarTema, fotoChica, avatar, leerInventario, tallasDe, existenciaDe } from './comun.js';
@@ -144,7 +144,7 @@ function tiempo(l, fin) {
   if (!t0) return fin ? '' : '<span class="tm">Sin iniciar</span>';
   return `<span class="tm" title="${fin ? `Inicio ${hora(t0)} · fin ${hora(t1)}` : `Inicio ${hora(t0)}`} · activo ${dur(a)}>${fig('reloj')} ${fin ? `${hora(t0)}–${hora(t1)} · <b>${dur(t1 - t0)}</b>` : `<b>${dur(Date.now() - t0)}</b>`} · activo ${dur(a)}</span>`;
 }
-const tagApoyo = l => l.tipo === 'rec' ? `<span class="tg bod">Recolección Boutique${l.tienda ? ' · ' + esc(l.tienda) : ''}</span>` : (l.apoyo ? `<span class="tg apoyo">Apoyo${deQuien(l).length ? ' · bodegas de ' + esc(deQuien(l).join(', ')) : ''}</span>` : (l.tipo === 'bodegas' ? '<span class="tg bod">Bodegas</span>' : ''));
+const tagApoyo = l => l.tipo === 'rec' ? `<span class="tg bod">Recolección Boutique${l.tienda && !String(titulo(l)).startsWith(l.tienda) ? ' · ' + esc(l.tienda) : ''}</span>` : (l.apoyo ? `<span class="tg apoyo">Apoyo${deQuien(l).length ? ' · bodegas de ' + esc(deQuien(l).join(', ')) : ''}</span>` : (l.tipo === 'bodegas' ? '<span class="tg bod">Bodegas</span>' : ''));
 
 const avisosOn = () => 'Notification' in window && Notification.permission === 'granted';
 // ---------- listas nuevas (colaborador) ----------
@@ -624,6 +624,16 @@ function prodColab() {
 }
 // Colaboradores para productividad y metas: nunca jefes ni administradores
 // Estado de cada colaborador para el selector "Asignar a": libre, con piezas por surtir o sin avance
+const personasAct = () => (USU || []).filter(u => u.activo).sort((a, b) => a.nombre.localeCompare(b.nombre));
+// Campo de persona (reemplaza la fila larga de botones): abre el selector propio con la carga de cada quien
+const campoPersona = (uid, k) => { const p = personasAct().find(u => u.uid === uid);
+  return `<button type="button" class="pickp${p ? ' on' : ''}" data-pick${k ? ` data-k="${k}"` : ''} aria-haspopup="listbox">${p ? `${avatar(p, 30)}<span><b>${esc(p.nombre)}</b></span>` : '<span class="pk-v">Elegir persona…</span>'}<i class="pk-c" aria-hidden="true"></i></button>`; };
+function elegirPersona(uid, ancla, cb) {
+  const P = personasAct(); if (!P.length) { toast('No hay colaboradores activos.'); return; }
+  const s = document.createElement('select'); s.setAttribute('aria-label', '¿A quién se la mandas?');
+  s.innerHTML = P.map(u => `<option value="${esc(u.uid)}"${cargaOpt(u)}>${esc(u.nombre)}</option>`).join(''); s.value = uid || ''; if (!uid) s.selectedIndex = -1;
+  s.onchange = () => cb(s.value); abrirSelector(s, ancla);
+}
 const cargaOpt = u => { const L = (LISTAS || []).filter(l => l.asignado === u.uid && !(l.res && l.res.pend === 0)), pz = L.reduce((a, l) => a + ((l.res && l.res.pend) || 0), 0), ult = Math.max(0, ...L.map(l => ms(l.ult) || 0));
   if (!L.length) return ` data-sub="Libre ahora" data-est="ok"`;
   const par = ult && Date.now() - ult > minSinAvance() * 60000;
@@ -845,14 +855,14 @@ const palL = l => l && l.tipo === 'rec' ? 'folio' : 'lista';
 function accMon() {
   const l = MSEL && (LISTAS || []).find(x => x.id === MSEL), w = l ? palL(l) : (modAct() === 'bou' ? 'folio' : 'lista'), d = l ? '' : ' disabled';
   const B = (a, c, t) => `<button type="button" class="mxb ${c}" data-ac="${a}"${d}>${t}</button>`;
-  const ab = l ? `<a class="mxb ab" href="${linkLista(l.id)}">Abrir ${w}</a>` : `<button type="button" class="mxb ab" disabled>Abrir ${w}</button>`;
-  const q = `${ab}${B('reas', 're', 'Reasignar')}${B('cerrar', 'ce', `Cerrar ${w}`)}${B('cancel', 'ca', `Cancelar ${w}`)}${B('bit', '', 'Bitácora')}`;
-  return `<aside class="mxp"><h4>Opciones</h4><div class="q">${l ? esc(titulo(l)) : `Elige ${w === 'folio' ? 'un' : 'una'} ${w}`}</div>${q}</aside>`
-    + `<div class="mxfix">${ab.replace(/Abrir (lista|folio)/, 'Abrir')}${B('reas', 're', 'Reasignar')}${B('cerrar', 'ce', 'Cerrar')}${B('cancel', 'ca', 'Cancelar')}</div>`;
+  const q = `${B('reas', 're', 'Reasignar')}${B('cerrar', 'ce', `Cerrar ${w}`)}${B('cancel', 'ca', `Cancelar ${w}`)}${B('bit', '', 'Bitácora')}`;
+  const pista = `Toca el círculo para elegir ${w === 'folio' ? 'un' : 'una'} ${w}`;
+  return `<aside class="mxp"><h4>Opciones</h4><div class="q">${l ? esc(titulo(l)) : pista}</div>${q}</aside>`
+    + `<div class="mxfix">${l ? '' : `<p class="mxh">${pista}</p>`}${B('reas', 're', 'Reasignar')}${B('cerrar', 'ce', 'Cerrar')}${B('cancel', 'ca', 'Cancelar')}${B('bit', '', 'Bitácora')}</div>`;
 }
 function accionMon(a) {
   const l = (LISTAS || []).find(x => x.id === MSEL); if (!l) return;
-  if (a === 'reas') menuLista(l.id); else if (a === 'bit') verBitacora(l); else if (a === 'cerrar' || a === 'cancel') confirmaAcc(l, a);
+  if (a === 'reas') menuLista(l.id, true); else if (a === 'bit') verBitacora(l); else if (a === 'cerrar' || a === 'cancel') confirmaAcc(l, a);
 }
 function confirmaAcc(l, a) {
   const w = palL(l), r = l.res || {}, nom = (l.asignadoNombre || 'la persona').split(' ')[0], d = $('dlg'), cer = a === 'cerrar';
@@ -891,9 +901,9 @@ function monitorB(L) {
     ${R.map(l => { const r = l.res || {}, u = ms(l.ult) || 0, pc = r.tot ? Math.round((r.tot - r.pend) / r.tot * 100) : 0, nom = (USU || []).find(x => x.uid === l.asignado)?.nombre || l.asignadoNombre || 'Sin asignar', pu = (USU || []).find(x => x.uid === l.asignado) || { nombre: nom };
       const on = !!u && Date.now() - u < 10 * 60000, para = r.pend > 0 && !!u && Date.now() - u > minSinAvance() * 60000, tm = tmin(l);
       const wU = r.tot ? r.U / r.tot * 100 : 0, wB = r.tot ? r.B / r.tot * 100 : 0, wN = r.tot ? r.N / r.tot * 100 : 0;
-      return `<div class="monr${para ? ' para' : ''}${l.id === MSEL ? ' sel' : ''}" role="row"><button type="button" class="cov" data-sel="${esc(l.id)}" aria-label="Elegir ${esc(titulo(l))} de ${esc(nom)}"></button><span class="mxrad${l.id === MSEL ? ' on' : ''}"></span>
+      return `<div class="monr${para ? ' para' : ''}${l.id === MSEL ? ' sel' : ''}" role="row"><a class="cov" href="${linkLista(l.id)}" aria-label="Abrir ${esc(titulo(l))} de ${esc(nom)}"></a><button type="button" class="mxrad${l.id === MSEL ? ' on' : ''}" data-sel="${esc(l.id)}" aria-label="Elegir ${esc(titulo(l))}" aria-pressed="${l.id === MSEL}"></button>
         <span class="mc">${avatar(pu, 30)}<b>${esc(String(nom).split(' ').slice(0, 2).join(' '))}</b>${on ? '<i class="mon-on">Trabajando</i>' : para ? `<i class="mon-pa">Sin avance ${dur(Date.now() - u)}</i>` : ''}</span>
-        <span class="ml"><b>${esc(l.tienda || '')}</b><small>${esc(titulo(l))}</small></span>
+        <span class="ml"><b>${esc(l.tienda || '')}</b><small>${esc(String(titulo(l)).startsWith(l.tienda || '\u0000') ? String(titulo(l)).slice(String(l.tienda).length).replace(/^\s*[·\-–]\s*/, '') || 'Folio' : titulo(l))}</small></span>
         <span class="ma"><span class="mbar mbar3"><i class="s" style="width:${wU}%"></i><i class="b" style="width:${wB}%"></i><i class="x" style="width:${wN}%"></i></span><b>${pc}%</b></span>
         <span class="n mf mu"><small>Surtido</small><b>${nf(r.U || 0)}</b></span><span class="n mf mb"><small>Solicit.</small><b>${nf(r.B || 0)}</b></span><span class="n mf mx"><small>Negadas</small><b>${nf(r.N || 0)}</b></span><span class="n mf mt"><small>Tiempo</small><b>${tm ? durMin(tm) : '—'}</b></span></div>`; }).join('')}
     <div class="mont" role="row"><span>${nf(R.length)} ${pl(R.length, 'folio', 'folios')}</span><span>Piezas <b>${nf(tot)}</b></span><span>Surtido <b>${nf(sur)}</b></span><span>Solicit. <b>${nf(sol)}</b></span><span>Negadas <b>${nf(neg)}</b></span><span>Faltan <b>${nf(pend)}</b></span></div></div>`;
@@ -907,7 +917,7 @@ function monitor(R) {
   const SEL = !!R[0] && R[0].attr === 'data-det'; if (SEL && !R.some(r => r.id === MSEL)) MSEL = null;
   const tb = `<div class="mon${SEL ? ' msel' : ''}" role="table" aria-label="Monitor"><div class="monh" role="row">${SEL ? '<span></span>' : ''}<span>Colaborador</span><span>Lista</span><span>Avance</span><span class="n">Faltan</span></div>
     ${R.map(r => { const pc = r.tot ? Math.round((r.tot - r.pend) / r.tot * 100) : 0, pu = (USU || []).find(u => u.uid === r.uid) || { nombre: r.nombre };
-      return `<div class="monr${r.para ? ' para' : ''}${SEL && r.id === MSEL ? ' sel' : ''}" role="row"><button type="button" class="cov" ${SEL ? 'data-sel' : r.attr}="${esc(r.id)}" aria-label="${SEL ? 'Elegir' : 'Ver'} ${esc(r.lista)} de ${esc(r.nombre)}"></button>${SEL ? `<span class="mxrad${r.id === MSEL ? ' on' : ''}"></span>` : ''}
+      return `<div class="monr${r.para ? ' para' : ''}${SEL && r.id === MSEL ? ' sel' : ''}" role="row">${SEL ? `<a class="cov" href="${linkLista(r.id)}" aria-label="Abrir ${esc(r.lista)} de ${esc(r.nombre)}"></a><button type="button" class="mxrad${r.id === MSEL ? ' on' : ''}" data-sel="${esc(r.id)}" aria-label="Elegir ${esc(r.lista)}" aria-pressed="${r.id === MSEL}"></button>` : `<button type="button" class="cov" ${r.attr}="${esc(r.id)}" aria-label="Ver ${esc(r.lista)} de ${esc(r.nombre)}"></button>`}
         <span class="mc">${avatar(pu, 30)}<b>${esc(String(r.nombre).split(' ').slice(0, 2).join(' '))}</b>${r.on ? '<i class="mon-on">Trabajando</i>' : r.para ? `<i class="mon-pa">Sin avance ${dur(Date.now() - r.u)}</i>` : ''}</span>
         <span class="ml"><b>${esc(r.lista)}</b><small>${hoyR(r.alta) ? 'Hoy' : esc(new Date(ms(r.alta)).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }))} · ${hr(r.alta)}</small></span>
         <span class="ma"><span class="mbar"><i style="width:${pc}%"></i></span><b>${pc}%</b></span>
@@ -1026,24 +1036,32 @@ async function verBitacora(l) {
     $('bitl').innerHTML = L.length ? L.slice(0, 300).map(x => `<div class="bitr"><small>${dia(x.t)}</small><b>${esc(x.pn || '—')}</b><span>${x.i != null ? `Renglón ${x.i + 1} · ` : ''}${esc(x.a || txt(x.m))}</span></div>`).join('') : '<p class="nota">Todavía no hay movimientos registrados (se guardan desde esta versión).</p>';
   } catch (e) { $('bitl').innerHTML = `<p class="nota">${esc(e.message)}</p>`; }
 }
-function menuLista(id) {
+function menuLista(id, soloPersona) {
   const l = (LISTAS || []).find(x => x.id === id); if (!l) return;
   const per = (USU || []).filter(u => u.activo && u.uid !== l.asignado).sort((a, b) => a.nombre.localeCompare(b.nombre));
   const d = $('dlg');
+  const reasignar = async u => {
+    const ex = l.tipo === 'bodegas' ? { apoyo: !(l.origenes || []).some(o => o.uid === u.uid) } : undefined;
+    try { await api.reasignar(id, { uid: u.uid, nombre: u.nombre }, ex); api.avisarPush(u.uid, 'Lista nueva', `${titulo(l)} · ${nf(l.ids)} IDs`, 'nueva-' + id); toast(`Lista pasada a ${u.nombre}${ex && ex.apoyo ? ' como apoyo' : ''}.`); } catch (e) { toast(e.message); }
+  };
+  // Mismo selector propio de toda la app: búsqueda, recientes y carga de trabajo de cada persona
+  const elegir = ancla => {
+    if (!per.length) { toast('No hay otros colaboradores activos.'); return; }
+    const s = document.createElement('select'); s.setAttribute('aria-label', `Reasignar ${titulo(l)}`);
+    s.innerHTML = per.map(u => `<option value="${esc(u.uid)}"${cargaOpt(u)}>${esc(u.nombre)}</option>`).join(''); s.selectedIndex = -1;
+    s.onchange = () => { const u = per.find(x => x.uid === s.value); if (u) { if (d.open) d.close(); reasignar(u); } };
+    abrirSelector(s, ancla);
+  };
+  if (soloPersona) { elegir([...document.querySelectorAll('[data-ac="reas"]')].find(b => b.offsetParent)); return; }
   d.innerHTML = `<div class="dh"><h2>${esc(titulo(l))}</h2><p class="sub">Asignada a ${esc(l.asignadoNombre || '—')}</p></div><div class="db">
-    <div class="q">Reasignar a otra persona</div>
-    <div class="chips">${per.length ? per.map(u => `<button class="chip" type="button" data-re="${esc(u.uid)}">${esc(u.nombre)}</button>`).join('') : '<span class="nota">No hay otros colaboradores activos.</span>'}</div>
+    <button class="btn" type="button" id="reas-b" style="width:100%">Reasignar a otra persona…</button>
     <div class="sep"></div>
     <div class="acc"><button class="btn" type="button" id="bitb">${fig('historial')} Bitácora</button><button class="btn" type="button" id="cerl">Cerrar ${palL(l)}</button><button class="btn dan" type="button" id="canl">Cancelar ${palL(l)}</button></div>
-    <div class="sep"></div><button class="btn" type="button" id="cer" style="width:100%">Cerrar</button></div>`;
+    <div class="sep"></div><button class="btn sec" type="button" id="cer" style="width:100%">Volver</button></div>`;
   d.showModal();
   $('cer').onclick = () => d.close();
   $('bitb').onclick = () => verBitacora(l);
-  d.querySelectorAll('[data-re]').forEach(b => b.onclick = async () => {
-    const u = per.find(x => x.uid === b.dataset.re); d.close();
-    const ex = l.tipo === 'bodegas' ? { apoyo: !(l.origenes || []).some(o => o.uid === u.uid) } : undefined;
-    try { await api.reasignar(id, { uid: u.uid, nombre: u.nombre }, ex); api.avisarPush(u.uid, 'Lista nueva', `${titulo(l)} · ${nf(l.ids)} IDs`, 'nueva-' + id); toast(`Lista pasada a ${u.nombre}${ex && ex.apoyo ? ' como apoyo' : ''}.`); } catch (e) { toast(e.message); }
-  });
+  $('reas-b').onclick = () => elegir($('reas-b'));
   $('cerl').onclick = () => confirmaAcc(l, 'cerrar');
   $('canl').onclick = () => confirmaAcc(l, 'cancel');
 }
@@ -1127,6 +1145,7 @@ function vFinalizadas() {
   syncHF(); if (['ropa', 'gen'].includes(HF.pro)) ropaHist().then(() => { if (vista === 'finalizadas') dFinalizadas(); }).catch(() => {});
   document.querySelector('.fvis').onclick = e => { const b = e.target.closest('[data-fv]'); if (!b) return; FVIS = b.dataset.fv; try { localStorage.setItem('tc:fvis', FVIS); } catch (x) {} document.querySelectorAll('.fvis [data-fv]').forEach(x => x.setAttribute('aria-selected', x === b)); dFinalizadas(); };
   $('cons').onclick = e => {
+    const pk = e.target.closest('[data-pick]'); if (pk && CONS && CONS.estado === 'elegir') { elegirPersona(CONS.para, pk, v => { CONS.para = v; dFinalizadas(); }); return; }
     const c = e.target.closest('[data-pa]'); if (c && CONS && CONS.estado === 'elegir') { CONS.para = c.dataset.pa; dFinalizadas(); return; }
     if (e.target.closest('#cbtn')) { CONS = { estado: 'elegir', para: '', sel: null }; dFinalizadas(); return; }
     if (e.target.closest('#csel')) { CONS = { estado: 'sel', sel: new Set() }; dFinalizadas(); return; }
@@ -1186,7 +1205,7 @@ function dFinalizadas() {
     const p = P.find(u => u.uid === CONS.para), ap = p && !duenos.some(([u]) => u === p.uid);
     cb.innerHTML = `<h2>Consolidar bodegas</h2><p class="sub">${nf(bod)} ${pl(bod, 'pieza', 'piezas')} en bodega de ${F.length} ${pl(F.length, 'lista', 'listas')}${CONS.sel ? pl(F.length, ' elegida', ' elegidas') : ''}: ${esc(F.map(titulo).join(', '))}. Se creará una lista nueva con todas.</p>
       <div class="q">¿A quién se la mandas?</div>
-      <div class="chips">${P.map(u => `<button class="chip" type="button" data-pa="${esc(u.uid)}" aria-pressed="${u.uid === CONS.para}">${esc(u.nombre)}</button>`).join('')}</div>
+      ${campoPersona(CONS.para)}
       ${p ? `<p class="nota">${ap ? `<span class="tg apoyo">Apoyo</span> ${esc(p.nombre.split(' ')[0])} no hizo estas listas: se marcará como apoyo con las bodegas de ${esc(duenos.map(([, n]) => n.split(' ')[0]).join(', '))}.` : `${esc(p.nombre.split(' ')[0])} hizo alguna de estas listas.`}</p>` : ''}
       ${CONS.msg ? `<p class="err">${esc(CONS.msg)}</p>` : ''}
       <button class="btn pri big" type="button" id="cgo"${p ? '' : ' disabled'}>${p ? `Crear lista y mandarla a ${esc(p.nombre)}` : 'Elige a quién'}</button>
@@ -1522,6 +1541,7 @@ function vRecibir() {
   d.ondragleave = () => d.classList.remove('sobre');
   d.ondrop = e => { e.preventDefault(); d.classList.remove('sobre'); leerArchivos(e.dataTransfer.files); };
   $('rl').onclick = e => {
+    const pk = e.target.closest('[data-pick]'); if (pk) { const it = RECIB.find(x => x.k === pk.dataset.k); if (it && it.estado !== 'enviando') elegirPersona(it.para, pk, v => { it.para = v; dRecibir(); }); return; }
     const c = e.target.closest('[data-pa]'); if (c) { const it = RECIB.find(x => x.k === c.dataset.k); if (it && it.estado !== 'enviando') { it.para = c.dataset.pa; dRecibir(); } return; }
     const s = e.target.closest('[data-env]'); if (s) enviar(RECIB.find(x => x.k === s.dataset.env));
     const q = e.target.closest('[data-qu]'); if (q) { const i = RECIB.findIndex(x => x.k === q.dataset.qu); if (i >= 0) RECIB.splice(i, 1); dRecibir(); }
@@ -1567,7 +1587,7 @@ function dRecibir() {
       <div class="barra"><i style="width:0"></i></div><div class="ln2"><span class="fal">Faltan <b>${nf(tot(D))}</b> piezas</span><span class="fe">${nf(D.r.length)} IDs</span></div>
       ${pas.length ? `<div class="rpp">Recorre ${pas.length} ${pl(pas.length, 'pasillo', 'pasillos')}: ${pas.slice(0, 8).map(x => `<i>${esc(x)}</i>`).join('')}${pas.length > 8 ? '<i>…</i>' : ''}</div>` : ''}</div></div>` : '';
     return `<div class="rc">${cab}<div class="q">¿A quién se la mandas?</div>
-      <div class="chips rpers">${P.length ? P.map(u => `<button class="chip chav" type="button" data-k="${it.k}" data-pa="${esc(u.uid)}" aria-pressed="${u.uid === it.para}">${avatar(u, 26)}${esc(u.nombre.split(' ')[0])}</button>`).join('') : '<span class="nota">Primero agrega colaboradores en <a href="#personas">Colaboradores</a>.</span>'}</div>${prev}
+      ${P.length ? campoPersona(it.para, it.k) : '<span class="nota">Primero agrega colaboradores en <a href="#personas">Colaboradores</a>.</span>'}${prev}
       ${it.estado === 'error' ? `<p class="err">${esc(it.msg)}</p>` : ''}
       <button class="btn pri big" type="button" data-env="${it.k}"${p ? '' : ' disabled'}>${p ? `Enviar a ${esc(p.nombre)}` : 'Elige a quién'}</button>
       <p style="margin:10px 0 0"><button class="lk" type="button" data-qu="${it.k}">Descartar</button></p></div>`;
