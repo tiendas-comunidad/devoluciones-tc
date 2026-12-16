@@ -22,6 +22,7 @@ public class Fs {
     static String pedir(String url, String metodo, String token, String cuerpo, String tipo) throws Exception {
         HttpURLConnection h = (HttpURLConnection) new URL(url).openConnection();
         h.setRequestMethod(metodo); h.setConnectTimeout(15000); h.setReadTimeout(20000);
+        h.setRequestProperty("Referer", "https://localhost/"); // la llave de Firebase solo acepta sitios permitidos
         if (token != null) h.setRequestProperty("Authorization", "Bearer " + token);
         if (cuerpo != null) {
             h.setDoOutput(true); h.setRequestProperty("Content-Type", tipo);

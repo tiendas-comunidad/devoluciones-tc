@@ -237,6 +237,9 @@ api.onAuth(me => {
   pintar();
 });
 addEventListener('hashchange', pintar);
+// Los módulos de la barra (Monitor, Historial, Generación, Equipo, Chat) no se apilan en el historial: "atrás" sale de la app o cierra lo que esté abierto dentro del módulo
+document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('.nit, .sbl, .sbme'); if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return; const h = a.getAttribute('href'); if (!h || h[0] !== '#') return;
+  const u = new URL(location.pathname + location.search + h, location.href).href; e.preventDefault(); if (u !== location.href) location.replace(u); });
 // Los módulos del menú (barra de abajo y lateral) y las vistas hermanas de Historial no se apilan: atrás sale del nivel, no recorre los módulos
 document.addEventListener('click', e => { const a = e.target.closest('a.nit, [data-hist]'); if (!a || e.ctrlKey || e.metaKey) return; const h = a.dataset.hist || a.getAttribute('href'); if (!h || !h.startsWith('#')) return;
   e.preventDefault(); e.stopPropagation(); if (location.hash === h || (h === '#' && !location.hash)) return; location.replace(h === '#' ? location.pathname + location.search + '#' : h); }, true);
