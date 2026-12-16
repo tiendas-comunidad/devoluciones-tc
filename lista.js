@@ -155,7 +155,7 @@ window.tcConfirmar = async go => {
 const fecha = t => { const d = new Date(t && t.toMillis ? t.toMillis() : t); return isNaN(d) ? '' : d.toLocaleString('es-MX', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); };
 // Botón Terminar devolución (colaborador, lista activa): solo se puede cuando ya no faltan piezas.
 let term = null, confirmar = false;
-const txtTerminar = () => (META && META.tipo === 'ped') ? 'Terminar pedido' : (D && D.modo === 'rec') ? 'Terminar folio boutique' : 'Terminar devolución';
+const txtTerminar = () => (META && META.tipo === 'ped') || (D && D.modo === 'rec') ? 'Finalizar recolección' : 'Terminar devolución';
 function botonTerminar() {
   if (!term || !D) return;
   const r = resumen(D, last), sb = solPend();
@@ -269,6 +269,14 @@ const datoPieza = i => { const id = celda(i, 'id'), q = celda(i, 'piezas');
   return { id, txt: `${tf}ID ${id || String((D.r[i] || [])[0] ?? '')} · ${[celda(i, 'marca'), celda(i, 'modelo'), celda(i, 'color')].filter(Boolean).join(' · ')}${celda(i, 'subcategoria') ? ' · ' + celda(i, 'subcategoria') : ''}\nTalla ${celda(i, 'talla')} · ${q} ${q === '1' ? 'pieza' : 'piezas'}` }; };
 const hora = t => t ? new Date(t).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' }) : '';
 let recOcup = -1, recErr = '';
+// Si se pide algo a bodega pero el inventario no muestra existencia, no hay a qué bodega elegir: se avisa al encargado de todos modos (una vez por pieza)
+const AVSB = new Set();
+function avisaSinBodega(i) {
+  const k = lid + ':' + i; if (AVSB.has(k) || soloVer) return; AVSB.add(k);
+  try { if (sessionStorage.getItem('tc:avsb:' + k)) return; sessionStorage.setItem('tc:avsb:' + k, '1'); } catch (e) {}
+  const dp = datoPieza(i), q = Number((last[i] || last[String(i)] || {}).B) || 1;
+  api.avisoJefes({ tipo: 'sol', lid, i, titulo: 'Solicitud a bodega (sin bodega elegida)', cuerpo: `${dp.txt}\nSolicita: ${q} pz · ${ME ? ME.nombre : ''}\nEl inventario no muestra bodega con esta talla.` }).catch(() => {});
+}
 async function bodegasCon(i) {   // bodegas (no piso) con existencia de esa talla, según el inventario
   try { const inv = await api.inventario(); if (!inv) return []; const x = existenciaDe(inv.txt, celda(i, 'id')), t = String((D.ta || [])[i] ?? '').trim();
     const ft = v => /^\d+(\.\d+)?$/.test(String(v).trim()) ? String(parseFloat(v)) : String(v).trim();
@@ -285,7 +293,7 @@ async function pintaRec() {
     const con = await bodegasCon(i);
     html += con.length ? `<div class="rsel"><b>${fig('caja')} ${con.length === 1 ? 'Solicítalo a esta bodega' : '¿A qué bodega lo solicitas?'}</b><small>Solo salen las bodegas que tienen la talla, según el inventario.</small>
       <div class="rchips">${con.map(([n, q]) => `<button type="button" data-b="${esc(n)}">${esc(n)} <b>${q} pz</b></button>`).join('')}</div></div>`
-      : `<div class="rsel"><b>${fig('caja')} Ninguna bodega tiene esta talla</b><small>Según el inventario no hay existencia en bodegas. Si tampoco está en piso, cámbialo a No encontrado.</small></div>`;
+      : (avisaSinBodega(i), `<div class="rsel"><b>${fig('caja')} Ninguna bodega tiene esta talla</b><small>Según el inventario no hay existencia en bodegas. Si tampoco está en piso, cámbialo a No encontrado.</small></div>`);
   }
   if (def) html += `<div class="rdef">${fig('alerta')} <b>${REC() ? 'Defecto reportado' : 'Incidencia reportada'}</b><small>${esc(def.pn || '')} · ${hora(def.t)}${def.nota ? ' · ' + esc(def.nota) : ''}</small>${def.id ? `<img src="${esc(api.urlFoto(def.id))}" alt="Foto del defecto">` : ''}${soloVer ? '' : '<button type="button" data-r="qdef">Quitar</button>'}</div>`;
   else if (!soloVer) html += `<button type="button" class="rdb" data-r="def"${recOcup === i ? ' disabled' : ''}>${recOcup === i ? 'Subiendo foto…' : fig('alerta') + (REC() ? ' Reportar defecto (con foto)' : ' Reportar incidencia (con foto)')}</button>`;

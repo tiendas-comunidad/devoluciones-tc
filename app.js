@@ -337,7 +337,7 @@ function top() {
   const act = h => r === h || (h === 'finalizadas' && (r === 'terminadas' || (ME.jefe && (r === 'reportes' || r === 'productividad')))) || (h === 'tablero' && (r === 'archivadas' || r === 'ropa')) || (h === 'perfil' && r === 'clave') || (h === 'personas' && ['agregar', 'persona', 'est'].includes(r));
   const its = ME.jefe
     ? [['tablero', 'Monitor', 'Monitor', 'gestion', nS ? `<span class="dot am" title="Listas sin avance">${nS}</span>` : 0], ['finalizadas', 'Historial', 'Historial', 'fin', nT], ['recibir', 'Generar', 'Generación', 'asignar'], ['personas', 'Equipo', 'Colaboradores', 'equipo'], ['chat', 'Chat', 'Chat', 'chat', nC], ['buscar', 'Buscar', 'Buscar ID', 'buscar']]
-    : [['tablero', 'Devolución', 'Devolución', 'listas', nND], ['recoleccion', 'Recolección', 'Recolección', 'recol', nNR], ['finalizadas', 'Finalizadas', 'Finalizadas', 'fin'], ['chat', 'Chat', 'Chat', 'chat', nC], ['perfil', 'Mi perfil', 'Mi perfil', 'perfil']];
+    : [['tablero', 'Devolución', 'Devolución', 'listas', nND], ['recoleccion', 'Recolección', 'Recolección', 'recol', nNR], ['finalizadas', 'Mis Procesos', 'Mis Procesos', 'fin'], ['chat', 'Chat', 'Chat', 'chat', nC], ['perfil', 'Mi perfil', 'Mi perfil', 'perfil']];
   const modoBtn = id => `<button class="lk mo" type="button" id="${id}" title="${oscuro() ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}" aria-label="${oscuro() ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}">${oscuro() ? SOL : LUNA}</button>`;
   const html = `<div class="tr"><a class="brand" href="#" aria-label="Inicio"><img src="logo.svg" alt=""><span class="bn"><span>TIENDAS</span><span>COMUNIDAD</span></span></a>` +
     `<div class="who">${ME.jefe ? `<a class="lk mo" href="#buscar" title="Buscar un ID en todas las listas" aria-label="Buscar un ID en todas las listas">${nic('buscar')}</a>` : ''}${modoBtn('modo')}<a class="me" href="#perfil" title="Mi perfil" aria-label="Mi perfil">${avatar(ME, 36)}</a></div></div>`;
@@ -703,9 +703,18 @@ function vTablero() {
     <div class="thead"><div><h1>Monitor</h1><p class="sub sal">${salFig(saludo(llamame()))}</p></div><button type="button" class="btn sm metasb" id="metasb">${fig('meta')} Metas</button></div>
     <div class="gaten"><div id="tgen"></div><div id="tlink"></div></div><div id="prodg"></div>
     <div class="gproc"><div class="gtabs gmod" id="gmod" role="tablist" aria-label="Proceso"></div><div class="gtabs sub2 gsub" id="gsub" role="tablist" aria-label="Devolución"></div>
+    <div id="mfil" class="mfil" hidden><div class="gtabs mfe" id="mfe" role="tablist" aria-label="Estatus de la lista">${[['act', 'Activas'], ['cer', 'Cerradas'], ['can', 'Canceladas'], ['todas', 'Todas']].map(([k, t]) => `<button type="button" role="tab" data-me="${k}"><span>${t}</span> <span class="mtn" data-c></span></button>`).join('')}</div>
+      <input id="mfq" class="mfq" type="search" placeholder="Buscar folio o tienda" autocomplete="off" inputmode="search" aria-label="Buscar folio o tienda">
+      <div class="mfd"><label>Desde<input type="date" id="mfd0"></label><label>Hasta<input type="date" id="mfd1"></label></div>
+      <div class="mfc" id="mfs" role="group" aria-label="Estatus del folio">${[['', 'Todos los folios'], ['sin', 'Sin avance'], ['proc', 'En proceso'], ['rev', 'Por revisar']].map(([k, t]) => `<button type="button" class="chip" data-fs="${k}">${t}</button>`).join('')}</div></div>
     <div id="kpis" class="kpis"></div><div id="grupos" class="grupos"></div></div>
     <p class="mas" id="gpie"></p></section>`;
   $('metasb').onclick = () => metasDlg();
+  $('mfe').onclick = e => { const b = e.target.closest('[data-me]'); if (!b) return; MF.est = b.dataset.me; if (MF.est !== 'act' && MF.est !== 'todas') MF.fs = ''; if (MF.est === 'can' || MF.est === 'todas') cargaArch(); dTablero(); };
+  $('mfs').onclick = e => { const b = e.target.closest('[data-fs]'); if (!b) return; MF.fs = b.dataset.fs; dTablero(); };
+  $('mfq').oninput = e => { MF.q = e.target.value; dTablero(); };
+  $('mfd0').onchange = e => { MF.d0 = e.target.value; cargaViejas(); dTablero(); };
+  $('mfd1').onchange = e => { MF.d1 = e.target.value; dTablero(); };
   $('prodg').onclick = async e => { const b = e.target.closest('#prcalc'); if (!b) return; e.preventDefault(); if (!api.recalcularProd) { toast('No disponible en el modo de prueba.'); return; }
     b.disabled = true; b.textContent = 'Recalculando…'; const t0 = new Date().setHours(0, 0, 0, 0), hoy = l => ms(l.t1) >= t0 || ms(l.ult) >= t0 || ms(l.terminada) >= t0;
     try { const L = [...new Map([...(LISTAS || []), ...(TERM || [])].filter(hoy).map(l => [l.id, l])).values()].map(l => ({ id: l.id, tipo: tipoL(l) === 'dev' ? 'cal' : tipoL(l) })), nom = {}; soloColabs().forEach(u => { nom[u.nombre] = u.uid; });
@@ -722,7 +731,39 @@ function vTablero() {
 const lsGes = (k, v) => { try { if (v === undefined) return localStorage.getItem(k) || ''; localStorage.setItem(k, v); } catch (e) { return ''; } };
 let GT = ['dev', 'bou', 'ped'].includes(lsGes('tc:ges:tab')) ? lsGes('tc:ges:tab') : 'dev', GS = lsGes('tc:ges:sub') === 'ropa' ? 'ropa' : 'cal', GB = lsGes('tc:ges:bou') === 'pend' ? 'pend' : 'lis';
 const modDe = l => tipoL(l) === 'dev' ? (l.cat === 'Ropa' ? 'ropa' : 'cal') : tipoL(l);
+// Recolección: el colaborador la marca como procesada y el encargado la cierra desde el Monitor (desde el 16/12/2026 15:00, hora de México; las anteriores se cerraban solas)
+const POR_REV_DESDE = Date.UTC(2026, 11, 16, 21, 0);
+const porRev = l => l.estado === 'finalizada' && tipoL(l) !== 'dev' && !l.cerradaPorJefe && ms(l.terminada) >= POR_REV_DESDE;
+const listaMon = id => (LISTAS || []).find(x => x.id === id) || (TERM || []).find(x => x.id === id && porRev(x)) || MONX.find(x => x.id === id);
 const modAct = () => GT === 'dev' ? GS : GT;
+// Monitor: Activas (en proceso o por revisar), Cerradas, Canceladas y Todas, con buscador, fechas y estatus del folio
+const MF = { est: 'act', q: '', d0: '', d1: '', fs: '' };
+let ARCH = null, VIEJAS = [], VIEJAS_D = Infinity, MONX = [];
+async function cargaArch() { if (ARCH !== null || !api.listasArchivadas) return; ARCH = []; try { ARCH = (await api.listasArchivadas()) || []; } catch (e) { ARCH = []; } if (vista === 'tablero') dTablero(); }
+async function cargaViejas() { const d = MF.d0 ? new Date(MF.d0 + 'T00:00:00').getTime() : 0; if (!d || d >= Date.now() - 55 * 86400e3 || d >= VIEJAS_D) return; VIEJAS_D = d; try { VIEJAS = (await api.todasListas(d)) || []; } catch (e) { VIEJAS = []; } if (vista === 'tablero') dTablero(); }
+const etMon = l => l.estado === 'archivada' ? { t: 'Cancelada', c: 'ca' } : porRev(l) ? { t: 'Procesada, por revisar', c: 'rv' } : l.estado === 'finalizada' ? { t: 'Cerrada', c: 'ce' } : null;
+const fechaMon = l => ms(l.estado === 'archivada' ? (l.archivada || l.creada) : l.estado === 'finalizada' ? (l.terminada || l.creada) : l.creada) || 0;
+function listasMon(m) {
+  const A = (LISTAS || []).filter(l => modDe(l) === m), rev = (TERM || []).filter(l => porRev(l) && modDe(l) === m);
+  const cer = [...new Map([...(TERM || []), ...VIEJAS].filter(l => l.estado === 'finalizada' && !porRev(l) && modDe(l) === m).map(l => [l.id, l])).values()].sort((a, b) => ms(b.terminada) - ms(a.terminada));
+  const can = (ARCH || []).filter(l => l.cancelada && modDe(l) === m).sort((a, b) => ms(b.archivada) - ms(a.archivada));
+  const act = [...rev, ...[...A].sort((a, b) => (b.res?.pend || 0) - (a.res?.pend || 0))];
+  const n = { act: act.length, cer: cer.length, can: can.length };
+  let R = MF.est === 'act' ? act : MF.est === 'cer' ? cer : MF.est === 'can' ? can : [...act, ...cer, ...can];
+  const q = MF.q.trim().toLowerCase(), d0 = MF.d0 ? new Date(MF.d0 + 'T00:00:00').getTime() : 0, d1 = MF.d1 ? new Date(MF.d1 + 'T23:59:59').getTime() : 0;
+  if (q) R = R.filter(l => [l.tienda, titulo(l), l.mov, l.asignadoNombre, ...(l.folios || [])].some(x => String(x || '').toLowerCase().includes(q)));
+  if (d0) R = R.filter(l => fechaMon(l) >= d0);
+  if (d1) R = R.filter(l => fechaMon(l) <= d1);
+  if (MF.fs) R = R.filter(l => { const r = l.res || {}; return MF.fs === 'rev' ? porRev(l) : l.estado === 'activa' && (MF.fs === 'sin' ? r.pend >= r.tot : r.pend < r.tot); });
+  return { R, n };
+}
+function pintaFiltrosMon(n) {
+  const f = $('mfil'); if (!f) return; f.hidden = false;
+  f.querySelectorAll('[data-me]').forEach(b => { const on = b.dataset.me === MF.est; b.setAttribute('aria-selected', on); const c = b.querySelector('[data-c]'), v = b.dataset.me === 'todas' ? (n.act + n.cer + (ARCH ? n.can : 0)) : b.dataset.me === 'can' && ARCH === null ? '' : n[b.dataset.me]; c.textContent = v ? nf(v) : ''; });
+  f.querySelectorAll('[data-fs]').forEach(b => { b.setAttribute('aria-pressed', b.dataset.fs === MF.fs); b.hidden = MF.est === 'cer' || MF.est === 'can'; });
+  if ($('mfq').value !== MF.q) $('mfq').value = MF.q;
+  if ($('mfd0').value !== MF.d0) $('mfd0').value = MF.d0; if ($('mfd1').value !== MF.d1) $('mfd1').value = MF.d1;
+}
 let RSES = null, RW = null;
 const hoyR = t => new Date(ms(t)).toDateString() === new Date().toDateString();
 // Sesiones de ropa que cuentan en Gestión: las de hoy y las de otros días que aún tienen piezas por procesar
@@ -743,9 +784,8 @@ function gTabs() {
   if ($('gmod').dataset.h !== h) { $('gmod').innerHTML = h; $('gmod').dataset.h = h; }
   let h2b = '';
   const h2 = GT === 'bou' ? '' : GT === 'dev' ? `<button type="button" role="tab" data-gsb="cal" aria-selected="${GS === 'cal'}">${fig('calzado')} Calzado${bd(cu('cal'), st('cal'))}</button><button type="button" role="tab" data-gsb="ropa" aria-selected="${GS === 'ropa'}">${fig('ropa')} Ropa${bd(RG.length)}</button>` : '';
-  if (GT === 'bou') { if (PEND === null) cargarPend(); const np = itemsPend().reduce((a, x) => a + x.n, 0);
-    h2b = `<button type="button" role="tab" data-gbo="lis" aria-selected="${GB === 'lis'}">Listas${bd(cu('bou'), st('bou'))}</button><button type="button" role="tab" data-gbo="pend" aria-selected="${GB === 'pend'}">Pendientes${np ? ` <span class="mtn">${nf(np)}</span>` : ''}</button>`; }
-  $('gsub').hidden = GT === 'ped';
+  GB = 'lis';
+  $('gsub').hidden = GT === 'ped' || GT === 'bou';
   { const hh = GT === 'bou' ? h2b : h2; if ($('gsub').dataset.h !== hh) { $('gsub').innerHTML = hh; $('gsub').dataset.h = hh; } }
 }
 function dTablero() {
@@ -758,8 +798,7 @@ function dTablero() {
   { const h = prodJefe(); if ($('prodg').dataset.h !== h) { $('prodg').innerHTML = h; $('prodg').dataset.h = h; } };
   gTabs();
   const m = modAct();
-  if (m === 'ropa') return dRopaG();
-  if (m === 'bou' && GB === 'pend') return dPend();
+  if (m === 'ropa') { if ($('mfil')) $('mfil').hidden = true; return dRopaG(); }
   $('gpie').innerHTML = '<a href="#reportes" data-rhoy>Ver reporte de hoy</a> · <a href="#archivadas">Ver listas archivadas</a>';
   if (!LISTAS) { $('tlink').innerHTML = ''; $('kpis').innerHTML = ''; $('grupos').innerHTML = SKEL(); return; }
   avisarSinAvance();
@@ -774,11 +813,13 @@ function dTablero() {
     kpisG(m, tot, pend, Math.min(...H.map(l => Math.max(d0, ms(l.t0) || ms(l.creada) || d0))), Math.max(...H.map(l => ms(l.ult))), vj && { n: vj.asignadoNombre, p: vj.res.pend, c: vj.creada }, 0, { act: L.length, u: pl(L.length, 'lista activa', 'listas activas'), viv: ahora, con }); }
   if (m === 'bou') kpisB(L, ahora, con);
   const nomMod = { cal: 'de devolución de calzado', bou: 'de recolección Boutique', ped: 'de recolección de pedidos' }[m] || '';
-  if (!L.length) { $('grupos').innerHTML = `<div class="vacio"><b>No hay listas activas ${nomMod}.</b>Créalas en <a href="#recibir">Generación</a>.</div>`; return; }
-  if (m === 'bou') { $('grupos').innerHTML = monitorB(L); return; }
-  $('grupos').innerHTML = monitor(L.map(l => { const r = l.res || {}, u = ms(l.ult) || 0;
+  const { R: X, n: NX } = listasMon(m); pintaFiltrosMon(NX); MONX = X.filter(l => l.estado !== 'activa');
+  if (MF.est !== 'act') { $('kpis').innerHTML = ''; $('tlink').innerHTML = ''; }
+  if (!X.length) { const f = MF.q || MF.d0 || MF.d1 || MF.fs; $('grupos').innerHTML = `<div class="vacio"><b>${f ? 'No encontré listas con esos filtros.' : MF.est === 'act' ? `No hay listas activas ${nomMod}.` : MF.est === 'cer' ? 'Todavía no hay listas cerradas.' : MF.est === 'can' ? (ARCH === null ? 'Cargando…' : 'No hay listas canceladas.') : 'No hay listas.'}</b>${!f && MF.est === 'act' ? 'Créalas en <a href="#recibir">Generación</a>.' : ''}</div>`; return; }
+  if (m === 'bou') { $('grupos').innerHTML = monitorB(X); return; }
+  $('grupos').innerHTML = monitor(X.map(l => { const r = l.res || {}, et = etMon(l), ce = l.estado !== 'activa', u = ms(ce ? (l.estado === 'archivada' ? l.archivada : l.terminada) : l.ult) || 0;
     return { uid: l.asignado || '', nombre: (USU || []).find(x => x.uid === l.asignado)?.nombre || l.asignadoNombre || 'Sin asignar', lista: titulo(l), alta: l.creada, tot: r.tot || 0, pend: r.pend || 0, u,
-      on: !!u && Date.now() - u < 10 * 60000, para: r.pend > 0 && !!u && Date.now() - u > minSinAvance() * 60000, attr: 'data-det', id: l.id, mas: true }; }));
+      on: !ce && !!u && Date.now() - u < 10 * 60000, para: !ce && r.pend > 0 && !!u && Date.now() - u > minSinAvance() * 60000, et, g: et ? (et.c === 'rv' ? 0 : et.c === 'ce' ? 2 : 3) : 1, attr: 'data-det', id: l.id, mas: true }; }));
 }
 // ---- Pendientes de recolección boutique: lo marcado como No encontrado, por tienda y folio; se manda como lista a alguien ----
 let PEND = null, PCARGA = false; const PSEL = new Set();
@@ -864,25 +905,51 @@ function kpisG(k, tot, pend, t0, t1, vj, okLoc, X = {}) {
 let MSEL = null;
 const palL = l => l && l.tipo === 'rec' ? 'folio' : 'lista';
 function accMon() {
-  const l = MSEL && (LISTAS || []).find(x => x.id === MSEL), w = l ? palL(l) : (modAct() === 'bou' ? 'folio' : 'lista'), d = l ? '' : ' disabled';
-  const B = (a, c, t) => `<button type="button" class="mxb ${c}" data-ac="${a}"${d}>${t}</button>`;
-  const q = `${B('reas', 're', 'Reasignar')}${B('cerrar', 'ce', `Cerrar ${w}`)}${B('cancel', 'ca', `Cancelar ${w}`)}${B('bit', '', 'Bitácora')}`;
+  const l = MSEL && listaMon(MSEL), rv = !!l && porRev(l), w = l ? palL(l) : (modAct() === 'bou' ? 'folio' : 'lista'), d = l ? '' : ' disabled', cerr = !!l && l.estado !== 'activa' && !rv;
+  const B = (a, c, t) => `<button type="button" class="mxb ${c}" data-ac="${a}"${d || (cerr && a !== 'bit') ? ' disabled' : ''}>${t}</button>`;
+  const RE = rv ? B('reg', 're', 'Regresar') : B('reas', 're', 'Reasignar');
+  const q = `${RE}${B('cerrar', 'ce', `Cerrar ${w}`)}${B('cancel', 'ca', `Cancelar ${w}`)}${B('bit', '', 'Bitácora')}`;
   const pista = `Toca el círculo para elegir ${w === 'folio' ? 'un' : 'una'} ${w}`;
   return `<aside class="mxp"><h4>Opciones</h4><div class="q">${l ? esc(titulo(l)) : pista}</div>${q}</aside>`
-    + `<div class="mxfix"><p class="mxh">${l ? esc(titulo(l)) : pista}</p>${B('reas', 're', 'Reasignar')}${B('cerrar', 'ce', 'Cerrar')}${B('cancel', 'ca', 'Cancelar')}${B('bit', '', 'Bitácora')}</div>`;
+    + `<div class="mxfix"><p class="mxh">${l ? esc(titulo(l)) : pista}</p>${RE}${B('cerrar', 'ce', 'Cerrar')}${B('cancel', 'ca', 'Cancelar')}${B('bit', '', 'Bitácora')}</div>`;
 }
 function accionMon(a) {
-  const l = (LISTAS || []).find(x => x.id === MSEL); if (!l) return;
-  if (a === 'reas') menuLista(l.id, true); else if (a === 'bit') verBitacora(l); else if (a === 'cerrar' || a === 'cancel') confirmaAcc(l, a);
+  const l = listaMon(MSEL); if (!l) return;
+  if (a === 'reg') confirmaReg(l); else if (a === 'reas') menuLista(l.id, true); else if (a === 'bit') verBitacora(l); else if (a === 'cerrar' || a === 'cancel') confirmaAcc(l, a);
 }
 function confirmaAcc(l, a) {
   const w = palL(l), r = l.res || {}, nom = (l.asignadoNombre || 'la persona').split(' ')[0], d = $('dlg'), cer = a === 'cerrar';
   d.innerHTML = `<div class="dh"><h2>${cer ? 'Cerrar' : 'Cancelar'} ${w} ${esc(titulo(l))}</h2><p class="sub">Asignada a ${esc(l.asignadoNombre || '—')}</p></div><div class="db">
-    <p class="nota">${cer ? `${r.pend > 0 ? `Todavía faltan ${nf(r.pend)} ${pl(r.pend, 'pieza', 'piezas')}. ` : ''}Se marca como finalizada y deja de aparecer en el celular de ${esc(nom)}. Lo que ya marcó se guarda.`
+    <p class="nota">${cer && porRev(l) ? `${esc(l.asignadoNombre || 'La persona')} ya la procesó. Se cierra y pasa al Historial.` : cer ? `${r.pend > 0 ? `Todavía faltan ${nf(r.pend)} ${pl(r.pend, 'pieza', 'piezas')}. ` : ''}Se marca como finalizada y deja de aparecer en el celular de ${esc(nom)}. Lo que ya marcó se guarda.`
       : `Se quita del celular de ${esc(nom)} y del Monitor. Queda en Listas archivadas por si la necesitas.`}</p>
     <div class="sep"></div><button class="btn ${cer ? 'pri' : 'dan pri'}" type="button" id="acc-si" style="width:100%">${cer ? `Sí, cerrar ${w}${r.pend > 0 ? ' con pendientes' : ''}` : `Sí, cancelar ${w}`}</button><button class="btn sec" type="button" id="acc-no" style="width:100%;margin-top:8px">Volver</button></div>`;
   d.showModal(); $('acc-no').onclick = () => d.close();
-  $('acc-si').onclick = async () => { $('acc-si').disabled = true; d.close(); try { if (cer) await api.cerrarLista(l.id, l.tipo, l.res || {}); else await api.cancelarLista(l.id); MSEL = null; toast(cer ? `${w === 'folio' ? 'Folio cerrado' : 'Lista cerrada'}.` : `${w === 'folio' ? 'Folio cancelado' : 'Lista cancelada'}.`); if (vista === 'tablero') dTablero(); } catch (e) { toast(e.message); } };
+  $('acc-si').onclick = async () => { $('acc-si').disabled = true; d.close(); try { if (cer && porRev(l)) await api.cerrarRevisada(l.id); else if (cer) await api.cerrarLista(l.id, l.tipo, l.res || {}); else await api.cancelarLista(l.id); MSEL = null; toast(cer ? `${w === 'folio' ? 'Folio cerrado' : 'Lista cerrada'}.` : `${w === 'folio' ? 'Folio cancelado' : 'Lista cancelada'}.`); if (vista === 'tablero') dTablero(); } catch (e) { toast(e.message); } };
+}
+// Qué piezas se pidieron a bodega, a cuál y quién las pidió (lo que está en "Solicitado a bodega" del Monitor)
+const marcasUna = id => new Promise(ok => { let u = null, hecho = false; u = api.watchMarcas(id, (M, info) => { if (hecho) return; hecho = true; ok({ M: M || {}, sol: (info && info.sol) || {} }); setTimeout(() => { try { u && u(); } catch (e) {} }, 0); }, () => ok({ M: {}, sol: {} })); });
+async function verSolicitadas() {
+  const d = $('dlg'), LS = (LISTAS || []).filter(l => modDe(l) === modAct() && l.res && l.res.B > 0);
+  d.innerHTML = `<div class="dh"><h2>Solicitado a bodega</h2><p class="sub">Piezas que el colaborador pidió y siguen sin entregarse.</p></div><div class="db"><div id="svl" class="avbl"><p class="nota">Cargando…</p></div><div class="sep"></div><button class="btn" type="button" id="svx" style="width:100%">Cerrar</button></div>`;
+  d.showModal(); $('svx').onclick = () => d.close();
+  const filas = [];
+  await Promise.all(LS.map(async l => { try {
+    const [{ D }, { M, sol }] = await Promise.all([api.cargarLista(l.id), marcasUna(l.id)]);
+    const ix = n => (D.c || []).findIndex(c => String(c).trim().toLowerCase() === n), cel = (i, n) => { const k = ix(n); return k >= 0 ? String((D.r[i] || [])[k] ?? '').trim() : ''; };
+    Object.entries(M).filter(([, m]) => +m.B > 0).forEach(([i, m]) => { const x = sol[i] || null;
+      filas.push({ l, id: cel(i, 'id') || String((D.r[i] || [])[0] ?? ''), prod: [cel(i, 'marca'), cel(i, 'modelo'), cel(i, 'color')].filter(Boolean).join(' · '), talla: ((D.ta || [])[i] ?? cel(i, 'talla')), q: +m.B, b: x ? x.b : '', quien: x ? x.pn : l.asignadoNombre, t: x ? x.t : 0 }); });
+  } catch (e) {} }));
+  if (!$('svl')) return;
+  filas.sort((a, b) => (b.t || 0) - (a.t || 0));
+  $('svl').innerHTML = filas.length ? filas.map(f => `<div class="avbi"><div><b>ID ${esc(f.id)} · ${nf(f.q)} ${pl(f.q, 'pieza', 'piezas')}${String(f.talla) ? ' · Talla ' + esc(String(f.talla)) : ''}</b><small>${esc(f.prod || '')}</small>
+      <p>${f.b ? `Pedida a <b>${esc(f.b)}</b>` : '<b>Sin bodega elegida todavía</b>'} · ${esc(nomCorto(f.quien || ''))}${f.t ? ' · ' + hace(f.t) : ''}<br>${esc(titulo(f.l))}</p><a class="lk" href="${linkLista(f.l.id)}">Abrir la lista</a></div></div>`).join('')
+    : '<p class="nota">No encontré piezas solicitadas en las listas activas.</p>';
+}
+function confirmaReg(l) {
+  const w = palL(l), nom = (l.asignadoNombre || 'la persona').split(' ')[0], d = $('dlg');
+  d.innerHTML = `<div class="dh"><h2>Regresar ${w} ${esc(titulo(l))}</h2><p class="sub">Procesada por ${esc(l.asignadoNombre || '—')}</p></div><div class="db"><p class="nota">Vuelve al celular de ${esc(nom)} para que la corrija. Lo que ya marcó se conserva.</p><div class="sep"></div><button class="btn pri" type="button" id="reg-si" style="width:100%">Sí, regresar ${w}</button><button class="btn sec" type="button" id="reg-no" style="width:100%;margin-top:8px">Volver</button></div>`;
+  d.showModal(); $('reg-no').onclick = () => d.close();
+  $('reg-si').onclick = async () => { $('reg-si').disabled = true; d.close(); try { await api.regresarActiva(l.id); MSEL = null; toast(`${w === 'folio' ? 'Folio regresado' : 'Lista regresada'}.`); if (vista === 'tablero') dTablero(); } catch (e) { toast(e.message); } };
 }
 // Recolección Boutique: todo por pieza. Negadas = No encontrado; Solicitado = pedido a bodega
 const tmin = l => { const a = ms(l.t0) || ms(l.creada), b = ms(l.ult); return a && b && b > a ? Math.round((b - a) / 6e4) : 0; };
@@ -895,25 +962,25 @@ function kpisB(L, viv, con) {
   const t0 = Math.min(...H.map(l => Math.max(d0, ms(l.t0) || ms(l.creada) || d0))), t1 = Math.max(...H.map(l => ms(l.ult)));
   const hrs = isFinite(t0) && t1 > t0 ? (t1 - t0) / 36e5 : 0, ritmo = hrs >= 1 / 6 ? Math.round(okH / hrs) : 0;
   const T = H.map(tmin).filter(x => x > 0), tp = T.length ? Math.round(T.reduce((a, x) => a + x, 0) / T.length) : 0;
-  const kp = (t, v, s, cl = '') => `<div class="kpi ${cl}"><small>${t}</small><b>${v}</b>${s ? `<span>${s}</span>` : ''}</div>`;
+  const kp = (t, v, s, cl = '', at = '') => `<div class="kpi ${cl}"${at}><small>${t}</small><b>${v}</b>${s ? `<span>${s}</span>` : ''}</div>`;
+  $('kpis').onclick = e => { if (e.target.closest('[data-vsol]')) verSolicitadas(); };
   $('kpis').innerHTML = kp('Por surtir', `${nf(pend)} pz`, `${nf(L.length)} ${pl(L.length, 'folio activo', 'folios activos')}${tot ? ` · ${Math.round((tot - pend) / tot * 100)}% de avance` : ''}`)
     + kp('Surtido hoy', `${nf(okH)} pz`, okP ? `${nf(P.length)} ${pl(P.length, 'colaborador', 'colaboradores')}` : `${nf(viv)} procesando ahora`, 'ok')
-    + kp('Solicitado a bodega', `${nf(sol)} pz`, sol ? 'esperando entrega' : 'Nada por entregar', sol ? 'am' : '')
+    + kp('Solicitado a bodega', `${nf(sol)} pz`, sol ? 'esperando entrega · toca para ver cuál' : 'Nada por entregar', sol ? 'am' : '', sol ? ' data-vsol role="button" tabindex="0" style="cursor:pointer"' : '')
     + kp('Negadas hoy', `${nf(neg)} pz`, neg ? `No encontrado${okH + neg ? ' · ' + Math.round(neg / (okH + neg) * 100) + '%' : ''}` : 'No encontrado', neg ? 'mal' : '')
     + kp('Ritmo de hoy', ritmo ? `${nf(ritmo)} pz/h` : '—', ritmo ? 'promedio del equipo' : 'Se calcula con 10 min de trabajo')
     + kp('Tiempo por folio', tp ? durMin(tp) : '—', tp ? 'promedio de hoy' : 'Sin folios con avance');
 }
-function monitorB(L) {
-  const R = [...L].sort((a, b) => (b.res?.pend || 0) - (a.res?.pend || 0));
+function monitorB(R) {
   const tot = R.reduce((a, l) => a + (l.res?.tot || 0), 0), pend = R.reduce((a, l) => a + (l.res?.pend || 0), 0), sur = R.reduce((a, l) => a + (l.res?.U || 0), 0);
   const sol = R.reduce((a, l) => a + (l.res?.B || 0), 0), neg = R.reduce((a, l) => a + (l.res?.N || 0), 0);
   if (!R.some(l => l.id === MSEL)) MSEL = null;
   const tb = `<div class="mon monb msel" role="table" aria-label="Monitor Boutique"><div class="monh" role="row"><span></span><span>Colaborador</span><span>Tienda · Folio</span><span>Avance</span><span class="n">Surtido</span><span class="n">Solicit.</span><span class="n">Negadas</span><span class="n">Tiempo</span></div>
     ${R.map(l => { const r = l.res || {}, u = ms(l.ult) || 0, pc = r.tot ? Math.round((r.tot - r.pend) / r.tot * 100) : 0, nom = (USU || []).find(x => x.uid === l.asignado)?.nombre || l.asignadoNombre || 'Sin asignar', pu = (USU || []).find(x => x.uid === l.asignado) || { nombre: nom };
-      const on = !!u && Date.now() - u < 10 * 60000, para = r.pend > 0 && !!u && Date.now() - u > minSinAvance() * 60000, tm = tmin(l);
+      const et = etMon(l), rv = !!et && et.c === 'rv', ce = l.estado !== 'activa', on = !ce && !!u && Date.now() - u < 10 * 60000, para = !ce && r.pend > 0 && !!u && Date.now() - u > minSinAvance() * 60000, tm = tmin(l);
       const wU = r.tot ? r.U / r.tot * 100 : 0, wB = r.tot ? r.B / r.tot * 100 : 0, wN = r.tot ? r.N / r.tot * 100 : 0;
-      return `<div class="monr${para ? ' para' : ''}${l.id === MSEL ? ' sel' : ''}" role="row"><a class="cov" href="${linkLista(l.id)}" aria-label="Abrir ${esc(titulo(l))} de ${esc(nom)}"></a><button type="button" class="mxrad${l.id === MSEL ? ' on' : ''}" data-sel="${esc(l.id)}" aria-label="Elegir ${esc(titulo(l))}" aria-pressed="${l.id === MSEL}"></button>
-        <span class="mc">${avatar(pu, 30)}<b>${esc(nomCorto(nom))}</b>${on ? '<i class="mon-on">Procesando</i>' : para ? `<i class="mon-pa">Sin avance ${dur(Date.now() - u)}</i>` : ''}</span>
+      return `<div class="monr${para ? ' para' : ''}${rv ? ' rev' : ''}${l.id === MSEL ? ' sel' : ''}" role="row"><a class="cov" href="${linkLista(l.id)}" aria-label="Abrir ${esc(titulo(l))} de ${esc(nom)}"></a><button type="button" class="mxrad${l.id === MSEL ? ' on' : ''}" data-sel="${esc(l.id)}" aria-label="Elegir ${esc(titulo(l))}" aria-pressed="${l.id === MSEL}"></button>
+        <span class="mc">${avatar(pu, 30)}<b>${esc(nomCorto(nom))}</b>${et ? `<i class="mon-${et.c}">${et.t}</i>` : on ? '<i class="mon-on">Procesando</i>' : para ? `<i class="mon-pa">Sin avance ${dur(Date.now() - u)}</i>` : ''}</span>
         <span class="ml"><b>${esc(l.tienda || '')}</b><small>${esc(String(titulo(l)).startsWith(l.tienda || '\u0000') ? String(titulo(l)).slice(String(l.tienda).length).replace(/^\s*[·\-–]\s*/, '') || 'Folio' : titulo(l))}${l.folios && l.folios.length ? ` · ${l.folios.length > 1 ? 'Folios' : 'Folio'} ${esc(l.folios.slice(0, 3).join(', '))}${l.folios.length > 3 ? ` +${l.folios.length - 3}` : ''}` : ''}</small></span>
         <span class="ma"><span class="mbar mbar3"><i class="s" style="width:${wU}%"></i><i class="b" style="width:${wB}%"></i><i class="x" style="width:${wN}%"></i></span><b>${pc}%</b></span>
         <span class="n mf mu"><small>Surtido</small><b>${nf(r.U || 0)}</b></span><span class="n mf mb"><small>Solicit.</small><b>${nf(r.B || 0)}</b></span><span class="n mf mx"><small>Negadas</small><b>${nf(r.N || 0)}</b></span><span class="n mf mt"><small>Tiempo</small><b>${tm ? durMin(tm) : '—'}</b></span></div>`; }).join('')}
@@ -923,13 +990,13 @@ function monitorB(L) {
 // Monitor de Gestión (como el monitor de listas del sistema): un renglón por lista o sesión con su avance, y totales al final
 function monitor(R) {
   const hr = t => new Date(ms(t)).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' });
-  R.sort((a, b) => b.para - a.para || b.on - a.on || b.u - a.u || a.nombre.localeCompare(b.nombre));
+  R.sort((a, b) => (a.g || 0) - (b.g || 0) || b.para - a.para || b.on - a.on || b.u - a.u || a.nombre.localeCompare(b.nombre));
   const tot = R.reduce((a, r) => a + r.tot, 0), pend = R.reduce((a, r) => a + r.pend, 0), hechas = tot - pend;
   const SEL = !!R[0] && R[0].attr === 'data-det'; if (SEL && !R.some(r => r.id === MSEL)) MSEL = null;
   const tb = `<div class="mon${SEL ? ' msel' : ''}" role="table" aria-label="Monitor"><div class="monh" role="row">${SEL ? '<span></span>' : ''}<span>Colaborador</span><span>Lista</span><span>Avance</span><span class="n">Faltan</span></div>
     ${R.map(r => { const pc = r.tot ? Math.round((r.tot - r.pend) / r.tot * 100) : 0, pu = (USU || []).find(u => u.uid === r.uid) || { nombre: r.nombre };
       return `<div class="monr${r.para ? ' para' : ''}${SEL && r.id === MSEL ? ' sel' : ''}" role="row">${SEL ? `<a class="cov" href="${linkLista(r.id)}" aria-label="Abrir ${esc(r.lista)} de ${esc(r.nombre)}"></a><button type="button" class="mxrad${r.id === MSEL ? ' on' : ''}" data-sel="${esc(r.id)}" aria-label="Elegir ${esc(r.lista)}" aria-pressed="${r.id === MSEL}"></button>` : `<button type="button" class="cov" ${r.attr}="${esc(r.id)}" aria-label="Ver ${esc(r.lista)} de ${esc(r.nombre)}"></button>`}
-        <span class="mc">${avatar(pu, 30)}<b>${esc(nomCorto(r.nombre))}</b>${r.on ? '<i class="mon-on">Procesando</i>' : r.para ? `<i class="mon-pa">Sin avance ${dur(Date.now() - r.u)}</i>` : ''}</span>
+        <span class="mc">${avatar(pu, 30)}<b>${esc(nomCorto(r.nombre))}</b>${r.et ? `<i class="mon-${r.et.c}">${r.et.t}</i>` : r.on ? '<i class="mon-on">Procesando</i>' : r.para ? `<i class="mon-pa">Sin avance ${dur(Date.now() - r.u)}</i>` : ''}</span>
         <span class="ml"><b>${esc(r.lista)}</b><small>${hoyR(r.alta) ? 'Hoy' : esc(new Date(ms(r.alta)).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }))} · ${hr(r.alta)}</small></span>
         <span class="ma"><span class="mbar"><i style="width:${pc}%"></i></span><b>${pc}%</b></span>
         <span class="n mf"><b>${nf(r.pend)}</b><small>de ${nf(r.tot)}</small></span></div>`; }).join('')}
@@ -1193,7 +1260,7 @@ function dFinalizadas() {
   $('terr2').innerHTML = errBox();
   const box = $('tlist'), cb = $('cons'); if (!box) return;
   if (!TERM) { box.innerHTML = SKEL(); return; }
-  const T = [...TERM].sort((a, b) => (ms(b.terminada) || 0) - (ms(a.terminada) || 0));
+  const T = TERM.filter(l => !porRev(l)).sort((a, b) => (ms(b.terminada) || 0) - (ms(a.terminada) || 0));
   const PC = T.filter(l => l.porConsolidar);
   if (api.quitarFotos) T.forEach(l => { if (l.nf && !l.porConsolidar && Date.now() - ms(l.terminada) > 3 * 86400e3 && !RELL.has('f' + l.id)) { RELL.add('f' + l.id); api.quitarFotos(l.id); } });
   if (CONS && CONS.sel) for (const id of [...CONS.sel]) if (!PC.some(l => l.id === id)) CONS.sel.delete(id);
@@ -1281,7 +1348,7 @@ async function consolidarYa() {
 
 // ---------- finalizadas (colaborador) ----------
 function vMisTerm() {
-  main.innerHTML = `<section class="wrap">${errBox()}<h1>Finalizadas</h1><div class="gtabs" id="mtt" role="tablist" aria-label="Tipo de lista"></div><div id="mt" class="grid" style="margin-top:14px"></div></section>`;
+  main.innerHTML = `<section class="wrap">${errBox()}<h1>Mis Procesos</h1><div class="gtabs" id="mtt" role="tablist" aria-label="Tipo de lista"></div><div id="mt" class="grid" style="margin-top:14px"></div></section>`;
   $('mtt').onclick = e => { const b = e.target.closest('[data-tt]'); if (!b) return; FTC = b.dataset.tt; dMisTerm(); };
 }
 function dMisTerm() {
@@ -1292,10 +1359,10 @@ function dMisTerm() {
   $('mtt').innerHTML = TIPOS.map(([k, t]) => `<button type="button" role="tab" data-tt="${k}" aria-selected="${FTC === k}" aria-label="${k === 'dev' ? t : 'Recolección ' + t}">${k === 'dev' ? '' : '<small>Recolección</small>'}${t}${cnt(k) ? ` <span class="mtn">${cnt(k)}</span>` : ''}</button>`).join('');
   const L = L0.filter(l => tipoL(l) === FTC);
   box.innerHTML = L.length ? L.map(l => `<a class="li" href="${linkLista(l.id)}">
-      <div class="lt"><b>${esc(titulo(l))}</b><span class="tg fin">Finalizada</span></div>${tagApoyo(l)}
+      <div class="lt"><b>${esc(titulo(l))}</b><span class="tg fin">${l.tipo === 'rec' || l.tipo === 'ped' ? 'Procesada' : 'Finalizada'}</span></div>${tagApoyo(l)}
       <div class="ln">Terminada ${hace(ms(l.terminada)) || ''} · ${nf(l.res?.tot)} ${pl(l.res?.tot, 'pieza', 'piezas')}</div>
       ${barra(l.res)}${cifrasDe(l.res || {}, '', l.tipo)}</a>`).join('')
-    : `<div class="vacio"><b>${L0.length ? 'No tienes listas finalizadas de este tipo.' : 'Todavía no terminas ninguna lista.'}</b>Cuando termines una, aparece aquí.</div>`;
+    : `<div class="vacio"><b>${L0.length ? 'No tienes listas en Mis Procesos de este tipo.' : 'Todavía no procesas ninguna lista.'}</b>Cuando finalices una, aparece aquí.</div>`;
 }
 
 // ---------- personas (encargado) ----------
@@ -1473,6 +1540,7 @@ function editarColab(u) {
     <label class="f">Nombre(s)<input id="en" value="${esc(nom)}" autocomplete="off"></label>
     <label class="f">Apellidos<input id="ea" value="${esc(ape)}" autocomplete="off"></label>
     <label class="f">Puesto<input id="ep" value="${esc(u.puesto || '')}" list="puestos2" autocomplete="off" placeholder="Auxiliar de devoluciones"></label>
+    <label class="f">Nombre corto (como se ve en el Monitor)<input id="eco" value="${esc(u.corto || '')}" autocomplete="off" placeholder="${esc(nomCorto(u.nombre || '', {}))}"></label>
     <label class="f">Nómina<input id="enm" value="${esc(u.nomina || '')}" inputmode="numeric" autocomplete="off" placeholder="124179"></label>
     <label class="f">Usuario para entrar<input id="eus" value="${esc(verUsu(u))}" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
     <p class="nota" style="margin:-8px 0 12px" id="esug"></p>
@@ -1495,7 +1563,7 @@ function editarColab(u) {
     if (nomina && !/^\d{3,10}$/.test(nomina)) { $('ee').textContent = 'La nómina solo lleva números.'; return; }
     if (nomina && (USU || []).some(x => x.uid !== u.uid && x.nomina === nomina)) { $('ee').textContent = 'Ya hay un colaborador con esa nómina.'; return; }
     $('eok').disabled = true;
-    try { if (cambiaUsu) await api.cambiarUsuario(u.uid, usu); await api.editarUsuario(u.uid, { nombres, apellidos, puesto, nomina }); d.close(); toast(cambiaUsu ? `Datos guardados. Ahora entra con el usuario «${usu.toUpperCase()}».` : 'Datos guardados.'); } catch (err) { $('ee').textContent = err.message; $('eok').disabled = false; }
+    try { if (cambiaUsu) await api.cambiarUsuario(u.uid, usu); await api.editarUsuario(u.uid, { nombres, apellidos, puesto, nomina, corto: $('eco').value }); d.close(); toast(cambiaUsu ? `Datos guardados. Ahora entra con el usuario «${usu.toUpperCase()}».` : 'Datos guardados.'); } catch (err) { $('ee').textContent = err.message; $('eok').disabled = false; }
   };
 }
 // ---------- recibir listas (encargado) ----------
@@ -1693,7 +1761,9 @@ const metaEnDia = (M, dia, uid) => { const k = Object.keys(M).filter(x => x.star
 function vProductividad() {
   syncHF(); main.innerHTML = `<section class="wrap reps">${histHead('d')}
     <div id="pbody" style="margin-top:14px">${SKEL()}</div></section>`;
-  const cargar = async () => { $('pbody').innerHTML = SKEL(); try { const d = iniPer(PRD.per); [PRD.D, PRD.M] = await Promise.all([api.prodRango(d ? claveDia(d) : '0'), api.metasHistorial()]); pintaPrd(); } catch (e) { $('pbody').innerHTML = `<div class="aviso err">${esc(e.message)}</div>`; } };
+  const cargar = async () => { $('pbody').innerHTML = SKEL(); try { const d = iniPer(PRD.per); [PRD.D, PRD.M, PRD.L] = await Promise.all([api.prodRango(d ? claveDia(d) : '0'), api.metasHistorial(), api.todasListas(d || 0).catch(() => [])]); PRD.H = new Map();
+    (PRD.L || []).forEach(l => { const a0 = ms(l.t0) || ms(l.creada), a1 = ms(l.t1) || ms(l.terminada); if (!l.asignado || !a1) return; const k = l.asignado + '_' + claveDia(a1), h = PRD.H.get(k) || { i: 0, f: 0 }; if (a0 && (!h.i || a0 < h.i)) h.i = a0; if (a1 > h.f) h.f = a1; PRD.H.set(k, h); });
+    pintaPrd(); } catch (e) { $('pbody').innerHTML = `<div class="aviso err">${esc(e.message)}</div>`; } };
   $('pbody').addEventListener('toggle', e => { const k = e.target.dataset && e.target.dataset.dia; if (k) e.target.open ? PRD.ab.add(k) : PRD.ab.delete(k); }, true);
   cargar();
 }
@@ -1705,11 +1775,11 @@ function pintaPrd() {
   PRD.D.filter(x => U.has(x.uid) && x.d <= fd && (!HF.col || x.uid === HF.col)).forEach(x => { const a = P.get(x.d) || []; a.push(x); P.set(x.d, a); });
   const dias = [...P.keys()].sort().reverse();
   box.innerHTML = dias.length ? dias.map(d => {
-    const F = P.get(d).map(x => ({ u: U.get(x.uid), pz: Math.max(0, +x.pz || 0), meta: metaEnDia(PRD.M || {}, d, x.uid) })).sort((a, b) => b.pz - a.pz);
+    const F = P.get(d).map(x => ({ u: U.get(x.uid), h: (PRD.H && PRD.H.get(x.uid + '_' + d)) || null, pz: Math.max(0, +x.pz || 0), meta: metaEnDia(PRD.M || {}, d, x.uid) })).sort((a, b) => b.pz - a.pz);
     const tot = F.reduce((a, f) => a + f.pz, 0), metaT = F.reduce((a, f) => a + f.meta, 0), ok = F.filter(f => f.meta && f.pz >= f.meta).length, nm = F.filter(f => f.meta).length;
     const f0 = new Date(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8)), tt0 = f0.toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'short' }), tt = tt0.charAt(0).toUpperCase() + tt0.slice(1);
     return `<details class="prom" data-dia="${d}"${PRD.ab.has(d) ? ' open' : ''}><summary><span class="prmt"><b>${esc(tt)}</b><small>${nm ? `${ok} de ${nm} ${pl(nm, 'cumplió su meta', 'cumplieron su meta')}` : 'Sin meta ese día'}</small></span><span class="prmv">${nf(tot)}<small>${metaT ? 'de ' + nf(metaT) : 'pz'}</small></span><span class="chev" aria-hidden="true">›</span></summary>
-      <div class="prl">${F.map(({ u, pz, meta }) => `<div class="prr"><span class="pra">${avatar(u, 30)}</span><span class="prn"><b>${esc(String(u.nombre).split(' ')[0])}</b>${barraMeta(pz, meta)}</span><span class="prv"><b>${nf(pz)}</b><small>${meta ? Math.round(pz / meta * 100) + '% de ' + nf(meta) : 'pz'}</small></span></div>`).join('')}</div></details>`; }).join('')
+      <div class="prl">${F.map(({ u, pz, meta, h }) => `<div class="prr"><span class="pra">${avatar(u, 30)}</span><span class="prn"><b>${esc(String(u.nombre).split(' ')[0])}</b>${barraMeta(pz, meta)}${h ? `<small class="prh">Inicio ${fh(h.i)} · Fin ${fh(h.f)}</small>` : ''}</span><span class="prv"><b>${nf(pz)}</b><small>${meta ? Math.round(pz / meta * 100) + '% de ' + nf(meta) : 'pz'}</small></span></div>`).join('')}</div></details>`; }).join('')
     : `<div class="vacio"><b>No hay productividad registrada en este periodo.</b>Elige otro periodo arriba.</div>`;
 }
 // ---------- Reportes (encargado) ----------
@@ -1742,6 +1812,7 @@ function datosRep() {
   T.forEach(l => {
     const k = l.asignado || '?', p = P.get(k) || { uid: k, nombre: l.asignadoNombre || '—', n: 0, pz: 0, U: 0, B: 0, N: 0, act: 0, tot: 0, conT: 0 };
     const r = l.res || {}; p.n++; p.pz += r.tot || 0; p.U += r.U || 0; p.B += r.B || 0; p.N += r.N || 0;
+    const a0 = ms(l.t0) || ms(l.creada), a1 = ms(l.t1) || ms(l.terminada); if (a0 && (!p.ini || a0 < p.ini)) p.ini = a0; if (a1 && a1 > (p.fin || 0)) p.fin = a1;
     if (ms(l.t0) && l.act > 0) { p.act += l.act; p.tot += Math.max(0, ms(l.t1) - ms(l.t0)); p.conT++; p.pzT = (p.pzT || 0) + (r.tot || 0); }
     P.set(k, p);
   });
@@ -1834,6 +1905,7 @@ function pintaRep() {
       <header>${avatar(usu(p.uid) || { nombre: p.nombre }, 40)}<div><b>${esc(p.nombre)}</b><small>${nf(p.n)} ${pl(p.n, 'lista', 'listas')} · ${nf(p.pz)} piezas</small></div></header>
       <div class="rbar"><i style="width:${Math.round(p.pz / mx * 100)}%"></i></div>
       <dl><div><dt>Piezas/hora</dt><dd>${n1(p.pzh)}</dd></div><div><dt>Promedio por lista</dt><dd>${p.prom ? dur(p.prom) : '—'}</dd></div><div><dt>Tiempo activo</dt><dd>${p.act ? dur(p.act) : '—'}</dd></div>
+      <div><dt>Inicio</dt><dd class="hf">${fh(p.ini)}</dd></div><div><dt>Fin</dt><dd class="hf">${fh(p.fin)}</dd></div><div></div>
       <div><dt>${E[0]}</dt><dd class="u">${nf(p.U)}</dd></div><div><dt>${E[1]}</dt><dd class="b">${nf(p.B)}</dd></div><div><dt>${E[2]}</dt><dd class="n">${nf(p.N)}</dd></div></dl></article>`).join('')}</div>`
     : `<div class="vacio"><b>No hay listas terminadas en este periodo.</b>Elige otro periodo arriba.</div>`)
     + (act.length ? `<p class="nota mas">En curso ahora: ${act.length} ${pl(act.length, 'lista activa', 'listas activas')} con ${nf(act.reduce((s, l) => s + (l.res?.pend || 0), 0))} piezas por procesar (se cuentan cuando las terminen).</p>` : '')

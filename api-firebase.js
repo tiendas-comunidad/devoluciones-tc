@@ -118,8 +118,8 @@ export async function restablecerClave(uid, clave) {
   if (r.error) throw new Error('No se pudo cambiar la contraseña: ' + r.error);
 }
 // El encargado corrige nombre(s), apellidos y puesto de un colaborador (el usuario para entrar no cambia).
-export async function editarUsuario(uid, { nombres, apellidos, puesto, nomina }) {
-  const x = { nombres: nombres.trim(), apellidos: apellidos.trim(), puesto: (puesto || '').trim(), nomina: String(nomina || '').trim(), nombre: (nombres.trim() + ' ' + apellidos.trim()).trim() };
+export async function editarUsuario(uid, { nombres, apellidos, puesto, nomina, corto }) {
+  const x = { corto: String(corto || '').trim(), nombres: nombres.trim(), apellidos: apellidos.trim(), puesto: (puesto || '').trim(), nomina: String(nomina || '').trim(), nombre: (nombres.trim() + ' ' + apellidos.trim()).trim() };
   try { await updateDoc(doc(db, 'usuarios', uid), x); } catch (e) { falla(e); }
 }
 // Administradores: un colaborador con permisos de encargado (documento /jefes/<uid> marcado como delegado).
@@ -187,6 +187,9 @@ export async function archivar(id) {   // se quitan las fotos para ahorrar espac
 }
 export async function cerrarLista(id, tipo, res) {   // el encargado la finaliza aunque falten piezas
   try { await updateDoc(lista(id), { estado: 'finalizada', terminada: serverTimestamp(), terminadaPor: ME.nombre, cerradaPorJefe: true, porConsolidar: tipo !== 'rec' && (res?.B || 0) > 0, res: res || {}, bit: bit('Cerró con ' + (res?.pend || 0) + ' pz pendientes') }); } catch (e) { falla(e); }
+}
+export async function cerrarRevisada(id) {   // el encargado cierra una lista que el colaborador ya procesó (no cambia la hora en que terminó)
+  try { await updateDoc(lista(id), { cerradaPorJefe: true, cerradaEl: serverTimestamp(), bit: bit('Cerró tras revisar') }); } catch (e) { falla(e); }
 }
 export async function cancelarLista(id) {   // queda en Listas archivadas, marcada como cancelada
   try { await updateDoc(lista(id), { estado: 'archivada', cancelada: true, archivada: serverTimestamp(), bit: bit('Canceló') }); } catch (e) { falla(e); }
@@ -335,7 +338,7 @@ export async function terminarLista(id, res, tipo) {
   } catch (e) { falla(e); }
 }
 export async function regresarActiva(id) {   // encargado: la regresa al celular para corregir (solo si sus bodegas no se han consolidado)
-  try { await updateDoc(lista(id), { estado: 'activa', porConsolidar: false, bit: bit('Regresó al colaborador para corregir') }); } catch (e) { falla(e); }
+  try { await updateDoc(lista(id), { estado: 'activa', porConsolidar: false, cerradaPorJefe: false, bit: bit('Regresó al colaborador para corregir') }); } catch (e) { falla(e); }
 }
 async function leerMarcas(id, EV) {
   const M = {};

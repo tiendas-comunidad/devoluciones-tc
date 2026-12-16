@@ -137,7 +137,7 @@ export async function solicitudes() { await base(); return Object.entries(sols()
 export async function responderSol(id, si) { await base(); const s = sols()[id]; if (!s || s.estado !== 'pendiente') throw new Error('Esa solicitud ya no está pendiente.'); s.estado = si ? 'aprobada' : 'rechazada'; s.por = ME.nombre; guardar(); }
 export async function cambiarUsuario(id, usuario) { await base(); await espera(300); const u = String(usuario).trim().toLowerCase(); if ([...Object.values(DB.usuarios), ...Object.values(DB.jefes)].some(x => x.usuario === u)) throw new Error('Ese usuario ya lo tiene otra persona.'); if (DB.usuarios[id]) DB.usuarios[id].usuario = u; if (ME && ME.uid === id) ME.usuario = u; if (DB.jefes[id]) DB.jefes[id].usuario = u; guardar(); }
 export async function restablecerClave(id, clave) { await base(); await espera(400); DB.usuarios[id].clave = clave; guardar(); }
-export async function editarUsuario(id, { nombres, apellidos, puesto, nomina }) { await base(); await espera(); Object.assign(DB.usuarios[id], { nombres: nombres.trim(), apellidos: apellidos.trim(), puesto: (puesto || '').trim(), nomina: String(nomina || '').trim(), nombre: (nombres.trim() + ' ' + apellidos.trim()).trim() }); guardar(); }
+export async function editarUsuario(id, { nombres, apellidos, puesto, nomina, corto }) { await base(); await espera(); Object.assign(DB.usuarios[id], { corto: String(corto || '').trim(), nombres: nombres.trim(), apellidos: apellidos.trim(), puesto: (puesto || '').trim(), nomina: String(nomina || '').trim(), nombre: (nombres.trim() + ' ' + apellidos.trim()).trim() }); guardar(); }
 export async function activarUsuario(id, activo) { await base(); DB.usuarios[id].activo = activo; guardar(); }
 
 export function watchListas(cb) {
@@ -169,6 +169,7 @@ export async function reasignar(id, persona, extra) { await base(); Object.assig
 export async function archivar(id) { await base(); await espera(); Object.assign(DB.listas[id], { estado: 'archivada', archivada: Date.now(), nf: 0, nfotos: 0, im: {} }); bitD(id, 'Archivó'); guardar(); }
 export async function reactivar(id) { await base(); DB.listas[id].estado = 'activa'; bitD(id, 'Reactivó'); guardar(); }
 export async function cerrarLista(id, tipo, res) { await base(); await espera(); Object.assign(DB.listas[id], { estado: 'finalizada', terminada: Date.now(), terminadaPor: ME.nombre, cerradaPorJefe: true, porConsolidar: tipo !== 'rec' && ((res && res.B) || 0) > 0, res: res || {} }); bitD(id, 'Cerró con ' + ((res && res.pend) || 0) + ' pz pendientes'); guardar(); }
+export async function cerrarRevisada(id) { await base(); await espera(); Object.assign(DB.listas[id], { cerradaPorJefe: true, cerradaEl: Date.now() }); bitD(id, 'Cerró tras revisar'); guardar(); }
 export async function cancelarLista(id) { await base(); await espera(); Object.assign(DB.listas[id], { estado: 'archivada', cancelada: true, archivada: Date.now() }); bitD(id, 'Canceló'); guardar(); }
 export async function borrarLista(id) { await base(); await espera(); delete DB.listas[id]; guardar(); }
 
@@ -212,7 +213,7 @@ export async function terminarLista(id, res, tipo) {
   Object.assign(DB.listas[id], { estado: 'finalizada', terminada: Date.now(), terminadaPor: ME.nombre, porConsolidar: tipo !== 'rec' && (res.B || 0) > 0, res, ult: Date.now(), ultPor: ME.nombre });
   guardar();
 }
-export async function regresarActiva(id) { await base(); Object.assign(DB.listas[id], { estado: 'activa', porConsolidar: false }); bitD(id, 'Regresó al colaborador para corregir'); guardar(); }
+export async function regresarActiva(id) { await base(); Object.assign(DB.listas[id], { estado: 'activa', porConsolidar: false, cerradaPorJefe: false }); bitD(id, 'Regresó al colaborador para corregir'); guardar(); }
 export async function consolidarBodegas(fuentes, persona, avance) {
   await base();
   if (avance) avance('Leyendo listas…', 0.3); await espera(300);
