@@ -2393,7 +2393,7 @@ dialog .btn{min-height:44px}
 
 /* Monitor: tocar la fila abre la lista; el círculo la elige para Reasignar, Cerrar o Cancelar */
 .monr a.cov{display:block;text-decoration:none}
-.monr button.mxrad{padding:0;background:none;cursor:pointer;z-index:2;-webkit-tap-highlight-color:transparent;transition:border-color .15s,background .15s}
+.monr button.mxrad{padding:0;cursor:pointer;z-index:2;-webkit-tap-highlight-color:transparent;transition:border-color .15s,background .15s}
 .monr button.mxrad::after{content:"";position:absolute;inset:-14px}
 .monr button.mxrad:hover{border-color:var(--blk)}
 .mxfix .mxh{grid-column:1/-1;margin:0 2px 2px;text-align:center;font-size:12.5px;color:var(--mu)}
@@ -2415,3 +2415,16 @@ dialog .btn{min-height:44px}
 .rtb tbody tr:hover td:first-child,.rtb tbody tr:active td:first-child{background:var(--hd)}
 .cons:has(>.sub:only-child){border:1.5px dashed var(--bd);background:none;padding:12px 16px}
 .cons>.sub:only-child{text-align:center}
+
+.monr button.mxrad:not(.on){background:none}
+.monr button.mxrad.on{border-color:var(--blk);background:radial-gradient(#fff 30%,var(--blk) 36%)}
+.mxfix .mxh{min-height:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* La primera columna fija no debe tapar las demás en el celular */
+.rtb th:first-child,.rtb td:first-child{max-width:150px;min-width:96px}
+.rtb td:first-child{white-space:normal;overflow-wrap:break-word;line-height:1.25;font-size:13px;padding-left:10px;padding-right:10px}
+@media(min-width:701px){.rtb th:first-child,.rtb td:first-child{max-width:none}.rtb td:first-child{white-space:nowrap;font-size:inherit}}
+
+/* Generación: marcar todos los folios de todas las tiendas */
+.rqall{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;margin-bottom:12px;border-radius:14px;background:color-mix(in srgb,var(--blk) 9%,var(--card));border:1.5px solid color-mix(in srgb,var(--blk) 35%,var(--bd))}
+.rqall b{display:block;font-size:15px}.rqall small{color:var(--mu);font-size:13px}

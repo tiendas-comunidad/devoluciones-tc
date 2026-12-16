@@ -139,10 +139,12 @@ const deQuien = l => (l.origenes || []).filter(o => o.uid !== l.asignado).map(o 
 const dur = x => { const m = Math.round(Math.max(0, x) / 60000); if (m < 1) return 'menos de 1 min'; const h = Math.floor(m / 60); return h ? `${h} h ${String(m % 60).padStart(2, '0')} min` : `${m} min`; };
 const hora = t => { const d = new Date(t), hoy = new Date().toDateString() === d.toDateString();
   return (hoy ? '' : d.toLocaleDateString('es-MX', { day: '2-digit', month: '2-digit' }) + ' ') + d.toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' }); };
+// Productividad: siempre fecha y hora al minuto (inicio y fin), también si fue hoy
+const fh = t => { if (!t) return '—'; const d = new Date(t); return d.toLocaleDateString('es-MX', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' }); };
 function tiempo(l, fin) {
   const t0 = ms(l.t0), t1 = ms(l.t1) || t0, a = l.act || 0;
   if (!t0) return fin ? '' : '<span class="tm">Sin iniciar</span>';
-  return `<span class="tm" title="${fin ? `Inicio ${hora(t0)} · fin ${hora(t1)}` : `Inicio ${hora(t0)}`} · activo ${dur(a)}>${fig('reloj')} ${fin ? `${hora(t0)}–${hora(t1)} · <b>${dur(t1 - t0)}</b>` : `<b>${dur(Date.now() - t0)}</b>`} · activo ${dur(a)}</span>`;
+  return `<span class="tm" title="${fin ? `Inicio ${fh(t0)} · fin ${fh(t1)}` : `Inicio ${fh(t0)}`} · activo ${dur(a)}>${fig('reloj')} ${fin ? `${fh(t0)} – ${fh(t1)} · <b>${dur(t1 - t0)}</b>` : `<b>${dur(Date.now() - t0)}</b>`} · activo ${dur(a)}</span>`;
 }
 const tagApoyo = l => l.tipo === 'rec' ? `<span class="tg bod">Recolección Boutique${l.tienda && !String(titulo(l)).startsWith(l.tienda) ? ' · ' + esc(l.tienda) : ''}</span>` : (l.apoyo ? `<span class="tg apoyo">Apoyo${deQuien(l).length ? ' · bodegas de ' + esc(deQuien(l).join(', ')) : ''}</span>` : (l.tipo === 'bodegas' ? '<span class="tg bod">Bodegas</span>' : ''));
 
@@ -858,7 +860,7 @@ function accMon() {
   const q = `${B('reas', 're', 'Reasignar')}${B('cerrar', 'ce', `Cerrar ${w}`)}${B('cancel', 'ca', `Cancelar ${w}`)}${B('bit', '', 'Bitácora')}`;
   const pista = `Toca el círculo para elegir ${w === 'folio' ? 'un' : 'una'} ${w}`;
   return `<aside class="mxp"><h4>Opciones</h4><div class="q">${l ? esc(titulo(l)) : pista}</div>${q}</aside>`
-    + `<div class="mxfix">${l ? '' : `<p class="mxh">${pista}</p>`}${B('reas', 're', 'Reasignar')}${B('cerrar', 'ce', 'Cerrar')}${B('cancel', 'ca', 'Cancelar')}${B('bit', '', 'Bitácora')}</div>`;
+    + `<div class="mxfix"><p class="mxh">${l ? esc(titulo(l)) : pista}</p>${B('reas', 're', 'Reasignar')}${B('cerrar', 'ce', 'Cerrar')}${B('cancel', 'ca', 'Cancelar')}${B('bit', '', 'Bitácora')}</div>`;
 }
 function accionMon(a) {
   const l = (LISTAS || []).find(x => x.id === MSEL); if (!l) return;
@@ -1225,24 +1227,24 @@ function dFinalizadas() {
   const RT = ['ropa', 'gen'].includes(HF.pro) ? (HR || []).filter(s => s.n > 0 && ropaFin(s) && ms(s.fin || s.act || s.creada) >= d0 && enHF(ms(s.fin || s.act || s.creada), s.de)) : [];
   // resumen de los últimos 7 días (tarjetas que se deslizan)
   { const sem = TV.filter(l => ms(l.terminada) >= d0), E = ETQ(FTJ), s = k => sem.reduce((x, l) => x + (l.res?.[k] || 0), 0), pz = s('tot');
-    const quien = new Map(); sem.forEach(l => quien.set(l.asignadoNombre || '—', (quien.get(l.asignadoNombre || '—') || 0) + (l.res?.tot || 0)));
-    const top = [...quien.entries()].sort((x, y) => y[1] - x[1])[0], pc = k => pz ? Math.round(s(k) / pz * 100) : 0;
+    const quien = new Map(); sem.forEach(l => { const k = l.asignadoNombre || '—', q = quien.get(k) || [0, 0]; quien.set(k, [q[0] + (l.res?.tot || 0), q[1] + 1]); });
+    const top = [...quien.entries()].sort((x, y) => y[1][0] - x[1][0])[0], pc = k => pz ? Math.round(s(k) / pz * 100) : 0;
     const C = sem.length ? [`<article class="rsc r1"><small>${esc((PERS.find(p => p[0] === HF.per) || [, ''])[1])}</small><b>${nf(sem.length)}</b><span>${pl(sem.length, 'lista finalizada', 'listas finalizadas')} · ${nf(pz)} piezas</span></article>`,
-      top ? `<article class="rsc r2"><small>Quien más terminó</small><b>${esc(String(top[0]).split(' ')[0])}</b><span>${nf(top[1])} piezas en el periodo</span></article>` : '',
-      pz ? `<article class="rsc r4"><small>Resultado del periodo</small><div class="rscd"><i style="--u:${pc('U')};--b:${pc('B')}"></i><ul><li class="u">${E[0]} <b>${pc('U')}%</b></li><li class="b">${E[1]} <b>${pc('B')}%</b></li><li class="n">${E[2]} <b>${pc('N')}%</b></li></ul></div></article>` : ''].filter(Boolean) : [];
+      top ? `<article class="rsc r2"><small>Colaborador con más piezas</small><b>${esc(String(top[0]).split(' ').slice(0, 2).join(' '))}</b><span>${nf(top[1][0])} ${pl(top[1][0], 'pieza', 'piezas')} en ${nf(top[1][1])} ${pl(top[1][1], 'lista terminada', 'listas terminadas')}</span></article>` : '',
+      pz ? `<article class="rsc r4"><small>Cómo quedaron las piezas</small><div class="rscd"><i style="--u:${pc('U')};--b:${pc('B')}"></i><ul><li class="u">${E[0]} <b>${pc('U')}%</b></li><li class="b">${E[1]} <b>${pc('B')}%</b></li><li class="n">${E[2]} <b>${pc('N')}%</b></li></ul></div></article>` : ''].filter(Boolean) : [];
     const fs = $('fsum'); const h = C.length ? `<div class="rsum" id="fsc">${C.join('')}</div><div class="rdots" id="fdots">${C.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : '';
     if (fs.dataset.h !== h) { fs.innerHTML = h; fs.dataset.h = h; const sc = $('fsc'); if (sc) sc.onscroll = () => { const k = Math.round(sc.scrollLeft / (sc.firstElementChild.offsetWidth + 12)); $('fdots').querySelectorAll('i').forEach((x, i) => x.classList.toggle('on', i === k)); }; } }
   box.classList.toggle('grid', FVIS !== 'l');
   const ropaCards = () => RT.map(s => { const pu = (USU || []).find(u => u.uid === s.de) || { nombre: s.deNombre || '?' };
     return `<article class="li lc2 lcard est-ok"><button type="button" class="cov" data-rses="${esc(s.id)}" aria-label="Ver devolución de ropa de ${esc(pu.nombre)}"></button>
-      <div class="lt">${avatar(pu, 30)}<b>Ropa · ${esc(String(pu.nombre).split(' ')[0])}</b><span class="fe">${new Date(ms(s.creada)).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })} · ${hora(ms(s.creada))}</span></div>
+      <div class="lt">${avatar(pu, 30)}<b>Ropa · ${esc(String(pu.nombre).split(' ')[0])}</b><span class="fe">${fh(ms(s.creada))} – ${fh(ms(s.fin || s.act))}</span></div>
       ${barra({ tot: s.n, pend: s.n - (s.ok || 0), U: s.ok || 0 })}<div class="ln2"><span class="fal"><b>${nf(s.n)}</b> ${pl(s.n, 'pieza', 'piezas')}</span><span class="fe">${nf(s.ok || 0)} procesadas</span></div></article>`; }).join('');
   if (!box.dataset.rr) { box.dataset.rr = '1'; box.addEventListener('click', e => { const r = e.target.closest('[data-rses]'); if (r) hojaRopa(r.dataset.rses); }); }
   if (HF.pro === 'ropa') { box.innerHTML = HR ? (RT.length ? ropaCards() : '<div class="vacio"><b>No hay devoluciones de ropa terminadas en este periodo.</b>Elige otro periodo arriba.</div>') : SKEL(); return; }
   if (FVIS === 'l' && TV.length && !sel) {
     const E = ETQ(FTJ);
-    box.innerHTML = `<div class="rtw"><table class="rtb"><thead><tr><th><button type="button">Lista</button></th><th><button type="button">Colaborador</button></th><th><button type="button">Piezas</button></th><th><button type="button">${E[0]}</button></th><th><button type="button">${E[1]}</button></th><th><button type="button">${E[2]}</button></th><th><button type="button">Terminó</button></th></tr></thead><tbody>
-      ${TV.map(l => { const r = l.res || {}; return `<tr data-href="${linkLista(l.id)}"><td><b>${esc(titulo(l))}</b>${l.porConsolidar ? ' <span class="tg pc">Bodegas</span>' : ''}</td><td>${esc((l.asignadoNombre || '').split(' ').slice(0, 2).join(' '))}</td><td class="num">${nf(r.tot)}</td><td class="num u">${nf(r.U)}</td><td class="num b">${nf(r.B)}</td><td class="num n">${nf(r.N)}</td><td class="num">${esc(hace(ms(l.terminada)) || '')}</td></tr>`; }).join('')}</tbody></table></div>`;
+    box.innerHTML = `<div class="rtw"><table class="rtb"><thead><tr><th><button type="button">Lista</button></th><th><button type="button">Colaborador</button></th><th><button type="button">Piezas</button></th><th><button type="button">${E[0]}</button></th><th><button type="button">${E[1]}</button></th><th><button type="button">${E[2]}</button></th><th><button type="button">Inicio</button></th><th><button type="button">Terminó</button></th><th><button type="button">Tiempo</button></th></tr></thead><tbody>
+      ${TV.map(l => { const r = l.res || {}; return `<tr data-href="${linkLista(l.id)}"><td><b>${esc(titulo(l))}</b>${l.porConsolidar ? ' <span class="tg pc">Bodegas</span>' : ''}</td><td>${esc((l.asignadoNombre || '').split(' ').slice(0, 2).join(' '))}</td><td class="num">${nf(r.tot)}</td><td class="num u">${nf(r.U)}</td><td class="num b">${nf(r.B)}</td><td class="num n">${nf(r.N)}</td><td class="num" title="${esc(hace(ms(l.terminada)) || '')}">${fh(ms(l.t0))}</td><td class="num" title="${esc(hace(ms(l.terminada)) || '')}">${fh(ms(l.t1) || ms(l.terminada))}</td><td class="num">${ms(l.t0) ? dur((ms(l.t1) || ms(l.terminada)) - ms(l.t0)) : '—'}</td></tr>`; }).join('')}</tbody></table></div>`;
     box.querySelectorAll('tr[data-href]').forEach(t => t.onclick = () => { location.href = t.dataset.href; });
     return;
   }
@@ -1774,8 +1776,8 @@ function pintaRopaRep(box) {
       <header>${avatar(usu(p.uid) || { nombre: p.nombre }, 40)}<div><b>${esc(p.nombre)}</b><small>${nf(p.ses)} ${pl(p.ses, 'sesión', 'sesiones')} · ${nf(p.n)} piezas</small></div></header>
       <div class="rbar"><i style="width:${Math.round(p.n / mx * 100)}%"></i></div>
       <dl><div><dt>Escaneadas</dt><dd>${nf(p.n)}</dd></div><div><dt>Procesadas</dt><dd class="u">${nf(p.ok)}</dd></div><div><dt>Por procesar</dt><dd class="b">${nf(p.n - p.ok)}</dd></div></dl></article>`).join('')}</div>
-    <h2 class="h2s" style="margin-top:22px">Sesiones del periodo</h2><div class="rtw"><table class="rtb"><thead><tr><th>Colaborador</th><th>Piezas</th><th>Procesadas</th><th>Estado</th><th>Inicio</th></tr></thead><tbody>
-      ${S.map(s => `<tr data-href="#ropa=${esc(s.id)}"><td><b>${esc(String(s.deNombre || '').split(' ').slice(0, 2).join(' '))}</b></td><td class="num">${nf(s.n)}</td><td class="num">${nf(s.ok || 0)}</td><td>${ropaFin(s) ? 'Terminada' : 'En curso'}</td><td class="num">${hora(ms(s.creada))}</td></tr>`).join('')}</tbody></table></div>`
+    <h2 class="h2s" style="margin-top:22px">Sesiones del periodo</h2><div class="rtw"><table class="rtb"><thead><tr><th>Colaborador</th><th>Piezas</th><th>Procesadas</th><th>Estado</th><th>Inicio</th><th>Fin</th></tr></thead><tbody>
+      ${S.map(s => `<tr data-href="#ropa=${esc(s.id)}"><td><b>${esc(String(s.deNombre || '').split(' ').slice(0, 2).join(' '))}</b></td><td class="num">${nf(s.n)}</td><td class="num">${nf(s.ok || 0)}</td><td>${ropaFin(s) ? 'Terminada' : 'En curso'}</td><td class="num">${fh(ms(s.creada))}</td><td class="num">${ropaFin(s) ? fh(ms(s.fin || s.act)) : '—'}</td></tr>`).join('')}</tbody></table></div>`
     : `<div class="vacio"><b>No hay sesiones de ropa en este periodo.</b>Elige otro periodo arriba.</div>`;
   box.querySelectorAll('tr[data-href]').forEach(t => t.onclick = () => { location.href = t.dataset.href; });
 }
@@ -1813,7 +1815,7 @@ function pintaRep() {
     <path class="rga" d="${lin} L${W},${H} L0,${H} Z" fill="url(#rgg)"/><path class="rgl" d="${lin}" pathLength="100"/></svg>
     <div class="rgx"><span>${etq(0)}</span><span>${etq(Math.floor((nB - 1) / 2))}</span><span>${etq(nB - 1)}</span></div></div>` : '';
   // --- C: tabla limpia de las listas, se ordena tocando el encabezado ---
-  const val = { l: l => titulo(l).toLowerCase(), c: l => (l.asignadoNombre || '').toLowerCase(), p: l => l.res?.tot || 0, d: l => ms(l.t0) ? ms(l.t1) - ms(l.t0) : 0, t: l => ms(l.terminada) };
+  const val = { l: l => titulo(l).toLowerCase(), c: l => (l.asignadoNombre || '').toLowerCase(), p: l => l.res?.tot || 0, d: l => ms(l.t0) ? ms(l.t1) - ms(l.t0) : 0, t: l => ms(l.terminada), i: l => ms(l.t0) };
   const TO = [...T].sort((x, y) => { const a1 = val[REPORD.k](x), b1 = val[REPORD.k](y); return (a1 > b1 ? 1 : a1 < b1 ? -1 : 0) * REPORD.d; });
   const th = (k, t) => `<th><button type="button" data-ord="${k}" aria-sort="${REPORD.k === k ? (REPORD.d > 0 ? 'ascending' : 'descending') : 'none'}">${t}${REPORD.k === k ? (REPORD.d > 0 ? ' ↑' : ' ↓') : ''}</button></th>`;
   box.innerHTML = (cards.length ? `<div class="rsum" id="rsum">${cards.join('')}</div><div class="rdots" id="rdots">${cards.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : '')
@@ -1826,8 +1828,8 @@ function pintaRep() {
       <div><dt>${E[0]}</dt><dd class="u">${nf(p.U)}</dd></div><div><dt>${E[1]}</dt><dd class="b">${nf(p.B)}</dd></div><div><dt>${E[2]}</dt><dd class="n">${nf(p.N)}</dd></div></dl></article>`).join('')}</div>`
     : `<div class="vacio"><b>No hay listas terminadas en este periodo.</b>Elige otro periodo arriba.</div>`)
     + (act.length ? `<p class="nota mas">En curso ahora: ${act.length} ${pl(act.length, 'lista activa', 'listas activas')} con ${nf(act.reduce((s, l) => s + (l.res?.pend || 0), 0))} piezas por procesar (se cuentan cuando las terminen).</p>` : '')
-    + (T.length ? `<h2 class="h2s" style="margin-top:22px">Listas del periodo</h2><div class="rtw"><table class="rtb"><thead><tr>${th('l', 'Lista')}${th('c', 'Colaborador')}${th('p', 'Piezas')}${th('d', 'Tiempo')}${th('t', 'Terminó')}</tr></thead><tbody>
-      ${TO.map(l => `<tr data-href="${linkLista(l.id)}"><td><b>${esc(titulo(l))}</b></td><td>${esc((l.asignadoNombre || '').split(' ').slice(0, 2).join(' '))}</td><td class="num">${nf(l.res?.tot)}</td><td class="num">${ms(l.t0) ? dur(ms(l.t1) - ms(l.t0)) : '—'}</td><td class="num">${hora(ms(l.terminada))}</td></tr>`).join('')}</tbody></table></div>` : '');
+    + (T.length ? `<h2 class="h2s" style="margin-top:22px">Listas del periodo</h2><div class="rtw"><table class="rtb"><thead><tr>${th('l', 'Lista')}${th('c', 'Colaborador')}${th('p', 'Piezas')}${th('d', 'Tiempo')}${th('i', 'Inicio')}${th('t', 'Terminó')}</tr></thead><tbody>
+      ${TO.map(l => `<tr data-href="${linkLista(l.id)}"><td><b>${esc(titulo(l))}</b></td><td>${esc((l.asignadoNombre || '').split(' ').slice(0, 2).join(' '))}</td><td class="num">${nf(l.res?.tot)}</td><td class="num">${ms(l.t0) ? dur(ms(l.t1) - ms(l.t0)) : '—'}</td><td class="num">${fh(ms(l.t0))}</td><td class="num">${fh(ms(l.t1) || ms(l.terminada))}</td></tr>`).join('')}</tbody></table></div>` : '');
   const rs = $('rsum'); if (rs) rs.onscroll = () => { const k = Math.round(rs.scrollLeft / (rs.firstElementChild.offsetWidth + 12)); $('rdots').querySelectorAll('i').forEach((x, i) => x.classList.toggle('on', i === k)); };
   box.querySelectorAll('[data-ord]').forEach(b => b.onclick = () => { const k = b.dataset.ord; REPORD = { k, d: REPORD.k === k ? -REPORD.d : (k === 'l' || k === 'c' ? 1 : -1) }; pintaRep(); });
   box.querySelectorAll('tr[data-href]').forEach(t => t.onclick = () => { location.href = t.dataset.href; });

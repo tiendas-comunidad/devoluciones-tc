@@ -479,7 +479,7 @@ export function crearGeneracion(cx) {
     const rows = X.utils.sheet_to_json(ws, { defval: '', raw: false });
     if (!rows.length || !('id_art' in rows[0])) throw new Error(f.name + ' no es un pedido de surtido (le falta la columna id_art).');
     const nom = f.name.replace(/\.[^.]+$/, ''), partes = nom.split(/[.\s_-]+/);
-    const tienda = (partes[0] && !/^\d+$/.test(partes[0]) ? partes[0] : wb.SheetNames[0]).toUpperCase();
+    const antes = (nom.match(/^(.*?)[.\s_-]*\d{4,}/) || [, nom])[1].replace(/[_]+/g, ' ').trim(), tienda = (antes && !/^\d+$/.test(antes) ? antes : String(wb.SheetNames[0]).replace(/_+/g, ' ')).toUpperCase();
     return rows.map(r => ({ ...r, __tienda: tienda, __folio: String(r.an_pedido || partes.find(x => /^\d{4,}$/.test(x)) || '').trim() }));
   }
   // Folios: tienda|folio -> renglones (ID + talla + piezas). Solo esto sale del folio.
@@ -564,7 +564,9 @@ export function crearGeneracion(cx) {
     const pintar = () => {
       $('rqs').hidden = !FO.length; if (!FO.length) return;
       const T = [...new Set(FO.map(x => x.tienda))];
-      $('rql').innerHTML = T.map(tienda => { const L = FO.filter(x => x.tienda === tienda), libres = L.filter(x => !x.estado);
+      const LB = FO.filter(x => !x.estado), SB = LB.filter(x => x.sel), pzB = SB.reduce((a, x) => a + x.pz, 0);
+      const todo = LB.length > 1 ? `<div class="rqall"><div><b>Todos los folios</b><small>${SB.length ? `${SB.length} de ${LB.length} marcados · ${nf(pzB)} ${pl(pzB, 'pieza', 'piezas')}` : `${LB.length} folios de ${T.length} ${pl(T.length, 'tienda', 'tiendas')} · ${nf(LB.reduce((a, x) => a + x.pz, 0))} piezas`}</small></div><button type="button" class="btn sm" data-todos>${SB.length === LB.length ? 'Quitar todos' : 'Marcar todos los folios'}</button></div>` : '';
+      $('rql').innerHTML = todo + T.map(tienda => { const L = FO.filter(x => x.tienda === tienda), libres = L.filter(x => !x.estado);
         return `<div class="rqt"><div class="rqh"><b>${fig('tienda')} ${esc(tienda)}</b><small>${L.length} ${pl(L.length, 'folio', 'folios')}</small>${libres.length > 1 ? `<button type="button" class="lk" data-todas="${esc(tienda)}">${libres.every(x => x.sel) ? 'Quitar todos' : 'Marcar todos'}</button>` : ''}</div>` +
           L.map(x => `<div class="rqi${x.estado === 'ok' ? ' ok' : ''}"><label><input type="checkbox" data-k="${x.k}"${x.sel ? ' checked' : ''}${x.estado ? ' disabled' : ''}>
             <span><b>Folio ${esc(x.folio)}</b><small>${nf(x.ids)} ${pl(x.ids, 'ID', 'IDs')} · ${nf(x.pz)} ${pl(x.pz, 'pieza', 'piezas')} · ${esc(resumenCats(x))}</small>
@@ -601,6 +603,7 @@ export function crearGeneracion(cx) {
     qd.ondrop = e => { e.preventDefault(); qd.classList.remove('sobre'); if (e.dataTransfer.files.length) tomar([...e.dataTransfer.files]); };
     $('rql').onchange = e => { const c = e.target.closest('[data-k]'); if (!c) return; const x = FO.find(y => y.k === c.dataset.k); if (x) x.sel = c.checked; pintar(); };
     $('rql').onclick = e => {
+      const g = e.target.closest('[data-todos]'); if (g) { e.preventDefault(); const L = FO.filter(x => !x.estado), v = !L.every(x => x.sel); L.forEach(x => { x.sel = v; }); pintar(); return; }
       const b = e.target.closest('[data-todas]'); if (b) { e.preventDefault(); const L = FO.filter(x => x.tienda === b.dataset.todas && !x.estado), v = !L.every(x => x.sel); L.forEach(x => { x.sel = v; }); pintar(); return; }
       const d = e.target.closest('[data-div]'); if (d) dialogoDividir(FO.find(x => x.k === d.dataset.div));
     };
