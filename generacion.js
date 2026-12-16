@@ -7,7 +7,7 @@ import { fig } from './figuras.js';
 import { esc, nf, pl, leerInventario, existenciaDe, BODEGAS_INV } from './comun.js';
 
 const norm = v => String(v ?? '').trim().toLowerCase();
-const XLSX_URL = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+const XLSX_URL = 'libs/xlsx-0.20.3.full.min.js';
 const QCBDY = 'Suma de columnas CB–DY';
 const WANT = ['marca price', 'marca', 'price', 'modelo', 'color', 'subcategoria', 'catalogo', 'pasillo', 'cara', 'nivel', 'tramo'];
 export async function cargarXLSX() {

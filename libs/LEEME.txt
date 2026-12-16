@@ -1,0 +1,5 @@
+Librerías alojadas en el propio repositorio (antes se descargaban de internet en cada uso).
+- xlsx-0.20.3.full.min.js: SheetJS 0.20.3 (corrige CVE-2023-30533 y CVE-2024-22363). Salió del paquete npm @e965/xlsx 0.20.3, que republica las versiones oficiales de SheetJS. Licencia Apache-2.0 (LICENSE-xlsx.txt).
+- zxing-browser-0.1.5.js: @zxing/browser 0.1.5 con @zxing/library 0.21.3, empaquetado en un solo módulo con esbuild. Licencia Apache-2.0.
+El sw.js las guarda en un caché aparte (tc-libs) la primera vez que se usan y ya no se vuelven a bajar en cada versión de la app.
+Para cambiar de versión: agregar el archivo nuevo con su número en el nombre y cambiar la ruta en el código.

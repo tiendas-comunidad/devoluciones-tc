@@ -1,16 +1,21 @@
 // Guarda la página en el teléfono para que abra sin señal. Las marcas las guarda Firestore por su cuenta.
-const V = 'tc-v134';
+const V = 'tc-v135';
 const APP = ['./', './index.html', './lista.html', './app.js', './lista.js', './api.js', './api-firebase.js', './api-demo.js',
-  './comun.js', './config.js', './avisos.js', './app.css', './modo.js', './i18n.js', './escaner.js', './chat.js', './llamadas.js', './grupal.js', './stickers.js', './ropa.js', './salud.js', './version.js', './figuras.js', './generacion.js', './fuentes.css', './letras.css', './logo.svg', './icono.svg', './badge.svg', './manifest.webmanifest'];
+  './comun.js', './config.js', './avisos.js', './app.css', './modo.js', './i18n.js', './escaner.js', './chat.js', './llamadas.js', './grupal.js', './stickers.js', './ropa.js', './ocr.js', './selector.js', './salud.js', './version.js', './figuras.js', './generacion.js', './fuentes.css', './letras.css', './logo.svg', './icono.svg', './badge.svg', './manifest.webmanifest'];
 
 self.addEventListener('install', e => {
   // Cada archivo por separado: si uno falta, los demás sí se guardan (antes fallaba todo).
-  e.waitUntil(caches.open(V).then(c => Promise.allSettled(APP.map(u => c.add(new Request(u, { cache: 'no-cache' }))))).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(V).then(async c => {
+    const add = u => c.add(new Request(u, { cache: 'no-cache' }));
+    const R = await Promise.allSettled(APP.map(add));
+    // Con mala señal algún archivo (por ejemplo la lista) puede quedar sin guardar: se reintenta una vez los que fallaron
+    await Promise.allSettled(APP.filter((u, i) => R[i].status === 'rejected').map(add));
+  }).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(async ks => {
     const nueva = await caches.open(V);
-    for (const k of ks.filter(k => k !== V)) {
+    for (const k of ks.filter(k => k !== V && k !== 'tc-libs')) {
       const vieja = await caches.open(k);
       for (const r of await vieja.keys()) if (r.url.startsWith('https://www.gstatic.com/firebasejs/') && !(await nueva.match(r))) { const m = await vieja.match(r); if (m) await nueva.put(r, m); }
       await caches.delete(k);
@@ -27,6 +32,11 @@ const red = (req, ms) => new Promise((ok, no) => {
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   const u = new URL(e.request.url);
+  if (u.origin === location.origin && u.pathname.includes('/libs/')) {
+    // Librerías grandes (Excel, escáner): se guardan la primera vez que se usan, en un caché aparte que no se borra con cada versión
+    e.respondWith(caches.open('tc-libs').then(c => c.match(e.request).then(m => m || fetch(e.request).then(r => { if (r.ok) c.put(e.request, r.clone()); return r; }))));
+    return;
+  }
   if (u.origin === location.origin) {
     e.respondWith(caches.open(V).then(c => c.match(e.request, { ignoreSearch: true }).then(m => {
       if (m) return m;

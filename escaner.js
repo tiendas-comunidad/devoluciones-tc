@@ -47,7 +47,7 @@ export function sonido(t) {
 }
 
 async function lectorZX() {
-  if (!zx) zx = await import('https://cdn.jsdelivr.net/npm/@zxing/browser@0.1.5/+esm');
+  if (!zx) zx = await import('./libs/zxing-browser-0.1.5.js');
   return new zx.BrowserMultiFormatReader();
 }
 

@@ -4,6 +4,7 @@ import { escanear, ICONO_ESCANER, sonido } from './escaner.js';
 import { crearChat } from './chat.js';
 import { crearGeneracion } from './generacion.js';
 import { crearRopa } from './ropa.js';
+import { iniciarSelector } from './selector.js';
 import { fig, figPre, sinEmoji } from './figuras.js';
 import { iniciarSalud, avisarVersion, reportar, APPV } from './salud.js';
 import { esc, nf, pl, hace, fechaCorta, ms, leerListaHTML, validarLista, TEMAS, aplicarTema, fotoChica, avatar, leerInventario, tallasDe, existenciaDe } from './comun.js';
@@ -102,11 +103,19 @@ function abrirListaEnApp(url) {
   const w = document.createElement('div'); w.id = 'lemb'; w.className = 'lemb';
   w.innerHTML = `<iframe src="${esc(u.href)}" title="Lista" allow="camera; clipboard-write; fullscreen"></iframe>`;
   document.body.appendChild(w); document.documentElement.classList.add('con-lemb');
-  let at = null;
+  let at = null, viva = false, tmr = 0;
   const fr = w.firstChild;
-  const cierra = () => { removeEventListener('message', msg); w.remove(); document.documentElement.classList.remove('con-lemb'); };
+  // Si la lista no responde en 7 s (o marca error), avisa y ofrece abrirla directo
+  const falla = () => { if (viva || w.querySelector('.lfal')) return; const d = document.createElement('div'); d.className = 'lfal';
+    d.innerHTML = '<b>La lista no cargó</b><span>Puede ser mala señal o una versión vieja de la app.</span><button type="button" class="btn pri" data-d>Abrir directo</button><button type="button" class="btn" data-x>Cerrar</button>';
+    d.onclick = ev => { if (ev.target.closest('[data-d]')) { const q = new URL(u.href); q.searchParams.delete('emb'); cierra(); if (at) atrasQuitar(at, true); location.href = q.href; } else if (ev.target.closest('[data-x]')) { cierra(); if (at) atrasQuitar(at); } };
+    w.appendChild(d); };
+  tmr = setTimeout(falla, 7000); fr.addEventListener('error', falla);
+  const cierra = () => { clearTimeout(tmr); removeEventListener('message', msg); w.remove(); document.documentElement.classList.remove('con-lemb'); };
   const msg = e => { if (e.source !== fr.contentWindow || !e.data) return;
-    if (e.data.t === 'tc-lista-cerrar') { cierra(); if (at) atrasQuitar(at); }
+    if (e.data.t === 'tc-lista-viva') { viva = true; clearTimeout(tmr); }
+    else if (e.data.t === 'tc-lista-falla') { viva = false; falla(); }
+    else if (e.data.t === 'tc-lista-cerrar') { cierra(); if (at) atrasQuitar(at); }
     else if (e.data.t === 'tc-lista-ir' && e.data.u) { cierra(); if (at) atrasQuitar(at, true); location.href = e.data.u; } };
   addEventListener('message', msg);
   at = atrasAbrir(() => cierra());   // atrás del celular (después de los pasos de la propia lista) la cierra
@@ -161,6 +170,7 @@ function marcarVista(id) { const V = leerVistas() || new Set(); V.add(id); guard
 
 // ---------- sesión ----------
 iniciarSalud({ api, yo: () => ME });
+iniciarSelector();
 // En el celular, al abrir un cuadro de diálogo no se abre el teclado solo (el navegador enfoca el primer campo)
 try { const tact = matchMedia('(pointer: coarse)').matches, orig = HTMLDialogElement.prototype.showModal;
   if (tact) HTMLDialogElement.prototype.showModal = function () { orig.call(this); const a = document.activeElement; if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && this.contains(a)) { a.blur(); this.setAttribute('tabindex', '-1'); this.focus({ preventScroll: true }); } }; } catch (e) {}
@@ -613,6 +623,11 @@ function prodColab() {
   return `<div class="mprod"><div><small>Hoy llevas</small><b>${nf(Math.max(0, x.pz))} pz</b>${meta ? `<span>de ${nf(meta)} · ${Math.min(999, Math.round(Math.max(0, x.pz) / meta * 100))}%</span>` : ''}</div>${h ? `<div class="mph"><b>${nf(h)}</b><small>pz por hora</small></div>` : ''}${barraMeta(Math.max(0, x.pz), meta)}</div>`;
 }
 // Colaboradores para productividad y metas: nunca jefes ni administradores
+// Estado de cada colaborador para el selector "Asignar a": libre, con piezas por surtir o sin avance
+const cargaOpt = u => { const L = (LISTAS || []).filter(l => l.asignado === u.uid && !(l.res && l.res.pend === 0)), pz = L.reduce((a, l) => a + ((l.res && l.res.pend) || 0), 0), ult = Math.max(0, ...L.map(l => ms(l.ult) || 0));
+  if (!L.length) return ` data-sub="Libre ahora" data-est="ok"`;
+  const par = ult && Date.now() - ult > minSinAvance() * 60000;
+  return ` data-sub="${esc(par ? `Sin avance hace ${hace(ult).replace(/^hace\s+/i, '')}` : `${nf(L.length)} ${pl(L.length, 'lista activa', 'listas activas')} · ${nf(pz)} pz`)}" data-est="${par ? 'mal' : 'am'}"`; };
 const soloColabs = () => (USU || []).filter(u => u.activo !== false && !u.jefe && !ADM.includes(u.uid) && !(ME && u.uid === ME.uid));
 const NPROC = { cal: 'Calzado', ropa: 'Ropa', bou: 'Boutique', ped: 'Pedidos' };
 // Productividad general: todo lo que hace una persona en el día (de cualquier proceso) suma a su meta diaria
@@ -783,7 +798,7 @@ function dPend() {
           <div class="c4">Marcó ${esc(String(x.pn || '').split(' ')[0] || '—')}<small>${hr(x.t)}</small></div>
           <div class="pqn">${nf(x.n)} pz</div><div class="c6"><button class="btn sm" type="button" data-penc="${esc(x.k)}">Ya se encontró</button></div></div>`).join(''); }).join('')}</div>
     <div class="pbar"><span><b>${nps ? `${nf(nps)} ${pl(nps, 'pieza seleccionada', 'piezas seleccionadas')}` : 'Nada seleccionado'}</b><small>${nps ? `de ${nf2} ${pl(nf2, 'folio', 'folios')} · ${nt} ${pl(nt, 'tienda', 'tiendas')}` : 'Marca las piezas que quieres mandar'}</small></span>
-      <select id="pasig" aria-label="Asignar a"><option value="">Asignar a…</option>${soloColabs().map(u => `<option value="${esc(u.uid)}">${esc(u.nombre)}</option>`).join('')}</select>
+      <select id="pasig" aria-label="Asignar a"><option value="">Asignar a…</option>${soloColabs().map(u => `<option value="${esc(u.uid)}"${cargaOpt(u)}>${esc(u.nombre)}</option>`).join('')}</select>
       <button class="btn" type="button" id="pmand"${nps ? '' : ' disabled'}>Mandar como lista</button></div></div>`;
   const gr = $('grupos');
   gr.onchange = e => { const c = e.target; if (c.dataset.pk) { c.checked ? PSEL.add(c.dataset.pk) : PSEL.delete(c.dataset.pk); dPend(); } else if (c.dataset.pg) { G.get(c.dataset.pg).forEach(x => c.checked ? PSEL.add(x.k) : PSEL.delete(x.k)); dPend(); } };
@@ -1612,7 +1627,7 @@ function vBuscar() {
     <button class="btn pri" type="submit">Buscar</button><button class="btn" type="button" id="besc" aria-label="Escanear código de barras">${ICONO_ESCANER}</button></form>
     <div id="bprep" class="nota"></div><div id="br" class="grid1"></div></section>`;
   const buscar = async q => {
-    q = String(q || '').trim(); if (!q) return;
+    q = String(q || '').trim(); if (!q) { $('br').innerHTML = '<div class="aviso err">Escribe el ID de la pieza o escanea su etiqueta.</div>'; return; }
     $('bi').value = q; $('br').innerHTML = '<div class="cargando"><span class="spin"></span>Buscando…</div>';
     try { pintaBusqueda(q, await api.buscarID(q)); } catch (e) { $('br').innerHTML = `<div class="aviso err">${esc(e.message)}</div>`; }
   };
@@ -1834,7 +1849,7 @@ async function revisarCodigos() {
         if (!ta) { $('cfe').textContent = TS.length ? `El ID ${id} no tiene talla ${t0}. Sus tallas: ${TS.map(([t, e]) => e !== t ? `${e} (${t})` : t).join(', ')}.` : 'Escribe la talla en número.'; return; }
         const n = parseFloat(ta); ta = Number.isInteger(n) ? String(n).padStart(2, '0') : n.toFixed(1);
         try { await api.guardarCodigo(c, { id, ta }); d.close(); toast('Código corregido.'); revisarCodigos(); } catch (e) { $('cfe').textContent = e.message; } }; });
-    if ($('codx')) $('codx').onclick = async () => { try { if (!window.XLSX) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; s.onload = ok; s.onerror = () => no(new Error('No se pudo cargar Excel.')); document.head.appendChild(s); });
+    if ($('codx')) $('codx').onclick = async () => { try { if (!window.XLSX) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'libs/xlsx-0.20.3.full.min.js'; s.onload = ok; s.onerror = () => no(new Error('No se pudo cargar Excel.')); document.head.appendChild(s); });
       const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(F), 'Códigos'); const d = new Date(), p2 = n => String(n).padStart(2, '0'), nArch = `Respaldo códigos ropa ${p2(d.getDate())}-${p2(d.getMonth() + 1)}-${d.getFullYear()}.xlsx`;
       if (window.tcNativa && window.tcGuardar) window.tcGuardar(new Blob([XLSX.write(wb, { bookType: 'xlsx', type: 'array' })], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), nArch); else XLSX.writeFile(wb, nArch); } catch (e) { toast(e.message); } };
   } catch (e) { out.innerHTML = `<p class="err">${esc(e.message)}</p>`; }
@@ -1845,7 +1860,7 @@ async function excel() {
   if (esGenRep() && !HR && !RSES) return;
   const b = $('rxl'); b.disabled = true; const t0 = b.innerHTML; b.textContent = 'Preparando…';
   try {
-    if (!window.XLSX) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; s.onload = ok; s.onerror = () => no(new Error('No se pudo cargar el generador de Excel. Revisa el internet.')); document.head.appendChild(s); });
+    if (!window.XLSX) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'libs/xlsx-0.20.3.full.min.js'; s.onload = ok; s.onerror = () => no(new Error('No se pudo cargar el generador de Excel. Revisa el internet.')); document.head.appendChild(s); });
     const GG = esGenRep() ? datosGenRep() : null, RR = esRopaRep() ? datosRopaRep() : null, { T, per } = RR || GG ? { T: [], per: [] } : datosRep(), mn = x => x ? Math.round(x / 60000) : '', f = t => t ? new Date(t).toLocaleString('es-MX') : '';
     const E = ETQ(REP.tipo);
     const per1 = per.map(p => ({ Colaborador: p.nombre, Listas: p.n, Piezas: p.pz, [E[0]]: p.U, [E[1]]: p.B, [E[2]]: p.N, 'Piezas por hora': p.pzh ? Math.round(p.pzh * 10) / 10 : '', 'Promedio por lista (min)': mn(p.prom), 'Tiempo activo (min)': mn(p.act) }));
