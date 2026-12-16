@@ -185,6 +185,12 @@ async function borrarSub(id, n) {
 export async function archivar(id) {   // se quitan las fotos para ahorrar espacio; renglones y marcas se quedan
   try { await updateDoc(lista(id), { estado: 'archivada', archivada: serverTimestamp(), nf: 0, nfotos: 0, bit: bit('Archivó') }); await borrarSub(id, 'fotos'); } catch (e) { falla(e); }
 }
+export async function cerrarLista(id, tipo, res) {   // el encargado la finaliza aunque falten piezas
+  try { await updateDoc(lista(id), { estado: 'finalizada', terminada: serverTimestamp(), terminadaPor: ME.nombre, cerradaPorJefe: true, porConsolidar: tipo !== 'rec' && (res?.B || 0) > 0, res: res || {}, bit: bit('Cerró con ' + (res?.pend || 0) + ' pz pendientes') }); } catch (e) { falla(e); }
+}
+export async function cancelarLista(id) {   // queda en Listas archivadas, marcada como cancelada
+  try { await updateDoc(lista(id), { estado: 'archivada', cancelada: true, archivada: serverTimestamp(), bit: bit('Canceló') }); } catch (e) { falla(e); }
+}
 export async function reactivar(id) {
   try { await updateDoc(lista(id), { estado: 'activa', bit: bit('Reactivó') }); } catch (e) { falla(e); }
 }

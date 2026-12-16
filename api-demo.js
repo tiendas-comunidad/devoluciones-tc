@@ -168,6 +168,8 @@ export async function crearLista(D, persona, avance, extra) {
 export async function reasignar(id, persona, extra) { await base(); Object.assign(DB.listas[id], { asignado: persona.uid, asignadoNombre: persona.nombre, ...(extra || {}) }); bitD(id, 'Reasignó a ' + persona.nombre); guardar(); }
 export async function archivar(id) { await base(); await espera(); Object.assign(DB.listas[id], { estado: 'archivada', archivada: Date.now(), nf: 0, nfotos: 0, im: {} }); bitD(id, 'Archivó'); guardar(); }
 export async function reactivar(id) { await base(); DB.listas[id].estado = 'activa'; bitD(id, 'Reactivó'); guardar(); }
+export async function cerrarLista(id, tipo, res) { await base(); await espera(); Object.assign(DB.listas[id], { estado: 'finalizada', terminada: Date.now(), terminadaPor: ME.nombre, cerradaPorJefe: true, porConsolidar: tipo !== 'rec' && ((res && res.B) || 0) > 0, res: res || {} }); bitD(id, 'Cerró con ' + ((res && res.pend) || 0) + ' pz pendientes'); guardar(); }
+export async function cancelarLista(id) { await base(); await espera(); Object.assign(DB.listas[id], { estado: 'archivada', cancelada: true, archivada: Date.now() }); bitD(id, 'Canceló'); guardar(); }
 export async function borrarLista(id) { await base(); await espera(); delete DB.listas[id]; guardar(); }
 
 export async function cargarLista(id) {

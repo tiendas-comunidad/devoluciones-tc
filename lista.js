@@ -434,7 +434,9 @@ api.onAuth(async me => {
       term.disabled = true; term.textContent = 'Terminando…'; estado0 = 'finalizada';
       try { await api.terminarLista(lid, r, meta.tipo); if (api.finPush) api.finPush(lid);
         if (navigator.onLine === false) try { sessionStorage.setItem('tc:aviso', 'Lista terminada sin señal: se sube sola en cuanto vuelva la señal. No borres la app ni sus datos.'); } catch (x) {}
-        if (!irApp(inicio + '#finalizadas')) location.replace(inicio + '#finalizadas'); }
+        // de regreso a donde ven sus listas pendientes (Recolección o Devolución), no a Finalizadas
+        const dest = inicio + (meta.tipo === 'rec' || meta.tipo === 'ped' ? '#recoleccion' : '');
+        if (!irApp(dest)) location.replace(dest); }
       catch (e) { estado0 = 'activa'; confirmar = false; botonTerminar(); aviso('No se pudo terminar: ' + e.message); }
     };
     term.onclick = async () => {

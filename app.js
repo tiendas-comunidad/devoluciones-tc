@@ -680,7 +680,7 @@ function vTablero() {
   $('gsub').onclick = e => { const o = e.target.closest('[data-gbo]'); if (o) { GB = o.dataset.gbo; lsGes('tc:ges:bou', GB); if (GB === 'pend') cargarPend(); dTablero(); return; } const b = e.target.closest('[data-gsb]'); if (!b) return; GS = b.dataset.gsb; lsGes('tc:ges:sub', GS); dTablero(); };
   $('tgen').onclick = e => { if (e.target.closest('#solb')) revisarSols(true); else if (e.target.closest('#avbb')) verAvb(); };
   $('grupos').addEventListener('click', e => { const r = e.target.closest('[data-rses]'); if (r) hojaRopa(r.dataset.rses); });
-  $('grupos').onclick = e => { const b = e.target.closest('[data-mas]'); if (b) { menuLista(b.dataset.mas); return; } const d = e.target.closest('[data-det]'); if (d) detalleLista(d.dataset.det); };
+  $('grupos').onclick = e => { const b = e.target.closest('[data-mas]'); if (b) { menuLista(b.dataset.mas); return; } const d = e.target.closest('[data-det]'); if (d) { detalleLista(d.dataset.det); return; } const sl = e.target.closest('[data-sel]'); if (sl) { MSEL = MSEL === sl.dataset.sel ? null : sl.dataset.sel; dTablero(); return; } const ac = e.target.closest('[data-ac]'); if (ac && !ac.disabled) accionMon(ac.dataset.ac); };
 }
 // ---- Gestión por módulos: Devolución (Calzado / Ropa), Recolección Boutique y Recolección Pedidos ----
 const lsGes = (k, v) => { try { if (v === undefined) return localStorage.getItem(k) || ''; localStorage.setItem(k, v); } catch (e) { return ''; } };
@@ -736,8 +736,10 @@ function dTablero() {
   { const H = L.filter(l => ms(l.ult) && hoyR(l.ult)), d0 = new Date().setHours(0, 0, 0, 0);
     const vj = L.filter(l => l.res && l.res.pend > 0).sort((a, b) => ms(a.creada) - ms(b.creada))[0];
     kpisG(m, tot, pend, Math.min(...H.map(l => Math.max(d0, ms(l.t0) || ms(l.creada) || d0))), Math.max(...H.map(l => ms(l.ult))), vj && { n: vj.asignadoNombre, p: vj.res.pend, c: vj.creada }, 0, { act: L.length, u: pl(L.length, 'lista activa', 'listas activas'), viv: ahora, con }); }
+  if (m === 'bou') kpisB(L, ahora, con);
   const nomMod = { cal: 'de devolución de calzado', bou: 'de recolección Boutique', ped: 'de recolección de pedidos' }[m] || '';
   if (!L.length) { $('grupos').innerHTML = `<div class="vacio"><b>No hay listas activas ${nomMod}.</b>Créalas en <a href="#recibir">Generación</a>.</div>`; return; }
+  if (m === 'bou') { $('grupos').innerHTML = monitorB(L); return; }
   $('grupos').innerHTML = monitor(L.map(l => { const r = l.res || {}, u = ms(l.ult) || 0;
     return { uid: l.asignado || '', nombre: (USU || []).find(x => x.uid === l.asignado)?.nombre || l.asignadoNombre || 'Sin asignar', lista: titulo(l), alta: l.creada, tot: r.tot || 0, pend: r.pend || 0, u,
       on: !!u && Date.now() - u < 10 * 60000, para: r.pend > 0 && !!u && Date.now() - u > minSinAvance() * 60000, attr: 'data-det', id: l.id, mas: true }; }));
@@ -822,19 +824,81 @@ function kpisG(k, tot, pend, t0, t1, vj, okLoc, X = {}) {
     + kp('Trabajando ahora', `${nf(X.viv || 0)} de ${nf(X.con || 0)}`, 'colaboradores con avance en 10 min', X.viv ? 'ok' : '')
     + kp('Pendiente más antigua', vj ? hace(ms(vj.c)) : '—', vj ? `${esc(String(vj.n || '').split(' ')[0])} · ${nf(vj.p)} pz` : 'Nada pendiente', vj && !hoyR(vj.c) ? 'am' : '');
 }
+// Acciones del Monitor siempre visibles: Abrir, Reasignar, Cerrar (aunque falten piezas), Cancelar y Bitácora
+let MSEL = null;
+const palL = l => l && l.tipo === 'rec' ? 'folio' : 'lista';
+function accMon() {
+  const l = MSEL && (LISTAS || []).find(x => x.id === MSEL), w = l ? palL(l) : (modAct() === 'bou' ? 'folio' : 'lista'), d = l ? '' : ' disabled';
+  const B = (a, c, t) => `<button type="button" class="mxb ${c}" data-ac="${a}"${d}>${t}</button>`;
+  const ab = l ? `<a class="mxb ab" href="${linkLista(l.id)}">Abrir ${w}</a>` : `<button type="button" class="mxb ab" disabled>Abrir ${w}</button>`;
+  const q = `${ab}${B('reas', 're', 'Reasignar')}${B('cerrar', 'ce', `Cerrar ${w}`)}${B('cancel', 'ca', `Cancelar ${w}`)}${B('bit', '', 'Bitácora')}`;
+  return `<aside class="mxp"><h4>Opciones</h4><div class="q">${l ? esc(titulo(l)) : `Elige ${w === 'folio' ? 'un' : 'una'} ${w}`}</div>${q}</aside>`
+    + `<div class="mxfix">${ab.replace(/Abrir (lista|folio)/, 'Abrir')}${B('reas', 're', 'Reasignar')}${B('cerrar', 'ce', 'Cerrar')}${B('cancel', 'ca', 'Cancelar')}</div>`;
+}
+function accionMon(a) {
+  const l = (LISTAS || []).find(x => x.id === MSEL); if (!l) return;
+  if (a === 'reas') menuLista(l.id); else if (a === 'bit') verBitacora(l); else if (a === 'cerrar' || a === 'cancel') confirmaAcc(l, a);
+}
+function confirmaAcc(l, a) {
+  const w = palL(l), r = l.res || {}, nom = (l.asignadoNombre || 'la persona').split(' ')[0], d = $('dlg'), cer = a === 'cerrar';
+  d.innerHTML = `<div class="dh"><h2>${cer ? 'Cerrar' : 'Cancelar'} ${w} ${esc(titulo(l))}</h2><p class="sub">Asignada a ${esc(l.asignadoNombre || '—')}</p></div><div class="db">
+    <p class="nota">${cer ? `${r.pend > 0 ? `Todavía faltan ${nf(r.pend)} ${pl(r.pend, 'pieza', 'piezas')}. ` : ''}Se marca como finalizada y deja de aparecer en el celular de ${esc(nom)}. Lo que ya marcó se guarda.`
+      : `Se quita del celular de ${esc(nom)} y del Monitor. Queda en Listas archivadas por si la necesitas.`}</p>
+    <div class="sep"></div><button class="btn ${cer ? 'pri' : 'dan pri'}" type="button" id="acc-si" style="width:100%">${cer ? `Sí, cerrar ${w}${r.pend > 0 ? ' con pendientes' : ''}` : `Sí, cancelar ${w}`}</button><button class="btn sec" type="button" id="acc-no" style="width:100%;margin-top:8px">Volver</button></div>`;
+  d.showModal(); $('acc-no').onclick = () => d.close();
+  $('acc-si').onclick = async () => { $('acc-si').disabled = true; d.close(); try { if (cer) await api.cerrarLista(l.id, l.tipo, l.res || {}); else await api.cancelarLista(l.id); MSEL = null; toast(cer ? `${w === 'folio' ? 'Folio cerrado' : 'Lista cerrada'}.` : `${w === 'folio' ? 'Folio cancelado' : 'Lista cancelada'}.`); if (vista === 'tablero') dTablero(); } catch (e) { toast(e.message); } };
+}
+// Recolección Boutique: todo por pieza. Negadas = No encontrado; Solicitado = pedido a bodega
+const tmin = l => { const a = ms(l.t0) || ms(l.creada), b = ms(l.ult); return a && b && b > a ? Math.round((b - a) / 6e4) : 0; };
+const durMin = m => m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
+function kpisB(L, viv, con) {
+  const R = l => l.res || {}, sum = f => L.reduce((a, l) => a + (f(l) || 0), 0), tot = sum(l => R(l).tot), pend = sum(l => R(l).pend), ok = sum(l => R(l).U);
+  const H = L.filter(l => ms(l.ult) && hoyR(l.ult)), d0 = new Date().setHours(0, 0, 0, 0);
+  const P = (PROD || []).filter(x => +x.bou > 0), okP = P.reduce((a, x) => a + (+x.bou || 0), 0), okH = okP || H.reduce((a, l) => a + (R(l).U || 0), 0);
+  const neg = H.reduce((a, l) => a + (R(l).N || 0), 0), sol = sum(l => R(l).B);
+  const t0 = Math.min(...H.map(l => Math.max(d0, ms(l.t0) || ms(l.creada) || d0))), t1 = Math.max(...H.map(l => ms(l.ult)));
+  const hrs = isFinite(t0) && t1 > t0 ? (t1 - t0) / 36e5 : 0, ritmo = hrs >= 1 / 6 ? Math.round(okH / hrs) : 0;
+  const T = H.map(tmin).filter(x => x > 0), tp = T.length ? Math.round(T.reduce((a, x) => a + x, 0) / T.length) : 0;
+  const kp = (t, v, s, cl = '') => `<div class="kpi ${cl}"><small>${t}</small><b>${v}</b>${s ? `<span>${s}</span>` : ''}</div>`;
+  $('kpis').innerHTML = kp('Por surtir', `${nf(pend)} pz`, `${nf(L.length)} ${pl(L.length, 'folio activo', 'folios activos')}${tot ? ` · ${Math.round((tot - pend) / tot * 100)}% de avance` : ''}`)
+    + kp('Surtido hoy', `${nf(okH)} pz`, okP ? `${nf(P.length)} ${pl(P.length, 'colaborador', 'colaboradores')}` : `${nf(viv)} trabajando ahora`, 'ok')
+    + kp('Solicitado a bodega', `${nf(sol)} pz`, sol ? 'esperando entrega' : 'Nada por entregar', sol ? 'am' : '')
+    + kp('Negadas hoy', `${nf(neg)} pz`, neg ? `No encontrado${okH + neg ? ' · ' + Math.round(neg / (okH + neg) * 100) + '%' : ''}` : 'No encontrado', neg ? 'mal' : '')
+    + kp('Ritmo de hoy', ritmo ? `${nf(ritmo)} pz/h` : '—', ritmo ? 'promedio del equipo' : 'Se calcula con 10 min de trabajo')
+    + kp('Tiempo por folio', tp ? durMin(tp) : '—', tp ? 'promedio de hoy' : 'Sin folios con avance');
+}
+function monitorB(L) {
+  const R = [...L].sort((a, b) => (b.res?.pend || 0) - (a.res?.pend || 0));
+  const tot = R.reduce((a, l) => a + (l.res?.tot || 0), 0), pend = R.reduce((a, l) => a + (l.res?.pend || 0), 0), sur = R.reduce((a, l) => a + (l.res?.U || 0), 0);
+  const sol = R.reduce((a, l) => a + (l.res?.B || 0), 0), neg = R.reduce((a, l) => a + (l.res?.N || 0), 0);
+  if (!R.some(l => l.id === MSEL)) MSEL = null;
+  const tb = `<div class="mon monb msel" role="table" aria-label="Monitor Boutique"><div class="monh" role="row"><span></span><span>Colaborador</span><span>Tienda · Folio</span><span>Avance</span><span class="n">Surtido</span><span class="n">Solicit.</span><span class="n">Negadas</span><span class="n">Tiempo</span></div>
+    ${R.map(l => { const r = l.res || {}, u = ms(l.ult) || 0, pc = r.tot ? Math.round((r.tot - r.pend) / r.tot * 100) : 0, nom = (USU || []).find(x => x.uid === l.asignado)?.nombre || l.asignadoNombre || 'Sin asignar', pu = (USU || []).find(x => x.uid === l.asignado) || { nombre: nom };
+      const on = !!u && Date.now() - u < 10 * 60000, para = r.pend > 0 && !!u && Date.now() - u > minSinAvance() * 60000, tm = tmin(l);
+      const wU = r.tot ? r.U / r.tot * 100 : 0, wB = r.tot ? r.B / r.tot * 100 : 0, wN = r.tot ? r.N / r.tot * 100 : 0;
+      return `<div class="monr${para ? ' para' : ''}${l.id === MSEL ? ' sel' : ''}" role="row"><button type="button" class="cov" data-sel="${esc(l.id)}" aria-label="Elegir ${esc(titulo(l))} de ${esc(nom)}"></button><span class="mxrad${l.id === MSEL ? ' on' : ''}"></span>
+        <span class="mc">${avatar(pu, 30)}<b>${esc(String(nom).split(' ').slice(0, 2).join(' '))}</b>${on ? '<i class="mon-on">Trabajando</i>' : para ? `<i class="mon-pa">Sin avance ${dur(Date.now() - u)}</i>` : ''}</span>
+        <span class="ml"><b>${esc(l.tienda || '')}</b><small>${esc(titulo(l))}</small></span>
+        <span class="ma"><span class="mbar mbar3"><i class="s" style="width:${wU}%"></i><i class="b" style="width:${wB}%"></i><i class="x" style="width:${wN}%"></i></span><b>${pc}%</b></span>
+        <span class="n mf mu"><small>Surtido</small><b>${nf(r.U || 0)}</b></span><span class="n mf mb"><small>Solicit.</small><b>${nf(r.B || 0)}</b></span><span class="n mf mx"><small>Negadas</small><b>${nf(r.N || 0)}</b></span><span class="n mf mt"><small>Tiempo</small><b>${tm ? durMin(tm) : '—'}</b></span></div>`; }).join('')}
+    <div class="mont" role="row"><span>${nf(R.length)} ${pl(R.length, 'folio', 'folios')}</span><span>Piezas <b>${nf(tot)}</b></span><span>Surtido <b>${nf(sur)}</b></span><span>Solicit. <b>${nf(sol)}</b></span><span>Negadas <b>${nf(neg)}</b></span><span>Faltan <b>${nf(pend)}</b></span></div></div>`;
+  return `<div class="mxw">${tb}${accMon()}</div>`;
+}
 // Monitor de Gestión (como el monitor de listas del sistema): un renglón por lista o sesión con su avance, y totales al final
 function monitor(R) {
   const hr = t => new Date(ms(t)).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' });
   R.sort((a, b) => b.para - a.para || b.on - a.on || b.u - a.u || a.nombre.localeCompare(b.nombre));
   const tot = R.reduce((a, r) => a + r.tot, 0), pend = R.reduce((a, r) => a + r.pend, 0), hechas = tot - pend;
-  return `<div class="mon" role="table" aria-label="Monitor"><div class="monh" role="row"><span>Colaborador</span><span>Lista</span><span>Avance</span><span class="n">Faltan</span></div>
+  const SEL = !!R[0] && R[0].attr === 'data-det'; if (SEL && !R.some(r => r.id === MSEL)) MSEL = null;
+  const tb = `<div class="mon${SEL ? ' msel' : ''}" role="table" aria-label="Monitor"><div class="monh" role="row">${SEL ? '<span></span>' : ''}<span>Colaborador</span><span>Lista</span><span>Avance</span><span class="n">Faltan</span></div>
     ${R.map(r => { const pc = r.tot ? Math.round((r.tot - r.pend) / r.tot * 100) : 0, pu = (USU || []).find(u => u.uid === r.uid) || { nombre: r.nombre };
-      return `<div class="monr${r.para ? ' para' : ''}" role="row"><button type="button" class="cov" ${r.attr}="${esc(r.id)}" aria-label="Ver ${esc(r.lista)} de ${esc(r.nombre)}"></button>
+      return `<div class="monr${r.para ? ' para' : ''}${SEL && r.id === MSEL ? ' sel' : ''}" role="row"><button type="button" class="cov" ${SEL ? 'data-sel' : r.attr}="${esc(r.id)}" aria-label="${SEL ? 'Elegir' : 'Ver'} ${esc(r.lista)} de ${esc(r.nombre)}"></button>${SEL ? `<span class="mxrad${r.id === MSEL ? ' on' : ''}"></span>` : ''}
         <span class="mc">${avatar(pu, 30)}<b>${esc(String(r.nombre).split(' ').slice(0, 2).join(' '))}</b>${r.on ? '<i class="mon-on">Trabajando</i>' : r.para ? `<i class="mon-pa">Sin avance ${dur(Date.now() - r.u)}</i>` : ''}</span>
         <span class="ml"><b>${esc(r.lista)}</b><small>${hoyR(r.alta) ? 'Hoy' : esc(new Date(ms(r.alta)).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }))} · ${hr(r.alta)}</small></span>
         <span class="ma"><span class="mbar"><i style="width:${pc}%"></i></span><b>${pc}%</b></span>
         <span class="n mf"><b>${nf(r.pend)}</b><small>de ${nf(r.tot)}</small></span></div>`; }).join('')}
     <div class="mont" role="row"><span>${nf(R.length)} ${pl(R.length, R[0] && R[0].attr === 'data-rses' ? 'devolución' : 'lista', R[0] && R[0].attr === 'data-rses' ? 'devoluciones' : 'listas')}</span><span>Piezas <b>${nf(tot)}</b></span><span>Hechas <b>${nf(hechas)}</b></span><span>Faltan <b>${nf(pend)}</b></span><span>Avance <b>${tot ? Math.round(hechas / tot * 100) : 0}%</b></span></div></div>`;
+  return SEL ? `<div class="mxw">${tb}${accMon()}</div>` : tb;
 }
 // Ropa en Gestión: mismos indicadores que calzado, con las sesiones de escaneo de cada colaborador
 // Detalle de una sesión de ropa para el jefe: tiempos, ritmo, bitácora, deshacer y manejo de la sesión.
@@ -931,7 +995,7 @@ function detalleLista(id) {
   hojaApp(`<div class="dlh"><div class="dlr" style="--p:${p}"><b>${p}<small>%</small></b></div><div><h2>${esc(titulo(l))}</h2><p class="sub">${avatar(pu, 22)} ${esc(pu.nombre)}</p>${tagApoyo(l)}</div></div>
     <div class="dlb">${barra(r)}<div class="ln2">${falta(r)}<span class="fe">${nf(l.ids || 0)} IDs · ${nf(r.tot)} pz</span></div>${para ? `<div class="stl dls">Sin avance desde hace ${dur(Date.now() - ms(l.ult))}</div>` : ''}
     ${r.U || r.B || r.N ? cifrasDe(r, l.id, l.tipo) : ''}<div class="dlt">${tiempo(l, false)}</div></div>
-    <div class="dla"><a class="btn pri" href="${linkLista(l.id)}">Abrir lista</a><button class="btn" type="button" data-x="mas">Pasar, archivar o borrar</button></div>`, (h, cierra) => {
+    <div class="dla"><a class="btn pri" href="${linkLista(l.id)}">Abrir lista</a><button class="btn" type="button" data-x="mas">Reasignar, cerrar o cancelar</button></div>`, (h, cierra) => {
     h.querySelector('[data-x="mas"]').onclick = () => { cierra(); setTimeout(() => menuLista(id), 200); };
   });
 }
@@ -952,11 +1016,10 @@ function menuLista(id) {
   const per = (USU || []).filter(u => u.activo && u.uid !== l.asignado).sort((a, b) => a.nombre.localeCompare(b.nombre));
   const d = $('dlg');
   d.innerHTML = `<div class="dh"><h2>${esc(titulo(l))}</h2><p class="sub">Asignada a ${esc(l.asignadoNombre || '—')}</p></div><div class="db">
-    <div class="q">Pasarla a otra persona</div>
+    <div class="q">Reasignar a otra persona</div>
     <div class="chips">${per.length ? per.map(u => `<button class="chip" type="button" data-re="${esc(u.uid)}">${esc(u.nombre)}</button>`).join('') : '<span class="nota">No hay otros colaboradores activos.</span>'}</div>
     <div class="sep"></div>
-    <div class="acc"><button class="btn" type="button" id="bitb">${fig('historial')} Bitácora</button><button class="btn" type="button" id="arch">Archivar</button><button class="btn dan" type="button" id="borr">Borrar</button></div>
-    <p class="nota">Archivar la quita del celular de ${esc((l.asignadoNombre || 'la persona').split(' ')[0])} y del Monitor; las marcas se guardan, las fotos se borran para ahorrar espacio.</p>
+    <div class="acc"><button class="btn" type="button" id="bitb">${fig('historial')} Bitácora</button><button class="btn" type="button" id="cerl">Cerrar ${palL(l)}</button><button class="btn dan" type="button" id="canl">Cancelar ${palL(l)}</button></div>
     <div class="sep"></div><button class="btn" type="button" id="cer" style="width:100%">Cerrar</button></div>`;
   d.showModal();
   $('cer').onclick = () => d.close();
@@ -966,11 +1029,8 @@ function menuLista(id) {
     const ex = l.tipo === 'bodegas' ? { apoyo: !(l.origenes || []).some(o => o.uid === u.uid) } : undefined;
     try { await api.reasignar(id, { uid: u.uid, nombre: u.nombre }, ex); api.avisarPush(u.uid, 'Lista nueva', `${titulo(l)} · ${nf(l.ids)} IDs`, 'nueva-' + id); toast(`Lista pasada a ${u.nombre}${ex && ex.apoyo ? ' como apoyo' : ''}.`); } catch (e) { toast(e.message); }
   });
-  $('arch').onclick = async () => { d.close(); try { await api.archivar(id); toast('Lista archivada.'); } catch (e) { toast(e.message); } };
-  $('borr').onclick = () => {
-    $('borr').outerHTML = `<button class="btn dan pri" type="button" id="borr2">Sí, borrar todo</button>`;
-    $('borr2').onclick = async () => { d.close(); try { await api.borrarLista(id); toast('Lista borrada.'); } catch (e) { toast(e.message); } };
-  };
+  $('cerl').onclick = () => confirmaAcc(l, 'cerrar');
+  $('canl').onclick = () => confirmaAcc(l, 'cancel');
 }
 
 // ---------- archivadas ----------
