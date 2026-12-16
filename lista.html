@@ -249,7 +249,7 @@ td.bx button[data-k=B][aria-pressed=true]{color:#2a2200}
 .lq .lp span{display:block;font:700 15px/1.15 var(--lab);letter-spacing:.05em;opacity:.9;margin-top:8px}
 .lq .lp.tx b{font-size:34px;letter-spacing:.02em;line-height:1.05;white-space:normal;margin-top:5px}
 .ltag{display:inline-block;flex-shrink:0;padding:5px 11px;border-radius:99px;background:rgba(255,255,255,.15);font-size:12.5px;font-weight:600}
-.lq .lh{padding:10px 14px 0;font-size:13px;font-weight:600;opacity:.82}
+.lq .lh{padding:10px 14px 0;font-size:13px;font-weight:600;display:flex;justify-content:space-between;align-items:center;gap:8px}.lq .lh>span:first-child{opacity:.82}.lq .lgt{display:flex;flex-direction:column;align-items:flex-end;gap:6px}.lq .nvt{background:#fff;color:var(--blk);border-radius:8px;padding:2px 10px;font:700 13px/1.4 var(--lab);letter-spacing:.04em;white-space:nowrap}
 .lq .lr{display:grid}
 .lq .lr>div{display:flex;flex-direction:column;padding:8px 6px 13px 14px;min-width:0}
 .lq .lr>div+div{border-left:1px solid rgba(255,255,255,.22)}
@@ -1054,12 +1054,12 @@ const ic=(k,z)=>`<svg class="ic" width="${z}" height="${z}" viewBox="0 0 24 24" 
 function openD(i){NAV=visList();if(!NAV.includes(i))NAV=ALL;inApp=true;location.hash='#'+i}
 const vsz=v=>{const s=String(v??''),w=Math.max(0,...s.split(/\s+/).map(x=>x.length));return w>7||s.length>13?' x2':(w>4||s.length>6?' x1':'')};
 function locHTML(L,mid){
-  const [p,c,t,n]=L[0],A=aisleOf(p),cells=[['Cara',c],['Tramo',t],['Nivel',n]].filter(x=>x[1]);
+  const [p,c,t,n,nv]=L[0],A=aisleOf(p),nvt=nv?`<span class="nvt">${esc(nv)}</span>`:'',cells=[['Cara',c],['Tramo',t],['Nivel',n]].filter(x=>x[1]);
   const one=!!A.n&&cells.length>0&&cells.every(x=>String(x[1]).length<=2);   // valores cortos: todo en una fila
   const lp=`<div class="lp${A.n?'':' tx'}">${A.n&&A.t?`<span>${esc(A.t)}</span>`:'<small>Pasillo</small>'}<b>${esc(A.n||A.t||'—')}</b></div>`;
   const cl=cells.map(x=>`<div><small>${x[0]}</small><b class="v${vsz(x[1])}">${eo(x[1])}</b></div>`).join('');
-  const main=one?`<section class="lq one"><div class="lh">Ubicación principal</div><div class="lr" style="grid-template-columns:minmax(0,1.35fr) repeat(${cells.length},minmax(0,1fr))">${lp}${cl}</div></section>`
-    :`<section class="lq"><div class="lt">${lp}<span class="ltag">Ubicación principal</span></div>`+(cells.length?`<div class="lg3" style="grid-template-columns:repeat(${cells.length},minmax(0,1fr))">${cl}</div>`:'')+`</section>`;
+  const main=one?`<section class="lq one"><div class="lh"><span>Ubicación principal</span>${nvt}</div><div class="lr" style="grid-template-columns:minmax(0,1.35fr) repeat(${cells.length},minmax(0,1fr))">${lp}${cl}</div></section>`
+    :`<section class="lq"><div class="lt">${lp}<span class="lgt"><span class="ltag">Ubicación principal</span>${nvt}</span></div>`+(cells.length?`<div class="lg3" style="grid-template-columns:repeat(${cells.length},minmax(0,1fr))">${cl}</div>`:'')+`</section>`;
   const otras=L.slice(1).map(x=>{const B=aisleOf(x[0]),cs=[['Cara',x[1]],['Tramo',x[2]],['Nivel',x[3]]].filter(y=>y[1]);
     return `<div class="ol" style="grid-template-columns:minmax(0,1.2fr) repeat(${Math.max(1,cs.length)},minmax(0,1fr))"><div class="op"><small>${esc(B.n&&B.t?B.t:'Pasillo')}</small><b class="v${B.n?'':vsz(B.t)}">${esc(B.n||B.t||'—')}</b></div>${cs.map(y=>`<div><small>${y[0]}</small><b class="v${vsz(y[1])}">${eo(y[1])}</b></div>`).join('')}</div>`}).join('');
   const dud=L.some(x=>x.slice(1).some(v=>/ o /.test(v)));

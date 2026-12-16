@@ -109,7 +109,7 @@ export function crearMotor(DB, UBP) {
   }
   function portalLoc(r) {
     const Pp = UBP && UBP.get(String(r[DB.idCol] ?? '').trim()); if (!Pp || !Pp.length) return null;
-    const fmt = x => [pad2(x[1]), lclean(x[2], 0), lclean(x[4], 1), lclean(x[3], 2)];
+    const fmt = x => [pad2(x[1]), lclean(x[2], 0), lclean(x[4], 1), lclean(x[3], 2), String(x[0] || '').trim()];
     const sn = new Set();
     return Pp.map((x, k) => [k, fmt(x)]).sort((a, b) => lrank(a[1][0]) - lrank(b[1][0]) || a[0] - b[0]).map(o => o[1])
       .filter(x => { const k = x.join('|'); if (sn.has(k)) return false; sn.add(k); return true; });
