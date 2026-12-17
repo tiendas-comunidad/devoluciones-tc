@@ -178,6 +178,7 @@ td.bx button[data-k=B][aria-pressed=true]{color:#2a2200}
 .share{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:20px}
 .share button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:52px;border-radius:12px;font-weight:600;font-size:15px;border:1.5px solid var(--bd);background:var(--card);padding:6px 10px}
 .share .wa{grid-column:1/-1;min-height:58px;font-size:16.5px;font-weight:700;background:#25d366;border-color:#25d366;color:#06361b}
+.share #cp,.share #pr{display:none!important}
 .share .rst{grid-column:1/-1;min-height:46px;border-color:transparent;background:transparent;color:var(--N);text-decoration:underline;text-underline-offset:3px}
 @media(min-width:900px){.share{display:flex;flex-wrap:wrap}.share button{flex:1 1 160px}}
 
@@ -637,8 +638,8 @@ body.app:not(.jefe) #rs{display:none}
   <div class="empty" id="em" hidden>Sin renglones para mostrar.</div>
   <div class="share">
     <button class="wa" id="wa" type="button"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 3 10.5 13.5"/><path d="M21 3l-6.5 18-4-8-8-4z"/></svg><span id="wal">Compartir resumen por WhatsApp</span></button>
-    <button id="cp" type="button"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg><span id="cpl">Copiar resumen</span></button>
-    <button id="pr" type="button"><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/></svg><span>Imprimir</span></button>
+    <button id="cp" type="button" hidden><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h8"/></svg><span id="cpl">Copiar resumen</span></button>
+    <button id="pr" type="button" hidden><svg class="ic" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/></svg><span>Imprimir</span></button>
     <button id="rs" type="button" class="rst">Reiniciar marcas</button>
   </div>
 </main>

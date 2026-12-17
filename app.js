@@ -210,6 +210,7 @@ api.onAuth(me => {
         if (avb0) AVB.filter(a => !avb0.has(a.id)).forEach(a => { toast(sinEmoji(a.titulo) || 'Aviso'); notificar(sinEmoji(a.titulo) || 'Aviso', a.cuerpo || '', '#avisosbod', 'ab-' + a.id); });
         avb0 = new Set(AVB.map(a => a.id)); if (vista === 'tablero') dTablero(); if ($('dlg').open && $('avbl')) pintaAvb();
       }));
+      stop.push(api.watchAvisosVistos(v => { AVV = (v || []).sort((a, b) => ms(b.t) - ms(a.t)); if (vista === 'tablero') pintaAcc3(); if ($('dlg').open && $('avbl')) pintaAvb(); }));
     } else if (me.activo) {
       stop.push(api.watchMisListas((v, e) => { if (v) { LISTAS = v; revisarNuevas(); } else ERR = e; pintar(); }));
       stop.push(api.watchMisTerminadas((v, e) => { if (v) MIST = v; else ERR = e; pintar(); }));
@@ -428,7 +429,7 @@ function vLogin() {
   };
 }
 // ---------- Solicitudes de contraseña (jefe) ----------
-let SOLS = [], AVB = [], PROD = null, METAS = {}, ERRS = [], DISP = [];
+let SOLS = [], AVB = [], AVV = [], AVTAB = 'n', AVKIND = 'todo', PROD = null, METAS = {}, ERRS = [], DISP = [];
 const SOLV = new Set();
 async function revisarSols(abrir) {
   if (!ME || !ME.jefe) return;
@@ -456,11 +457,25 @@ function autorizarSol(x) {
 }
 // ---------- Avisos de recolección (jefe y administradores) ----------
 const AVABR = new Map();
+const esRep = a => a.tipo === 'def' || /defecto/i.test(a.titulo || '');
+// Acceso fijo en el Monitor (Boutique y Pedidos): solicitudes a bodega, avisos y reportes de defecto, aunque ya estén vistos
+function pintaAcc3() {
+  const c = $('acc3'); if (!c) return; if (GT === 'dev') { c.hidden = true; c.innerHTML = ''; return; } c.hidden = false;
+  const L = (LISTAS || []).filter(l => modDe(l) === GT), pz = L.reduce((a, l) => a + ((l.res && l.res.B) || 0), 0), nfol = L.filter(l => l.res && l.res.B > 0).length;
+  const nA = AVB.filter(a => !esRep(a)).length, nR = AVB.filter(esRep).length, vA = AVV.filter(a => !esRep(a)).length, vR = AVV.filter(esRep).length;
+  const k = (id, cl, l, cs, v, s) => `<button type="button" class="acc3k ${cl}" data-acc="${id}"><small><span class="l">${l}</span><span class="c">${cs}</span></small><b>${v}</b><span>${s}</span></button>`;
+  c.innerHTML = k('sol', pz ? 'am' : '', 'Solicitudes a bodega', 'Solicitudes', `${nf(pz)} pz`, pz ? `${nf(nfol)} ${pl(nfol, 'folio', 'folios')}` : 'Nada pendiente')
+    + k('avi', nA ? 'am' : '', 'Avisos', 'Avisos', nf(nA), nA ? `${nf(nA)} ${pl(nA, 'nuevo', 'nuevos')}` : `${nf(vA)} ${pl(vA, 'visto', 'vistos')}`)
+    + k('rep', nR ? 'rj' : '', 'Reportes de defecto', 'Reportes', nf(nR), nR ? `${nf(nR)} ${pl(nR, 'nuevo', 'nuevos')}` : `${nf(vR)} ${pl(vR, 'visto', 'vistos')}`);
+}
 function pintaAvb() {
   const box = $('avbl'); if (!box) return;
   const SV = (d, w = 20) => `<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   const PLANE = '<path d="M10 14 21 3"/><path d="M21 3l-6.5 18a.55.55 0 0 1-1 0L10 14l-7-3.5a.55.55 0 0 1 0-1z"/>', ALERTA = '<path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4.5M12 17.4v.1"/>', TIENDA = '<path d="M3 9l1.5-5h15L21 9M3 9v1a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0V9M5 13v7h14v-7"/>', FLECHA = '<path d="m6 9 6 6 6-6"/>';
-  box.innerHTML = AVB.length ? AVB.map((a, n) => {
+  const fk = a => AVKIND === 'rep' ? esRep(a) : AVKIND === 'avi' ? !esRep(a) : true, nN = AVB.filter(fk).length, LA = (AVTAB === 'v' ? AVV : AVB).filter(fk), tabs = $('avtabs'), nsol = (LISTAS || []).reduce((s, l) => s + ((l.res && l.res.B) || 0), 0), bs = $('avsolb');
+  if (tabs) tabs.innerHTML = `<button type="button" data-avtab="n"${AVTAB === 'n' ? ' class="on"' : ''}>Nuevos${nN ? ' (' + nN + ')' : ''}</button><button type="button" data-avtab="v"${AVTAB === 'v' ? ' class="on"' : ''}>Vistos</button>`;
+  if (bs) { bs.hidden = !nsol; bs.textContent = `Ver solicitudes pendientes · ${nf(nsol)} pz`; }
+  box.innerHTML = LA.length ? LA.map((a, n) => {
     const t = String(a.titulo || 'Aviso'), L = String(a.cuerpo || '').split('\n').map(x => x.trim()).filter(Boolean), cuando = ms(a.t) ? hace(ms(a.t)) : '';
     const ms1 = t.match(/^Solicitud a (.+?): ID (\S+) talla (.*)$/), def = /defecto/i.test(t);
     let tipo = 'SOLICITUD A BODEGA', prin = t, id = '', talla = '', pz = '', dato = {}, defe = '', pie = '', pide = '', resto = [];
@@ -481,15 +496,15 @@ function pintaAvb() {
         ${pie ? `<p class="avti">${SV(TIENDA, 16)}<span>${esc(pie)}</span></p>` : ''}
         ${a.foto ? `<a href="${esc(api.urlFoto(a.foto))}" target="_blank" rel="noopener"><img src="${esc(api.urlFoto(a.foto))}" alt="Foto del defecto"></a>` : ''}
         ${pide ? `<p class="avp">${esc(pide)}</p>` : ''}
-        <div class="ava">${a.tipo === 'sol' ? '<button class="btn pri ges" type="button" data-avg>Gestionar solicitud</button>' : ''}<button class="btn" type="button" data-avv="${esc(a.id)}">Visto</button>${a.lid ? `<a class="btn pri" href="${linkLista(a.lid)}">Abrir la lista</a>` : ''}</div></div></div>`;
+        <div class="ava">${a.tipo === 'sol' ? '<button class="btn pri ges" type="button" data-avg>Gestionar solicitud</button>' : ''}${a.visto ? '' : `<button class="btn" type="button" data-avv="${esc(a.id)}">Visto</button>`}${a.lid ? `<a class="btn pri" href="${linkLista(a.lid)}">Abrir la lista</a>` : ''}</div></div></div>`;
   }).join('')
-    : '<p class="nota">No hay avisos pendientes.</p>';
+    : `<p class="nota">${AVTAB === 'v' ? 'Todavía no hay avisos vistos.' : 'No hay avisos pendientes.'}</p>`;
 }
-function verAvb() {
-  const d = $('dlg');
-  d.innerHTML = `<div class="dh"><h2>${fig('tienda')} Avisos e incidencias</h2><p class="sub">Solicitudes a bodega, defectos e incidencias con foto.</p></div><div class="db"><div id="avbl" class="avbl"></div>
-    <div class="sep"></div><button class="btn" type="button" id="avbx" style="width:100%">Cerrar</button></div>`;
-  d.showModal(); $('avbx').onclick = () => d.close(); pintaAvb();
+function verAvb(kind) {
+  const d = $('dlg'); AVKIND = kind === 'rep' || kind === 'avi' ? kind : 'todo';
+  d.innerHTML = `<div class="dh"><h2>${fig('tienda')} ${AVKIND === 'rep' ? 'Reportes de defecto' : AVKIND === 'avi' ? 'Avisos' : 'Avisos e incidencias'}</h2><p class="sub">${AVKIND === 'rep' ? 'Piezas con defecto reportadas con foto.' : AVKIND === 'avi' ? 'Solicitudes a bodega y otros avisos.' : 'Solicitudes a bodega, defectos e incidencias con foto.'}</p></div><div class="db"><div id="avtabs" class="avtabs"></div><div id="avbl" class="avbl"></div>
+    <button class="btn" type="button" id="avsolb" hidden style="width:100%;margin-top:10px"></button><div class="sep"></div><button class="btn" type="button" id="avbx" style="width:100%">Cerrar</button></div>`;
+  d.showModal(); AVTAB = 'n'; $('avbx').onclick = () => d.close(); $('avsolb').onclick = () => verSolicitadas(); $('avtabs').onclick = e => { const t = e.target.closest('[data-avtab]'); if (t) { AVTAB = t.dataset.avtab; pintaAvb(); } }; pintaAvb();
   $('avbl').onclick = async e => { const g = e.target.closest('[data-avg]'); if (g) { verSolicitadas(); return; } const h = e.target.closest('[data-avt]'); if (h) { const c = h.closest('.avc'); AVABR.set(h.dataset.avt, !c.classList.contains('ab')); pintaAvb(); return; } const b = e.target.closest('[data-avv]'); if (!b) return; b.disabled = true; try { await api.vistoAvisoBod(b.dataset.avv); } catch (err) { toast(err.message); b.disabled = false; } };
 }
 // ---------- Olvidé mi contraseña ----------
@@ -749,7 +764,7 @@ function vTablero() {
   main.innerHTML = `<section class="wrap"><div id="terr"></div>
     <div class="thead"><div><h1>Monitor</h1><p class="sub sal">${salFig(saludo(llamame()))}</p></div><button type="button" class="btn sm metasb" id="metasb">${fig('meta')} Metas</button></div>
     <div class="gaten"><div id="tgen"></div></div><div id="prodg"></div>
-    <div class="gproc"><div class="gtabs gmod" id="gmod" role="tablist" aria-label="Proceso"></div><div class="gtabs sub2 gsub" id="gsub" role="tablist" aria-label="Devolución"></div>
+    <div class="gproc"><div class="gtabs gmod" id="gmod" role="tablist" aria-label="Proceso"></div><div class="gtabs sub2 gsub" id="gsub" role="tablist" aria-label="Devolución"></div><div id="acc3" class="acc3" hidden></div>
     <div id="mfil" class="mfil" hidden><div class="gtabs mfe" id="mfe" role="tablist" aria-label="Estatus de la lista">${[['act', 'Activas'], ['cer', 'Cerradas'], ['can', 'Canceladas'], ['todas', 'Todas']].map(([k, t]) => `<button type="button" role="tab" data-me="${k}"><span>${t}</span> <span class="mtn" data-c></span></button>`).join('')}</div>
       <div class="mfrow"><input id="mfq" class="mfq" type="search" placeholder="Buscar movimiento o colaborador" autocomplete="off" inputmode="search" aria-label="Buscar movimiento o colaborador"><button type="button" class="chip mfb" id="mfb" aria-expanded="false" aria-controls="mfp">Filtros</button></div>
       <div class="mfp" id="mfp" hidden><div class="mfd"><label>Desde<input type="date" id="mfd0"></label><label>Hasta<input type="date" id="mfd1"></label></div>
@@ -778,6 +793,7 @@ function vTablero() {
   $('gmod').onclick = e => { const b = e.target.closest('[data-gm]'); if (!b) return; GT = b.dataset.gm; lsGes('tc:ges:tab', GT); dTablero(); };
   $('gsub').onclick = e => { const o = e.target.closest('[data-gbo]'); if (o) { GB = o.dataset.gbo; lsGes('tc:ges:bou', GB); if (GB === 'pend') cargarPend(); dTablero(); return; } const b = e.target.closest('[data-gsb]'); if (!b) return; GS = b.dataset.gsb; lsGes('tc:ges:sub', GS); dTablero(); };
   $('tgen').onclick = e => { if (e.target.closest('#solb')) revisarSols(true); else if (e.target.closest('#avbb')) verAvb(); };
+  $('acc3').onclick = e => { const b = e.target.closest('[data-acc]'); if (!b) return; if (b.dataset.acc === 'sol') verSolicitadas(); else verAvb(b.dataset.acc); };
   $('grupos').addEventListener('click', e => { const r = e.target.closest('[data-rses]'); if (r) hojaRopa(r.dataset.rses); });
   $('grupos').onclick = e => { const b = e.target.closest('[data-mas]'); if (b) { menuLista(b.dataset.mas); return; } const d = e.target.closest('[data-det]'); if (d) { detalleLista(d.dataset.det); return; } const sa = e.target.closest('[data-selall]'); if (sa) { const ids = [...$('grupos').querySelectorAll('.monr [data-sel]')].map(x => x.dataset.sel), todos = ids.length > 0 && ids.every(i => MSEL.has(i)); ids.forEach(i => todos ? MSEL.delete(i) : MSEL.add(i)); dTablero(); return; } const sl = e.target.closest('[data-sel]'); if (sl) { const k = sl.dataset.sel; MSEL.has(k) ? MSEL.delete(k) : MSEL.add(k); dTablero(); return; } const ac = e.target.closest('[data-ac]'); if (ac && !ac.disabled) accionMon(ac.dataset.ac); };
 }
@@ -858,7 +874,7 @@ function dTablero() {
     + (SOLS.length ? `<button type="button" class="avt am solb" id="solb">${fig('llave')} <b>${SOLS.length}</b> ${pl(SOLS.length, 'solicitud', 'solicitudes')} para restablecer contraseña · Ver</button>` : '')
     + (AVB.length ? `<button type="button" class="avt am solb" id="avbb">${fig('tienda')} <b>${AVB.length}</b> ${pl(AVB.length, 'aviso', 'avisos')} e incidencias (bodega, defectos, piezas con problema) · Ver</button>` : '');
   { const h = prodJefe(); if ($('prodg').dataset.h !== h) { $('prodg').innerHTML = h; $('prodg').dataset.h = h; } };
-  gTabs();
+  pintaAcc3(); gTabs();
   const m = modAct();
   if (m === 'ropa') { if ($('mfil')) $('mfil').hidden = true; return dRopaG(); }
   $('gpie').innerHTML = '<a href="#reportes" data-rhoy>Ver reporte de hoy</a> · <a href="#archivadas">Ver listas archivadas</a>';

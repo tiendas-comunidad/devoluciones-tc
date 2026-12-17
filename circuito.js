@@ -34,7 +34,7 @@ export function crearCircuito({ api, $, toast, yo, listas, linkLista }) {
   // otras ubicaciones de la misma pieza (la primera es la principal)
   function otras(s, i) {
     const L = Array.isArray(s.D.l) && s.D.l.length === s.D.r.length ? s.D.l[i] : null; if (!L || L.length < 2) return '';
-    return L.slice(1).map(x => [x[0] && 'Pasillo ' + pad2(String(x[0]).split(',')[0]), x[1] && 'Cara ' + x[1], x[2] && 'Tramo ' + x[2], x[3] && 'Nivel ' + x[3], x[4] && (/^nave\b/i.test(x[4]) ? x[4] : 'Nave ' + x[4])].filter(Boolean).join(' · ')).filter(Boolean).join('  |  ');
+    return L.slice(1).map(x => [x[0] && (p => /^\d+$/.test(p) ? 'Pasillo ' + pad2(p) : /principal/i.test(p) ? 'P.P.' : p)(String(x[0]).split(',')[0].trim()), x[1] && 'Cara ' + x[1], x[2] && 'Tramo ' + x[2], x[3] && 'Nivel ' + x[3], x[4] && (/^nave\b/i.test(x[4]) ? x[4] : 'Nave ' + x[4])].filter(Boolean).join(' · ')).filter(Boolean).join('  |  ');
   }
   // ---- escuchar las listas activas del colaborador (se suman y se quitan solas) ----
   function sincroniza() {
@@ -147,13 +147,16 @@ export function crearCircuito({ api, $, toast, yo, listas, linkLista }) {
     const P = new Map(); let tiendas = new Set(), pendT = 0, filas = 0;
     const naves = new Set(); for (const s of S.values()) if (s.D) s.D.r.forEach((_, i) => { const nv = loc(s, i)[4]; if (nv) naves.add(nvc(nv).toLowerCase()); });
     const varias = naves.size > 1;   // si hay más de una nave, el pasillo 07 de una nave no es el 07 de otra
+    // una pieza sin nave en su ubicación va con la nave de ese mismo pasillo (si solo hay una): así el pasillo 10 no sale partido en dos
+    const navesDe = new Map(); if (varias) for (const s of S.values()) if (s.D) s.D.r.forEach((_, i) => { const L = loc(s, i); if (L[4]) { const a = navesDe.get(L[0]) || new Set(); a.add(nvc(L[4]).toUpperCase()); navesDe.set(L[0], a); } });
+    const naveDe = L => L[4] ? nvc(L[4]).toUpperCase() : (navesDe.get(L[0]) && navesDe.get(L[0]).size === 1 ? [...navesDe.get(L[0])][0] : '');
     for (const [lid, s] of S) {
       if (!s.D) continue;
       tiendas.add(s.meta.tienda || '—');
       s.D.r.forEach((_, i) => {
         const q = qty(s, i); if (q <= 0) return;
         const m = s.M[i] || {}, u = +m.U || 0, b = +m.B || 0, n = +m.N || 0, pend = Math.max(0, rd(q - u - b - n));
-        const L = loc(s, i), pk = varias ? (L[4] ? nvc(L[4]) : '') + '|' + L[0] : L[0], k = norm(cel(s, i, 'id')) + '|' + norm(cel(s, i, 'ta'));
+        const L = loc(s, i), pk = varias ? naveDe(L) + '|' + L[0] : L[0], k = norm(cel(s, i, 'id')) + '|' + norm(cel(s, i, 'ta'));
         let g = P.get(pk); if (!g) P.set(pk, g = new Map());
         let it = g.get(k); if (!it) g.set(k, it = { id: cel(s, i, 'id'), ta: cel(s, i, 'ta'), desc: [cel(s, i, 'ma'), cel(s, i, 'mo')].filter(Boolean).join(' ') + (cel(s, i, 'co') ? ', ' + cel(s, i, 'co') : ''), L, more: otras(s, i), rows: [] });
         it.rows.push({ def: s.DEF[i] || null, sol: (s.SOL[i] || {}).b || '', lid, i, tienda: s.meta.tienda || '—', cat: s.meta.cat || '', pe: cel(s, i, 'pe'), q, u, b, n, pend }); pendT += pend; filas++;

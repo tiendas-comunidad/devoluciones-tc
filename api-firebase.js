@@ -375,6 +375,10 @@ export function avisoRopaFin(titulo, cuerpo) { llamar('/aviso-jefes', { titulo, 
 export function watchAvisosBod(cb) {
   return onSnapshot(query(collection(db, 'avisosbod'), where('visto', '==', false)), s => cb(docsDe(s)), () => cb([]));
 }
+// Los ya vistos (los últimos 40) para poder volver a gestionarlos desde "Vistos"
+export function watchAvisosVistos(cb) {
+  return onSnapshot(query(collection(db, 'avisosbod'), where('visto', '==', true), limit(40)), s => cb(docsDe(s)), () => cb([]));
+}
 export async function vistoAvisoBod(id) { try { await updateDoc(doc(db, 'avisosbod', id), { visto: true, vistoPor: ME.nombre }); } catch (e) { falla(e); } }
 export async function evidencia(lid, i, ev) {
   try { await rapido(setDoc(doc(db, 'listas', lid, 'marcas', String(i)), { ev: ev || null, por: ME.uid }, { merge: true })); } catch (e) { falla(e); }

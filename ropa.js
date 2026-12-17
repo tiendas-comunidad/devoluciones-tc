@@ -4,7 +4,7 @@
 import { fig } from './figuras.js';
 import { esc, tallaEq, tallaDeEq, tallasDe, existenciaDe } from './comun.js';
 import { sonido, escanear as camara, ICONO_ESCANER } from './escaner.js';
-import { crearMotor, mapaUBP, cargarXLSX } from './generacion.js';
+import { crearMotor, mapaUBP, mapaNaves, cargarXLSX } from './generacion.js';
 import { prepararLector, leerEtiqueta } from './ocr.js';
 
 const RX = /^(\d{5,8})(\d{2})\$$/;
@@ -61,7 +61,7 @@ export function crearRopa(cx) {
     const [dbp, ub] = await Promise.all([api.leerBase('dommy'), api.leerBase('ubp').catch(() => null)]);
     if (!dbp) return;
     const DB = { ...dbp, rows: dbp.rows.map(r => { const o = {}; dbp.headers.forEach((h, i) => { o[h] = r[i] ?? ''; }); return o; }) };
-    const motor = crearMotor(DB, mapaUBP(ub)), h = n => DB.headers.find(x => norm(x) === n);
+    const motor = crearMotor(DB, mapaUBP(ub), mapaNaves(ub)), h = n => DB.headers.find(x => norm(x) === n);
     const hDiv = h('division'), hMP = h('marca price') || h('marca'), hMo = h('modelo'), hCo = h('color'), M = {};
     let n = 0;
     for (const r of DB.rows) {

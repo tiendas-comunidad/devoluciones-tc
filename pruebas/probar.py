@@ -185,6 +185,17 @@ async def solicitudes(b):
     if errs: falla('seleccion', 'error JS: ' + errs[0])
     await ctx.close()
 
+# Circuito: el mismo pasillo no debe salir partido en dos (una pieza sin nave va con la nave de ese pasillo)
+async def pasillosJuntos(b):
+    ctx = await b.new_context(viewport={'width': 390, 'height': 860}, is_mobile=True, has_touch=True)
+    pg = await ctx.new_page(); await entrar(pg, 'juan'); await pg.evaluate(INYECTA)
+    await pg.evaluate("""() => { const k = 'tcdemo:v2', D = JSON.parse(localStorage.getItem(k)); const a = D.listas.l_t1; a.D.l = [[['10','A','1','A','NAVE B']], [['07','A','2','A','NAVE A']]];
+      const c = D.listas.l_t2; c.D.l = null; c.D.c = ['ID','TALLA','PIEZAS','TIENDA','PEDIDO','MARCA','MODELO','COLOR','PASILLO','CARA','TRAMO','NIVEL']; c.D.r = c.D.r.map(r => [...r, '10', 'B', '3', 'C']); localStorage.setItem(k, JSON.stringify(D)); }""")
+    await pg.goto(DEMO + '#circuito'); await pg.reload(); await pg.wait_for_timeout(2500)
+    sec = await pg.evaluate("[...document.querySelectorAll('.cph b')].map(x => x.textContent)")
+    if sec != ['Nave A · Pasillo 07', 'Nave B · Pasillo 10']: falla('circuito', 'el pasillo 10 salió partido o mal agrupado: ' + str(sec))
+    await ctx.close()
+
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch()
@@ -194,6 +205,7 @@ async def main():
         print('· flujos'); await flujos(b)
         print('· circuito'); await circuito(b)
         print('· solicitudes'); await solicitudes(b)
+        print('· pasillos'); await pasillosJuntos(b)
         await b.close()
     print('\nRESULTADO:', 'TODO BIEN ✓' if not FALLAS else f'{len(FALLAS)} falla(s)')
     for f in FALLAS: print(' -', f)

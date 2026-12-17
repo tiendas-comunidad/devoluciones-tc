@@ -44,7 +44,7 @@ const LPRE = ['cara', 'tramo', 'nivel'];
 const lclean = (v, j) => { const re = new RegExp('^' + LPRE[j] + '\\s+', 'i'); return re.test(v) ? v.replace(re, '') : pad2(v); };
 const lnat = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
 
-export function crearMotor(DB, UBP) {
+export function crearMotor(DB, UBP, NAV) {
   const f = n => DB.headers.find(h => norm(h) === n);
   const hP = f('pasillo'), hC = [f('cara'), f('tramo'), f('nivel')];
   const P = new Map(), inc = (m, v, w) => m.set(v, (m.get(v) || 0) + w);
@@ -114,8 +114,17 @@ export function crearMotor(DB, UBP) {
     return Pp.map((x, k) => [k, fmt(x)]).sort((a, b) => lrank(a[1][0]) - lrank(b[1][0]) || a[0] - b[0]).map(o => o[1])
       .filter(x => { const k = x.join('|'); if (sn.has(k)) return false; sn.add(k); return true; });
   }
+  // La ubicación que sale del DOMMY no trae nave. Se completa con la nave que guardó el portal (NAV: id → nave) y, si ese ID no está,
+  // con la nave del pasillo cuando ese número de pasillo existe en una sola nave del respaldo.
+  const pasNave = new Map();
+  if (UBP) UBP.forEach(Ls => Ls.forEach(x => { const nv = String(x[0] || '').trim(), p = pad2(x[1]); if (nv && /^\d+$/.test(p)) { let a = pasNave.get(p); if (!a) pasNave.set(p, a = new Set()); a.add(nv); } }));
+  function conNave(out, r) {
+    const id = String(r[DB.idCol] ?? '').trim(), nid = NAV && NAV.get(id);
+    out.forEach(x => { if (x.length > 4) return; const a = /^\d+$/.test(x[0]) ? pasNave.get(x[0]) : null, nv = nid || (a && a.size === 1 ? [...a][0] : ''); if (nv) x[4] = nv; });
+    return out;
+  }
   const memo = new WeakMap();
-  return { resolveLoc: r => { if (!L.hP) return null; if (memo.has(r)) return memo.get(r); const o = portalLoc(r) || inferLoc(r); memo.set(r, o); return o; } };
+  return { resolveLoc: r => { if (!L.hP) return null; if (memo.has(r)) return memo.get(r); const o = portalLoc(r) || conNave(inferLoc(r), r); memo.set(r, o); return o; } };
 }
 
 // Respaldo del portal: {f, V:[valores], T:"id:a.b.c.d.e;… id:…"} → Map id → [[nave, pasillo, cara, nivel, tramo], …]
@@ -123,6 +132,12 @@ export function mapaUBP(J) {
   const m = new Map(); if (!J || !J.T) return m;
   J.T.split(' ').forEach(s => { const k = s.indexOf(':'); if (k < 0) return;
     m.set(s.slice(0, k), s.slice(k + 1) ? s.slice(k + 1).split(';').map(l => l.split('.').map(x => String(J.V[parseInt(x, 36)] ?? '').trim())) : []); });
+  return m;
+}
+// Naves de los IDs cuya ubicación del portal es igual a la del DOMMY (no vienen en T): N = {nave: "IDs en diferencias base 36"} → Map id → nave
+export function mapaNaves(J) {
+  const m = new Map(); if (!J || !J.N) return m;
+  Object.keys(J.N).forEach(nv => { let p = 0; String(J.N[nv]).split(',').forEach(x => { if (x) { p += parseInt(x, 36); m.set(String(p), nv); } }); });
   return m;
 }
 // Curvas: {f, n, t:[juegos de tallas], d: gzip+base64 de "difId:k:c1,c2,…;"} → Map id → "tallas~cantidades"
@@ -199,15 +214,15 @@ const desempacar = P => P ? ({ ...P, rows: P.rows.map(a => { const o = {}; P.hea
 // cx: { api, $, toast, ic, agregar(D, origen), linkPlantilla }
 export function crearGeneracion(cx) {
   const { api, $, toast } = cx;
-  let DB = null, UBPJ = null, UBP = new Map(), CURV = new Map(), CURV_F = '', MOTOR = null, Q = null, OUT = null, HS = ['ID'], CARGA = null, COLS = null, tCols = 0;
+  let DB = null, UBPJ = null, UBP = new Map(), NAV = new Map(), CURV = new Map(), CURV_F = '', MOTOR = null, Q = null, OUT = null, HS = ['ID'], CARGA = null, COLS = null, tCols = 0;
 
   async function cargarBases(forzar) {
     if (CARGA && !forzar) return CARGA;
     return (CARGA = (async () => {
       const [dbp, ub, cv, cfg] = await Promise.all([api.leerBase('dommy').catch(() => null), api.leerBase('ubp').catch(() => null), api.leerBase('curvas').catch(() => null), api.cfgGen ? api.cfgGen().catch(() => ({})) : {}]);
       COLS = cfg && Array.isArray(cfg.cols) ? cfg.cols : null;
-      DB = desempacar(dbp); UBPJ = ub; UBP = mapaUBP(ub); CURV_F = (cv && cv.f) || ''; CURV = await mapaCurvas(cv).catch(() => new Map());
-      MOTOR = DB ? crearMotor(DB, UBP) : null;
+      DB = desempacar(dbp); UBPJ = ub; UBP = mapaUBP(ub); NAV = mapaNaves(ub); CURV_F = (cv && cv.f) || ''; CURV = await mapaCurvas(cv).catch(() => new Map());
+      MOTOR = DB ? crearMotor(DB, UBP, NAV) : null;
     })());
   }
   const curvaPara = r => {
@@ -262,7 +277,7 @@ export function crearGeneracion(cx) {
     if ($('gdi')) $('gdi').textContent = DB ? `${DB.name} · ${nf(DB.rows.length)} registros, ${DB.headers.length} columnas · ${m && m.fecha ? 'cargado ' + m.fecha : ''}${m && m.por ? ' por ' + m.por.split(' ')[0] : ''}${DB.note ? ' · ' + DB.note : ''}` : 'Todavía no se carga.';
     if ($('gdcfg') && DB) { $('gdcfg').hidden = false; llenar($('gdid'), DB.headers, DB.idCol); llenar($('gdsub'), ['(ninguna)', ...DB.headers], DB.subCol || '(ninguna)'); }
     const nl = [...UBP.values()].reduce((s, a) => s + a.length, 0);
-    if ($('gui')) $('gui').textContent = UBP.size ? `Actualizadas el ${UBPJ.f}. ${nf(UBP.size)} IDs (${nf(nl)} ubicaciones) tienen en el portal varias ubicaciones o una distinta a la del DOMMY; en esos se usa la del portal.` : 'Todavía no hay respaldo del portal.';
+    if ($('gui')) $('gui').textContent = UBP.size ? `Actualizadas el ${UBPJ.f}. ${nf(UBP.size)} IDs (${nf(nl)} ubicaciones) tienen en el portal varias ubicaciones o una distinta a la del DOMMY; en esos se usa la del portal.${NAV.size ? ` La nave de otros ${nf(NAV.size)} IDs también viene del portal.` : ''}` : 'Todavía no hay respaldo del portal.';
     if ($('gci')) $('gci').textContent = CURV.size ? `Actualizadas el ${CURV_F}. ${nf(CURV.size)} IDs tienen curva; cada lista la muestra con el botón Curva.` : 'Todavía no hay curvas.';
     if ($('gfi')) { const m = await api.infoFotosNube(); $('gfi').textContent = m ? `${nf(m.n)} fotos · última subida ${m.fecha}${m.por ? ' por ' + m.por.split(' ')[0] : ''}` : 'Todavía no hay fotos en la nube. Sin fotos, las listas las abren por internet.'; }
     if ($('gest')) $('gest').innerHTML = DB ? `DOMMY: <b>${esc(DB.name)}</b> (${nf(DB.rows.length)} IDs)${UBP.size ? ` · portal ${esc(UBPJ.f)}` : ''}${CURV.size ? ` · curvas ${esc(CURV_F)}` : ''}` : '<span class="err" style="display:inline">Primero carga el DOMMY en Bases (abajo).</span>';
@@ -422,7 +437,7 @@ export function crearGeneracion(cx) {
       } catch (e) { $('gde').textContent = 'No se pudo cargar: ' + e.message; pintaBases(); }
     };
     const guardarCfg = async () => { if (!DB) return; DB.idCol = $('gdid').value; DB.subCol = $('gdsub').value === '(ninguna)' ? '' : $('gdsub').value;
-      try { await api.guardarBase('dommy', empacar(DB), { nombre: DB.name, n: DB.rows.length }); MOTOR = crearMotor(DB, UBP); pintaCols(); correr(); toast('Guardado.'); } catch (e) { toast(e.message); } };
+      try { await api.guardarBase('dommy', empacar(DB), { nombre: DB.name, n: DB.rows.length }); MOTOR = crearMotor(DB, UBP, NAV); pintaCols(); correr(); toast('Guardado.'); } catch (e) { toast(e.message); } };
     $('gdid').onchange = guardarCfg; $('gdsub').onchange = guardarCfg;
     $('gudl').onclick = async () => {
       if (!UBP.size) return;
