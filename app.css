@@ -2503,3 +2503,105 @@ dialog .btn{min-height:44px}
 /* Boutique: filtro por tienda */
 .mtf{display:flex;gap:8px;overflow-x:auto;margin:0 0 12px;padding:2px 0;-webkit-overflow-scrolling:touch}
 .mtf .chip{flex:0 0 auto;min-height:38px;padding:0 14px;font-size:14px}
+
+/* ===== Fichas: lenguaje de tarjetas de la app =====
+   Una ficha = superficie con borde de tinta y dos niveles de sombra, un "riel" de estado a la izquierda (color = estado),
+   un velo de color en la esquina, el avance en anillo (misma familia que los anillos de pasillo) y barra segmentada con marcas cada 25 %.
+   Estado: azul = en curso · ámbar = sin avance · verde = lista · gris = sin empezar. */
+:root{--fi-r:20px;--fi-bd:color-mix(in srgb,var(--blk) 12%,var(--bd2));--fi-sh:inset 0 1px 0 rgba(255,255,255,.75),0 1px 2px rgba(1,27,81,.06),0 12px 26px -10px rgba(1,27,81,.2)}
+:root[data-theme="dark"]{--fi-bd:color-mix(in srgb,#8DB1F5 16%,var(--bd2));--fi-sh:inset 0 1px 0 rgba(255,255,255,.05),0 10px 26px -10px rgba(0,0,0,.7)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--fi-bd:color-mix(in srgb,#8DB1F5 16%,var(--bd2));--fi-sh:inset 0 1px 0 rgba(255,255,255,.05),0 10px 26px -10px rgba(0,0,0,.7)}}
+/* barra de avance segmentada (Monitor y tarjetas): separadores finos y marcas a 25, 50 y 75 % */
+.barra,.mbar{position:relative}
+.barra i+i,.mbar3 i+i{box-shadow:-2px 0 0 var(--card)}
+.barra::after,.mbar::after{content:'';position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(90deg,transparent 0 calc(25% - 1px),color-mix(in srgb,var(--card) 75%,transparent) calc(25% - 1px) 25%)}
+.mbar{height:10px;background:var(--pend);box-shadow:inset 0 1px 2px rgba(1,15,45,.14)}
+.ma b{font:800 16px/1 var(--lab,inherit);min-width:46px}
+/* etiquetas de estado: punto + texto, el punto late cuando hay actividad o falta avance */
+.mc i{display:inline-flex;align-items:center;gap:6px;padding:3px 10px 3px 8px;font-size:12px;letter-spacing:.01em}
+.mc i::before{content:'';flex:none;width:7px;height:7px;border-radius:50%;background:currentColor}
+.mon-on::before,.mon-pa::before{animation:fiLate 1.8s ease-in-out infinite}
+@keyframes fiLate{50%{opacity:.35;transform:scale(.8)}}
+@media(prefers-reduced-motion:reduce){.mon-on::before,.mon-pa::before{animation:none}}
+.mc b{font-size:16px;font-weight:700}
+.mc .av{box-shadow:0 0 0 2px var(--card),0 0 0 3.5px color-mix(in srgb,var(--rc,var(--bd)) 60%,transparent)}
+.ml b{font-size:15px;font-weight:800;letter-spacing:.03em;text-transform:uppercase}
+.monr{--rc:var(--ac)}.monr.para{--rc:var(--B)}.monr.rev{--rc:#EF9F27}
+/* tarjetas de lista (colaborador y Boutique) */
+.li.lcard,.li.lcard.est-ok,.li.lcard.est-para,.li.lcard.est-curso{--rc:var(--pend);--rk:var(--ac);padding:16px 16px 14px 26px;border-radius:var(--fi-r);border:1px solid var(--fi-bd);box-shadow:var(--fi-sh);
+  background:radial-gradient(120% 100% at 100% 0%,color-mix(in srgb,var(--rc) 11%,transparent),transparent 62%),var(--card)}
+.li.lcard.est-curso{--rc:var(--ac)}.li.lcard.est-para{--rc:var(--B);--rk:var(--B)}.li.lcard.est-ok{--rc:var(--S);--rk:var(--S)}
+.lcard::before{left:10px;top:16px;bottom:16px;width:5px;border-radius:5px;background:var(--rc)!important}
+.lcard .lt b{font-size:18px;font-weight:800;letter-spacing:.04em;text-transform:uppercase}
+.lcard .ln{font-size:13.5px;margin:4px 0 0}
+.lcard .pct{flex:none;position:relative;isolation:isolate;display:flex;align-items:center;justify-content:center;width:60px;height:60px;border-radius:50%;margin-left:auto;font:800 17px/1 var(--lab,inherit);color:var(--ink);
+  background:conic-gradient(var(--rk) calc(var(--p,0) * 1%),var(--pend) 0)}
+.lcard .pct::before{content:'';position:absolute;inset:6px;border-radius:50%;background:var(--card);z-index:-1;box-shadow:inset 0 1px 3px rgba(1,15,45,.1)}
+.lcard .pct small{font-size:10px;margin:1px 0 0 1px;color:var(--mu)}
+.lcard.est-ok .pct{color:var(--S)}.lcard.est-para .pct{color:var(--Bk)}
+.lcard .barra{height:10px;border-radius:6px;margin-top:12px}
+.lcard .est{justify-content:space-between;margin-top:12px;padding-top:10px;border-top:1px dashed var(--bd2);font-size:14.5px}
+/* KPI */
+.kpi{position:relative;overflow:hidden;border-radius:16px;border:1px solid var(--fi-bd);box-shadow:var(--fi-sh);padding:14px 14px 12px;
+  background:linear-gradient(180deg,color-mix(in srgb,var(--blk) 5%,var(--card)),var(--card) 60%)}
+.kpi::before{content:'';position:absolute;left:14px;top:0;width:30px;height:3px;border-radius:0 0 3px 3px;background:var(--blk)}
+.kpi.ok::before{background:var(--S)}.kpi.am::before{background:var(--B)}.kpi.mal::before{background:var(--N)}
+.kpi.am{background:linear-gradient(180deg,color-mix(in srgb,var(--B) 20%,var(--card)),var(--card) 70%);border-color:color-mix(in srgb,var(--B) 55%,var(--bd2))}
+.kpi small{font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+/* Equipo */
+.eqc{border:1px solid var(--fi-bd);box-shadow:var(--fi-sh)}
+/* Circuito: cada pieza es su propia ficha */
+.cp{display:grid;gap:10px;margin-bottom:16px}.cph{border-radius:14px}
+.cp .cc,.cp .cc:last-child{position:relative;border:1px solid var(--fi-bd);border-radius:18px;box-shadow:var(--fi-sh);padding:14px 14px 12px 22px;background:radial-gradient(110% 80% at 100% 0%,color-mix(in srgb,var(--blk) 6%,transparent),transparent 60%),var(--card)}
+.cc::before{content:'';position:absolute;left:9px;top:14px;bottom:14px;width:4px;border-radius:4px;background:var(--blk)}.cc.ok::before{background:var(--S)}
+.cc .ctl{background:none;border:1.5px solid var(--blk);color:var(--blk);border-radius:999px;padding:1px 9px}
+.cc .cid{letter-spacing:.03em}
+@media(max-width:700px){
+  .mon{background:none;border:0;border-radius:0;overflow:visible}
+  .monr,.mon.msel .monr{background:var(--card);border:1px solid var(--fi-bd);border-radius:var(--fi-r);box-shadow:var(--fi-sh);margin:0 0 12px;padding:15px 14px 14px 24px;
+    background-image:radial-gradient(120% 100% at 100% 0%,color-mix(in srgb,var(--rc) 10%,transparent),transparent 60%)}
+  .monr:hover{background-color:var(--card)}
+  .monr::before{content:'';position:absolute;left:10px;top:15px;bottom:15px;width:5px;border-radius:5px;background:var(--rc)}
+  .monr.para{box-shadow:var(--fi-sh)}.monr.sel{box-shadow:var(--fi-sh),0 0 0 2px var(--blk);background-color:color-mix(in srgb,var(--blk) 6%,var(--card))}
+  .mon.msel .monr{padding-left:20px}.mon.msel .monr::before{left:8px}
+  .mont{border:1px solid var(--fi-bd);border-radius:16px;box-shadow:var(--fi-sh);margin:0 0 6px}
+  .monb .monr{column-gap:0;row-gap:12px}
+  .monr .ml{flex-direction:column;align-items:flex-start;gap:2px}.monr .ml b{max-width:100%}.monr .ml small{white-space:normal}
+  .monb .mf{background:var(--hd);padding:9px 8px 8px;border-left:1px solid var(--bd2);align-self:stretch}.monb .mf small{white-space:nowrap;font-size:10.5px;letter-spacing:0}
+  .monb .mf.mu{border-left:0;border-radius:12px 0 0 12px}.monb .mf.mt{border-radius:0 12px 12px 0}
+  .monb .mf small::before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:4px;background:var(--mu)}
+  .monb .mf.mu small::before{background:var(--S)}.monb .mf.mb small::before{background:#3b82f6}.monb .mf.mx small::before{background:var(--N)}
+  .monb .mf b{font:800 18px/1.15 var(--lab,inherit);display:block;margin-top:2px}
+}
+
+/* ===== Sistema de diseño (capa común) =====
+   Escala: radios 10 / 14 / 20 · superficies con borde de tinta y sombra de dos niveles (--fi-*) · acento azul solo para foco y selección.
+   Toda tarjeta, panel o listado nuevo debe usar estos tokens para verse de la misma familia. */
+:root{--rad-s:10px;--rad-m:14px;--rad-l:20px;--sp-1:6px;--sp-2:10px;--sp-3:16px;--sp-4:24px;--ring:0 0 0 3px color-mix(in srgb,var(--ac) 26%,transparent)}
+/* Paneles y tarjetas de apoyo: mismo borde, radio y profundidad que las fichas */
+.rc,.perf,.invc,.gcard,.mprod,.mxp,.menu,.resg{border:1px solid var(--fi-bd);border-radius:18px;box-shadow:var(--fi-sh)}
+.rcd{border:1px solid var(--fi-bd);border-radius:18px;box-shadow:var(--fi-sh)}
+@media(min-width:701px){.mon{border:1px solid var(--fi-bd);border-radius:18px;box-shadow:var(--fi-sh)}.monh{border-bottom:1px solid var(--bd2)}}
+/* Estados vacíos: invitación tranquila, con el anillo punteado de la marca */
+.vacio{border:1px solid var(--fi-bd);border-radius:18px;box-shadow:var(--fi-sh);padding:26px 20px 24px;
+  background:radial-gradient(120% 100% at 50% 0%,color-mix(in srgb,var(--blk) 6%,transparent),transparent 70%),var(--card)}
+.vacio::before{content:'';display:block;width:34px;height:34px;margin:0 auto 12px;border-radius:50%;border:2px dashed color-mix(in srgb,var(--blk) 35%,var(--bd));background:radial-gradient(circle,color-mix(in srgb,var(--blk) 18%,transparent) 0 22%,transparent 24%)}
+/* Resumen con una sola tarjeta: ocupa todo el ancho */
+.rsum:has(>.rsc:only-child)>.rsc{flex-basis:100%}
+/* Áreas táctiles de 40 px mínimo en acciones de uso frecuente */
+.mxb{min-height:42px}.chf .chip,.mtf .chip,.chats2 .chf .chip{min-height:40px}
+.mxrad{min-width:22px;min-height:22px}
+/* Foco visible y consistente en controles de formulario y chips */
+.chip:focus-visible,.mxb:focus-visible,.btn:focus-visible,.cbb:focus-visible{outline:none;box-shadow:var(--ring)}
+input:focus-visible,select:focus-visible,textarea:focus-visible{outline:none;border-color:var(--ac);box-shadow:var(--ring)}
+/* Botones: acción principal / secundaria / destructiva se distinguen también por peso */
+.btn{transition:background-color .15s,border-color .15s,box-shadow .15s,transform .12s}
+.btn:not(.pri):not(.dan):hover{background:var(--hd)}
+.btn.pri{box-shadow:0 1px 0 rgba(255,255,255,.12) inset,0 6px 14px -6px color-mix(in srgb,var(--blk) 70%,transparent)}
+.btn.pri:disabled{box-shadow:none}
+.btn.cargando{position:relative;color:transparent;pointer-events:none}
+.btn.cargando::after{content:'';position:absolute;width:18px;height:18px;border-radius:50%;border:2.5px solid color-mix(in srgb,currentColor 25%,transparent);border-top-color:#fff;animation:g .8s linear infinite}
+/* Avisos: mismos radio y borde que el resto */
+.toast{border-radius:14px;border:1px solid rgba(255,255,255,.12)}
+/* Reducción de movimiento: se respeta la preferencia del dispositivo en toda la app (el indicador de carga sigue girando, más lento) */
+@media(prefers-reduced-motion:reduce){*:not(.spin),*:not(.spin)::before,*:not(.spin)::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}

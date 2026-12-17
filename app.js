@@ -599,7 +599,7 @@ function dMias() {
   const L = LISTAS.filter(l => !q || [l.mov, l.titulo, l.key].some(x => String(x || '').toLowerCase().includes(q)))
     .sort((a, b) => (ms(b.creada) || 0) - (ms(a.creada) || 0));
   const carta = l => `<a class="li lcard est-${estadoL(l)}${NV.has(l.id) ? ' nueva' : ''}" href="${linkLista(l.id)}" data-lid="${esc(l.id)}">
-      ${NV.has(l.id) ? '<span class="tg nv">Nueva</span>' : ''}<div class="lt"><b>${esc(titulo(l))}</b><span class="pct">${pctL(l)}<small>%</small></span></div>${tagApoyo(l)}
+      ${NV.has(l.id) ? '<span class="tg nv">Nueva</span>' : ''}<div class="lt"><b>${esc(titulo(l))}</b><span class="pct" style="--p:${pctL(l)}">${pctL(l)}<small>%</small></span></div>${tagApoyo(l)}
       <div class="ln">${nf(l.ids)} ${pl(l.ids, 'ID', 'IDs')} · ${nf(l.res?.tot)} ${pl(l.res?.tot, 'pieza', 'piezas')}${l.nfotos ? ' · con fotos' : ''} · ${esc(fechaCorta(l.fecha))}</div>
       ${barra(l.res)}<div class="est">${falta(l.res)}</div></a>`;
   // Secciones por tipo de lista: Devolución (Calzado / Ropa), Recolección Boutique y Recolección Pedidos
@@ -630,7 +630,7 @@ function dMias() {
   const folios4 = l => { const F = [...new Set((l.folios || []).map(x => String(x ?? '').trim()).filter(Boolean))]; if (!F.length) return '';
     return `<div class="ln fol">${F.length === 1 ? 'Folio' : 'Folios'} ${F.slice(0, 3).map(x => esc(x.slice(-4))).join(' · ')}${F.length > 3 ? ` +${F.length - 3}` : ''}</div>`; };
   const cartaB = l => `<a class="li lcard est-${estadoL(l)}${NV.has(l.id) ? ' nueva' : ''}" href="${linkLista(l.id)}" data-lid="${esc(l.id)}">
-      ${NV.has(l.id) ? '<span class="tg nv">Nueva</span>' : ''}<div class="lt"><b>${esc(l.tienda || '—')}</b><span class="pct">${pctL(l)}<small>%</small></span></div>
+      ${NV.has(l.id) ? '<span class="tg nv">Nueva</span>' : ''}<div class="lt"><b>${esc(l.tienda || '—')}</b><span class="pct" style="--p:${pctL(l)}">${pctL(l)}<small>%</small></span></div>
       <div class="ln">${esc(l.cat || 'Otras')} · ${nf(l.ids)} ${pl(l.ids, 'ID', 'IDs')} · ${nf(l.res?.tot)} ${pl(l.res?.tot, 'pieza', 'piezas')}${l.nfotos ? ' · con fotos' : ''} · ${esc(fechaCorta(l.fecha))}</div>
       ${folios4(l)}${barra(l.res)}<div class="est">${falta(l.res)}</div></a>`;
   const vis = rec.filter(l => !MTF || (l.tienda || '—') === MTF).sort((a, b) => (a.tienda || '—').localeCompare(b.tienda || '—') || (a.cat || '').localeCompare(b.cat || ''));
@@ -1126,7 +1126,7 @@ function cartaJefe(l) {
   const r = l.res || {}, para = r.pend > 0 && ms(l.ult) && Date.now() - ms(l.ult) > minSinAvance() * 60000;
   const pu = (USU || []).find(u => u.uid === l.asignado) || { nombre: l.asignadoNombre || '?' };
   return `<article class="li lc2 lcard est-${estadoL(l, para)}${para ? ' stall' : ''}"><button type="button" class="cov" data-det="${esc(l.id)}" aria-label="Ver detalle de ${esc(titulo(l))}"></button>
-    ${para ? `<div class="stl">Sin avance desde hace ${dur(Date.now() - ms(l.ult))}</div>` : ''}<div class="lt">${avatar(pu, 30)}<b>${esc(titulo(l))}</b><span class="pct">${pctL(l)}<small>%</small></span><button class="mas" type="button" data-mas="${esc(l.id)}" aria-label="Más opciones" title="Más opciones">⋯</button></div>
+    ${para ? `<div class="stl">Sin avance desde hace ${dur(Date.now() - ms(l.ult))}</div>` : ''}<div class="lt">${avatar(pu, 30)}<b>${esc(titulo(l))}</b><span class="pct" style="--p:${pctL(l)}">${pctL(l)}<small>%</small></span><button class="mas" type="button" data-mas="${esc(l.id)}" aria-label="Más opciones" title="Más opciones">⋯</button></div>
     ${barra(r)}<div class="ln2">${falta(r)}<span class="fe">${nf(r.tot)} pz</span></div>
   </article>`;
 }
