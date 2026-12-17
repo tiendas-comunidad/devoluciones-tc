@@ -7,7 +7,7 @@ import {
 import {
   initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, getDocs, getDocsFromCache, getDocFromCache,
   setDoc, updateDoc, deleteDoc, collection, query, where, onSnapshot, serverTimestamp, writeBatch, waitForPendingWrites,
-  addDoc, orderBy, limit, deleteField, arrayUnion, arrayRemove, increment, documentId, Timestamp, disableNetwork, enableNetwork } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+  addDoc, orderBy, limit, deleteField, arrayUnion, arrayRemove, increment, documentId, Timestamp, disableNetwork, enableNetwork, runTransaction } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { FIREBASE, DOMINIO } from './config.js';
 import { PUSH } from './avisos.js';
 import { tiempoDe, partir, gruposFotos, resumen, errTxt, consolidar, nombreBodegas, diaClave, gzB64, unGzB64, cacheGet, cachePut, eqDeTxt, mezclaEq } from './comun.js';
@@ -350,6 +350,20 @@ async function leerMarcas(id, EV) {
 export async function extraMarca(lid, i, campo, v) {
   if (!['sol', 'def'].includes(campo)) return;
   try { await rapido(setDoc(doc(db, 'listas', lid, 'marcas', String(i)), { [campo]: v || null, por: ME.uid }, { merge: true })); } catch (e) { falla(e); }
+}
+// El jefe resuelve una solicitud a bodega: 'sol' = ya la pidió; 'ent' = ya se entregó (pasa de Solicitado a Surtido); 'neg' = no se surte (pasa a Negado, con motivo).
+// Solo mueve lo que sigue como Solicitado, así una pieza nunca se cuenta dos veces.
+export async function resolverSolicitud(lid, i, accion, motivo) {
+  const rm = doc(db, 'listas', lid, 'marcas', String(i)), rl = lista(lid);
+  try { await runTransaction(db, async tx => {
+    const [sm, sl] = await Promise.all([tx.get(rm), tx.get(rl)]); if (!sm.exists()) throw new Error('La pieza ya no existe.');
+    const d = sm.data(), m = d.m || {}, sol = d.sol || {}, b = Number(m.B) || 0, t = Date.now();
+    if (accion === 'sol') { if (sol.est === 'ent' || sol.est === 'neg') return; tx.set(rm, { sol: { ...sol, est: 'sol', tj: t, jn: ME.nombre }, por: ME.uid }, { merge: true }); return; }
+    if (b <= 0) throw new Error('Esta solicitud ya se resolvió.');
+    const k = accion === 'ent' ? 'U' : 'N', nm = { U: Number(m.U) || 0, B: 0, N: Number(m.N) || 0 }; nm[k] += b;
+    tx.set(rm, { m: nm, sol: { ...sol, est: accion, tj: t, jn: ME.nombre, ...(accion === 'neg' ? { mot: motivo || '' } : {}) }, t: serverTimestamp(), por: ME.uid, pn: ME.nombre, h: arrayUnion({ m: nm, pn: ME.nombre, t }) }, { merge: true });
+    if (sl.exists()) { const r = { ...(sl.data().res || {}) }; r[k] = (Number(r[k]) || 0) + b; r.B = Math.max(0, (Number(r.B) || 0) - b); tx.update(rl, { res: r }); }
+  }); } catch (e) { throw new Error(errTxt(e)); }
 }
 // Avisos para el jefe y los administradores (solicitudes a bodega y defectos): quedan en la app y llegan como notificación.
 export async function avisoJefes(x) {

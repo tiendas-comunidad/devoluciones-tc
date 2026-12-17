@@ -154,6 +154,37 @@ async def circuito(b):
     if errs: falla('circuito', 'error JS: ' + errs[0])
     await ctx.close()
 
+# Monitor Boutique del jefe: elegir varios / todos y resolver una solicitud a bodega (Negado con motivo; no cuenta dos veces)
+async def solicitudes(b):
+    ctx = await b.new_context(viewport={'width': 1300, 'height': 860})
+    pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+    await entrar(pg, 'encargado')
+    await pg.evaluate(INYECTA)
+    await pg.evaluate("() => { const K='tcdemo:v2', d=JSON.parse(localStorage.getItem(K)); const l=d.listas.l_t1; l.marcas['0']={m:{B:2},sol:{b:'Recepción',q:2,t:Date.now(),pn:'Juan Pérez'}}; l.marcas['1']={m:{U:1}}; l.res={...l.res,U:1,B:2,pend:0}; localStorage.setItem(K,JSON.stringify(d)); }")
+    await pg.reload(); await pg.wait_for_timeout(1800)
+    await pg.click('[data-gm=bou]'); await pg.wait_for_timeout(900)
+    if not await pg.is_visible('.monh .mxall'): falla('seleccion', 'no sale el círculo de Elegir todos'); await ctx.close(); return
+    await pg.click('.monh .mxall'); await pg.wait_for_timeout(300)
+    if await pg.evaluate("document.querySelectorAll('.monr .mxrad.on').length !== document.querySelectorAll('.monr .mxrad').length || !document.querySelectorAll('.monr .mxrad').length"): falla('seleccion', 'Elegir todos no marca todas las filas')
+    await pg.evaluate("[...document.querySelectorAll('[data-ac=cerrar]')].find(x => x.offsetParent).click()"); await pg.wait_for_timeout(400)
+    if 'Cerrar 2' not in (await pg.inner_text('#dlg h2')): falla('seleccion', 'cerrar varios no pide confirmar con el total')
+    await pg.click('#acc-no'); await pg.click('.monh .mxall'); await pg.wait_for_timeout(300)
+    if await pg.locator('.monr .mxrad.on').count(): falla('seleccion', 'volver a tocar Elegir todos no quita la selección')
+    pct = await pg.evaluate("[...document.querySelectorAll('.monb .monr')].find(r => r.textContent.includes('MERIDA')).querySelector('.ma b').textContent")
+    if pct.strip() != '33%': falla('porcentaje', 'la fila debe mostrar solo lo surtido (1 de 3 = 33%), muestra ' + pct)
+    await pg.get_by_text('Resumen', exact=True).first.click(); await pg.wait_for_timeout(400)
+    await pg.click('[data-vsol]'); await pg.wait_for_timeout(1500)
+    if not await pg.locator('.svac').count(): falla('solicitudes', 'no salen las acciones del jefe'); await ctx.close(); return
+    await pg.click('[data-svs=neg] >> nth=0'); await pg.wait_for_timeout(300)
+    if not await pg.is_visible('.svmo button >> nth=0'): falla('solicitudes', 'Negado no despliega los motivos')
+    await pg.click('[data-svm=nf]'); await pg.wait_for_timeout(1200)
+    r = await pg.evaluate("(() => { const l = JSON.parse(localStorage.getItem('tcdemo:v2')).listas.l_t1; return [l.res.B, l.res.N, l.res.U, l.marcas['0'].sol.est] })()")
+    if r != [0, 2, 1, 'neg']: falla('solicitudes', 'Negado no movió las piezas de Solicitado a Negado: ' + str(r))
+    dup = await pg.evaluate("import('./api.js').then(m => m.api.resolverSolicitud('l_t1', '0', 'ent')).then(() => 'ok', e => e.message)")
+    if dup == 'ok': falla('solicitudes', 'una pieza ya resuelta se pudo contar otra vez')
+    if errs: falla('seleccion', 'error JS: ' + errs[0])
+    await ctx.close()
+
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch()
@@ -162,6 +193,7 @@ async def main():
                 print('·', u, ancho); await pantallas(b, u, ancho)
         print('· flujos'); await flujos(b)
         print('· circuito'); await circuito(b)
+        print('· solicitudes'); await solicitudes(b)
         await b.close()
     print('\nRESULTADO:', 'TODO BIEN ✓' if not FALLAS else f'{len(FALLAS)} falla(s)')
     for f in FALLAS: print(' -', f)

@@ -45,10 +45,18 @@ export function ventanaBodega({ id, talla, q, tienda, folio, bodegas }) {
 }
 
 // Guarda la solicitud en la pieza y avisa al encargado (ID, talla, bodega, tienda, folio y quién la pide).
-export async function solicitar(api, { lid, i, b, q, id, talla, tienda, folio, pn }) {
+// Cuerpo común de los avisos (solicitud y defecto): mismas líneas y mismo orden; app.js las lee para armar la ficha.
+export function cuerpoAviso({ id, talla, q, marca, modelo, color, bodega, defecto, tienda, folio, ref, nombre, quien }) {
+  const L = [`ID ${id || '—'} · Talla ${talla || '—'}${q ? ' · ' + q + (Number(q) === 1 ? ' pieza' : ' piezas') : ''}`];
+  if (marca) L.push('Marca: ' + marca); if (modelo) L.push('Modelo: ' + modelo); if (color) L.push('Color: ' + color);
+  if (bodega) L.push('Bodega: ' + bodega); if (defecto) L.push('Defecto: ' + defecto);
+  const t = [tienda, folio ? (ref || 'Folio') + ' ' + folio : ''].filter(Boolean).join(' · '); if (t) L.push(t);
+  L.push((quien || 'Solicita') + ': ' + (nombre || '')); return L.join('\n');
+}
+export async function solicitar(api, { lid, i, b, q, id, talla, tienda, folio, pn, marca, modelo, color, ref }) {
   await api.extraMarca(lid, i, 'sol', { b, q, t: Date.now(), pn: pn || '' });
   await api.avisoJefes({ tipo: 'sol', lid, i, titulo: `Solicitud a ${b}: ID ${id}${talla ? ' talla ' + talla : ''}`,
-    cuerpo: `ID ${id} · Talla ${talla || '—'} · ${q} ${q === 1 ? 'pieza' : 'piezas'}\nBodega: ${b}\n${tienda || ''}${folio ? ' · Folio ' + folio : ''}\nSolicita: ${pn || ''}` });
+    cuerpo: cuerpoAviso({ id, talla, q, marca, modelo, color, bodega: b, tienda, folio, ref, nombre: pn }) });
 }
 
 // Qué defecto tiene la pieza: opciones rápidas + texto libre (opcional). Regresa el texto o null si cancela.
@@ -71,7 +79,7 @@ export function ventanaNegar() {
     if (!document.getElementById('sbv-css')) { const st = document.createElement('style'); st.id = 'sbv-css'; st.textContent = CSS; document.head.appendChild(st); }
     if (!document.getElementById('sbn-css')) { const st = document.createElement('style'); st.id = 'sbn-css'; st.textContent = '.sbv .sbm{display:flex;flex-direction:column;gap:8px;margin:0 0 10px}.sbv .sbm button{display:flex;align-items:center;gap:12px;min-height:52px;padding:0 14px;border-radius:12px;border:1.5px solid var(--bd2,#c9d2e3);background:transparent;color:var(--tx,#0b1b3d);font-size:16px;font-weight:700;text-align:left}.sbv .sbm svg{flex:none;color:var(--N,#c0392b)}'; document.head.appendChild(st); }
     const sv = d => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
-    const M = [['nf', 'No encontrado', '<circle cx="10" cy="10" r="6.5"/><path d="m20 20-5.2-5.2M7.5 7.5l5 5M12.5 7.5l-5 5"/>'], ['ex0', 'Existencia 0', '<circle cx="12" cy="12" r="9"/><path d="M12 8.2c-1.6 0-2.4 1.5-2.4 3.8s.8 3.8 2.4 3.8 2.4-1.5 2.4-3.8-.8-3.8-2.4-3.8z"/>'], ['def', 'Defecto', '<path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4.5M12 17.4v.1"/>']];
+    const M = [['nf', 'No encontrado', '<circle cx="10" cy="10" r="6.5"/><path d="m20 20-5.2-5.2M7.5 7.5l5 5M12.5 7.5l-5 5"/>'], ['ex0', 'Error de inventario', '<circle cx="12" cy="12" r="9"/><path d="M12 8.2c-1.6 0-2.4 1.5-2.4 3.8s.8 3.8 2.4 3.8 2.4-1.5 2.4-3.8-.8-3.8-2.4-3.8z"/>'], ['def', 'Defecto', '<path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4.5M12 17.4v.1"/>']];
     const v = document.createElement('div'); v.className = 'sbv'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-modal', 'true'); v.setAttribute('aria-label', 'Motivo para negar');
     v.innerHTML = `<div><h3>¿Por qué lo niegas?</h3><p>Elige el motivo.</p><div class="sbm">${M.map(([k, t, d]) => `<button type="button" data-m="${k}">${sv(d)}<span>${t}</span></button>`).join('')}</div><button type="button" class="sbn" data-m="">Cancelar</button></div>`;
     const fin = x => { v.remove(); removeEventListener('hashchange', no); ok(x); }, no = () => fin(null);
@@ -81,7 +89,7 @@ export function ventanaNegar() {
 }
 
 // Foto + motivo del defecto (el mismo flujo del Circuito, para usarlo también desde la lista).
-export function defectoFoto(api, { lid, i, id, ta, tienda, folio, pn }, toast) {
+export function defectoFoto(api, { lid, i, id, ta, tienda, folio, pn, marca, modelo, color, ref }, toast) {
   const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.setAttribute('capture', 'environment');
   inp.onchange = async () => {
     const f = inp.files[0]; if (!f) return;
@@ -91,7 +99,7 @@ export function defectoFoto(api, { lid, i, id, ta, tienda, folio, pn }, toast) {
       const bm = await createImageBitmap(f), k = Math.min(1, 1600 / Math.max(bm.width, bm.height)), c = document.createElement('canvas');
       c.width = Math.round(bm.width * k); c.height = Math.round(bm.height * k); c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height);
       const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.82));
-      const r = await api.reportarDefecto(lid, i, blob, { pn, nota, titulo: 'Pieza con defecto', cuerpo: `${tienda || ''}${folio ? ' · Folio ' + folio : ''}\nID ${id} · Talla ${ta || '—'}${nota ? '\nDefecto: ' + nota : ''}\nReporta: ${pn}` });
+      const r = await api.reportarDefecto(lid, i, blob, { pn, nota, titulo: 'Pieza con defecto', cuerpo: cuerpoAviso({ id, talla: ta, marca, modelo, color, defecto: nota, tienda, folio, ref, nombre: pn, quien: 'Reporta' }) });
       toast(r && r.enCola ? 'Sin señal: el defecto quedó guardado y se manda solo' : 'Defecto reportado');
     } catch (e) { toast('No se pudo reportar: ' + e.message); }
   };

@@ -3,7 +3,7 @@
 import { fig } from './figuras.js';
 import { api, DEMO } from './api.js';
 import { escanear, sonido, ICONO_ESCANER } from './escaner.js';
-import { ventanaBodega, solicitar, bodegasCon as bodegasConT, ventanaNegar, defectoFoto } from './solbod.js';
+import { ventanaBodega, solicitar, bodegasCon as bodegasConT, ventanaNegar, defectoFoto, cuerpoAviso } from './solbod.js';
 import { resumen, canon, limpio, esc, ms, tiempoDe, existenciaDe } from './comun.js';
 import { iniciarSalud, reportar } from './salud.js';
 
@@ -230,7 +230,7 @@ addEventListener('online', () => SIN_SENAL.splice(0).forEach(([i, q]) => ofreceB
 // No encontrado + existencia en bodega: ventana para solicitarla; si la piden, esas piezas pasan de No encontrado a Solicitado a bodega y el encargado recibe el aviso
 const MOT = {};   // motivo elegido al negar: existencia 0 y defecto no ofrecen bodega
 window.__negar = async i => { if (!(REC() && !soloVer && ME && !ME.jefe)) return 'nf'; const m = await ventanaNegar(); if (m) MOT[i] = m; return m; };
-window.__defecto = i => defectoFoto(api, { lid, i, id: celda(i, 'id'), ta: celda(i, 'talla') || String((D.ta || [])[i] ?? '').trim(), tienda: D.tienda || celda(i, 'tienda'), folio: celda(i, 'pedido'), pn: ME ? ME.nombre : '' }, t => window.__lista.toast(t));
+window.__defecto = i => defectoFoto(api, { lid, i, id: celda(i, 'id'), ta: celda(i, 'talla') || String((D.ta || [])[i] ?? '').trim(), tienda: D.tienda || celda(i, 'tienda'), folio: celda(i, 'pedido'), pn: ME ? ME.nombre : '', marca: celda(i, 'marca'), modelo: celda(i, 'modelo'), color: celda(i, 'color'), ref: META && META.tipo === 'ped' ? 'Pedido' : 'Folio' }, t => window.__lista.toast(t));
 async function ofreceBodega(i, q) {
   { const mo = MOT[i]; delete MOT[i]; if (mo === 'ex0' || mo === 'def') return; }
   if (SOLM[i] || SOLM[String(i)]) return;
@@ -242,7 +242,7 @@ async function ofreceBodega(i, q) {
   const nm = clon(last), m = { ...(nm[i] || {}) }, c = Math.min(q, +m.N || 0); if (c <= 0) return;
   m.N = Math.round((m.N - c) * 100) / 100; m.B = Math.round(((+m.B || 0) + c) * 100) / 100; nm[i] = m;
   if (SY && SY.remoto) SY.remoto(clon(nm)); guardar(nm);
-  try { await solicitar(api, { lid, i, b, q: c, id, talla: ta, tienda, folio, pn: ME ? ME.nombre : '' }); window.__lista.toast('Solicitado a ' + b); }
+  try { await solicitar(api, { lid, i, b, q: c, id, talla: ta, tienda, folio, pn: ME ? ME.nombre : '', marca: celda(i, 'marca'), modelo: celda(i, 'modelo'), color: celda(i, 'color'), ref: META && META.tipo === 'ped' ? 'Pedido' : 'Folio' }); window.__lista.toast('Solicitado a ' + b); }
   catch (e) { aviso('No se pudo avisar la solicitud: ' + e.message); }
 }
 
@@ -334,7 +334,8 @@ const colIx = n => (D.c || []).findIndex(c => String(c).trim().toLowerCase() ===
 const celda = (i, n) => { const k = colIx(n); return k >= 0 ? String((D.r[i] || [])[k] ?? '').trim() : ''; };
 const datoPieza = i => { const id = celda(i, 'id'), q = celda(i, 'piezas');
   const tf = REC() ? `${D.tienda || celda(i, 'tienda')} · Folio ${celda(i, 'pedido')}\n` : `${META ? (META.mov || META.titulo || '') : ''}\n`;
-  return { id, txt: `${tf}ID ${id || String((D.r[i] || [])[0] ?? '')} · ${[celda(i, 'marca'), celda(i, 'modelo'), celda(i, 'color')].filter(Boolean).join(' · ')}${celda(i, 'subcategoria') ? ' · ' + celda(i, 'subcategoria') : ''}\nTalla ${celda(i, 'talla')} · ${q} ${q === '1' ? 'pieza' : 'piezas'}` }; };
+  const f = { id: id || String((D.r[i] || [])[0] ?? ''), talla: celda(i, 'talla') || String((D.ta || [])[i] ?? '').trim(), q, marca: celda(i, 'marca'), modelo: celda(i, 'modelo'), color: celda(i, 'color'), tienda: D.tienda || celda(i, 'tienda'), folio: celda(i, 'pedido'), ref: META && META.tipo === 'ped' ? 'Pedido' : 'Folio' };
+  return { id, f, txt: `${tf}ID ${id || String((D.r[i] || [])[0] ?? '')} · ${[celda(i, 'marca'), celda(i, 'modelo'), celda(i, 'color')].filter(Boolean).join(' · ')}${celda(i, 'subcategoria') ? ' · ' + celda(i, 'subcategoria') : ''}\nTalla ${celda(i, 'talla')} · ${q} ${q === '1' ? 'pieza' : 'piezas'}` }; };
 const hora = t => t ? new Date(t).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' }) : '';
 let recOcup = -1, recErr = '';
 // Si se pide algo a bodega pero el inventario no muestra existencia, no hay a qué bodega elegir: se avisa al encargado de todos modos (una vez por pieza)
@@ -343,7 +344,7 @@ function avisaSinBodega(i) {
   const k = lid + ':' + i; if (AVSB.has(k) || soloVer) return; AVSB.add(k);
   try { if (sessionStorage.getItem('tc:avsb:' + k)) return; sessionStorage.setItem('tc:avsb:' + k, '1'); } catch (e) {}
   const dp = datoPieza(i), q = Number((last[i] || last[String(i)] || {}).B) || 1;
-  api.avisoJefes({ tipo: 'sol', lid, i, titulo: 'Solicitud a bodega (sin bodega elegida)', cuerpo: `${dp.txt}\nSolicita: ${q} pz · ${ME ? ME.nombre : ''}\nEl inventario no muestra bodega con esta talla.` }).catch(() => {});
+  api.avisoJefes({ tipo: 'sol', lid, i, titulo: 'Solicitud a bodega (sin bodega elegida)', cuerpo: (REC() ? cuerpoAviso({ ...dp.f, q, nombre: ME ? ME.nombre : '' }) : `${dp.txt}\nSolicita: ${q} pz · ${ME ? ME.nombre : ''}`) + '\nEl inventario no muestra bodega con esta talla.' }).catch(() => {});
 }
 async function bodegasCon(i) {   // bodegas (no piso) con existencia de esa talla, según el inventario
   try { const inv = await api.inventario(); if (!inv) return []; const x = existenciaDe(inv.txt, celda(i, 'id')), t = String((D.ta || [])[i] ?? '').trim();
@@ -376,7 +377,7 @@ async function pintaRec() {
     if (b.dataset.b) {
       const q = Number((last[i] || last[String(i)] || {}).B) || 1; b.disabled = true;
       try { await api.extraMarca(lid, i, 'sol', { b: b.dataset.b, q, t: Date.now(), pn: ME ? ME.nombre : '' });
-        await api.avisoJefes({ tipo: 'sol', lid, i, titulo: `Solicitud a ${b.dataset.b}`, cuerpo: `${dp.txt}\nSolicita: ${q} pz · ${ME ? ME.nombre : ''}` });
+        await api.avisoJefes({ tipo: 'sol', lid, i, titulo: `Solicitud a ${b.dataset.b}`, cuerpo: REC() ? cuerpoAviso({ ...dp.f, q, bodega: b.dataset.b, nombre: ME ? ME.nombre : '' }) : `${dp.txt}\nSolicita: ${q} pz · ${ME ? ME.nombre : ''}` });
         if (navigator.onLine === false) { aviso('Sin señal: la solicitud quedó guardada y se manda sola al volver la señal.'); setTimeout(() => aviso(''), 5000); } }
       catch (x) { recErr = x.message; pintaRec(); }
       return;
@@ -393,7 +394,7 @@ async function pintaRec() {
           const bm = await createImageBitmap(f), k = Math.min(1, 1600 / Math.max(bm.width, bm.height)), c = document.createElement('canvas');
           c.width = Math.round(bm.width * k); c.height = Math.round(bm.height * k); c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height);
           const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.82));
-          const r = await api.reportarDefecto(lid, i, blob, { pn: ME ? ME.nombre : '', nota, titulo: REC() ? 'Pieza con defecto' : 'Incidencia en devolución', cuerpo: `${dp.txt}${nota ? '\n' + (REC() ? 'Defecto' : 'Incidencia') + ': ' + nota : ''}\nReporta: ${ME ? ME.nombre : ''}` });
+          const r = await api.reportarDefecto(lid, i, blob, { pn: ME ? ME.nombre : '', nota, titulo: REC() ? 'Pieza con defecto' : 'Incidencia en devolución', cuerpo: REC() ? cuerpoAviso({ ...dp.f, defecto: nota, nombre: ME ? ME.nombre : '', quien: 'Reporta' }) : `${dp.txt}${nota ? '\nIncidencia: ' + nota : ''}\nReporta: ${ME ? ME.nombre : ''}` });
           if (r && r.enCola) { aviso('Sin señal: el defecto y su foto quedaron guardados en el celular y se mandan solos al volver la señal.'); setTimeout(() => aviso(''), 6000); }
         } catch (x) { recErr = 'No se pudo reportar: ' + x.message; }
         recOcup = -1; pintaRec();

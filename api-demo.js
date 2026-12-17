@@ -192,6 +192,16 @@ export async function marcar(id, cambios, res, tm, pr) {
   guardar();
 }
 export const sincronizado = () => espera(250);
+export async function resolverSolicitud(lid, i, accion, motivo) {
+  await base(); const l = DB.listas[lid], x = l && l.marcas[i]; if (!x) throw new Error('La pieza ya no existe.');
+  const m = x.m || {}, sol = x.sol || {}, b = +m.B || 0, t = Date.now();
+  if (accion === 'sol') { if (sol.est === 'ent' || sol.est === 'neg') return; x.sol = { ...sol, est: 'sol', tj: t, jn: ME.nombre }; guardar(); return; }
+  if (b <= 0) throw new Error('Esta solicitud ya se resolvió.');
+  const k = accion === 'ent' ? 'U' : 'N'; x.m = { ...m, B: 0, [k]: (+m[k] || 0) + b }; x.sol = { ...sol, est: accion, tj: t, jn: ME.nombre, ...(accion === 'neg' ? { mot: motivo || '' } : {}) };
+  x.t = t; x.pn = ME.nombre; x.h = [...(x.h || []), { m: x.m, pn: ME.nombre, t }];
+  if (l.res) l.res = { ...l.res, [k]: (+l.res[k] || 0) + b, B: Math.max(0, (+l.res.B || 0) - b) };
+  guardar();
+}
 export async function extraMarca(lid, i, campo, v) { await base(); const l = DB.listas[lid]; l.marcas[i] = { m: {}, ...(l.marcas[i] || {}), [campo]: v || null }; guardar(); }
 const avb = () => { if (!DB.avisosbod) DB.avisosbod = {}; return DB.avisosbod; };
 export async function avisoJefes(x) { await base(); avb()['a' + uid()] = { ...x, de: ME.uid, deNombre: ME.nombre, t: Date.now(), visto: false }; guardar(); }

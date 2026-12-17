@@ -4,7 +4,7 @@
 // así que la tarjeta por tienda y el Circuito siempre muestran lo mismo (también sin señal).
 import { resumen, limpio, esc, nf, pl, rd } from './comun.js';
 import { escanear, sonido, ICONO_ESCANER } from './escaner.js';
-import { bodegasCon, ventanaBodega, solicitar, pedirDefecto, ventanaNegar } from './solbod.js';
+import { bodegasCon, ventanaBodega, solicitar, pedirDefecto, ventanaNegar, cuerpoAviso } from './solbod.js';
 
 const PAUSA = 10 * 60000;
 const nat = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
@@ -94,7 +94,7 @@ export function crearCircuito({ api, $, toast, yo, listas, linkLista }) {
     { const m = (S.get(lid) || { M: {} }).M[i] || {}; if (!(+m.N > 0)) return; }
     const b = await ventanaBodega({ id, talla: ta, q, tienda, folio, bodegas: bod }); if (!b) return;
     marca(lid, i, 'n2b', q);
-    try { await solicitar(api, { lid, i, b, q, id, talla: ta, tienda, folio, pn: (yo() || {}).nombre }); toast('Solicitado a ' + b); }
+    try { await solicitar(api, { lid, i, b, q, id, talla: ta, tienda, folio, pn: (yo() || {}).nombre, marca: cel(s, i, 'ma'), modelo: cel(s, i, 'mo'), color: cel(s, i, 'co'), ref: s.meta.tipo === 'ped' ? 'Pedido' : 'Folio' }); toast('Solicitado a ' + b); }
     catch (e) { toast('No se pudo avisar la solicitud: ' + e.message); }
   }
   // Reportar defecto (foto + motivo): igual que en la pantalla de la pieza
@@ -109,7 +109,7 @@ export function crearCircuito({ api, $, toast, yo, listas, linkLista }) {
         const bm = await createImageBitmap(f), k = Math.min(1, 1600 / Math.max(bm.width, bm.height)), c = document.createElement('canvas');
         c.width = Math.round(bm.width * k); c.height = Math.round(bm.height * k); c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height);
         const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.82)), id = cel(s, i, 'id'), ta = cel(s, i, 'ta'), tienda = s.meta.tienda || '', folio = cel(s, i, 'pe'), pn = (yo() || {}).nombre || '';
-        const r = await api.reportarDefecto(lid, i, blob, { pn, nota, titulo: 'Pieza con defecto', cuerpo: `${tienda}${folio ? ' · Folio ' + folio : ''}\nID ${id} · Talla ${ta || '—'}${nota ? '\nDefecto: ' + nota : ''}\nReporta: ${pn}` });
+        const r = await api.reportarDefecto(lid, i, blob, { pn, nota, titulo: 'Pieza con defecto', cuerpo: cuerpoAviso({ id, talla: ta, marca: cel(s, i, 'ma'), modelo: cel(s, i, 'mo'), color: cel(s, i, 'co'), defecto: nota, tienda, folio, ref: s.meta.tipo === 'ped' ? 'Pedido' : 'Folio', nombre: pn, quien: 'Reporta' }) });
         toast(r && r.enCola ? 'Sin señal: el defecto quedó guardado y se manda solo' : 'Defecto reportado');
       } catch (e) { toast('No se pudo reportar: ' + e.message); }
     };
