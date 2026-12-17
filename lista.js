@@ -3,6 +3,7 @@
 import { fig } from './figuras.js';
 import { api, DEMO } from './api.js';
 import { escanear, sonido, ICONO_ESCANER } from './escaner.js';
+import { ventanaBodega, solicitar, bodegasCon as bodegasConT } from './solbod.js';
 import { resumen, canon, limpio, esc, ms, tiempoDe, existenciaDe } from './comun.js';
 import { iniciarSalud, reportar } from './salud.js';
 
@@ -211,6 +212,8 @@ function guardar(S) {
   // productividad del día: piezas marcadas (o desmarcadas) en este cambio
   const suma = m => Object.values(m || {}).reduce((a, v) => a + (+v || 0), 0);
   const dPz = Object.keys(cambios).reduce((a, k) => a + suma(now[k]) - suma(last[k]), 0);
+  // Recolección: renglones donde subió "No encontrado" en este cambio (para ofrecer la bodega si tiene existencia)
+  const subioN = REC() && !soloVer && ME && !ME.jefe ? Object.keys(cambios).map(k => [+k, Math.round(((+(now[k] || {}).N || 0) - (+(last[k] || {}).N || 0)) * 100) / 100]).filter(([, d]) => d > 0) : [];
   last = now; pend++;
   try { if (navigator.vibrate && (!window.tcVibrar || window.tcVibrar())) navigator.vibrate(18); } catch (e) {}   // se siente que quedó marcada
   botonTerminar();
@@ -220,6 +223,23 @@ function guardar(S) {
   const act0 = TM ? TM.act : 0, tm = tic(), tipoP = META && META.tipo === 'rec' ? 'bou' : META && META.tipo === 'ped' ? 'ped' : 'cal';
   api.marcar(lid, cambios, rs, tm, tm ? { pz: dPz, act: Math.max(0, tm.act - act0), tipo: tipoP } : null).catch(e => { estado('err', e.message); aviso('No se guardó la última marca: ' + e.message); });
   api.sincronizado().then(() => { if (--pend <= 0) { pend = 0; estado(navigator.onLine === false ? 'off' : 'ok'); } });
+  subioN.forEach(([i, q]) => ofreceBodega(i, q).catch(() => {}));
+}
+const SIN_SENAL = [];
+addEventListener('online', () => SIN_SENAL.splice(0).forEach(([i, q]) => ofreceBodega(i, q).catch(() => {})));
+// No encontrado + existencia en bodega: ventana para solicitarla; si la piden, esas piezas pasan de No encontrado a Solicitado a bodega y el encargado recibe el aviso
+async function ofreceBodega(i, q) {
+  if (SOLM[i] || SOLM[String(i)]) return;
+  const id = celda(i, 'id'), ta = celda(i, 'talla') || String((D.ta || [])[i] ?? '').trim(), tienda = D.tienda || celda(i, 'tienda'), folio = celda(i, 'pedido');
+  const con = await bodegasConT(api, id, String((D.ta || [])[i] ?? ''), ta);
+  if (!con.length) { if (navigator.onLine === false) SIN_SENAL.push([i, q]); return; }   // sin señal: se vuelve a intentar cuando regrese
+  if (!(+(last[i] || {}).N > 0)) return;
+  const b = await ventanaBodega({ id, talla: ta, q, tienda, folio, bodegas: con }); if (!b) return;
+  const nm = clon(last), m = { ...(nm[i] || {}) }, c = Math.min(q, +m.N || 0); if (c <= 0) return;
+  m.N = Math.round((m.N - c) * 100) / 100; m.B = Math.round(((+m.B || 0) + c) * 100) / 100; nm[i] = m;
+  if (SY && SY.remoto) SY.remoto(clon(nm)); guardar(nm);
+  try { await solicitar(api, { lid, i, b, q: c, id, talla: ta, tienda, folio, pn: ME ? ME.nombre : '' }); window.__lista.toast('Solicitado a ' + b); }
+  catch (e) { aviso('No se pudo avisar la solicitud: ' + e.message); }
 }
 
 addEventListener('offline', () => estado('off'));
@@ -262,6 +282,50 @@ function pintaEv() {
 
 // ---------- Recolección Boutique: solicitar en bodega y reportar defecto ----------
 const REC = () => D && D.modo === 'rec';
+
+// Aviso por pasillo (Recolección Boutique): lo que piden las otras listas del mismo colaborador, por pasillo y por ID+talla.
+// Se carga después de mostrar la lista y se actualiza solo cuando esas listas cambian.
+const OTR_UN = [];
+async function cargarOtras() {
+  if (!REC() || soloVer || !api.watchMisListas) return;
+  window.__circ = inicio + '#circuito';
+  const mias = await new Promise(res => {
+    let u = null, ya = false; const cierra = () => { try { u && u(); } catch (e) {} };
+    u = api.watchMisListas(v => { if (!v || ya) return; ya = true; res(v); setTimeout(cierra, 0); });
+    setTimeout(() => { if (!ya) { ya = true; res([]); cierra(); } }, 8000);
+  });
+  const otras = mias.filter(l => l.tipo === 'rec' && l.id !== lid && (l.estado || 'activa') === 'activa').slice(0, 12);
+  if (!otras.length) return;
+  const rd2 = x => Math.round(x * 100) / 100, norm = s => String(s ?? '').trim().toLowerCase();
+  const pad2 = v => { v = String(v ?? '').split(',')[0].trim(); return /^\d$/.test(v) ? '0' + v : v.replace(/(\s)(\d)$/, '$10$2'); };
+  const E = new Map(); let ultimo = '';
+  const publica = () => {
+    const p = {}, k = {};
+    for (const [, o] of E) for (const r of o.rows) {
+      if (r.pend <= 0) continue;
+      const a = p[r.pk] || (p[r.pk] = new Map()); a.set(o.tienda, (a.get(o.tienda) || 0) + r.pend);
+      const b = k[r.k] || (k[r.k] = new Map()); b.set(o.tienda, (b.get(o.tienda) || 0) + r.pend);
+    }
+    const out = { p: {}, k: {} };
+    for (const x in p) out.p[x] = [...p[x]].map(([t, pz]) => ({ t, pz: rd2(pz) })).sort((a, b) => b.pz - a.pz);
+    for (const x in k) out.k[x] = [...k[x]].map(([t, pz]) => ({ t, pz: rd2(pz) }));
+    const h = JSON.stringify(out); if (h === ultimo) return; ultimo = h; window.__otras = out;
+    try { window.__lista && window.__lista.repaint && window.__lista.repaint(); } catch (e) {}
+  };
+  addEventListener('pagehide', () => OTR_UN.forEach(f => { try { f(); } catch (e) {} }));
+  for (const l of otras) {
+    try {
+      const { meta, D: D2 } = await api.cargarLista(l.id);
+      const nm = n => (D2.c || []).findIndex(c => norm(c) === n), cI = nm('id'), cT = nm('talla'), cQ = nm('piezas'), cP = nm('pasillo');
+      const filas = M => D2.r.map((r, i) => {
+        const q = cQ >= 0 ? parseFloat(r[cQ]) || 0 : 1, m = (M && M[i]) || {}, L = Array.isArray(D2.l) && D2.l[i] && D2.l[i][0];
+        return { pk: pad2(L ? L[0] : cP >= 0 ? r[cP] : ''), k: norm(r[cI]) + '|' + norm(cT >= 0 ? r[cT] : ''), pend: Math.max(0, rd2(q - (m.U || 0) - (m.B || 0) - (m.N || 0))) };
+      });
+      OTR_UN.push(api.watchMarcas(l.id, M => { E.set(l.id, { tienda: meta.tienda || l.tienda || '—', rows: filas(M) }); publica(); }, () => {}));
+    } catch (e) { /* una lista que ya no existe o no se pudo leer no frena a las demás */ }
+    await new Promise(r => setTimeout(r, 150));
+  }
+}
 const colIx = n => (D.c || []).findIndex(c => String(c).trim().toLowerCase() === n);
 const celda = (i, n) => { const k = colIx(n); return k >= 0 ? String((D.r[i] || [])[k] ?? '').trim() : ''; };
 const datoPieza = i => { const id = celda(i, 'id'), q = celda(i, 'piezas');
@@ -462,6 +526,7 @@ api.onAuth(async me => {
   // Tablero (1C): tiempo de trabajo activo; el rato actual cuenta si la última marca fue hace menos de 10 min.
   window.__tcTiempo = () => { if (!TM || !TM.t0) return null; let a = TM.act || 0; const g = Date.now() - (TM.t1 || 0); if (!soloVer && g > 0 && g <= PAUSA) a += g; return a; };
   try { window.__runLista(SY); } catch (e) { falla('Error al mostrar la lista: ' + e.message); return; }
+  cargarOtras().catch(() => {});   // aviso por pasillo: en segundo plano, sin frenar la lista
   // Foto de evidencia (opcional) al marcar Bodega: se ve dentro del ID y pasa a la lista consolidada de bodegas.
   const esEv = n => n.nodeType === 1 && (n.classList.contains('evid') || n.classList.contains('evt') || n.classList.contains('exb') || n.classList.contains('recb'));
   new MutationObserver(ms => { if (ms.every(m => [...m.addedNodes, ...m.removedNodes].every(esEv))) return; pintaEv(); pintaExi(); pintaRec(); }).observe($('blocks'), { childList: true });

@@ -521,6 +521,11 @@ html.sinruta .ruta{display:none!important}
 .rsep{flex:0 0 auto;color:var(--mu);opacity:.55;font-weight:800;font-size:14px}
 @media print{.ruta,.falta,.pban,.sesc{display:none!important}}
 /* ---- 5A encabezado de pasillo fijo al bajar ---- */
+/* aviso: otras tiendas del mismo colaborador en este pasillo / este ID */
+.tl.nv{white-space:nowrap}
+.gav{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0 0 8px;padding:9px 12px;border-radius:10px;background:color-mix(in srgb,var(--blk) 10%,var(--card,#fff));color:var(--ink);font-size:13px;font-weight:600;text-decoration:none}
+.gav b{white-space:nowrap}
+.gid{display:inline-block;margin:6px 0 0;padding:4px 9px;border-radius:8px;background:color-mix(in srgb,var(--blk) 10%,transparent);color:var(--ink);font-size:12.5px;font-weight:700}
 .gp{margin-top:14px}.gp:first-child{margin-top:4px}
 .gp>.gh{position:sticky;top:var(--ctlh,0px);z-index:6;margin:0 0 8px;padding:7px 7px 7px 13px;border-radius:12px;background:var(--blk);color:#fff;align-items:center;box-shadow:0 5px 16px rgba(1,27,81,.2);height:auto;visibility:visible;overflow:visible}
 .gp>.gh b{color:#fff;font-size:17px}
@@ -569,7 +574,7 @@ body.app:has(.escfab:not(.hd)) .pban{bottom:calc(96px + env(safe-area-inset-bott
 </style>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icono.svg">
-<link rel="apple-touch-icon" href="icono.svg">
+<link rel="apple-touch-icon" href="icono-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <style>
 /* ---- dentro de la app ---- */
@@ -756,6 +761,11 @@ $('fil').textContent='';
 const groups=()=>[['',ALL]];
 const aisle=i=>aisleOf(pas(i));
 const pkey=i=>pas(i).split(',')[0].trim();
+// Recolección: lo que otras listas (otras tiendas) del mismo colaborador piden en este pasillo y de este mismo ID y talla
+const OTR=()=>window.__otras||{p:{},k:{}};
+const nkey=(id,t)=>String(id??'').trim().toLowerCase()+'|'+String(t??'').trim().toLowerCase();
+const avPas=pk=>{if(!REC)return '';const o=OTR().p[pk];if(!o||!o.length)return '';return `<a class="gav" href="${esc(window.__circ||'index.html#circuito')}"><span>También tienes aquí: ${o.slice(0,3).map(x=>`${esc(x.t)} (${x.pz} pz)`).join(', ')}${o.length>3?` y ${o.length-3} más`:''}</span><b>Circuito ›</b></a>`};
+const avId=i=>{if(!REC)return '';const o=OTR().k[nkey(R[i][0],cTl>=0?R[i][cTl]:'')];if(!o||!o.length)return '';return `<div class="gid">También lo piden: ${o.map(x=>`${esc(x.t)} (${x.pz})`).join(', ')}</div>`};
 let psel=null;   // pasillo elegido (null = todos)
 const visible=i=>{
   if(psel!==null&&pkey(i)!==psel)return false;
@@ -781,7 +791,7 @@ function card(i){
   return `<div class="cd${a?' s'+dom(i):''}${F[i]?'':' nf'}" data-i="${i}">`+(L.length?strip(L[0],L.length-1):`<div class="st none">Sin ubicación${F[i]?' registrada':''}</div>`)+
     `<div class="cm"><div class="r1"><span class="id">${esc(R[i][0])}</span>${g(i,cTl)?`<span class="tl">T ${esc(ft(g(i,cTl)))}</span>`:''}${sc}${nvl(P0(i)[4])}<span class="qy${q>1?' m':''}">${q}<small>${pl(q,'pieza','piezas')}</small></span></div>`+
     (ds||st?`<div class="r2">${ds}${st}</div>`:'')+(ex?`<div class="r3">${ex}</div>`:'')+
-    (a&&r>0?`<div class="wr pf">Faltan ${r} de ${q} piezas</div>`:'')+warn(i)+cvCard(i)+
+    (a&&r>0?`<div class="wr pf">Faltan ${r} de ${q} piezas</div>`:'')+warn(i)+avId(i)+cvCard(i)+
     `</div><div class="bt">${ORD.map(k=>{const n=cnt(i,k);return `<button type="button" data-k="${k}" style="--c:${SC[k]};--ci:${SI[k]}" aria-pressed="${n>0}">${ic(k,k==='N'?20:22)}${k==='B'?blLab(i,LB(i,k),n&&q>1?` ${n}`:''):`<span>${LB(i,k)}${n&&q>1?` ${n}`:''}</span>`}</button>`}).join('')}</div></div>`;
 }
 
@@ -855,7 +865,7 @@ function paint(){
   const PG=new Map();ALL.forEach(i=>{const k=pkey(i),e=PG.get(k)||{n:0,p:0};e.n++;if(rem(i)>0)e.p++;PG.set(k,e)});
   groups().forEach(([k,ids])=>{const v=ids.filter(visible);vis+=v.length;rows+=v.map(row).join('');
     v.forEach(i=>{const pk=pkey(i);if(pk!==lk){lk=pk;const e=PG.get(pk);
-      cards+=(cards?'</section>':'')+`<section class="gp" data-pk="${esc(pk)}"><div class="gh" data-pk="${esc(pk)}"><b>${esc(pk?plab(pk):'Sin pasillo')}</b><span class="${e.p?'':'ok'}">${e.p?`${e.n-e.p}/${e.n}`:`✓ ${e.n}/${e.n}`}</span></div>`}
+      cards+=(cards?'</section>':'')+`<section class="gp" data-pk="${esc(pk)}"><div class="gh" data-pk="${esc(pk)}"><b>${esc(pk?plab(pk):'Sin pasillo')}</b><span class="${e.p?'':'ok'}">${e.p?`${e.n-e.p}/${e.n}`:`✓ ${e.n}/${e.n}`}</span></div>${avPas(pk)}`}
       cards+=card(i)})});
   $('pcap').textContent=left>0?`Faltan ${left} ${pl(left,'pieza','piezas')}`:'¡Completa!';pmeta();
   $('cards').innerHTML=cards+(cards?'</section>':'');rutaH();faltaH(pend);$('tbl').innerHTML=thead()+'<tbody>'+rows+'</tbody>';
@@ -1173,7 +1183,7 @@ document.addEventListener('keydown',e=>{
   if(e.key==='ArrowRight')go(1);else if(e.key==='ArrowLeft')go(-1);else if(e.key==='Escape')back();
 });
 
-window.__lista={mark,rem,qty,cnt,toast,lab:k=>STL(k).l,ord:ORD,sc:SC,pas,niv:nivelDe,pend:()=>ALL.filter(i=>rem(i)>0).length,pmeta,tiempo,fmtT};
+window.__lista={repaint:()=>paint(),mark,rem,qty,cnt,toast,lab:k=>STL(k).l,ord:ORD,sc:SC,pas,niv:nivelDe,pend:()=>ALL.filter(i=>rem(i)>0).length,pmeta,tiempo,fmtT};
 route();
 };
 </script>

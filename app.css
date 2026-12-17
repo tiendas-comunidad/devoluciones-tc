@@ -2456,3 +2456,50 @@ dialog .btn{min-height:44px}
 
 /* Salud de la app: ícono con número en la barra (en lugar del aviso verde del Monitor) */
 .hsal{position:relative}.hsal .dot{position:absolute;top:-2px;right:-4px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#C42121;color:#fff;font:700 10px/16px var(--txt);text-align:center;box-shadow:0 0 0 2px var(--card)}
+
+/* Monitor compacto: buscador con botón Filtros (fechas y estatus plegables) y Resumen plegable */
+.mfrow{display:flex;gap:8px;align-items:stretch}.mfrow .mfq{flex:1;min-width:0;font-size:14px;padding:0 10px}
+.mfb{flex:0 0 auto;min-height:40px;padding:0 14px;font-size:14px}
+.mfp{display:grid;gap:8px}.mfp[hidden]{display:none}
+.resg{margin:0 0 14px;border-radius:12px;background:var(--card);border:1px solid var(--bd2)}.resg[hidden]{display:none}
+.resg>summary>span:first-child{flex:1;min-width:0}
+.resg>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 14px;cursor:pointer;list-style:none;font-weight:700}
+.resg>summary::-webkit-details-marker{display:none}
+.resg .resc{font-size:20px;line-height:1;transition:transform .2s}.resg[open] .resc{transform:rotate(90deg)}
+.resg.am>summary{background:var(--Bt);color:var(--tx);border-radius:12px}.resg[open].am>summary{border-radius:12px 12px 0 0}
+.resg>#tlink,.resg>.kpis{margin:0;padding:10px 10px 0}.resg>.kpis:empty{display:none}.resg>.kpis{padding-bottom:10px}.resg>#tlink:empty{display:none}
+@media(prefers-reduced-motion:reduce){.resg .resc{transition:none}}
+
+/* Circuito de Boutique: todas las tiendas del colaborador juntas, por pasillo */
+.circb{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 14px;padding:13px 16px;border-radius:14px;background:var(--blk);color:#fff;text-decoration:none}
+.circb b{display:block;font-size:17px}.circb small{display:block;opacity:.85;font-size:12.5px;margin-top:1px}.circc{font-size:24px;line-height:1}
+.circ .sub{margin:2px 0 10px}
+.cruta{display:flex;gap:6px;overflow-x:auto;margin:0 -2px 12px;padding:2px;scrollbar-width:none;overscroll-behavior-x:contain}.cruta::-webkit-scrollbar{display:none}.cruta:empty{display:none}
+.crp{flex:0 0 auto;min-width:52px;min-height:36px;padding:0 12px;border-radius:999px;border:1.5px solid var(--bd);background:var(--card);color:var(--tx);font:700 15px/1 var(--lab);letter-spacing:.03em;display:inline-flex;align-items:center;justify-content:center}
+.crp.ok{background:var(--St);border-color:transparent;color:var(--S)}.crp.cur{background:var(--blk);border-color:var(--blk);color:#fff}
+.cp{margin:0 0 16px}.cph{display:flex;justify-content:space-between;align-items:center;padding:9px 14px;border-radius:12px 12px 0 0;background:var(--blk);color:#fff;font:700 16px/1.1 var(--lab);letter-spacing:.05em;text-transform:uppercase;position:sticky;top:var(--hh,0);z-index:2}
+.cph span{font:600 12px/1 var(--txt);letter-spacing:0;text-transform:none;background:#ffffff26;border-radius:999px;padding:4px 10px}.cph span.ok{background:var(--S)}
+.cc{background:var(--card);border:1px solid var(--bd2);border-top:0;padding:11px 14px}.cc:last-child{border-radius:0 0 12px 12px}.cc.ok{opacity:.62}
+.cch{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px}.cid{font:700 22px/1 var(--lab);letter-spacing:.02em;color:var(--ink)}
+.ctl{font-weight:700;font-size:13px;background:var(--hd);border-radius:6px;padding:2px 7px}.cqt{margin-left:auto;font-size:12.5px;color:var(--mu);font-weight:600}
+.cds{font-size:13px;margin-top:3px}.cub{font-size:12.5px;color:var(--mu);margin-top:2px}
+.crw{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 10px;align-items:center;margin-top:9px;padding-top:9px;border-top:1px dashed var(--bd2)}.crw.lis{opacity:.6}
+.cn{text-decoration:none;color:var(--tx);min-width:0}.cn b{display:block;font-size:15px}.cn small{display:block;color:var(--mu);font-size:12px;overflow-wrap:anywhere}
+.csp{display:flex;align-items:center;gap:6px}.csp button{width:44px;height:44px;border-radius:12px;border:1.5px solid var(--bd);background:var(--card);font-size:22px;font-weight:700;color:var(--tx)}
+.csp button:disabled{opacity:.35}.csp button[data-a="u+"]:not(:disabled){background:var(--S);border-color:var(--S);color:#fff}
+.cv{min-width:44px;text-align:center;line-height:1.05}.cv b{display:block;font-size:20px}.cv small{font-size:10.5px;color:var(--mu)}
+.cex{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.cb,.cnn{font-size:12px;font-weight:600;border-radius:8px;padding:4px 9px}.cb{background:var(--Bt);color:var(--tx)}.cnn{background:#fdecec;color:#a12626}
+.cnn button{margin-left:6px;border:0;background:none;color:inherit;text-decoration:underline;font:inherit}
+.cnb{min-height:36px;padding:0 12px;border-radius:10px;border:1.5px solid var(--N,#C42121);background:transparent;color:var(--N,#C42121);font-weight:700;font-size:13px}
+@media(prefers-reduced-motion:no-preference){.cc{transition:opacity .2s}}
+/* Circuito: buscador y escaneo */
+.csr{display:flex;gap:8px;margin:10px 0}.csr input{flex:1;min-width:0;min-height:48px;border-radius:12px;border:1.5px solid var(--bd);background:var(--card);color:var(--tx);padding:0 12px;font-size:16px}
+.cscan{flex:0 0 48px;min-height:48px;border-radius:12px;border:0;background:var(--blk);color:#fff;display:flex;align-items:center;justify-content:center}
+.cbb{border:1.5px solid var(--blk);background:var(--card);color:var(--blk);border-radius:8px;padding:4px 10px;font-size:12px;font-weight:700}.cbb.no{border-color:#a12626;color:#a12626}
+.ctp{margin:16px 0 8px;padding:12px;border-radius:14px;background:var(--card);border:1px solid var(--bd)}.ctp>b{display:block;margin:0 0 6px}
+.ctp a{display:flex;justify-content:space-between;align-items:center;min-height:44px;border-top:1px solid var(--bd);color:var(--tx);text-decoration:none;font-weight:600}.ctp a:first-of-type{border-top:0}.ctp a small{color:var(--mu);font-size:13px}.ctp a.ok small{color:#1a7f37;font-weight:700}
+.cub.otra{color:var(--mu);font-size:12.5px}
+/* Boutique: filtro por tienda */
+.mtf{display:flex;gap:8px;overflow-x:auto;margin:0 0 12px;padding:2px 0;-webkit-overflow-scrolling:touch}
+.mtf .chip{flex:0 0 auto;min-height:38px;padding:0 14px;font-size:14px}

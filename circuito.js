@@ -1,0 +1,215 @@
+// Circuito de recolección Boutique: junta las listas activas de todas las tiendas del colaborador y las acomoda por pasillo.
+// Cada pieza dice de qué tienda y folio es. Si varias tiendas piden el mismo ID y talla, el colaborador reparte las que sí
+// encontró con el "+" de cada tienda. Las marcas se guardan en la lista de cada tienda con el mismo api.marcar de siempre,
+// así que la tarjeta por tienda y el Circuito siempre muestran lo mismo (también sin señal).
+import { resumen, limpio, esc, nf, pl, rd } from './comun.js';
+import { escanear, sonido, ICONO_ESCANER } from './escaner.js';
+import { bodegasCon, ventanaBodega, solicitar, pedirDefecto } from './solbod.js';
+
+const PAUSA = 10 * 60000;
+const nat = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
+const norm = s => String(s ?? '').trim().toLowerCase();
+const pad2 = v => { v = String(v ?? '').trim(); return /^\d$/.test(v) ? '0' + v : v.replace(/(\s)(\d)$/, '$10$2'); };
+const nvc = v => String(v || '').replace(/^nave\s*/i, '').trim();
+const plab = k => { const [n, p] = String(k || '').includes('|') ? String(k).split('|') : ['', k]; const base = !p ? 'Sin pasillo' : /^\d+$/.test(p) ? 'Pasillo ' + p : p; return n ? `Nave ${nvc(n)} · ${base}` : base; };
+const pcorto = k => { const [n, p] = String(k || '').includes('|') ? String(k).split('|') : ['', k]; return (n ? nvc(n) + '·' : '') + (p || '—'); };
+const ms = t => (t && t.toMillis ? t.toMillis() : +t || 0);
+
+export function crearCircuito({ api, $, toast, yo, listas, linkLista }) {
+  const S = new Map();            // id de lista -> { meta, D, M (marcas), c (columnas), TM, un (cancelar escucha), listo }
+  let host = null, psel = null, estado = 'ok', pendN = 0, qtxt = '';
+
+  const misListas = () => (listas() || []).filter(l => l.tipo === 'rec' && (l.estado || 'activa') === 'activa');
+  const colsDe = D => { const nm = n => (D.c || []).findIndex(c => norm(c) === n); return { id: nm('id'), ta: nm('talla'), q: nm('piezas'), pe: nm('pedido'), ma: nm('marca'), mo: nm('modelo'), co: nm('color'), pa: nm('pasillo'), ca: nm('cara'), tr: nm('tramo'), ni: nm('nivel') }; };
+  const qty = (s, i) => (s.c.q >= 0 ? parseFloat(s.D.r[i][s.c.q]) || 0 : 1);
+  const cel = (s, i, k) => (s.c[k] >= 0 ? String(s.D.r[i][s.c[k]] ?? '').trim() : '');
+  // ubicación principal de un renglón: [pasillo, cara, tramo, nivel, nave]
+  function loc(s, i) {
+    const L = Array.isArray(s.D.l) && s.D.l.length === s.D.r.length ? s.D.l[i] : null;
+    if (L && L[0]) { const x = L[0]; return [pad2(String(x[0] ?? '').split(',')[0]), x[1] || '', x[2] || '', x[3] || '', x[4] || '']; }
+    const p = k => cel(s, i, k).split(',')[0].trim();
+    return [pad2(p('pa')), p('ca'), p('tr'), p('ni'), ''];
+  }
+
+  // otras ubicaciones de la misma pieza (la primera es la principal)
+  function otras(s, i) {
+    const L = Array.isArray(s.D.l) && s.D.l.length === s.D.r.length ? s.D.l[i] : null; if (!L || L.length < 2) return '';
+    return L.slice(1).map(x => [x[0] && 'Pasillo ' + pad2(String(x[0]).split(',')[0]), x[1] && 'Cara ' + x[1], x[2] && 'Tramo ' + x[2], x[3] && 'Nivel ' + x[3], x[4] && (/^nave\b/i.test(x[4]) ? x[4] : 'Nave ' + x[4])].filter(Boolean).join(' · ')).filter(Boolean).join('  |  ');
+  }
+  // ---- escuchar las listas activas del colaborador (se suman y se quitan solas) ----
+  function sincroniza() {
+    const act = new Map(misListas().map(l => [l.id, l]));
+    for (const [id, s] of S) if (!act.has(id)) { if (s.un) s.un(); S.delete(id); }
+    for (const [id, meta] of act) {
+      const s = S.get(id);
+      if (s) { s.meta = meta; continue; }
+      const n = { meta, D: null, M: {}, SOL: {}, DEF: {}, c: null, TM: null, un: null, listo: false, gone: false }; S.set(id, n);
+      api.cargarLista(id).then(({ meta: m2, D }) => {
+        if (n.gone || !S.has(id)) return;
+        n.D = D; n.c = colsDe(D); n.meta = { ...n.meta, ...m2 };
+        const m = n.meta; n.TM = m.t0 ? { t0: ms(m.t0), t1: ms(m.t1) || ms(m.t0), act: m.act || 0 } : null;
+        n.un = api.watchMarcas(id, (M, info) => { n.M = M || {}; n.SOL = (info && info.sol) || {}; n.DEF = (info && info.def) || {}; n.listo = true; pinta(); }, () => { n.listo = true; pinta(); });
+      }).catch(() => { n.listo = true; n.err = true; pinta(); });
+    }
+  }
+  const tic = s => {
+    const now = Date.now();
+    if (!s.TM || !s.TM.t0) s.TM = { t0: now, t1: now, act: 0 };
+    else { const g = now - (s.TM.t1 || now); if (g > 0 && g <= PAUSA) s.TM.act += g; s.TM.t1 = Math.max(now, s.TM.t1 || 0); }
+    return { ...s.TM };
+  };
+
+  // ---- marcar: mismo guardado que la pantalla de la lista ----
+  function marca(lid, i, a, ex) {
+    const s = S.get(lid); if (!s || !s.D || (yo() || {}).jefe) return;
+    const q = qty(s, i), m0 = { U: +(s.M[i] || {}).U || 0, B: +(s.M[i] || {}).B || 0, N: +(s.M[i] || {}).N || 0 };
+    const pend = Math.max(0, rd(q - m0.U - m0.B - m0.N)), m = { ...m0 };
+    if (a === 'u+') { if (pend < 1) return; m.U += 1; }
+    else if (a === 'u-') { if (m.U < 1) return; m.U -= 1; }
+    else if (a === 'n+') { if (pend <= 0) return; m.N = rd(m.N + pend); }
+    else if (a === 'n0') { if (!m.N) return; m.N = 0; }
+    else if (a === 'b2u') { if (m.B < 1) return; m.U = rd(m.U + m.B); m.B = 0; }   // la bodega ya lo entregó -> surtido
+    else if (a === 'b2n') { if (m.B < 1) return; m.N = rd(m.N + m.B); m.B = 0; }   // la bodega no lo tiene -> no encontrado
+    else if (a === 'n2b') { const c = Math.min(+ex || 0, m.N); if (c <= 0) return; m.N = rd(m.N - c); m.B = rd(m.B + c); }   // no encontrado -> solicitado a bodega
+    else return;
+    const S2 = { ...s.M, [i]: m }, now = limpio(S2), suma = o => (o.U || 0) + (o.B || 0) + (o.N || 0);
+    s.M = now;
+    try { if (navigator.vibrate && (!window.tcVibrar || window.tcVibrar())) navigator.vibrate(18); } catch (e) {}
+    const rs = resumen(s.D, now), act0 = s.TM ? s.TM.act : 0, tm = tic(s);
+    pendN++; estado = 'sync'; pinta();
+    api.marcar(lid, { [i]: now[i] || {} }, rs, tm, { pz: suma(m) - suma(m0), act: Math.max(0, tm.act - act0), tipo: 'bou' })
+      .catch(e => { estado = 'err'; toast('No se guardó la última marca: ' + e.message); pinta(); });
+    api.sincronizado().then(() => { if (--pendN <= 0) { pendN = 0; estado = navigator.onLine === false ? 'off' : 'ok'; pinta(); } });
+    if (a === 'n+') ofreceBodega(lid, i, pend);
+    if ((a === 'b2u' || a === 'b2n') && api.extraMarca) api.extraMarca(lid, i, 'sol', null).catch(() => {});
+  }
+  const SIN_SENAL = [];
+  addEventListener('online', () => SIN_SENAL.splice(0).forEach(([l, i, q]) => ofreceBodega(l, i, q).catch(() => {})));
+  // Al marcar No encontrado: si el inventario dice que una bodega tiene esa talla, se ofrece solicitarla (y se avisa al encargado)
+  async function ofreceBodega(lid, i, q) {
+    const s = S.get(lid); if (!s || !s.D) return;
+    const id = cel(s, i, 'id'), ta = cel(s, i, 'ta') || String((s.D.ta || [])[i] ?? '').trim(), tienda = s.meta.tienda || '', folio = cel(s, i, 'pe');
+    const bod = await bodegasCon(api, id, String((s.D.ta || [])[i] ?? ''), ta);
+    if (!bod.length) { if (navigator.onLine === false) SIN_SENAL.push([lid, i, q]); return; }   // sin señal no se puede consultar el inventario: se vuelve a intentar al regresar la señal
+    { const m = (S.get(lid) || { M: {} }).M[i] || {}; if (!(+m.N > 0)) return; }
+    const b = await ventanaBodega({ id, talla: ta, q, tienda, folio, bodegas: bod }); if (!b) return;
+    marca(lid, i, 'n2b', q);
+    try { await solicitar(api, { lid, i, b, q, id, talla: ta, tienda, folio, pn: (yo() || {}).nombre }); toast('Solicitado a ' + b); }
+    catch (e) { toast('No se pudo avisar la solicitud: ' + e.message); }
+  }
+  // Reportar defecto (foto + motivo): igual que en la pantalla de la pieza
+  async function defecto(lid, i) {
+    const s = S.get(lid); if (!s || !s.D || (yo() || {}).jefe) return;
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.setAttribute('capture', 'environment');
+    inp.onchange = async () => {
+      const f = inp.files[0]; if (!f) return;
+      const nota = await pedirDefecto(); if (nota === null) return;
+      try {
+        toast('Subiendo foto…');
+        const bm = await createImageBitmap(f), k = Math.min(1, 1600 / Math.max(bm.width, bm.height)), c = document.createElement('canvas');
+        c.width = Math.round(bm.width * k); c.height = Math.round(bm.height * k); c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height);
+        const blob = await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.82)), id = cel(s, i, 'id'), ta = cel(s, i, 'ta'), tienda = s.meta.tienda || '', folio = cel(s, i, 'pe'), pn = (yo() || {}).nombre || '';
+        const r = await api.reportarDefecto(lid, i, blob, { pn, nota, titulo: 'Pieza con defecto', cuerpo: `${tienda}${folio ? ' · Folio ' + folio : ''}\nID ${id} · Talla ${ta || '—'}${nota ? '\nDefecto: ' + nota : ''}\nReporta: ${pn}` });
+        toast(r && r.enCola ? 'Sin señal: el defecto quedó guardado y se manda solo' : 'Defecto reportado');
+      } catch (e) { toast('No se pudo reportar: ' + e.message); }
+    };
+    window.tcAbrirCamara ? window.tcAbrirCamara(inp) : inp.click();
+  }
+  // ---- buscar y escanear ----
+  const SEGK = 'tc:escseg', esSeg = () => { try { return localStorage.getItem(SEGK) === '1'; } catch (e) { return false; } };
+  const alternar = () => { const v = !esSeg(); try { localStorage.setItem(SEGK, v ? '1' : ''); } catch (e) {} return v; };
+  const idDeCodigo = c => {
+    c = String(c || '').trim(); const L = new Set();
+    for (const s of S.values()) if (s.D) s.D.r.forEach((_, i) => { const x = cel(s, i, 'id'); if (x) L.add(x); });
+    const A = [...L]; return A.find(x => x === c) || A.filter(x => x.length >= 4 && c.includes(x)).sort((a, b) => b.length - a.length)[0] || '';
+  };
+  const pendientesDe = id => { const R = []; for (const [lid, s] of S) if (s.D) s.D.r.forEach((_, i) => { if (cel(s, i, 'id') !== id) return; const m = s.M[i] || {}; if (qty(s, i) - (+m.U || 0) - (+m.B || 0) - (+m.N || 0) > 0) R.push({ lid, i, tienda: s.meta.tienda || '' }); }); return R; };
+  const filtraPor = txt => { qtxt = txt; const q = $('cq'); if (q) q.value = txt; pinta(); };
+  const enSeguido = c => {
+    const id = idDeCodigo(c); if (!id) { sonido('no'); return { tipo: 'no', txt: `${c} no está en tus listas` }; }
+    const P = pendientesDe(id);
+    if (!P.length) { sonido('ya'); return { tipo: 'ya', txt: `${id} ya estaba completo` }; }
+    if (P.length > 1) { sonido('ya'); filtraPor(id); return { tipo: 'ya', txt: `${id}: lo piden ${P.length} renglones. Elige a cuál con el +`, fin: true }; }
+    marca(P[0].lid, P[0].i, 'u+'); sonido('ok');
+    return { tipo: 'ok', txt: `✓ ${id} · ${P[0].tienda}`, fin: [...S.keys()].every(l => pendientesDe2(l) === 0) };
+  };
+  const pendientesDe2 = lid => { const s = S.get(lid); if (!s || !s.D) return 0; return s.D.r.reduce((a, _, i) => { const m = s.M[i] || {}; return a + Math.max(0, qty(s, i) - (+m.U || 0) - (+m.B || 0) - (+m.N || 0)); }, 0); };
+  async function escaneo() {
+    const jefe = (yo() || {}).jefe;
+    const c = await escanear('Apunta al código de barras de la pieza', jefe ? {} : { seguido: esSeg, onSeguido: enSeguido, alternar, segTxt: 'Cada pieza se marca como surtida', aviso: r => toast(r.txt) });
+    if (!c) return;
+    const id = idDeCodigo(c); if (!id) { sonido('no'); toast(`${c} no está en tus listas`); return; }
+    sonido('ok'); filtraPor(id); scrollTo(0, 0);
+  }
+
+  // ---- armar el circuito: pasillo -> ID+talla -> una fila por tienda ----
+  function armar() {
+    const P = new Map(); let tiendas = new Set(), pendT = 0, filas = 0;
+    const naves = new Set(); for (const s of S.values()) if (s.D) s.D.r.forEach((_, i) => { const nv = loc(s, i)[4]; if (nv) naves.add(nvc(nv).toLowerCase()); });
+    const varias = naves.size > 1;   // si hay más de una nave, el pasillo 07 de una nave no es el 07 de otra
+    for (const [lid, s] of S) {
+      if (!s.D) continue;
+      tiendas.add(s.meta.tienda || '—');
+      s.D.r.forEach((_, i) => {
+        const q = qty(s, i); if (q <= 0) return;
+        const m = s.M[i] || {}, u = +m.U || 0, b = +m.B || 0, n = +m.N || 0, pend = Math.max(0, rd(q - u - b - n));
+        const L = loc(s, i), pk = varias ? (L[4] ? nvc(L[4]) : '') + '|' + L[0] : L[0], k = norm(cel(s, i, 'id')) + '|' + norm(cel(s, i, 'ta'));
+        let g = P.get(pk); if (!g) P.set(pk, g = new Map());
+        let it = g.get(k); if (!it) g.set(k, it = { id: cel(s, i, 'id'), ta: cel(s, i, 'ta'), desc: [cel(s, i, 'ma'), cel(s, i, 'mo')].filter(Boolean).join(' ') + (cel(s, i, 'co') ? ', ' + cel(s, i, 'co') : ''), L, more: otras(s, i), rows: [] });
+        it.rows.push({ def: s.DEF[i] || null, sol: (s.SOL[i] || {}).b || '', lid, i, tienda: s.meta.tienda || '—', cat: s.meta.cat || '', pe: cel(s, i, 'pe'), q, u, b, n, pend }); pendT += pend; filas++;
+      });
+    }
+    const pas = [...P.keys()].sort((a, b) => (!a ? 1 : !b ? -1 : nat.compare(a, b))).map(pk => {
+      const items = [...P.get(pk).values()].sort((x, y) => nat.compare(x.L[1], y.L[1]) || nat.compare(x.L[2], y.L[2]) || nat.compare(x.L[3], y.L[3]) || nat.compare(x.id, y.id) || nat.compare(x.ta, y.ta));
+      return { pk, items, pend: items.reduce((a, it) => a + it.rows.reduce((z, r) => z + r.pend, 0), 0) };
+    });
+    return { pas, tiendas: tiendas.size, pendT: rd(pendT), filas };
+  }
+
+  const fila = r => `<div class="crw${r.pend === 0 ? ' lis' : ''}"><a class="cn" href="${linkLista(r.lid)}"><b>${esc(r.tienda)}</b><small>${esc(r.cat)}${r.cat ? ' · ' : ''}${r.pe ? esc(r.pe) + ' · ' : ''}pide ${nf(r.q)}</small></a>
+    <div class="csp"><button type="button" data-a="u-" data-l="${esc(r.lid)}" data-i="${r.i}" aria-label="Quitar una surtida de ${esc(r.tienda)}"${r.u < 1 ? ' disabled' : ''}>−</button><span class="cv"><b>${nf(r.u)}</b><small>${pl(r.u, 'surtida', 'surtidas')}</small></span><button type="button" data-a="u+" data-l="${esc(r.lid)}" data-i="${r.i}" aria-label="Surtir una a ${esc(r.tienda)}"${r.pend < 1 ? ' disabled' : ''}>+</button></div>
+    ${r.b || r.n || r.pend > 0 || r.def ? `<div class="cex">${r.def ? `<span class="cnn">Defecto${r.def.nota ? ': ' + esc(r.def.nota) : ''} <button type="button" data-a="qdef" data-l="${esc(r.lid)}" data-i="${r.i}">Quitar</button></span>` : `<button type="button" class="cbb no" data-a="def" data-l="${esc(r.lid)}" data-i="${r.i}">Defecto</button>`}${r.b ? `<span class="cb">Solicitado a ${esc(r.sol || 'bodega')} ${nf(r.b)}</span><button type="button" class="cbb" data-a="b2u" data-l="${esc(r.lid)}" data-i="${r.i}">Ya llegó</button><button type="button" class="cbb no" data-a="b2n" data-l="${esc(r.lid)}" data-i="${r.i}">No lo tiene</button>` : ''}${r.n ? `<span class="cnn">No encontrado ${nf(r.n)} <button type="button" data-a="n0" data-l="${esc(r.lid)}" data-i="${r.i}">Quitar</button></span>` : ''}${r.pend > 0 ? `<button type="button" class="cnb" data-a="n+" data-l="${esc(r.lid)}" data-i="${r.i}">${r.u ? 'El resto' : 'Todas'}, no encontrado${r.pend > 1 ? ' (' + nf(r.pend) + ')' : ''}</button>` : ''}</div>` : ''}</div>`;
+  const carta = it => { const tot = it.rows.reduce((a, r) => a + r.q, 0), pen = it.rows.reduce((a, r) => a + r.pend, 0), su = it.rows.reduce((a, r) => a + r.u, 0), [, ca, tr, ni, nv] = it.L;
+    const ub = [ca && 'Cara ' + ca, tr && 'Tramo ' + tr, ni && 'Nivel ' + ni, nv && (/^nave\b/i.test(nv) ? nv : 'Nave ' + nv)].filter(Boolean).join(' · ');
+    return `<article class="cc${pen === 0 ? ' ok' : ''}"><div class="cch"><b class="cid">${esc(it.id)}</b>${it.ta ? `<span class="ctl">T ${esc(it.ta)}</span>` : ''}<span class="cqt">${it.rows.length > 1 ? `${nf(tot)} pz en ${it.rows.length} tiendas` : `${nf(tot)} ${pl(tot, 'pz', 'pz')}`}${su ? ` · surtidas ${nf(su)}` : ''}</span></div>
+      ${it.desc ? `<div class="cds">${esc(it.desc)}</div>` : ''}${ub ? `<div class="cub">${esc(ub)}</div>` : ''}${it.more ? `<div class="cub otra">También en: ${esc(it.more)}</div>` : ''}${it.rows.map(fila).join('')}</article>`; };
+
+  // Pie: cada tienda con lo que le falta; cuando ya no falta nada, entrar a su lista para finalizarla
+  const tiendasPie = () => { const T = [...S].filter(([, s]) => s.D).map(([lid, s]) => ({ lid, t: s.meta.tienda || '—', p: rd(pendientesDe2(lid)) })).sort((a, b) => nat.compare(a.t, b.t)); if (!T.length) return '';
+    return `<section class="ctp"><b>Tus tiendas</b>${T.map(x => `<a href="${esc(linkLista(x.lid))}" class="${x.p ? '' : 'ok'}"><span>${esc(x.t)}</span><small>${x.p ? `faltan ${nf(x.p)} ${pl(x.p, 'pieza', 'piezas')}` : 'lista · Finalizar'} ›</small></a>`).join('')}</section>`; };
+  const TXT = { ok: 'Guardado ✓', sync: 'Guardando…', off: 'Sin señal · guardado en el celular', err: 'No se guardó' };
+  function pinta() {
+    if (!host || !host.isConnected) return;
+    sincroniza();
+    const g = $('cgr'); if (!g) return;
+    const cargando = [...S.values()].some(s => !s.listo), A = armar();
+    if (psel !== null && !A.pas.some(p => p.pk === psel)) psel = null;
+    const f = norm(qtxt);
+    if (f) { A.pas.forEach(p => { p.items = p.items.filter(it => norm(it.id).includes(f) || norm(it.ta) === f || it.rows.some(r => norm(r.tienda).includes(f) || norm(r.pe).includes(f))); }); }
+    $('cres').textContent = S.size ? `${A.tiendas} ${pl(A.tiendas, 'tienda', 'tiendas')} · ${nf(A.filas)} ${pl(A.filas, 'renglón', 'renglones')} · faltan ${nf(A.pendT)} ${pl(A.pendT, 'pieza', 'piezas')}` : '';
+    $('crt').innerHTML = A.pas.length > 1 ? `<button type="button" class="crp${psel === null ? ' cur' : ''}" data-p="">Todos</button>` + A.pas.map(p => `<button type="button" class="crp${p.pend === 0 ? ' ok' : ''}${psel === p.pk ? ' cur' : ''}" data-p="${esc(p.pk)}" aria-label="${esc(plab(p.pk))}">${esc(pcorto(p.pk))}</button>`).join('') : '';
+    $('csy').textContent = TXT[estado] || '';
+    if (!S.size) { g.innerHTML = '<div class="vacio"><b>No tienes listas de Boutique por ahora.</b>Cuando el encargado te mande una, aparece aquí sola.</div>'; return; }
+    if (!A.pas.length) { g.innerHTML = cargando ? '<div class="vacio"><b>Cargando tus listas…</b></div>' : '<div class="vacio"><b>No hay piezas pendientes.</b>Ya terminaste lo de tus listas de Boutique.</div>'; return; }
+    const vis = A.pas.filter(p => (psel === null || p.pk === psel) && p.items.length);
+    if (f && !vis.length) { g.innerHTML = '<div class="vacio"><b>Nada coincide.</b>Prueba con otro ID, tienda o folio.</div>'; return; }
+    g.innerHTML = vis.map(p => `<section class="cp"><div class="cph"><b>${esc(plab(p.pk))}</b><span class="${p.pend ? '' : 'ok'}">${p.pend ? `faltan ${nf(p.pend)}` : '✓ listo'}</span></div>${p.items.map(carta).join('')}</section>`).join('') + (cargando ? '<p class="sub">Cargando más listas…</p>' : '') + (f ? '' : tiendasPie());
+  }
+
+  function montar(main) {
+    host = main;
+    main.innerHTML = `<section class="wrap circ"><a class="lk" href="#recoleccion">‹ Recolección</a><h1>Circuito</h1><p class="sub" id="cres"></p>
+      <div class="csr"><input id="cq" type="search" placeholder="Buscar ID, tienda o folio" aria-label="Buscar ID, tienda o folio" autocomplete="off" inputmode="search"><button type="button" class="cscan" id="cesc" aria-label="Escanear código de barras">${ICONO_ESCANER}</button></div>
+      <div class="cruta" id="crt" role="navigation" aria-label="Pasillos"></div><div id="cgr" class="cgr"></div><p class="mas" id="csy" role="status"></p></section>`;
+    $('cq').oninput = () => { qtxt = $('cq').value; pinta(); };
+    $('cesc').onclick = escaneo;
+    $('crt').onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; psel = b.dataset.p === '' ? null : b.dataset.p; pinta(); scrollTo(0, 0); };
+    $('cgr').onclick = e => { const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; const a = b.dataset.a;
+      if (a === 'def') return defecto(b.dataset.l, +b.dataset.i);
+      if (a === 'qdef') { if (api.extraMarca) api.extraMarca(b.dataset.l, +b.dataset.i, 'def', null).catch(() => {}); return; }
+      marca(b.dataset.l, +b.dataset.i, a); };
+    pinta();
+  }
+  function salir() { for (const s of S.values()) { s.gone = true; if (s.un) s.un(); } S.clear(); host = null; psel = null; estado = 'ok'; pendN = 0; qtxt = ''; }
+  return { montar, pintar: pinta, salir };
+}

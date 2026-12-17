@@ -26,7 +26,7 @@ ENCIMADOS = """() => { const r = [];
 
 RUTAS = {
   'encargado': ['', '#recibir', '#personas', '#reportes', '#productividad', '#finalizadas', '#chat', '#ropa', '#salud', '#perfil', '#buscar'],
-  'juan': ['', '#recoleccion', '#ropa', '#finalizadas', '#chat', '#perfil'],
+  'juan': ['', '#recoleccion', '#circuito', '#ropa', '#finalizadas', '#chat', '#perfil'],
   'ana': ['', '#recoleccion', '#ropa', '#chat'],
 }
 
@@ -113,6 +113,45 @@ async def flujos(b):
     if errs: falla('jefe', 'error JS: ' + errs[0])
     await ctx.close()
 
+# Datos de Recolección Boutique para la prueba: dos tiendas piden el mismo ID y talla; una bodega tiene existencia (solo en el navegador de prueba)
+INYECTA = r"""() => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K) || 'null'); if (!d) return false;
+  const loc = {'1226349': ['07','A','4','C','NAVE 2'], '1261749': ['08','A','2','A','NAVE 2']};
+  const lista = (t, rows) => ({ titulo: 'RECOLECCIÓN BOUTIQUE', mov: '', key: 'Recolección ' + t, fecha: new Date().toISOString(), ids: rows.length, res: { tot: rows.reduce((a, r) => a + r[2], 0), U: 0, B: 0, N: 0, pend: rows.reduce((a, r) => a + r[2], 0), ids: rows.length, idsPend: rows.length },
+    nfotos: 0, np: 1, nf: 0, tipo: 'rec', tienda: t, cat: 'Calzado', folios: rows.map(r => r[3]), asignado: 'u_juan', asignadoNombre: 'Juan Pérez', estado: 'activa', creadaMin: 60, creadaPor: 'Encargado', ultMin: null, ultPor: '', marcas: {}, im: {},
+    D: { t: 'RECOLECCIÓN BOUTIQUE', modo: 'rec', tienda: t, cat: 'Calzado', c: ['ID','TALLA','PIEZAS','TIENDA','PEDIDO','MARCA','MODELO','COLOR'], r: rows.map(r => [r[0], r[1], String(r[2]), t, r[3], 'MARCA', '2303', 'CAMEL']), f: rows.map(() => 1), s: rows.map(() => ''), u: rows.map(() => ''), l: rows.map(r => [loc[r[0]]]), cv: rows.map(() => null), im: {} } });
+  d.listas.l_t1 = lista('MERIDA', [['1226349','22',2,'4417'], ['1261749','25',1,'4420']]); d.listas.l_t2 = lista('CELAYA', [['1226349','22',1,'8820']]);
+  d.inventario = { fecha: '2026-12-16 08:00', n: 1, por: 'Encargado', txt: '1226349|2:22=3\n1261749|2:25=1' };
+  localStorage.setItem(K, JSON.stringify(d)); return true; }"""
+
+async def circuito(b):
+    ctx = await b.new_context(viewport={'width': 390, 'height': 860}, is_mobile=True, has_touch=True)
+    pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+    await entrar(pg, 'juan')
+    if not await pg.evaluate(INYECTA): falla('circuito', 'no se pudieron preparar los datos de prueba'); await ctx.close(); return
+    await pg.goto(DEMO + '#recoleccion'); await pg.reload(); await pg.wait_for_timeout(1800)
+    fol = await pg.evaluate("[...document.querySelectorAll('#mias .fol')].map(x => x.textContent)")
+    if not any('4417' in x for x in fol): falla('boutique', 'las tarjetas no dicen el folio')
+    if await pg.evaluate("document.body.innerText.includes('Recolección Boutique · ')"): falla('boutique', 'la tarjeta repite "Recolección Boutique"')
+    await pg.click('[data-tf=CELAYA]'); await pg.wait_for_timeout(300)
+    if await pg.locator('#mias .lcard').count() != 1: falla('boutique', 'el filtro por tienda no filtra')
+    await pg.goto(DEMO + '#circuito'); await pg.wait_for_timeout(2200)
+    if not await pg.is_visible('#cq') or not await pg.is_visible('#cesc'): falla('circuito', 'faltan buscador o escáner')
+    await pg.fill('#cq', '8820'); await pg.wait_for_timeout(300)
+    if await pg.locator('.cc').count() != 1: falla('circuito', 'buscar por folio no filtra')
+    await pg.fill('#cq', ''); await pg.wait_for_timeout(300)
+    await pg.locator('[data-a=u\\+]').first.click(); await pg.wait_for_timeout(500)   # surtir una
+    await pg.locator('[data-a=n\\+]').first.click(); await pg.wait_for_timeout(900)   # no encontrado -> hay bodega
+    if not await pg.is_visible('.sbv'): falla('circuito', 'no salió la ventana de existencia en bodega')
+    else:
+        await pg.click('.sbv [data-b=Tapanco]'); await pg.wait_for_timeout(1000)
+        if 'Tapanco' not in ' '.join(await pg.locator('.cb').all_inner_texts()): falla('circuito', 'no quedó solicitado a Tapanco')
+        if not await pg.evaluate("(JSON.parse(localStorage.getItem('tcdemo:v2')).avisos || JSON.stringify(JSON.parse(localStorage.getItem('tcdemo:v2')))).toString().includes('Solicitud a Tapanco')"): falla('circuito', 'no se avisó al encargado')
+        await pg.locator('[data-a=b2u]').first.click(); await pg.wait_for_timeout(600)
+        if await pg.locator('.cb').count() != 0: falla('circuito', 'Ya llegó no pasó la pieza a surtida')
+    if not await pg.is_visible('.ctp'): falla('circuito', 'no sale el pie con las tiendas')
+    if errs: falla('circuito', 'error JS: ' + errs[0])
+    await ctx.close()
+
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch()
@@ -120,6 +159,7 @@ async def main():
             for ancho in (390, 1300):
                 print('·', u, ancho); await pantallas(b, u, ancho)
         print('· flujos'); await flujos(b)
+        print('· circuito'); await circuito(b)
         await b.close()
     print('\nRESULTADO:', 'TODO BIEN ✓' if not FALLAS else f'{len(FALLAS)} falla(s)')
     for f in FALLAS: print(' -', f)

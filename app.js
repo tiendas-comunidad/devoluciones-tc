@@ -4,6 +4,7 @@ import { escanear, ICONO_ESCANER, sonido } from './escaner.js';
 import { crearChat } from './chat.js';
 import { crearGeneracion } from './generacion.js';
 import { crearRopa } from './ropa.js';
+import { crearCircuito } from './circuito.js';
 import { iniciarSelector, abrirSelector } from './selector.js';
 import { fig, figPre, sinEmoji } from './figuras.js';
 import { iniciarSalud, avisarVersion, reportar, APPV } from './salud.js';
@@ -138,6 +139,7 @@ const listasParaCompartir = () => [...(LISTAS || []).map(l => ({ id: l.id, titul
   ...((ME.jefe ? TERM : MIST) || []).map(l => ({ id: l.id, titulo: titulo(l), sub: (ME.jefe ? (l.asignadoNombre || '') + ' · ' : '') + 'finalizada' }))];
 const chat = crearChat({ api, $, esc, avatar, toast, ms, main, ME: () => ME, USU: () => USU, linkLista: id => linkLista(id), listasParaCompartir, notificar: (...x) => notificar(...x) });
 const ROPA = crearRopa({ api, $, toast, yo: () => ME, confirmar: (t, x, si, d) => confirmarApp(t, x, si, d), avatar: (u, z) => avatar(u, z) });
+const CIRC = crearCircuito({ api, $, toast, yo: () => ME, listas: () => LISTAS, linkLista });
 const GEN = crearGeneracion({ api, $, toast, ic: (k, z) => ic(k, z), agregar: (D, origen) => agregar(D, origen), paso: n => pasoGen(n),
   usuarios: () => (USU || []).filter(u => u.activo).sort((a, b) => a.nombre.localeCompare(b.nombre)),
   asignar: async (D, p) => { if (!enLinea()) throw new Error('Sin internet: conéctate para mandar la lista.'); const nid = await api.crearLista(D, { uid: p.uid, nombre: p.nombre }); api.avisarPush(p.uid, 'Lista nueva', `${D.b} · ${nf(D.r.length)} IDs`, 'nueva-' + nid); return nid; } });
@@ -186,7 +188,7 @@ iniciarSelector();
 try { const tact = matchMedia('(pointer: coarse)').matches, orig = HTMLDialogElement.prototype.showModal;
   if (tact) HTMLDialogElement.prototype.showModal = function () { orig.call(this); const a = document.activeElement; if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && this.contains(a)) { a.blur(); this.setAttribute('tabindex', '-1'); this.focus({ preventScroll: true }); } }; } catch (e) {}
 api.onAuth(me => {
-  stop.forEach(f => f()); stop = []; LISTAS = null; USU = null; TERM = null; MIST = null; ERR = ''; vista = ''; CONS = null;
+  stop.forEach(f => f()); stop = []; CIRC.salir(); LISTAS = null; USU = null; TERM = null; MIST = null; ERR = ''; vista = ''; CONS = null;
   ME = me;
   if (me) { aplicarTema(me.color); avisarVersion(); }
   if (me && api.procesarPendientes) setTimeout(() => api.procesarPendientes(), 2000);
@@ -279,6 +281,7 @@ function render() {
   if (r === 'solicitudes') { history.replaceState(null, '', location.pathname + location.search + '#'); revisarSols(true); return render(); }
   if (r === 'clave') return ver('clave', vClave);
   if (r === 'ropa') return ver('ropa', () => ROPA.montar(main), () => ROPA.pintar());
+  if (r === 'circuito' && !ME.jefe) return ver('circuito', () => CIRC.montar(main), () => CIRC.pintar());
   if (r === 'perfil') { const sp = location.hash.split('=')[1] || ''; return ver('perfil:' + sp, () => vPerfil(sp)); }
   if (ME.jefe) {
     if (r === 'personas') return ver('personas', vPersonas, dPersonas);
@@ -300,7 +303,7 @@ function render() {
 }
 // Arma la página una vez (esqueleto) y en cada cambio solo actualiza los datos, para no borrar lo que se escribe.
 function ver(k, esqueleto, datos) {
-  if (vista !== k) { const antes = vista; if (antes) SCR.set(antes, scrollY); if (vista.startsWith('conv:')) chat.alSalirConv(); if (vista === 'ropa') ROPA.salir(); vista = k; main.innerHTML = ''; esqueleto(); window.scrollTo(0, 0); entrada(antes, k);
+  if (vista !== k) { const antes = vista; if (antes) SCR.set(antes, scrollY); if (vista.startsWith('conv:')) chat.alSalirConv(); if (vista === 'ropa') ROPA.salir(); if (vista === 'circuito') CIRC.salir(); vista = k; main.innerHTML = ''; esqueleto(); window.scrollTo(0, 0); entrada(antes, k);
     if (VOLVER && SCR.get(k)) { const y = SCR.get(k); setTimeout(() => window.scrollTo(0, y), 60); setTimeout(() => window.scrollTo(0, y), 400); } }
   VOLVER = false;
   if (datos) datos();
@@ -337,7 +340,7 @@ function top() {
   const nND = ME.jefe ? 0 : nuevas().filter(l => tipoL(l) === 'dev').length, nNR = ME.jefe ? 0 : nN - nND;
   if (nC > nChatAnt && ruta() !== 'chat') try { navigator.vibrate && navigator.vibrate(40); } catch (e) {}
   nChatAnt = nC;
-  const act = h => r === h || (h === 'finalizadas' && (r === 'terminadas' || (ME.jefe && (r === 'reportes' || r === 'productividad')))) || (h === 'tablero' && (r === 'archivadas' || r === 'ropa')) || (h === 'perfil' && r === 'clave') || (h === 'personas' && ['agregar', 'persona', 'est'].includes(r));
+  const act = h => r === h || (h === 'recoleccion' && r === 'circuito') || (h === 'finalizadas' && (r === 'terminadas' || (ME.jefe && (r === 'reportes' || r === 'productividad')))) || (h === 'tablero' && (r === 'archivadas' || r === 'ropa')) || (h === 'perfil' && r === 'clave') || (h === 'personas' && ['agregar', 'persona', 'est'].includes(r));
   const its = ME.jefe
     ? [['tablero', 'Monitor', 'Monitor', 'gestion', nS ? `<span class="dot am" title="Listas sin avance">${nS}</span>` : 0], ['finalizadas', 'Historial', 'Historial', 'fin', nT], ['recibir', 'Generar', 'Generación', 'asignar'], ['personas', 'Equipo', 'Colaboradores', 'equipo'], ['chat', 'Chat', 'Chat', 'chat', nC], ['buscar', 'Buscar', 'Buscar ID', 'buscar']]
     : [['tablero', 'Devolución', 'Devolución', 'listas', nND], ['recoleccion', 'Recolección', 'Recolección', 'recol', nNR], ['finalizadas', 'Mis Procesos', 'Mis Procesos', 'fin'], ['chat', 'Chat', 'Chat', 'chat', nC], ['perfil', 'Mi perfil', 'Mi perfil', 'perfil']];
@@ -579,8 +582,12 @@ function vMias(modo) {
     <div id="mias"></div><div id="inst"></div></section>`;
   $('bq').oninput = dMias;
   $('mtabs').onclick = e => { const b = e.target.closest('[data-mt]'); if (!b) return; if (b.dataset.mt === 'ropa') { location.hash = 'ropa'; return; } MT = b.dataset.mt; try { localStorage.setItem('tc:mias:tab', MT); } catch (x) {} dMias(); };
-  $('mias').onclick = e => { const a = e.target.closest('[data-lid]'); if (a) marcarVista(a.dataset.lid); };
+  $('mias').onclick = e => {
+    const c = e.target.closest('[data-tf]'); if (c) { MTF = c.dataset.tf; dMias(); return; }
+    const a = e.target.closest('[data-lid]'); if (a) marcarVista(a.dataset.lid);
+  };
 }
+let MTF = '';   // filtro por tienda en Recolección · Boutique ('' = todas)
 function dMias() {
   const box = $('mias'); if (!box) return;
   if ($('miprod')) { const h = prodColab(); if ($('miprod').dataset.h !== h) { $('miprod').innerHTML = h; $('miprod').dataset.h = h; } }
@@ -588,6 +595,7 @@ function dMias() {
   const q = ($('bq').value || '').trim().toLowerCase();
   const NV = new Set(nuevas().map(l => l.id));
   if (enLinea() && api.precargar) LISTAS.forEach(l => api.precargar(l.id));
+  if (enLinea() && api.inventario && LISTAS.some(l => l.tipo === 'rec')) api.inventario().catch(() => {});   // el inventario queda guardado en el celular: la ventana de bodega funciona también sin señal
   const L = LISTAS.filter(l => !q || [l.mov, l.titulo, l.key].some(x => String(x || '').toLowerCase().includes(q)))
     .sort((a, b) => (ms(b.creada) || 0) - (ms(a.creada) || 0));
   const carta = l => `<a class="li lcard est-${estadoL(l)}${NV.has(l.id) ? ' nueva' : ''}" href="${linkLista(l.id)}" data-lid="${esc(l.id)}">
@@ -615,12 +623,22 @@ function dMias() {
       : `<div class="vacio"><b>${q ? 'Ninguna lista coincide.' : vacioT}</b>${q ? 'Prueba con otro nombre o movimiento.' : 'Cuando el encargado te mande una, aparece aquí sola.'}</div>`;
   }
   // Recolección: agrupadas por tienda y separadas por categoría
-  const RC = ['Calzado', 'Ropa', 'Joyería y accesorios'], rec = LT, otras = [];
-  const tiendas = [...new Set(rec.map(l => l.tienda || '—'))].sort();
-  const htmlRec = tiendas.map(t => `<section class="mrec"><h2>${fig('tienda')} ${esc(t)}</h2>` + RC.concat([...new Set(rec.map(l => l.cat))].filter(c => !RC.includes(c)))
-    .map(c => { const X = rec.filter(l => (l.tienda || '—') === t && (l.cat || '') === (c || '')); return X.length ? `<div class="mcat"><div class="q2">${esc(c || 'Otras')}</div><div class="grid">${X.map(carta).join('')}</div></div>` : ''; }).join('') + '</section>').join('');
-  if (MT === 'bou') box.innerHTML = rec.length ? htmlRec
-    : `<div class="vacio"><b>${q ? 'Ninguna lista coincide.' : vacioT}</b>${q ? 'Prueba con otro nombre o movimiento.' : 'Cuando el encargado te mande una, aparece aquí sola.'}</div>`;
+  // Boutique: una tarjeta por lista, con la tienda como título (sin repetir "Recolección Boutique") y filtro por tienda
+  const rec = LT, tiendas = [...new Set(rec.map(l => l.tienda || '—'))].sort();
+  if (MTF && !tiendas.includes(MTF)) MTF = '';
+  // Folios de la tarjeta: últimos 4 dígitos de cada uno (los 3 primeros y "+N" si son más)
+  const folios4 = l => { const F = [...new Set((l.folios || []).map(x => String(x ?? '').trim()).filter(Boolean))]; if (!F.length) return '';
+    return `<div class="ln fol">${F.length === 1 ? 'Folio' : 'Folios'} ${F.slice(0, 3).map(x => esc(x.slice(-4))).join(' · ')}${F.length > 3 ? ` +${F.length - 3}` : ''}</div>`; };
+  const cartaB = l => `<a class="li lcard est-${estadoL(l)}${NV.has(l.id) ? ' nueva' : ''}" href="${linkLista(l.id)}" data-lid="${esc(l.id)}">
+      ${NV.has(l.id) ? '<span class="tg nv">Nueva</span>' : ''}<div class="lt"><b>${esc(l.tienda || '—')}</b><span class="pct">${pctL(l)}<small>%</small></span></div>
+      <div class="ln">${esc(l.cat || 'Otras')} · ${nf(l.ids)} ${pl(l.ids, 'ID', 'IDs')} · ${nf(l.res?.tot)} ${pl(l.res?.tot, 'pieza', 'piezas')}${l.nfotos ? ' · con fotos' : ''} · ${esc(fechaCorta(l.fecha))}</div>
+      ${folios4(l)}${barra(l.res)}<div class="est">${falta(l.res)}</div></a>`;
+  const vis = rec.filter(l => !MTF || (l.tienda || '—') === MTF).sort((a, b) => (a.tienda || '—').localeCompare(b.tienda || '—') || (a.cat || '').localeCompare(b.cat || ''));
+  const chips = tiendas.length > 1 ? `<div class="mtf" role="group" aria-label="Filtrar por tienda">${['', ...tiendas].map(t => `<button type="button" class="chip${MTF === t ? ' on' : ''}" data-tf="${esc(t)}" aria-pressed="${MTF === t}">${t ? esc(t) : 'Todas'}</button>`).join('')}</div>` : '';
+  const circB = `<a class="circb" href="#circuito"><span><b>Circuito</b><small>Todas tus tiendas juntas, en orden de pasillo</small></span><span class="circc" aria-hidden="true">›</span></a>`;
+  if (MT === 'bou') box.innerHTML = rec.length ? circB + chips + `<div class="grid">${vis.map(cartaB).join('')}</div>`
+    : `<div class="vacio"><b>${vacioT}</b>Cuando el encargado te mande una, aparece aquí sola.</div>`;
+  const sr = document.querySelector('.srch'); if (sr) sr.hidden = MMOD === 'rec' && MT === 'bou';   // en Boutique el buscador sobra: se filtra por tienda
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) && !navigator.standalone;
   $('inst').innerHTML = instalar ? `<p class="mas"><button class="btn" id="ins" type="button">Instalar en el celular</button></p>`
     : (ios ? '<p class="nota mas">Para tenerla como app en el iPhone: botón Compartir → Agregar a inicio.</p>' : '');
@@ -707,18 +725,25 @@ function dSalud() {
 function vTablero() {
   main.innerHTML = `<section class="wrap"><div id="terr"></div>
     <div class="thead"><div><h1>Monitor</h1><p class="sub sal">${salFig(saludo(llamame()))}</p></div><button type="button" class="btn sm metasb" id="metasb">${fig('meta')} Metas</button></div>
-    <div class="gaten"><div id="tgen"></div><div id="tlink"></div></div><div id="prodg"></div>
+    <div class="gaten"><div id="tgen"></div></div><div id="prodg"></div>
     <div class="gproc"><div class="gtabs gmod" id="gmod" role="tablist" aria-label="Proceso"></div><div class="gtabs sub2 gsub" id="gsub" role="tablist" aria-label="Devolución"></div>
     <div id="mfil" class="mfil" hidden><div class="gtabs mfe" id="mfe" role="tablist" aria-label="Estatus de la lista">${[['act', 'Activas'], ['cer', 'Cerradas'], ['can', 'Canceladas'], ['todas', 'Todas']].map(([k, t]) => `<button type="button" role="tab" data-me="${k}"><span>${t}</span> <span class="mtn" data-c></span></button>`).join('')}</div>
-      <input id="mfq" class="mfq" type="search" placeholder="Buscar movimiento o colaborador" autocomplete="off" inputmode="search" aria-label="Buscar movimiento o colaborador">
-      <div class="mfd"><label>Desde<input type="date" id="mfd0"></label><label>Hasta<input type="date" id="mfd1"></label></div>
-      <div class="mfc" id="mfs" role="group" aria-label="Estatus del folio">${[['', 'Todos los movimientos'], ['sin', 'Sin avance'], ['proc', 'En proceso'], ['rev', 'Por revisar']].map(([k, t]) => `<button type="button" class="chip" data-fs="${k}">${t}</button>`).join('')}</div></div>
-    <div id="kpis" class="kpis"></div><div id="grupos" class="grupos"></div></div>
+      <div class="mfrow"><input id="mfq" class="mfq" type="search" placeholder="Buscar movimiento o colaborador" autocomplete="off" inputmode="search" aria-label="Buscar movimiento o colaborador"><button type="button" class="chip mfb" id="mfb" aria-expanded="false" aria-controls="mfp">Filtros</button></div>
+      <div class="mfp" id="mfp" hidden><div class="mfd"><label>Desde<input type="date" id="mfd0"></label><label>Hasta<input type="date" id="mfd1"></label></div>
+      <div class="mfc" id="mfs" role="group" aria-label="Estatus del folio">${[['', 'Todos los movimientos'], ['sin', 'Sin avance'], ['proc', 'En proceso'], ['rev', 'Por revisar']].map(([k, t]) => `<button type="button" class="chip" data-fs="${k}">${t}</button>`).join('')}</div></div></div>
+    <details class="resg" id="resg" hidden><summary id="resgs"></summary><div id="tlink"></div><div id="kpis" class="kpis"></div></details><div id="grupos" class="grupos"></div></div>
     <p class="mas" id="gpie"></p></section>`;
   $('metasb').onclick = () => metasDlg();
   $('mfe').onclick = e => { const b = e.target.closest('[data-me]'); if (!b) return; MF.est = b.dataset.me; if (MF.est !== 'act' && MF.est !== 'todas') MF.fs = ''; if (MF.est === 'can' || MF.est === 'todas') cargaArch(); dTablero(); };
   $('mfs').onclick = e => { const b = e.target.closest('[data-fs]'); if (!b) return; MF.fs = b.dataset.fs; dTablero(); };
   $('mfq').oninput = e => { MF.q = e.target.value; dTablero(); };
+  $('mfb').onclick = () => { $('mfp').hidden = !$('mfp').hidden; pintaBtnFiltros(); };
+  { const rd = $('resg'); try { rd.open = localStorage.getItem('tc:resg') === '1'; } catch (e) {}
+    rd.addEventListener('toggle', () => { try { localStorage.setItem('tc:resg', rd.open ? '1' : '0'); } catch (e) {} });
+    // el resumen se esconde si no tiene nada y avisa en su título cuántas listas llevan rato sin avance
+    const rs = () => { const k = $('kpis'), t = $('tlink'); if (!k || !t) return; rd.hidden = !k.innerHTML.trim() && !t.innerHTML.trim(); const b = t.querySelector('b'), T = window.tcT || (x => x);
+      $('resgs').innerHTML = `<span>${T('Resumen')}${b ? ' · ' + esc(b.textContent) + ' ' + T('sin avance') : ''}</span><span class="resc" aria-hidden="true">›</span>`; rd.classList.toggle('am', !!b); };
+    new MutationObserver(rs).observe($('kpis'), { childList: true }); new MutationObserver(rs).observe($('tlink'), { childList: true }); rs(); }
   $('mfd0').onchange = e => { MF.d0 = e.target.value; cargaViejas(); dTablero(); };
   $('mfd1').onchange = e => { MF.d1 = e.target.value; dTablero(); };
   $('prodg').onclick = async e => { const b = e.target.closest('#prcalc'); if (!b) return; e.preventDefault(); if (!api.recalcularProd) { toast('No disponible en el modo de prueba.'); return; }
@@ -763,6 +788,10 @@ function listasMon(m) {
   if (MF.fs) R = R.filter(l => { const r = l.res || {}; return MF.fs === 'rev' ? porRev(l) : l.estado === 'activa' && (MF.fs === 'sin' ? r.pend >= r.tot : r.pend < r.tot); });
   return { R, n };
 }
+function pintaBtnFiltros() {
+  const b = $('mfb'); if (!b) return; const c = (MF.d0 ? 1 : 0) + (MF.d1 ? 1 : 0) + (MF.fs ? 1 : 0), T = window.tcT || (x => x), ab = !$('mfp').hidden;
+  b.textContent = T('Filtros') + (c ? ' · ' + c : ''); b.setAttribute('aria-pressed', String(c > 0 || ab)); b.setAttribute('aria-expanded', String(ab));
+}
 function pintaFiltrosMon(n, m) {
   const f = $('mfil'); if (!f) return; f.hidden = false;
   // Devolución (Calzado y Ropa) habla de movimientos, Pedidos de listas; Boutique conserva folio o tienda
@@ -772,6 +801,7 @@ function pintaFiltrosMon(n, m) {
   f.querySelectorAll('[data-me]').forEach(b => { const on = b.dataset.me === MF.est; b.setAttribute('aria-selected', on); const c = b.querySelector('[data-c]'), v = b.dataset.me === 'todas' ? (n.act + n.cer + (ARCH ? n.can : 0)) : b.dataset.me === 'can' && ARCH === null ? '' : n[b.dataset.me]; c.textContent = v ? nf(v) : ''; });
   f.querySelectorAll('[data-fs]').forEach(b => { b.setAttribute('aria-pressed', b.dataset.fs === MF.fs); b.hidden = MF.est === 'cer' || MF.est === 'can'; });
   if ($('mfq').value !== MF.q) $('mfq').value = MF.q;
+  pintaBtnFiltros();
   if ($('mfd0').value !== MF.d0) $('mfd0').value = MF.d0; if ($('mfd1').value !== MF.d1) $('mfd1').value = MF.d1;
 }
 let RSES = null, RW = null;
