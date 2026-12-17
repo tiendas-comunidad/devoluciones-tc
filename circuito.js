@@ -4,7 +4,7 @@
 // así que la tarjeta por tienda y el Circuito siempre muestran lo mismo (también sin señal).
 import { resumen, limpio, esc, nf, pl, rd } from './comun.js';
 import { escanear, sonido, ICONO_ESCANER } from './escaner.js';
-import { bodegasCon, ventanaBodega, solicitar, pedirDefecto } from './solbod.js';
+import { bodegasCon, ventanaBodega, solicitar, pedirDefecto, ventanaNegar } from './solbod.js';
 
 const PAUSA = 10 * 60000;
 const nat = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
@@ -80,10 +80,10 @@ export function crearCircuito({ api, $, toast, yo, listas, linkLista }) {
     api.marcar(lid, { [i]: now[i] || {} }, rs, tm, { pz: suma(m) - suma(m0), act: Math.max(0, tm.act - act0), tipo: 'bou' })
       .catch(e => { estado = 'err'; toast('No se guardó la última marca: ' + e.message); pinta(); });
     api.sincronizado().then(() => { if (--pendN <= 0) { pendN = 0; estado = navigator.onLine === false ? 'off' : 'ok'; pinta(); } });
-    if (a === 'n+') ofreceBodega(lid, i, pend);
+    if (a === 'n+') { const mk = lid + '|' + i, mo = MOT.get(mk); MOT.delete(mk); if (mo !== 'ex0' && mo !== 'def') ofreceBodega(lid, i, pend); }
     if ((a === 'b2u' || a === 'b2n') && api.extraMarca) api.extraMarca(lid, i, 'sol', null).catch(() => {});
   }
-  const SIN_SENAL = [];
+  const SIN_SENAL = [], MOT = new Map();   // MOT: motivo elegido al negar (existencia 0 y defecto no ofrecen bodega)
   addEventListener('online', () => SIN_SENAL.splice(0).forEach(([l, i, q]) => ofreceBodega(l, i, q).catch(() => {})));
   // Al marcar No encontrado: si el inventario dice que una bodega tiene esa talla, se ofrece solicitarla (y se avisa al encargado)
   async function ofreceBodega(lid, i, q) {
@@ -168,7 +168,7 @@ export function crearCircuito({ api, $, toast, yo, listas, linkLista }) {
 
   const fila = r => `<div class="crw${r.pend === 0 ? ' lis' : ''}"><a class="cn" href="${linkLista(r.lid)}"><b>${esc(r.tienda)}</b><small>${esc(r.cat)}${r.cat ? ' · ' : ''}${r.pe ? esc(r.pe) + ' · ' : ''}pide ${nf(r.q)}</small></a>
     <div class="csp"><button type="button" data-a="u-" data-l="${esc(r.lid)}" data-i="${r.i}" aria-label="Quitar una surtida de ${esc(r.tienda)}"${r.u < 1 ? ' disabled' : ''}>−</button><span class="cv"><b>${nf(r.u)}</b><small>${pl(r.u, 'surtida', 'surtidas')}</small></span><button type="button" data-a="u+" data-l="${esc(r.lid)}" data-i="${r.i}" aria-label="Surtir una a ${esc(r.tienda)}"${r.pend < 1 ? ' disabled' : ''}>+</button></div>
-    ${r.b || r.n || r.pend > 0 || r.def ? `<div class="cex">${r.def ? `<span class="cnn">Defecto${r.def.nota ? ': ' + esc(r.def.nota) : ''} <button type="button" data-a="qdef" data-l="${esc(r.lid)}" data-i="${r.i}">Quitar</button></span>` : `<button type="button" class="cbb no" data-a="def" data-l="${esc(r.lid)}" data-i="${r.i}">Defecto</button>`}${r.b ? `<span class="cb">Solicitado a ${esc(r.sol || 'bodega')} ${nf(r.b)}</span><button type="button" class="cbb" data-a="b2u" data-l="${esc(r.lid)}" data-i="${r.i}">Ya llegó</button><button type="button" class="cbb no" data-a="b2n" data-l="${esc(r.lid)}" data-i="${r.i}">No lo tiene</button>` : ''}${r.n ? `<span class="cnn">No encontrado ${nf(r.n)} <button type="button" data-a="n0" data-l="${esc(r.lid)}" data-i="${r.i}">Quitar</button></span>` : ''}${r.pend > 0 ? `<button type="button" class="cnb" data-a="n+" data-l="${esc(r.lid)}" data-i="${r.i}">${r.u ? 'El resto' : 'Todas'}, no encontrado${r.pend > 1 ? ' (' + nf(r.pend) + ')' : ''}</button>` : ''}</div>` : ''}</div>`;
+    ${r.b || r.n || r.pend > 0 || r.def ? `<div class="cex">${r.def ? `<span class="cnn">Defecto${r.def.nota ? ': ' + esc(r.def.nota) : ''} <button type="button" data-a="qdef" data-l="${esc(r.lid)}" data-i="${r.i}">Quitar</button></span>` : `<button type="button" class="cbb no" data-a="def" data-l="${esc(r.lid)}" data-i="${r.i}">Defecto</button>`}${r.b ? `<span class="cb">Solicitado a ${esc(r.sol || 'bodega')} ${nf(r.b)}</span><button type="button" class="cbb" data-a="b2u" data-l="${esc(r.lid)}" data-i="${r.i}">Ya llegó</button><button type="button" class="cbb no" data-a="b2n" data-l="${esc(r.lid)}" data-i="${r.i}">No lo tiene</button>` : ''}${r.n ? `<span class="cnn">Negado ${nf(r.n)} <button type="button" data-a="n0" data-l="${esc(r.lid)}" data-i="${r.i}">Quitar</button></span>` : ''}${r.pend > 0 ? `<button type="button" class="cnb" data-a="n+" data-l="${esc(r.lid)}" data-i="${r.i}">${r.u ? 'El resto' : 'Todas'}, negar${r.pend > 1 ? ' (' + nf(r.pend) + ')' : ''}</button>` : ''}</div>` : ''}</div>`;
   const carta = it => { const tot = it.rows.reduce((a, r) => a + r.q, 0), pen = it.rows.reduce((a, r) => a + r.pend, 0), su = it.rows.reduce((a, r) => a + r.u, 0), [, ca, tr, ni, nv] = it.L;
     const ub = [ca && 'Cara ' + ca, tr && 'Tramo ' + tr, ni && 'Nivel ' + ni, nv && (/^nave\b/i.test(nv) ? nv : 'Nave ' + nv)].filter(Boolean).join(' · ');
     return `<article class="cc${pen === 0 ? ' ok' : ''}"><div class="cch"><b class="cid">${esc(it.id)}</b>${it.ta ? `<span class="ctl">T ${esc(it.ta)}</span>` : ''}<span class="cqt">${it.rows.length > 1 ? `${nf(tot)} pz en ${it.rows.length} tiendas` : `${nf(tot)} ${pl(tot, 'pz', 'pz')}`}${su ? ` · surtidas ${nf(su)}` : ''}</span></div>
@@ -207,6 +207,7 @@ export function crearCircuito({ api, $, toast, yo, listas, linkLista }) {
     $('cgr').onclick = e => { const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; const a = b.dataset.a;
       if (a === 'def') return defecto(b.dataset.l, +b.dataset.i);
       if (a === 'qdef') { if (api.extraMarca) api.extraMarca(b.dataset.l, +b.dataset.i, 'def', null).catch(() => {}); return; }
+      if (a === 'n+') { const lid = b.dataset.l, i = +b.dataset.i; return ventanaNegar().then(m => { if (!m) return; MOT.set(lid + '|' + i, m); marca(lid, i, 'n+'); if (m === 'def') defecto(lid, i); }); }
       marca(b.dataset.l, +b.dataset.i, a); };
     pinta();
   }

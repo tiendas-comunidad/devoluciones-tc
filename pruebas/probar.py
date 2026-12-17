@@ -140,7 +140,9 @@ async def circuito(b):
     if await pg.locator('.cc').count() != 1: falla('circuito', 'buscar por folio no filtra')
     await pg.fill('#cq', ''); await pg.wait_for_timeout(300)
     await pg.locator('[data-a=u\\+]').first.click(); await pg.wait_for_timeout(500)   # surtir una
-    await pg.locator('[data-a=n\\+]').first.click(); await pg.wait_for_timeout(900)   # no encontrado -> hay bodega
+    await pg.locator('[data-a=n\\+]').first.click(); await pg.wait_for_timeout(500)   # no encontrado -> hay bodega
+    if not await pg.is_visible('.sbv [data-m=ex0]'): falla('circuito', 'no salió la ventana de motivo al negar')
+    else: await pg.click('.sbv [data-m=nf]'); await pg.wait_for_timeout(900)
     if not await pg.is_visible('.sbv'): falla('circuito', 'no salió la ventana de existencia en bodega')
     else:
         await pg.click('.sbv [data-b=Tapanco]'); await pg.wait_for_timeout(1000)

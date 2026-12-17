@@ -249,6 +249,7 @@ td.bx button[data-k=B][aria-pressed=true]{color:#2a2200}
 .lq .lp b{display:block;font:700 96px/.82 var(--lab);letter-spacing:.01em;white-space:nowrap;margin-top:8px}
 .lq .lp span{display:block;font:700 15px/1.15 var(--lab);letter-spacing:.05em;opacity:.9;margin-top:8px}
 .lq .lp.tx b{font-size:34px;letter-spacing:.02em;line-height:1.05;white-space:normal;margin-top:5px}
+.lq .lp.tx b{overflow-wrap:normal;word-break:normal;hyphens:none}
 .ltag{display:inline-block;flex-shrink:0;padding:5px 11px;border-radius:99px;background:rgba(255,255,255,.15);font-size:12.5px;font-weight:600}
 .lq .lh{padding:10px 14px 0;font-size:13px;font-weight:600;display:flex;justify-content:space-between;align-items:center;gap:8px}.lq .lh>span:first-child{opacity:.82}.lq .lgt{display:flex;flex-direction:column;align-items:flex-end;gap:6px}.lq .nvt{background:#fff;color:var(--blk);border-radius:8px;padding:2px 10px;font:700 13px/1.4 var(--lab);letter-spacing:.04em;white-space:nowrap}
 .lq .lr{display:grid}
@@ -715,10 +716,10 @@ const marca=i=>g(i,cMa),color=i=>g(i,cCo),modelo=i=>g(i,cMo);
 const qty=i=>cQ>=0?(parseFloat(R[i][cQ])||0):1;
 const rd=x=>Math.round(x*100)/100,pl=(n,a,b)=>n===1?a:b;
 const REC=D.modo==='rec';   // Recolección Boutique: Surtido / Solicitado a bodega / No encontrado
-const ST=REC?[{k:'U',l:'Surtido',h:'Surt.',e:'▸'},{k:'B',l:'Solicitado',h:'Solic.',e:'▸'},{k:'N',l:'No encontrado',h:'No enc.',e:'▸'}]:[{k:'U',l:'Ubicado',h:'Ubic.',e:'▸'},{k:'B',l:'Bodega',h:'Bodega',e:'▸'},{k:'N',l:'No ubicado',h:'No ubic.',e:'▸'}];
-const SC={U:'var(--S)',B:'var(--B)',N:'var(--N)'},SI={U:'var(--S)',B:'var(--Bk)',N:'var(--N)'},NAME=REC?{U:'SURTIDO',B:'SOLICITADO A BODEGA',N:'NO ENCONTRADO'}:{U:'UBICADO',B:'BODEGA',N:'NO UBICADO'};
+const ST=REC?[{k:'U',l:'Surtido',h:'Surt.',e:'▸'},{k:'B',l:'Solicitado',h:'Solic.',e:'▸'},{k:'N',l:'Negado',h:'Neg.',e:'▸'}]:[{k:'U',l:'Ubicado',h:'Ubic.',e:'▸'},{k:'B',l:'Bodega',h:'Bodega',e:'▸'},{k:'N',l:'No ubicado',h:'No ubic.',e:'▸'}];
+const SC={U:'var(--S)',B:'var(--B)',N:'var(--N)'},SI={U:'var(--S)',B:'var(--Bk)',N:'var(--N)'},NAME=REC?{U:'SURTIDO',B:'SOLICITADO A BODEGA',N:'NEGADO'}:{U:'UBICADO',B:'BODEGA',N:'NO UBICADO'};
 const STL=k=>ST.find(t=>t.k===k);
-const LB=(i,k)=>REC&&k!=='N'&&!cnt(i,k)?{U:'Surtir',B:'Solicitar'}[k]:STL(k).l;   // recolección: el botón dice la acción hasta que se marca
+const LB=(i,k)=>REC&&!cnt(i,k)?{U:'Surtir',B:'Solicitar',N:'Negar'}[k]:STL(k).l;   // recolección: el botón dice la acción hasta que se marca
 const ORD=REC?['U','B','N']:['B','U','N'];   // orden de los botones, como en la versión anterior
 const ALL=R.map((_,i)=>i),TOT=rd(ALL.reduce((s,i)=>s+qty(i),0));
 // Lista consolidada de bodegas (junta varias listas): se ordena por ruta (pasillo, cara, tramo, nivel), no por lista de origen
@@ -950,8 +951,9 @@ function pasilloListo(gk,det){
 // ---- marcar piezas ----
 let toT=0;
 function toast(msg){$('toast').style.bottom=$('v2').hidden?'':($('dst').offsetHeight+10)+'px';$('tmsg').textContent=msg;$('toast').hidden=false;replay($('toast'),'anim-up');clearTimeout(toT);toT=setTimeout(()=>{$('toast').hidden=true},3000)}
-function mark(i,k,a){
+function mark(i,k,a,ok){
   const q=qty(i),r=rem(i),c=cnt(i,k),pb=ALL.filter(j=>rem(j)>0).length,db=r<=0&&asg(i)>0,gk=pkey(i),gb=ALL.filter(j=>pkey(j)===gk&&rem(j)>0).length;let o=Object.assign({},S[i]||{});
+  if(REC&&k==='N'&&ok!==1&&window.__negar&&((a==='all'&&(q<=1?c===0:r>0))||(a==='+'&&r>0))){window.__negar(i).then(m=>{if(!m)return;mark(i,k,a,1);if(m==='def'&&window.__defecto)window.__defecto(i)});return}
   if(a==='all'){
     if(q<=1)o=c>0?{}:{[k]:q};                 // una sola pieza: tocar marca o quita
     else if(r>0)o[k]=rd(c+r);                  // varias piezas: asigna las que faltan
@@ -979,6 +981,7 @@ function pasillos(){
   return [...m.values()];
 }
 const plab=k=>/^\d+$/.test(k)?`Pasillo ${k}`:k;
+const abrP=t=>/^P\.?\s*PRINCIPAL$/i.test(String(t||'').trim())?'P.P.':t;
 function aisleOf(p){p=String(p??'').trim();const m=p.match(/^(.*?)\s*(\d+)$/);return m?{n:m[2].padStart(2,'0'),t:m[1].trim()}:{n:'',t:p}}
 function openP(){
   const ps=pasillos(),np=ps.filter(p=>p.k).length;
@@ -1064,18 +1067,19 @@ const IC={
   ruler:'<path d="M3 16.5 16.5 3 21 7.5 7.5 21z"/><path d="m7.5 12 2 2M10.5 9l2 2M13.5 6l2 2"/>',
   chev:'<path d="m6 9 6 6 6-6"/>'
 };
+if(REC){IC.U='<path d="M11 21H8.5a3 3 0 0 1-3-3V7h13v5"/><path d="M8.5 9V6a3.5 3.5 0 0 1 7 0v3"/><path d="m15 19 2 2 4-4"/>';IC.B='<path d="M10 14 21 3"/><path d="M21 3l-6.5 18a.55.55 0 0 1-1 0L10 14l-7-3.5a.55.55 0 0 1 0-1z"/>';IC.N='<circle cx="12" cy="12" r="9"/><path d="M5.7 5.7l12.6 12.6"/>'}   // Recolección: surtir (bolsa), solicitar (avión de papel), negar (prohibido)
 const ic=(k,z)=>`<svg class="ic" width="${z}" height="${z}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k]}</svg>`;
 function openD(i){NAV=visList();if(!NAV.includes(i))NAV=ALL;inApp=true;location.hash='#'+i}
 const vsz=v=>{const s=String(v??''),w=Math.max(0,...s.split(/\s+/).map(x=>x.length));return w>7||s.length>13?' x2':(w>4||s.length>6?' x1':'')};
 function locHTML(L,mid){
   const [p,c,t,n,nv]=L[0],A=aisleOf(p),nvt=nv?`<span class="nvt">${esc(nv)}</span>`:'',cells=[['Cara',c],['Tramo',t],['Nivel',n]].filter(x=>x[1]);
   const one=!!A.n&&cells.length>0&&cells.every(x=>String(x[1]).length<=2);   // valores cortos: todo en una fila
-  const lp=`<div class="lp${A.n?'':' tx'}">${A.n&&A.t?`<span>${esc(A.t)}</span>`:'<small>Pasillo</small>'}<b>${esc(A.n||A.t||'—')}</b></div>`;
+  const lp=`<div class="lp${A.n?'':' tx'}">${A.n&&A.t?`<span>${esc(A.t)}</span>`:'<small>Pasillo</small>'}<b>${esc(A.n||abrP(A.t)||'—')}</b></div>`;
   const cl=cells.map(x=>`<div><small>${x[0]}</small><b class="v${vsz(x[1])}">${eo(x[1])}</b></div>`).join('');
   const main=one?`<section class="lq one"><div class="lh"><span>Ubicación principal</span>${nvt}</div><div class="lr" style="grid-template-columns:minmax(0,1.35fr) repeat(${cells.length},minmax(0,1fr))">${lp}${cl}</div></section>`
     :`<section class="lq"><div class="lt">${lp}<span class="lgt"><span class="ltag">Ubicación principal</span>${nvt}</span></div>`+(cells.length?`<div class="lg3" style="grid-template-columns:repeat(${cells.length},minmax(0,1fr))">${cl}</div>`:'')+`</section>`;
   const otras=L.slice(1).map(x=>{const B=aisleOf(x[0]),cs=[['Cara',x[1]],['Tramo',x[2]],['Nivel',x[3]]].filter(y=>y[1]);
-    return `<div class="ol" style="grid-template-columns:minmax(0,1.2fr) repeat(${Math.max(1,cs.length)},minmax(0,1fr))"><div class="op"><small>${esc(B.n&&B.t?B.t:'Pasillo')}</small><b class="v${B.n?'':vsz(B.t)}">${esc(B.n||B.t||'—')}</b></div>${cs.map(y=>`<div><small>${y[0]}</small><b class="v${vsz(y[1])}">${eo(y[1])}</b></div>`).join('')}</div>`}).join('');
+    return `<div class="ol" style="grid-template-columns:minmax(0,1.2fr) repeat(${Math.max(1,cs.length)},minmax(0,1fr))"><div class="op"><small>${esc(B.n&&B.t?B.t:'Pasillo')}</small><b class="v${B.n?'':vsz(abrP(B.t))}">${esc(B.n||abrP(B.t)||'—')}</b></div>${cs.map(y=>`<div><small>${y[0]}</small><b class="v${vsz(y[1])}">${eo(y[1])}</b></div>`).join('')}</div>`}).join('');
   const dud=L.some(x=>x.slice(1).some(v=>/ o /.test(v)));
   return [main,(mid||'')+(otras?`<section class="lo"><h4>Otras ubicaciones</h4>${otras}</section>`:'')+
     (dud?`<div class="lnote">${ic('alert',16)}<span>La base de datos no indica cuál de las opciones (“o”) corresponde a cada pasillo; revisa ambas.</span></div>`:'')];

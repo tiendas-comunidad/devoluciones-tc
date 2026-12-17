@@ -1014,7 +1014,7 @@ function monitorB(R) {
   const tot = R.reduce((a, l) => a + (l.res?.tot || 0), 0), pend = R.reduce((a, l) => a + (l.res?.pend || 0), 0), sur = R.reduce((a, l) => a + (l.res?.U || 0), 0);
   const sol = R.reduce((a, l) => a + (l.res?.B || 0), 0), neg = R.reduce((a, l) => a + (l.res?.N || 0), 0);
   if (!R.some(l => l.id === MSEL)) MSEL = null;
-  const tb = `<div class="mon monb msel" role="table" aria-label="Monitor Boutique"><div class="monh" role="row"><span></span><span>Colaborador</span><span>Tienda · Folio</span><span>Avance</span><span class="n">Surtido</span><span class="n">Solicit.</span><span class="n">Negadas</span><span class="n">Tiempo</span></div>
+  const tb = `<div class="mon monb msel" role="table" aria-label="Monitor Boutique"><div class="mont" role="row"><span>${nf(R.length)} ${pl(R.length, 'folio', 'folios')}</span><span>Solicitadas <b>${nf(tot)}</b></span><span>Surtidas <b>${nf(sur)}</b></span><span>A bodega <b>${nf(sol)}</b></span><span>Negadas <b>${nf(neg)}</b></span><span>Pendientes <b>${nf(pend)}</b></span><span>% surtido <b>${tot ? (sur / tot * 100).toFixed(2) : '0.00'}%</b></span></div><div class="monh" role="row"><span></span><span>Colaborador</span><span>Tienda · Folio</span><span>Avance</span><span class="n">Surtido</span><span class="n">Solicit.</span><span class="n">Negadas</span><span class="n">Tiempo</span></div>
     ${R.map(l => { const r = l.res || {}, u = ms(l.ult) || 0, pc = r.tot ? Math.round((r.tot - r.pend) / r.tot * 100) : 0, nom = (USU || []).find(x => x.uid === l.asignado)?.nombre || l.asignadoNombre || 'Sin asignar', pu = (USU || []).find(x => x.uid === l.asignado) || { nombre: nom };
       const et = etMon(l), rv = !!et && et.c === 'rv', ce = l.estado !== 'activa', on = !ce && !!u && Date.now() - u < 10 * 60000, para = !ce && r.pend > 0 && !!u && Date.now() - u > minSinAvance() * 60000, tm = tmin(l);
       const wU = r.tot ? r.U / r.tot * 100 : 0, wB = r.tot ? r.B / r.tot * 100 : 0, wN = r.tot ? r.N / r.tot * 100 : 0;
@@ -1023,7 +1023,7 @@ function monitorB(R) {
         <span class="ml"><b>${esc(l.tienda || '')}</b><small>${esc(String(titulo(l)).startsWith(l.tienda || '\u0000') ? String(titulo(l)).slice(String(l.tienda).length).replace(/^\s*[·\-–]\s*/, '') || 'Folio' : titulo(l))}${l.folios && l.folios.length ? ` · ${l.folios.length > 1 ? 'Folios' : 'Folio'} ${esc(l.folios.slice(0, 3).join(', '))}${l.folios.length > 3 ? ` +${l.folios.length - 3}` : ''}` : ''}</small></span>
         <span class="ma"><span class="mbar mbar3"><i class="s" style="width:${wU}%"></i><i class="b" style="width:${wB}%"></i><i class="x" style="width:${wN}%"></i></span><b>${pc}%</b></span>
         <span class="n mf mu"><small>Surtido</small><b>${nf(r.U || 0)}</b></span><span class="n mf mb"><small>Solicit.</small><b>${nf(r.B || 0)}</b></span><span class="n mf mx"><small>Negadas</small><b>${nf(r.N || 0)}</b></span><span class="n mf mt"><small>Tiempo</small><b>${tm ? durMin(tm) : '—'}</b></span></div>`; }).join('')}
-    <div class="mont" role="row"><span>${nf(R.length)} ${pl(R.length, 'folio', 'folios')}</span><span>Piezas <b>${nf(tot)}</b></span><span>Surtido <b>${nf(sur)}</b></span><span>Solicit. <b>${nf(sol)}</b></span><span>Negadas <b>${nf(neg)}</b></span><span>Faltan <b>${nf(pend)}</b></span></div></div>`;
+    </div>`;
   return `<div class="mxw">${tb}${accMon()}</div>`;
 }
 // Monitor de Gestión (como el monitor de listas del sistema): un renglón por lista o sesión con su avance, y totales al final
@@ -1039,7 +1039,7 @@ function monitor(R) {
         <span class="ml"><b>${esc(r.lista)}</b><small>${hoyR(r.alta) ? 'Hoy' : esc(new Date(ms(r.alta)).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }))} · ${hr(r.alta)}</small></span>
         <span class="ma"><span class="mbar"><i style="width:${pc}%"></i></span><b>${pc}%</b></span>
         <span class="n mf"><b>${nf(r.pend)}</b><small>de ${nf(r.tot)}</small></span></div>`; }).join('')}
-    <div class="mont" role="row"><span>${nf(R.length)} ${pl(R.length, R[0] && R[0].attr === 'data-rses' ? 'devolución' : 'lista', R[0] && R[0].attr === 'data-rses' ? 'devoluciones' : 'listas')}</span><span>Piezas <b>${nf(tot)}</b></span><span>Hechas <b>${nf(hechas)}</b></span><span>Faltan <b>${nf(pend)}</b></span><span>Avance <b>${tot ? Math.round(hechas / tot * 100) : 0}%</b></span></div></div>`;
+    <div class="mont mfin" role="row"><span>${nf(R.length)} ${pl(R.length, R[0] && R[0].attr === 'data-rses' ? 'devolución' : 'lista', R[0] && R[0].attr === 'data-rses' ? 'devoluciones' : 'listas')}</span><span>Piezas <b>${nf(tot)}</b></span><span>Hechas <b>${nf(hechas)}</b></span><span>Faltan <b>${nf(pend)}</b></span><span>Avance <b>${tot ? Math.round(hechas / tot * 100) : 0}%</b></span></div></div>`;
   return SEL ? `<div class="mxw">${tb}${accMon()}</div>` : tb;
 }
 // Ropa en Gestión: mismos indicadores que calzado, con las sesiones de escaneo de cada colaborador
@@ -1210,7 +1210,7 @@ const cifrasDe = (r, id, tipo) => {
   const rc = tipo === 'rec';
   const c = (k, cl, lb, v) => id ? `<a class="${cl}" href="${linkLista(id)}&f=${k}" title="Ver las piezas marcadas como ${lb}"><i></i>${lb} <b>${nf(v)}</b></a>`
     : `<span class="${cl}"><i></i>${lb} <b>${nf(v)}</b></span>`;
-  return `<div class="cifras${id ? ' lk3' : ''}">${c('U', 'u', rc ? 'Surtido' : 'Ubicado', r.U)}${c('B', 'b', rc ? 'Solicitado' : 'Bodega', r.B)}${c('N', 'n', rc ? 'No encontrado' : 'No ubicado', r.N)}</div>`;
+  return `<div class="cifras${id ? ' lk3' : ''}">${c('U', 'u', rc ? 'Surtido' : 'Ubicado', r.U)}${c('B', 'b', rc ? 'Solicitado' : 'Bodega', r.B)}${c('N', 'n', rc ? 'Negado' : 'No ubicado', r.N)}</div>`;
 };
 let FTJ = 'dev', FTC = '';
 let FVIS = (() => { try { return localStorage.getItem('tc:fvis') || 't'; } catch (e) { return 't'; } })();
@@ -1784,7 +1784,7 @@ function vBuscar() {
 }
 function pintaBusqueda(q, R) {
   const est = l => l.estado === 'finalizada' ? '<span class="tg hc">Finalizada</span>' : l.estado === 'archivada' ? '<span class="tg hc">Archivada</span>' : '<span class="tg bod">Activa</span>';
-  const marca = (m, l) => { const E = l && l.tipo === 'rec' ? ['Surtido', 'Solicitado', 'No encontrado'] : ['Ubicado', 'Bodega', 'No ubicado']; const p = [['U', 'u', E[0]], ['B', 'b', E[1]], ['N', 'n', E[2]]].filter(([k]) => m[k] > 0).map(([k, c, n]) => `<span class="${c}"><i></i>${n} <b>${nf(m[k])}</b></span>`); return p.length ? p.join('') : '<span class="pd">Sin marcar</span>'; };
+  const marca = (m, l) => { const E = l && l.tipo === 'rec' ? ['Surtido', 'Solicitado', 'Negado'] : ['Ubicado', 'Bodega', 'No ubicado']; const p = [['U', 'u', E[0]], ['B', 'b', E[1]], ['N', 'n', E[2]]].filter(([k]) => m[k] > 0).map(([k, c, n]) => `<span class="${c}"><i></i>${n} <b>${nf(m[k])}</b></span>`); return p.length ? p.join('') : '<span class="pd">Sin marcar</span>'; };
   $('br').innerHTML = R.length ? `<p class="nota">${R.length} ${pl(R.length, 'lista tiene', 'listas tienen')} el ID <b>${esc(q)}</b>.</p>` + R.map(({ l, filas }) => `<article class="li">
       <div class="lt"><b>${esc(titulo(l))}</b><span class="fe">${esc(fechaCorta(l.fecha))}</span></div>${est(l)}
       <div class="ln">${esc(l.asignadoNombre || '')}${l.terminada ? ' · terminó ' + hace(ms(l.terminada)) : ''}</div>
@@ -1832,7 +1832,7 @@ const PERS = [['hoy', 'Hoy'], ['semana', 'Últimos 7 días'], ['mes', 'Este mes'
 const TIPOS = [['dev', 'Devolución'], ['bou', 'Boutique'], ['ped', 'Pedidos']];
 const tipoL = l => l.tipo === 'rec' ? 'bou' : l.tipo === 'ped' ? 'ped' : 'dev';
 const tipoC = k => k === 'bou' ? 'rec' : k === 'ped' ? 'ped' : '';   // para los nombres Surtido / Solicitado / No encontrado
-const ETQ = k => k === 'dev' ? ['Ubicado', 'Bodega', 'No ubicado'] : ['Surtido', 'Solicitado', 'No encontrado'];
+const ETQ = k => k === 'dev' ? ['Ubicado', 'Bodega', 'No ubicado'] : ['Surtido', 'Solicitado', 'Negado'];
 const tabsTipo = (id, sel) => `<div class="gtabs" id="${id}" role="tablist" aria-label="Tipo de lista">${TIPOS.map(([k, t]) => `<button type="button" role="tab" data-tt="${k}" aria-selected="${sel === k}" aria-label="${k === 'dev' ? t : 'Recolección ' + t}">${k === 'dev' ? '' : '<small>Recolección</small>'}${t}</button>`).join('')}</div>`;
 function vReportes() {
   syncHF(); main.innerHTML = `<section class="wrap reps">${histHead('r', `<button class="btn" type="button" id="rxl">${ic('baja', 18)}Excel</button>`)}

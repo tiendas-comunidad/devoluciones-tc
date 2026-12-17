@@ -3,7 +3,7 @@
 import { fig } from './figuras.js';
 import { api, DEMO } from './api.js';
 import { escanear, sonido, ICONO_ESCANER } from './escaner.js';
-import { ventanaBodega, solicitar, bodegasCon as bodegasConT } from './solbod.js';
+import { ventanaBodega, solicitar, bodegasCon as bodegasConT, ventanaNegar, defectoFoto } from './solbod.js';
 import { resumen, canon, limpio, esc, ms, tiempoDe, existenciaDe } from './comun.js';
 import { iniciarSalud, reportar } from './salud.js';
 
@@ -228,7 +228,11 @@ function guardar(S) {
 const SIN_SENAL = [];
 addEventListener('online', () => SIN_SENAL.splice(0).forEach(([i, q]) => ofreceBodega(i, q).catch(() => {})));
 // No encontrado + existencia en bodega: ventana para solicitarla; si la piden, esas piezas pasan de No encontrado a Solicitado a bodega y el encargado recibe el aviso
+const MOT = {};   // motivo elegido al negar: existencia 0 y defecto no ofrecen bodega
+window.__negar = async i => { if (!(REC() && !soloVer && ME && !ME.jefe)) return 'nf'; const m = await ventanaNegar(); if (m) MOT[i] = m; return m; };
+window.__defecto = i => defectoFoto(api, { lid, i, id: celda(i, 'id'), ta: celda(i, 'talla') || String((D.ta || [])[i] ?? '').trim(), tienda: D.tienda || celda(i, 'tienda'), folio: celda(i, 'pedido'), pn: ME ? ME.nombre : '' }, t => window.__lista.toast(t));
 async function ofreceBodega(i, q) {
+  { const mo = MOT[i]; delete MOT[i]; if (mo === 'ex0' || mo === 'def') return; }
   if (SOLM[i] || SOLM[String(i)]) return;
   const id = celda(i, 'id'), ta = celda(i, 'talla') || String((D.ta || [])[i] ?? '').trim(), tienda = D.tienda || celda(i, 'tienda'), folio = celda(i, 'pedido');
   const con = await bodegasConT(api, id, String((D.ta || [])[i] ?? ''), ta);
