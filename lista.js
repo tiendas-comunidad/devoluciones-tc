@@ -296,12 +296,8 @@ async function pintaRec() {
       : (avisaSinBodega(i), `<div class="rsel"><b>${fig('caja')} Ninguna bodega tiene esta talla</b><small>Según el inventario no hay existencia en bodegas. Si tampoco está en piso, cámbialo a No encontrado.</small></div>`);
   }
   if (def) html += `<div class="rdef">${fig('alerta')} <b>${REC() ? 'Defecto reportado' : 'Incidencia reportada'}</b><small>${esc(def.pn || '')} · ${hora(def.t)}${def.nota ? ' · ' + esc(def.nota) : ''}</small>${def.id ? `<img src="${esc(api.urlFoto(def.id))}" alt="Foto del defecto">` : ''}${soloVer ? '' : '<button type="button" data-r="qdef">Quitar</button>'}</div>`;
-  else if (!soloVer) html += `<button type="button" class="rdb" data-r="def"${recOcup === i ? ' disabled' : ''}>${recOcup === i ? 'Subiendo foto…' : fig('alerta') + (REC() ? ' Reportar defecto (con foto)' : ' Reportar incidencia (con foto)')}</button>`;
+  else if (!soloVer && REC()) html += `<button type="button" class="rdb" data-r="def"${recOcup === i ? ' disabled' : ''}>${recOcup === i ? 'Subiendo foto…' : fig('alerta') + (REC() ? ' Reportar defecto (con foto)' : ' Reportar incidencia (con foto)')}</button>`;
   if (recErr) html += `<div class="evv" style="color:var(--N)">${esc(recErr)}</div>`;
-  // bitácora del renglón: quién lo marcó y cuándo
-  const H = (HM[i] || HM[String(i)] || []).slice().sort((a, b) => b.t - a.t);
-  if (H.length) { const txt = m => { const q = Object.entries(m || {}).filter(([, v]) => +v > 0).map(([k, v]) => `${v} ${{ U: 'Ubicado', B: 'Bodega', N: 'No ubicado' }[k] || k}`); return q.length ? q.join(' · ') : 'Desmarcó'; };
-    html += `<details class="rbit"><summary>${fig('historial')} Historial de este ID (${H.length})</summary>${H.slice(0, 20).map(h => `<div><b>${hora(h.t)}</b><span>${esc(h.pn || '')}</span><em>${esc(h.a || txt(h.m))}</em></div>`).join('')}</details>`; }
   box.querySelectorAll('.recb').forEach(x => x.remove());
   if (!html) return;
   el.innerHTML = html;

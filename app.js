@@ -226,7 +226,7 @@ api.onAuth(me => {
         const vigila = () => { if (dia === hoyK()) return; dia = hoyK(); if (sp) sp(); sp = api.watchProd(dia, v => { PROD = v || []; if (['tablero', 'mias', 'mias:rec'].includes(vista)) pintar(); }); };
         vigila(); const ip = setInterval(vigila, 60000); stop.push(() => { clearInterval(ip); if (sp) sp(); }); }
       if (api.watchMetas) stop.push(api.watchMetas(v => { METAS = v || {}; if (['tablero', 'mias', 'mias:rec'].includes(vista)) pintar(); }));
-      if (me.jefe && api.watchErrores) { stop.push(api.watchErrores(v => { ERRS = v || []; if (vista === 'tablero' || vista === 'salud') pintar(); })); stop.push(api.watchDispositivos(v => { DISP = v || []; if (vista === 'tablero' || vista === 'salud') pintar(); })); }
+      if (me.jefe && api.watchErrores) { stop.push(api.watchErrores(v => { ERRS = v || []; pintaSaludIc(); if (vista === 'salud') pintar(); })); stop.push(api.watchDispositivos(v => { DISP = v || []; pintaSaludIc(); if (vista === 'salud') pintar(); })); }
       chat.alEntrar(stop, pintar);
       // "en línea" en el chat: se avisa cada 90 s mientras la app está abierta
       const lat = () => { if (!document.hidden) api.latido(); };
@@ -343,11 +343,11 @@ function top() {
     : [['tablero', 'Devolución', 'Devolución', 'listas', nND], ['recoleccion', 'Recolección', 'Recolección', 'recol', nNR], ['finalizadas', 'Mis Procesos', 'Mis Procesos', 'fin'], ['chat', 'Chat', 'Chat', 'chat', nC], ['perfil', 'Mi perfil', 'Mi perfil', 'perfil']];
   const modoBtn = id => `<button class="lk mo" type="button" id="${id}" title="${oscuro() ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}" aria-label="${oscuro() ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}">${oscuro() ? SOL : LUNA}</button>`;
   const html = `<div class="tr"><a class="brand" href="#" aria-label="Inicio"><img src="logo.svg" alt=""><span class="bn"><span>TIENDAS</span><span>COMUNIDAD</span></span></a>` +
-    `<div class="who">${ME.jefe ? `<a class="lk mo" href="#buscar" title="Buscar un ID en todas las listas" aria-label="Buscar un ID en todas las listas">${nic('buscar')}</a>` : ''}${modoBtn('modo')}<a class="me" href="#perfil" title="Mi perfil" aria-label="Mi perfil">${avatar(ME, 36)}</a></div></div>`;
+    `<div class="who">${ME.jefe ? saludIc() : ''}${ME.jefe ? `<a class="lk mo" href="#buscar" title="Buscar un ID en todas las listas" aria-label="Buscar un ID en todas las listas">${nic('buscar')}</a>` : ''}${modoBtn('modo')}<a class="me" href="#perfil" title="Mi perfil" aria-label="Mi perfil">${avatar(ME, 36)}</a></div></div>`;
   const nav = `<a class="sbl" href="#" aria-label="Inicio"><img src="logo.svg" alt=""><span class="bn"><span>TIENDAS</span><span>COMUNIDAD</span></span></a>` +
     `<div class="nis">${its.map(([h, l, ll, k, n]) => `<a class="nit" href="#${h === 'tablero' ? '' : h}"${act(h) ? ' aria-current="page"' : ''}><span class="nic">${nic(k)}${n ? (typeof n === 'string' ? n : `<span class="dot">${n}</span>`) : ''}</span><span class="nl">${l}</span><span class="nll">${ll}</span></a>`).join('')}</div>` +
     `<div class="sbf"><a class="sbme${act('perfil') ? ' on' : ''}" href="#perfil">${avatar(ME, 36)}<span><b>${esc(ME.nombre)}</b><small>${esc(ME.puesto || (ME.delegado ? 'Administrador' : ME.jefe ? 'Jefe Operativo' : 'Colaborador'))} · Mi perfil</small></span></a>` +
-    `<div class="sbb">${modoBtn('modo2')}<button class="lk sbs" type="button" id="salir2">${nic('salir')}Salir</button></div></div>`;
+    `<div class="sbb">${ME.jefe ? saludIc() : ''}${modoBtn('modo2')}<button class="lk sbs" type="button" id="salir2">${nic('salir')}Salir</button></div></div>`;
   if (t.dataset.h !== html) { t.innerHTML = html; t.dataset.h = html; $('modo').onclick = () => cambiarModo(oscuro() ? 'claro' : 'oscuro'); }
   if (nv.dataset.h !== nav) {
     const dots0 = new Map([...nv.querySelectorAll('.nit')].map(a => [a.getAttribute('href'), (a.querySelector('.dot') || {}).textContent || '']));
@@ -682,6 +682,9 @@ function metasDlg() {
   };
 }
 // ---------- salud de la app (jefe): errores de los celulares y versión de cada uno ----------
+const nSalud = () => { const dia = Date.now() - 864e5; return ERRS.filter(e => ms(e.t) > dia).length + DISP.filter(x => +x.ver < APPV && Date.now() - ms(x.t) < 14 * 864e5).length; };
+const saludIc = () => { const n = nSalud(); return `<a class="lk mo hsal" href="#salud" title="Salud de la app" aria-label="Salud de la app${n ? ': ' + n + ' avisos' : ''}">${fig('salud')}${n ? `<span class="dot">${n}</span>` : ''}</a>`; };
+function pintaSaludIc() { const n = nSalud(); document.querySelectorAll('.hsal').forEach(a => { let d = a.querySelector('.dot'); if (!n) { if (d) d.remove(); return; } if (!d) { d = document.createElement('span'); d.className = 'dot'; a.appendChild(d); } d.textContent = n; }); }
 function saludAviso() {
   const dia = Date.now() - 864e5, E = ERRS.filter(e => ms(e.t) > dia), V = DISP.filter(x => +x.ver < APPV && Date.now() - ms(x.t) < 14 * 864e5);
   if (!E.length && !V.length) return '';
@@ -707,9 +710,9 @@ function vTablero() {
     <div class="gaten"><div id="tgen"></div><div id="tlink"></div></div><div id="prodg"></div>
     <div class="gproc"><div class="gtabs gmod" id="gmod" role="tablist" aria-label="Proceso"></div><div class="gtabs sub2 gsub" id="gsub" role="tablist" aria-label="Devolución"></div>
     <div id="mfil" class="mfil" hidden><div class="gtabs mfe" id="mfe" role="tablist" aria-label="Estatus de la lista">${[['act', 'Activas'], ['cer', 'Cerradas'], ['can', 'Canceladas'], ['todas', 'Todas']].map(([k, t]) => `<button type="button" role="tab" data-me="${k}"><span>${t}</span> <span class="mtn" data-c></span></button>`).join('')}</div>
-      <input id="mfq" class="mfq" type="search" placeholder="Buscar folio o tienda" autocomplete="off" inputmode="search" aria-label="Buscar folio o tienda">
+      <input id="mfq" class="mfq" type="search" placeholder="Buscar movimiento o colaborador" autocomplete="off" inputmode="search" aria-label="Buscar movimiento o colaborador">
       <div class="mfd"><label>Desde<input type="date" id="mfd0"></label><label>Hasta<input type="date" id="mfd1"></label></div>
-      <div class="mfc" id="mfs" role="group" aria-label="Estatus del folio">${[['', 'Todos los folios'], ['sin', 'Sin avance'], ['proc', 'En proceso'], ['rev', 'Por revisar']].map(([k, t]) => `<button type="button" class="chip" data-fs="${k}">${t}</button>`).join('')}</div></div>
+      <div class="mfc" id="mfs" role="group" aria-label="Estatus del folio">${[['', 'Todos los movimientos'], ['sin', 'Sin avance'], ['proc', 'En proceso'], ['rev', 'Por revisar']].map(([k, t]) => `<button type="button" class="chip" data-fs="${k}">${t}</button>`).join('')}</div></div>
     <div id="kpis" class="kpis"></div><div id="grupos" class="grupos"></div></div>
     <p class="mas" id="gpie"></p></section>`;
   $('metasb').onclick = () => metasDlg();
@@ -760,8 +763,12 @@ function listasMon(m) {
   if (MF.fs) R = R.filter(l => { const r = l.res || {}; return MF.fs === 'rev' ? porRev(l) : l.estado === 'activa' && (MF.fs === 'sin' ? r.pend >= r.tot : r.pend < r.tot); });
   return { R, n };
 }
-function pintaFiltrosMon(n) {
+function pintaFiltrosMon(n, m) {
   const f = $('mfil'); if (!f) return; f.hidden = false;
+  // Devolución (Calzado y Ropa) habla de movimientos, Pedidos de listas; Boutique conserva folio o tienda
+  const T = window.tcT || (x => x), dv = m === 'cal' || m === 'ropa', bo = m === 'bou', ph = dv ? 'Buscar movimiento o colaborador' : bo ? 'Buscar folio o tienda' : 'Buscar lista o colaborador', tt = dv ? 'Todos los movimientos' : bo ? 'Todos los folios' : 'Todas las listas';
+  if ($('mfq').placeholder !== T(ph)) { $('mfq').placeholder = T(ph); $('mfq').setAttribute('aria-label', T(ph)); }
+  const c0 = f.querySelector('[data-fs=""]'); if (c0 && c0.dataset.t !== tt) { c0.dataset.t = tt; c0.textContent = T(tt); }
   f.querySelectorAll('[data-me]').forEach(b => { const on = b.dataset.me === MF.est; b.setAttribute('aria-selected', on); const c = b.querySelector('[data-c]'), v = b.dataset.me === 'todas' ? (n.act + n.cer + (ARCH ? n.can : 0)) : b.dataset.me === 'can' && ARCH === null ? '' : n[b.dataset.me]; c.textContent = v ? nf(v) : ''; });
   f.querySelectorAll('[data-fs]').forEach(b => { b.setAttribute('aria-pressed', b.dataset.fs === MF.fs); b.hidden = MF.est === 'cer' || MF.est === 'can'; });
   if ($('mfq').value !== MF.q) $('mfq').value = MF.q;
@@ -796,8 +803,7 @@ function dTablero() {
   const nT = (TERM || []).filter(l => l.porConsolidar).length;
   $('tgen').innerHTML = (nT && GT === 'dev' && GS === 'cal' ? `<a class="avt" href="#finalizadas"><b>${nT}</b> ${pl(nT, 'lista finalizada tiene', 'listas finalizadas tienen')} bodegas por consolidar →</a>` : '')
     + (SOLS.length ? `<button type="button" class="avt am solb" id="solb">${fig('llave')} <b>${SOLS.length}</b> ${pl(SOLS.length, 'solicitud', 'solicitudes')} para restablecer contraseña · Ver</button>` : '')
-    + (AVB.length ? `<button type="button" class="avt am solb" id="avbb">${fig('tienda')} <b>${AVB.length}</b> ${pl(AVB.length, 'aviso', 'avisos')} e incidencias (bodega, defectos, piezas con problema) · Ver</button>` : '')
-    + saludAviso();
+    + (AVB.length ? `<button type="button" class="avt am solb" id="avbb">${fig('tienda')} <b>${AVB.length}</b> ${pl(AVB.length, 'aviso', 'avisos')} e incidencias (bodega, defectos, piezas con problema) · Ver</button>` : '');
   { const h = prodJefe(); if ($('prodg').dataset.h !== h) { $('prodg').innerHTML = h; $('prodg').dataset.h = h; } };
   gTabs();
   const m = modAct();
@@ -816,7 +822,7 @@ function dTablero() {
     kpisG(m, tot, pend, Math.min(...H.map(l => Math.max(d0, ms(l.t0) || ms(l.creada) || d0))), Math.max(...H.map(l => ms(l.ult))), vj && { n: vj.asignadoNombre, p: vj.res.pend, c: vj.creada }, 0, { act: L.length, u: pl(L.length, 'lista activa', 'listas activas'), viv: ahora, con }); }
   if (m === 'bou') kpisB(L, ahora, con);
   const nomMod = { cal: 'de devolución de calzado', bou: 'de recolección Boutique', ped: 'de recolección de pedidos' }[m] || '';
-  const { R: X, n: NX } = listasMon(m); pintaFiltrosMon(NX); MONX = X.filter(l => l.estado !== 'activa');
+  const { R: X, n: NX } = listasMon(m); pintaFiltrosMon(NX, m); MONX = X.filter(l => l.estado !== 'activa');
   if (MF.est !== 'act') { $('kpis').innerHTML = ''; $('tlink').innerHTML = ''; }
   if (!X.length) { const f = MF.q || MF.d0 || MF.d1 || MF.fs; $('grupos').innerHTML = `<div class="vacio"><b>${f ? 'No encontré listas con esos filtros.' : MF.est === 'act' ? `No hay listas activas ${nomMod}.` : MF.est === 'cer' ? 'Todavía no hay listas cerradas.' : MF.est === 'can' ? (ARCH === null ? 'Cargando…' : 'No hay listas canceladas.') : 'No hay listas.'}</b>${!f && MF.est === 'act' ? 'Créalas en <a href="#recibir">Generación</a>.' : ''}</div>`; return; }
   if (m === 'bou') { $('grupos').innerHTML = monitorB(X); return; }

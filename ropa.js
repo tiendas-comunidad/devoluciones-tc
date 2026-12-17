@@ -589,8 +589,8 @@ export function crearRopa(cx) {
     const d = document.createElement('div'); d.className = 'rpsh-w';
     d.innerHTML = `<div class="rpbg"></div><div class="rpsh" role="dialog" aria-label="Ubicación"><div class="rpshd"><div><b>Ubicación</b><small>${np} ${np === 1 ? 'pasillo' : 'pasillos'} en la sesión · ${G.length} IDs</small></div><button type="button" class="rpx" aria-label="Cerrar">✕</button></div>
       <div class="rplist">${it(null, G, 'Todos los pasillos', '<span class="rpa all"><i>Todos</i></span>')}${[...M.entries()].map(([k, X]) => it(k, X, pasLabel(k), tileP(k))).join('')}</div></div>`;
-    document.body.appendChild(d);
-    const cierra = () => { d.remove(); removeEventListener('keydown', esc1); }, esc1 = e => { if (e.key === 'Escape') cierra(); };
+    document.body.appendChild(d); document.documentElement.classList.add('plock');
+    const cierra = () => { d.remove(); document.documentElement.classList.remove('plock'); removeEventListener('keydown', esc1); }, esc1 = e => { if (e.key === 'Escape') cierra(); };
     addEventListener('keydown', esc1);
     d.querySelector('.rpbg').onclick = cierra; d.querySelector('.rpx').onclick = cierra;
     d.querySelector('.rplist').onclick = e => { const x = e.target.closest('[data-p],[data-all]'); if (!x) return; PSEL = x.dataset.all ? null : x.dataset.p; cierra(); pintar(); window.scrollTo({ top: 0, behavior: RM() ? 'auto' : 'smooth' }); };
@@ -766,7 +766,6 @@ export function crearRopa(cx) {
         <section class="u2id"><div class="u2idm"><small>ID</small><div class="u2idr"><b>${esc(g.id)}</b><button type="button" class="u2cp" id="u2cp" aria-label="Copiar ID"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button></div>
           <p>${desc.length ? `<b>${esc(desc[0])}</b> ${esc(desc.slice(1).join(', '))}` : '<span class="u2sd">Sin descripción en la base</span>'}</p></div>
           <div class="u2pz"><small>${falta > 1 ? 'Piezas' : 'Pieza'}</small><b>${falta}</b></div></section>
-        <button type="button" class="u2inc" id="u2inc">${fig('alerta')} Reportar incidencia (con foto)</button>
         <section class="u2g"><div><small>Talla</small><b>${esc(tl(g.id, g.ta))}</b></div><div><small>Código de la etiqueta</small><b class="u2cod">${esc(cod)}</b></div></section>
         ${R.length > 1 ? `<section class="u2rt"><small>Ruta</small><div class="rurt">${ruta}</div></section>` : ''}
         <div class="rusg">${sig ? `<small>Sigue</small><span>${esc(ubiTxt(sig.L))}</span><b>${esc(sig.id)} · T ${esc(tl(sig.id, sig.ta))}</b>` : '<small>Sigue</small><span>Es la última de la ruta ' + fig('fiesta') + '</span>'}</div>
@@ -782,7 +781,6 @@ export function crearRopa(cx) {
     o.querySelector('#u2cp').onclick = () => { try { navigator.clipboard.writeText(g.id); toast('ID copiado'); } catch (e) {} };
     o.querySelector('#runs').onclick = () => { UNO.salt.add(g.k); const j = cola.findIndex((x, n) => n > i && !UNO.salt.has(x.k)); const j2 = j >= 0 ? j : cola.findIndex(x => !UNO.salt.has(x.k)); if (j2 < 0) { UNO.i = -1; UNO.k = ''; } else { UNO.k = cola[j2].k; UNO.nav = true; } pintaUno(); };
     o.querySelector('#runk').onclick = () => { UNO.k = ''; unoMarca(g); };
-    o.querySelector('#u2inc').onclick = () => incidencia(g);
     o.querySelector('#rues').onclick = async () => { const v = await camara(`Escanea ${cod} - ${tallaEq(INV, g.id, g.ta, EQ) || g.ta}`); if (v) unoEscaneo(v); };
   }
   function cerrarUno(desdeAtras) { const at = UNO && UNO.at; UNO = null; const o = document.querySelector('.runo'); if (o) o.remove(); if (at && window.tcAtras) window.tcAtras.quitar(at, desdeAtras === true);

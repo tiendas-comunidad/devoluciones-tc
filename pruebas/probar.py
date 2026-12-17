@@ -64,7 +64,7 @@ async def flujos(b):
     await pg.evaluate("location.hash='#5'"); await pg.wait_for_timeout(800)
     await pg.locator('#v2 button:visible', has_text='Ubicado').first.click(); await pg.wait_for_timeout(1000)
     await pg.evaluate("location.hash='#5'"); await pg.wait_for_timeout(600)
-    if not await pg.evaluate("!!document.querySelector('.rbit')"): falla('lista', 'no aparece el historial del ID tras marcar')
+    if await pg.evaluate("!!document.querySelector('.rbit')"): falla('lista', 'el historial del ID ya no debe aparecer en la pantalla del colaborador')
     # encimados en el detalle de varios IDs
     for i in range(0, 16):
         await pg.evaluate(f"location.hash='#{i}'"); await pg.wait_for_timeout(120)

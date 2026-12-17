@@ -1711,7 +1711,7 @@ body.arrastra .drop svg{animation:llsalta 1s ease-in-out infinite}
 .runob{width:100%;margin-bottom:12px}
 .ruta2{display:flex;align-items:center;gap:3px;overflow-x:auto;scrollbar-width:none;margin:0 -16px 6px;padding:2px 16px}
 .ruta2::-webkit-scrollbar{display:none}
-.ropa .rp{flex:0 0 auto;min-height:36px;padding:0 12px;border-radius:999px;border:1.5px solid var(--bd);background:var(--card);color:var(--tx);font:700 15px/1 var(--lab);letter-spacing:.03em;white-space:nowrap}
+.ropa .rp{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;min-width:52px;min-height:36px;padding:0 12px;border-radius:999px;border:1.5px solid var(--bd);background:var(--card);color:var(--tx);font:700 15px/1 var(--lab);letter-spacing:.03em;white-space:nowrap}
 .ropa .rp.ok{background:var(--St);border-color:transparent;color:var(--S)}
 .ropa .rp.cur{background:var(--blk);border-color:var(--blk);color:#fff}
 .ropa .rsep{color:var(--mu);font-weight:800}
@@ -1883,7 +1883,9 @@ body.arrastra .drop svg{animation:llsalta 1s ease-in-out infinite}
 .rpshd{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:14px 14px 10px;border-bottom:1px solid var(--bd)}
 .rpshd b{display:block;font-size:17px}.rpshd small{display:block;font-size:12.5px;color:var(--mu);margin-top:1px}
 .rpx{width:40px;height:40px;border:0;border-radius:10px;background:var(--hd);color:var(--tx);font-size:16px;cursor:pointer}
-.rplist{overflow-y:auto;padding:10px 12px 14px;display:flex;flex-direction:column;gap:8px}
+html.plock,html.plock body{overflow:hidden}
+.rpbg{touch-action:none}
+.rplist{overscroll-behavior:contain;overflow-y:auto;padding:10px 12px 14px;display:flex;flex-direction:column;gap:8px}
 .rpit{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;text-align:left;border:1.5px solid var(--bd);background:var(--card);border-radius:12px;padding:7px 10px 7px 7px;color:var(--tx);cursor:pointer}
 .rpit[aria-pressed=true]{border-color:var(--blk);box-shadow:inset 0 0 0 1px var(--blk);background:var(--hd)}
 .rpa{flex:0 0 56px;min-height:46px;border-radius:8px;background:var(--blk);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:4px;line-height:1;overflow:hidden}
@@ -2451,3 +2453,6 @@ dialog .btn{min-height:44px}
 #cin,#cin *{-webkit-tap-highlight-color:transparent}
 #cin .cpill,#cin .cpill:focus-within{outline:none;box-shadow:0 1px 2px rgba(1,15,45,.16)}
 #cin textarea,#cin textarea:focus,#cin textarea:focus-visible{outline:none;border:0;box-shadow:none}
+
+/* Salud de la app: ícono con número en la barra (en lugar del aviso verde del Monitor) */
+.hsal{position:relative}.hsal .dot{position:absolute;top:-2px;right:-4px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#C42121;color:#fff;font:700 10px/16px var(--txt);text-align:center;box-shadow:0 0 0 2px var(--card)}
