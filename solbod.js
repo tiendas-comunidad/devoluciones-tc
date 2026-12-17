@@ -29,14 +29,14 @@ const CSS = `.sbv .sbc{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}.sbv 
 .sbv .sbn{width:100%;min-height:46px;border-radius:12px;border:1.5px solid var(--bd2,#c9d2e3);background:transparent;color:var(--tx,#0b1b3d);font-size:15px;font-weight:600}`;
 
 // Ventana: regresa el nombre de la bodega elegida, o null si no la solicita.
-export function ventanaBodega({ id, talla, q, tienda, folio, bodegas }) {
+export function ventanaBodega({ id, talla, q, tienda, folio, bodegas, cancelar }) {
   return new Promise(ok => {
     if (!document.getElementById('sbv-css')) { const s = document.createElement('style'); s.id = 'sbv-css'; s.textContent = CSS; document.head.appendChild(s); }
     const v = document.createElement('div'); v.className = 'sbv'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-modal', 'true'); v.setAttribute('aria-label', 'Hay existencia en bodega');
     const dato = [`ID ${esc(id)}`, talla ? `Talla ${esc(talla)}` : '', `${q} ${q === 1 ? 'pieza' : 'piezas'}`].filter(Boolean).join(' · ');
     v.innerHTML = `<div><h3>Hay existencia en bodega</h3><p><span class="sbd">${dato}</span><br>${esc(tienda || '')}${folio ? ' · Folio ' + esc(folio) : ''}<br>Según el inventario, esta pieza sí está en:</p>
       <div class="sbo">${bodegas.map(([n, c]) => `<button type="button" data-b="${esc(n)}"><span>Solicitar a ${esc(n)}</span><small>${c} pz</small></button>`).join('')}</div>
-      <button type="button" class="sbn" data-b="">No solicitar, dejar como no encontrado</button></div>`;
+      <button type="button" class="sbn" data-b="">${cancelar ? esc(cancelar) : 'No solicitar, dejar como no encontrado'}</button></div>`;
     const fin = x => { v.remove(); removeEventListener('hashchange', no); ok(x); }, no = () => fin(null);
     v.onclick = e => { if (e.target === v) return; const b = e.target.closest('[data-b]'); if (b) fin(b.dataset.b || null); };
     addEventListener('hashchange', no); document.body.appendChild(v);

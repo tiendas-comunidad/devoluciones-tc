@@ -214,6 +214,7 @@ function guardar(S) {
   const dPz = Object.keys(cambios).reduce((a, k) => a + suma(now[k]) - suma(last[k]), 0);
   // Recolección: renglones donde subió "No encontrado" en este cambio (para ofrecer la bodega si tiene existencia)
   const subioN = REC() && !soloVer && ME && !ME.jefe ? Object.keys(cambios).map(k => [+k, Math.round(((+(now[k] || {}).N || 0) - (+(last[k] || {}).N || 0)) * 100) / 100]).filter(([, d]) => d > 0) : [];
+  const subioB = REC() && !soloVer && ME && !ME.jefe ? Object.keys(cambios).map(k => [+k, Math.round(((+(now[k] || {}).B || 0) - (+(last[k] || {}).B || 0)) * 100) / 100]).filter(([k, d]) => d > 0 && BSEL[k]) : [];
   last = now; pend++;
   try { if (navigator.vibrate && (!window.tcVibrar || window.tcVibrar())) navigator.vibrate(18); } catch (e) {}   // se siente que quedó marcada
   botonTerminar();
@@ -224,12 +225,25 @@ function guardar(S) {
   api.marcar(lid, cambios, rs, tm, tm ? { pz: dPz, act: Math.max(0, tm.act - act0), tipo: tipoP } : null).catch(e => { estado('err', e.message); aviso('No se guardó la última marca: ' + e.message); });
   api.sincronizado().then(() => { if (--pend <= 0) { pend = 0; estado(navigator.onLine === false ? 'off' : 'ok'); } });
   subioN.forEach(([i, q]) => ofreceBodega(i, q).catch(() => {}));
+  subioB.forEach(([i, q]) => { const b = BSEL[i]; delete BSEL[i];
+    solicitar(api, { lid, i, b, q, id: celda(i, 'id'), talla: celda(i, 'talla') || String((D.ta || [])[i] ?? '').trim(), tienda: D.tienda || celda(i, 'tienda'), folio: celda(i, 'pedido'), pn: ME ? ME.nombre : '', marca: celda(i, 'marca'), modelo: celda(i, 'modelo'), color: celda(i, 'color'), ref: META && META.tipo === 'ped' ? 'Pedido' : 'Folio' })
+      .then(() => window.__lista.toast('Solicitado a ' + b)).catch(e => aviso('No se pudo avisar la solicitud: ' + e.message)); });
 }
 const SIN_SENAL = [];
 addEventListener('online', () => SIN_SENAL.splice(0).forEach(([i, q]) => ofreceBodega(i, q).catch(() => {})));
 // No encontrado + existencia en bodega: ventana para solicitarla; si la piden, esas piezas pasan de No encontrado a Solicitado a bodega y el encargado recibe el aviso
 const MOT = {};   // motivo elegido al negar: existencia 0 y defecto no ofrecen bodega
 window.__negar = async i => { if (!(REC() && !soloVer && ME && !ME.jefe)) return 'nf'; const m = await ventanaNegar(); if (m) MOT[i] = m; return m; };
+// Solicitado a bodega: la bodega se elige al marcar (obligatoria). Sin bodega con la talla o sin elegir, no se marca.
+const BSEL = {};
+window.__pedirB = async (i, q) => {
+  if (!(REC() && !soloVer && ME && !ME.jefe)) return 'jefe';
+  const id = celda(i, 'id'), ta = celda(i, 'talla') || String((D.ta || [])[i] ?? '').trim();
+  const con = await bodegasConT(api, id, String((D.ta || [])[i] ?? ''), ta);
+  if (!con.length) { window.__lista.toast('Ninguna bodega tiene esta talla según el inventario. Usa No encontrado.'); return null; }
+  const b = await ventanaBodega({ id, talla: ta, q, tienda: D.tienda || celda(i, 'tienda'), folio: celda(i, 'pedido'), bodegas: con, cancelar: 'Cancelar' });
+  if (b) BSEL[i] = b; return b;
+};
 window.__defecto = i => defectoFoto(api, { lid, i, id: celda(i, 'id'), ta: celda(i, 'talla') || String((D.ta || [])[i] ?? '').trim(), tienda: D.tienda || celda(i, 'tienda'), folio: celda(i, 'pedido'), pn: ME ? ME.nombre : '', marca: celda(i, 'marca'), modelo: celda(i, 'modelo'), color: celda(i, 'color'), ref: META && META.tipo === 'ped' ? 'Pedido' : 'Folio' }, t => window.__lista.toast(t));
 async function ofreceBodega(i, q) {
   { const mo = MOT[i]; delete MOT[i]; if (mo === 'ex0' || mo === 'def') return; }

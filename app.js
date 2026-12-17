@@ -1037,16 +1037,22 @@ async function verSolicitadas() {
   } catch (e) {} }));
   if (!$('svl')) return;
   filas.sort((a, b) => (b.t || 0) - (a.t || 0));
-  $('svl').innerHTML = filas.length ? filas.map(f => `<div class="avbi"><div><b>ID ${esc(f.id)} · ${nf(f.q)} ${pl(f.q, 'pieza', 'piezas')}${String(f.talla) ? ' · Talla ' + esc(String(f.talla)) : ''}</b><small>${esc(f.prod || '')}</small>
-      <p>${f.b ? `Pedida a <b>${esc(f.b)}</b>` : '<b>Sin bodega elegida todavía</b>'} · ${esc(nomCorto(f.quien || ''))}${f.t ? ' · ' + hace(f.t) : ''}<br>${esc(titulo(f.l))}</p><a class="lk" href="${linkLista(f.l.id)}">Abrir la lista</a>
-      <div class="svst"><span${f.est === 'sol' ? '' : ' class="on"'}>Pendiente</span><span${f.est === 'sol' ? ' class="on"' : ''}>Solicitada</span></div>
-      <div class="svac"><button type="button" data-svs="sol" data-k="${esc(f.l.id)}|${f.i}"${f.est === 'sol' ? ' disabled' : ''}>Solicitada</button><button type="button" class="svok" data-svs="ent" data-k="${esc(f.l.id)}|${f.i}">Entregado</button><button type="button" class="svno" data-svs="neg" data-k="${esc(f.l.id)}|${f.i}">Negado</button></div>
-      <div class="svmo" hidden><button type="button" data-svm="inv" data-k="${esc(f.l.id)}|${f.i}">Error de inventario</button><button type="button" data-svm="nf" data-k="${esc(f.l.id)}|${f.i}">No encontrado</button><button type="button" data-svm="def" data-k="${esc(f.l.id)}|${f.i}">Defecto</button></div></div></div>`).join('')
+  const PLN = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14 21 3"/><path d="M21 3l-6.5 18a.55.55 0 0 1-1 0L10 14l-7-3.5a.55.55 0 0 1 0-1z"/></svg>';
+  const cj = (l, v, c) => `<span class="avx${c ? ' ' + c : ''}"><i>${l}</i><b>${esc(String(v))}</b></span>`;
+  $('svl').innerHTML = filas.length ? filas.map(f => { const k = `${esc(f.l.id)}|${f.i}`, fol = f.l.folios && f.l.folios.length ? `Folio ${f.l.folios.slice(0, 3).join(', ')}${f.l.folios.length > 3 ? ` +${f.l.folios.length - 3}` : ''}` : '';
+    return `<div class="avc am ab svc"><div class="avh"><span class="avi">${PLN}</span><span class="avtx"><small>PEDIDA A BODEGA${f.t ? ' · ' + esc(hace(f.t)) : ''}</small><b${f.b ? '' : ' class="avnb"'}>${esc(f.b || 'Sin bodega asignada')}</b></span><span class="avs">ID ${esc(f.id)}</span></div>
+      <div class="avcb"><div class="avf"><div class="avxs">${cj('ID', f.id, 'pr')}${String(f.talla) ? cj('Talla', f.talla) : ''}${cj('Pzas', f.q)}</div>${f.prod ? `<p class="avm">${esc(f.prod)}</p>` : ''}</div>
+        <p class="avti"><span>${esc([f.l.tienda, fol].filter(Boolean).join(' · ') || titulo(f.l))}</span></p>
+        <p class="avp">Pide: ${esc(nomCorto(f.quien || ''))}</p>
+        <div class="svst"><span${f.est === 'sol' ? '' : ' class="on"'}>Pendiente</span><span${f.est === 'sol' ? ' class="on"' : ''}>Solicitada</span></div>
+        <div class="svac"><button type="button" data-svs="sol" data-k="${k}"${f.est === 'sol' ? ' disabled' : ''}>Solicitada</button><button type="button" class="svok" data-svs="ent" data-k="${k}">Entregado</button><button type="button" class="svno" data-svs="neg" data-k="${k}">Negado</button></div>
+        <div class="svmo" hidden><button type="button" data-svm="inv" data-k="${k}">Error de inventario</button><button type="button" data-svm="nf" data-k="${k}">No encontrado</button><button type="button" data-svm="def" data-k="${k}">Defecto</button></div>
+        <a class="btn pri" href="${linkLista(f.l.id)}" style="margin-top:10px;width:100%;text-align:center">Abrir la lista</a></div></div>`; }).join('')
     : '<p class="nota">No encontré piezas solicitadas en las listas activas.</p>';
   $('svl').onclick = async e => {
     const s = e.target.closest('[data-svs]'), mo = e.target.closest('[data-svm]'); if (!s && !mo) return;
     const b = s || mo, [lid, i] = b.dataset.k.split('|');
-    if (s && s.dataset.svs === 'neg') { const p = s.closest('.avbi').querySelector('.svmo'); p.hidden = !p.hidden; return; }
+    if (s && s.dataset.svs === 'neg') { const p = s.closest('.svc').querySelector('.svmo'); p.hidden = !p.hidden; return; }
     const acc = s ? s.dataset.svs : 'neg'; b.disabled = true;
     try { await api.resolverSolicitud(lid, i, acc, mo ? mo.dataset.svm : ''); toast(acc === 'sol' ? 'Marcada como solicitada.' : acc === 'ent' ? 'Entregado: ya cuenta como surtido.' : 'Negado.'); verSolicitadas(); } catch (err) { toast(err.message); b.disabled = false; }
   };

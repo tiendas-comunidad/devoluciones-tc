@@ -955,6 +955,7 @@ function toast(msg){$('toast').style.bottom=$('v2').hidden?'':($('dst').offsetHe
 function mark(i,k,a,ok){
   const q=qty(i),r=rem(i),c=cnt(i,k),pb=ALL.filter(j=>rem(j)>0).length,db=r<=0&&asg(i)>0,gk=pkey(i),gb=ALL.filter(j=>pkey(j)===gk&&rem(j)>0).length;let o=Object.assign({},S[i]||{});
   if(REC&&k==='N'&&ok!==1&&window.__negar&&((a==='all'&&(q<=1?c===0:r>0))||(a==='+'&&r>0))){window.__negar(i).then(m=>{if(!m)return;mark(i,k,a,1);if(m==='def'&&window.__defecto)window.__defecto(i)});return}
+  if(REC&&k==='B'&&ok!==1&&window.__pedirB&&((a==='all'&&(q<=1?c===0:r>0))||(a==='+'&&r>0))){window.__pedirB(i,a==='all'?(q<=1?1:r):1).then(b=>{if(b)mark(i,k,a,1)});return}
   if(a==='all'){
     if(q<=1)o=c>0?{}:{[k]:q};                 // una sola pieza: tocar marca o quita
     else if(r>0)o[k]=rd(c+r);                  // varias piezas: asigna las que faltan
