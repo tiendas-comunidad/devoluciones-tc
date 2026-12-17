@@ -1512,11 +1512,11 @@ function dPersonas() {
 function vAgregar() {
   main.innerHTML = `<section class="wrap narrow"><a class="atras" href="#personas">‹ Equipo</a><h1>Agregar colaborador</h1>
     <form class="alta" id="fa" novalidate>
-      <div class="row"><label class="f">Nombre(s)<input id="an" autocomplete="off" placeholder="Juan Carlos"></label>
+      <div class="row"><h3 class="alsec">Datos de la persona</h3><label class="f">Nombre(s)<input id="an" autocomplete="off" placeholder="Juan Carlos"></label>
       <label class="f">Apellidos<input id="aa" autocomplete="off" placeholder="Pérez López"></label>
       <label class="f">Puesto<input id="ap" autocomplete="off" list="puestos" placeholder="Auxiliar de devoluciones"></label>
       <label class="f">Nómina<input id="anm" autocomplete="off" inputmode="numeric" placeholder="124179"></label>
-      <label class="f">Usuario<input id="au" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="PLJ124179"></label>
+      <h3 class="alsec">Acceso a la app</h3><label class="f">Usuario<input id="au" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="PLJ124179"></label>
       <label class="f">Contraseña<input id="ac" autocomplete="new-password" placeholder="Mínimo 6 caracteres"></label></div>
       <datalist id="puestos">${puestosSug().map(p => `<option value="${esc(p)}">`).join('')}</datalist>
       <p class="nota" style="margin-top:0">El usuario se arma solo: iniciales + nómina. Dale el usuario y la contraseña a la persona para que entre.</p>

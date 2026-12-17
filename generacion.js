@@ -494,8 +494,8 @@ export function crearGeneracion(cx) {
     const rows = X.utils.sheet_to_json(ws, { defval: '', raw: false });
     if (!rows.length || !('id_art' in rows[0])) throw new Error(f.name + ' no es un pedido de surtido (le falta la columna id_art).');
     const nom = f.name.replace(/\.[^.]+$/, ''), partes = nom.split(/[.\s_-]+/);
-    const antes = (nom.match(/^(.*?)[.\s_-]*\d{4,}/) || [, nom])[1].replace(/[_]+/g, ' ').trim(), tienda = (antes && !/^\d+$/.test(antes) ? antes : String(wb.SheetNames[0]).replace(/_+/g, ' ')).toUpperCase();
-    return rows.map(r => ({ ...r, __tienda: tienda, __folio: String(r.an_pedido || partes.find(x => /^\d{4,}$/.test(x)) || '').trim() }));
+    const antes = (nom.match(/^(.*?)[.\s_-]*\d{4,}/) || [, nom])[1].replace(/[_]+/g, ' ').trim(), hoja = String(wb.SheetNames[0]).replace(/_+/g, ' ').trim(), tienda = (antes && !/^\d+$/.test(antes) ? antes : (/^(hoja|sheet)\s*\d*$/i.test(hoja) ? '' : hoja)).toUpperCase();
+    return rows.map(r => ({ ...r, __tienda: tienda, __arch: f.name, __folio: String(r.an_pedido || partes.find(x => /^\d{4,}$/.test(x)) || '').trim() }));
   }
   // Folios: tienda|folio -> renglones (ID + talla + piezas). Solo esto sale del folio.
   function porFolio(todas) {
@@ -600,9 +600,25 @@ export function crearGeneracion(cx) {
       let n = 0; for (const [tienda, X] of T) for (const D of await construir(tienda, X)) { await cx.asignar(D, p); n++; }
       return n;
     };
+    // El nombre del archivo no trae la tienda (p. ej. 2056251.xls): se pregunta una vez por archivo, con las tiendas ya cargadas a la mano.
+    const preguntaTienda = nombre => new Promise(ok => {
+      const d = $('dlg'), ya = [...new Set(FO.map(x => x.tienda))]; let v = '';
+      const pinta = () => { d.innerHTML = `<div class="dh"><h2>${fig('tienda')} ¿De qué tienda?</h2><p class="sub">${esc(nombre)} no trae la tienda en el nombre.</p></div><div class="db">
+        ${ya.length ? `<div class="chips">${ya.map(t => `<button class="chip" type="button" data-t="${esc(t)}" aria-pressed="${v === t}">${esc(t)}</button>`).join('')}</div>` : ''}
+        <label class="f">Tienda<input type="text" id="ptn" value="${esc(v)}" placeholder="Ej. CELAYA" autocomplete="off"></label>
+        <div class="acc"><button class="btn" type="button" id="ptx">Omitir archivo</button><button class="btn pri" type="button" id="ptok"${v.trim() ? '' : ' disabled'}>Usar esta tienda</button></div></div>`; };
+      const fin = r => { d.onclick = d.oninput = d.oncancel = null; if (d.open) d.close(); ok(r); };
+      d.onclick = e => { const c = e.target.closest('[data-t]'); if (c) { v = c.dataset.t; pinta(); return; } if (e.target.closest('#ptx')) return fin(''); if (e.target.closest('#ptok') && v.trim()) fin(v.trim().toUpperCase()); };
+      d.oninput = e => { if (e.target.id === 'ptn') { v = e.target.value; const b = $('ptok'); if (b) b.disabled = !v.trim(); } };
+      d.oncancel = () => fin('');
+      pinta(); d.showModal();
+    });
     const tomar = async files => {
       $('rqe').textContent = ''; $('rqi').textContent = 'Leyendo los folios…'; const todas = [];
-      for (const f of files) { try { todas.push(...await leerPedido(f)); } catch (e) { $('rqe').textContent += e.message + ' '; } }
+      for (const f of files) { try {
+        const rs = await leerPedido(f);
+        if (rs.length && !rs[0].__tienda) { const t = await preguntaTienda(f.name); if (!t) { $('rqe').textContent += f.name + ': sin tienda, no se cargó. '; continue; } rs.forEach(r => { r.__tienda = t; }); }
+        todas.push(...rs); } catch (e) { $('rqe').textContent += e.message + ' '; } }
       if (!todas.length) { $('rqi').textContent = ''; return; }
       const enr = await enriquecedor(); let n = 0;
       for (const fo of porFolio(todas)) {
