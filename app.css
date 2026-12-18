@@ -1979,7 +1979,9 @@ html.plock,html.plock body{overflow:hidden}
 .u2b.ok.go .u2pc{animation:u2pc .72s ease both}
 @keyframes u2rl{0%{opacity:0}25%,100%{opacity:1}}
 @keyframes u2pc{0%{transform:translateY(3px) rotate(0)}28%{transform:translateY(-2px) rotate(0)}52%{transform:translateY(-2px) rotate(8deg)}76%{transform:translateY(-2px) rotate(-5deg)}100%{transform:translateY(-2px) rotate(0)}}
-.u2hint{margin:0;text-align:center;font-size:13px;font-weight:600;color:var(--mu,#667);letter-spacing:.2px}.u2hint span{color:var(--B);letter-spacing:2px}
+.u2hint{margin:0;text-align:center;font-size:13px;font-weight:600;color:var(--mu,#667);letter-spacing:.2px}.u2fl{display:inline-flex;vertical-align:middle;margin-left:2px;color:var(--B)}.u2fl i{display:inline-flex;margin-left:-4px;opacity:.15;animation:u2fl 1.2s ease-in-out infinite}.u2fl i:nth-child(2){animation-delay:.2s}.u2fl i:nth-child(3){animation-delay:.4s}
+@keyframes u2fl{0%{opacity:.12;transform:translateX(-4px)}30%{opacity:1;transform:translateX(0)}60%,100%{opacity:.12;transform:translateX(4px)}}
+@media(prefers-reduced-motion:reduce){.u2fl i{animation:none;opacity:1}}
 .runb.u2sk{transition:transform .22s ease-in,opacity .22s ease-in;transform:translateX(70%);opacity:0}
 .u2b.am::after{content:'';position:absolute;top:0;bottom:0;left:0;width:45%;background:linear-gradient(100deg,transparent,color-mix(in srgb,var(--B) 55%,#fff),transparent);transform:translateX(-130%) skewX(-18deg);opacity:0;pointer-events:none}
 .u2b.am.go::after{animation:u2ray .48s ease-out both}
@@ -2744,3 +2746,5 @@ dialog{overscroll-behavior:contain}
   .racc kbd{display:none}
 }
 @media(pointer:coarse){.racc kbd{display:none}}
+.u2rw{display:flex;align-items:center;gap:12px}.u2nv{display:inline-flex;align-items:baseline;gap:8px;flex:none;padding:6px 14px;border-radius:12px;background:var(--blk);color:#fff}.u2nv small{font:700 13px/1 var(--lab);letter-spacing:.1em;text-transform:uppercase;opacity:.75}.u2nv b{font:800 28px/1 var(--lab)}
+.u2rr{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px}.u2rx{display:flex;justify-content:space-between;gap:8px;font:700 15px/1.1 var(--lab);color:var(--tx)}.u2rx span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.u2rr .runp{height:10px}

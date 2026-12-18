@@ -342,7 +342,7 @@ export function crearRopa(cx) {
   // Otras ubicaciones del ID (como en las listas de calzado): todas, debajo de la principal
   const otrasHTML = L => L.length > 1 ? `<div class="rotr"><small>Otras ubicaciones</small>${L.slice(1).map(q => `<span>${esc(ubiTxt([q]))}</span>`).join('')}</div>` : '';
   const ubiCorta = L => { const p = L[0] || []; return p[0] ? [/^\d+$/.test(p[0]) ? 'P' + p[0] : p[0], [p[1], p[2], p[3]].filter(Boolean).join('-')].filter(Boolean).join(' · ') : 'Sin ubicación'; };
-  const ubiTxt = L => { const p = L[0] || []; return p[0] ? [pasLabel(p[0]), p[1] && 'Cara ' + p[1], p[2] && 'Tramo ' + p[2], p[3] && 'Nivel ' + p[3]].filter(Boolean).join(' · ') : 'Sin ubicación'; };
+  const ubiTxt = L => { const p = L[0] || []; return p[0] ? [p[4] && 'Nave ' + p[4], pasLabel(p[0]), p[1] && 'Cara ' + p[1], p[2] && 'Tramo ' + p[2], p[3] && 'Nivel ' + p[3]].filter(Boolean).join(' · ') : 'Sin ubicación'; };
 
   // ---------- pintar ----------
   function pintar() {
@@ -755,12 +755,12 @@ export function crearRopa(cx) {
     const AL = grupos(), R = []; AL.forEach(x => { const k = (x.L[0] || [])[0] || ''; if (!R.includes(k)) R.push(k); });
     const listo = k => !cola.some(x => ((x.L[0] || [])[0] || '') === k), ri = R.indexOf(pk);
     const ruta = R.map((k, j) => `<span class="rur${j === ri ? ' on' : listo(k) ? ' ya' : ''}">${esc(corto(k))}</span>`).join('<i>›</i>');
-    const cel = [['Cara', p[1]], ['Tramo', p[2]], ['Nivel', p[3]]].filter(x => x[1]);
+    const nv = String(p[4] || '').trim(), cel = [['Cara', p[1]], ['Tramo', p[2]], ['Nivel', p[3]]].filter(x => x[1]);
     const largo = v => String(v).length > 3 ? ' lg' : '';
     const loc = pk ? `<section class="u2loc"><div class="u2lh"><span>Ubicación principal</span><em>${enPas > 1 ? `${pz(enPas)} en este pasillo` : 'Última en este pasillo'}</em></div>
         <div class="u2lr" style="grid-template-columns:minmax(0,1.35fr) repeat(${cel.length},minmax(0,1fr))"><div class="u2lp"><small>${esc(tipo || (num ? 'Pasillo' : 'Ubicación'))}</small><b class="${num ? '' : 'tx'}">${esc(num || pasLabel(pk))}</b></div>${cel.map(x => `<div><small>${x[0]}</small><b class="${largo(x[1])}">${esc(x[1])}</b></div>`).join('')}</div></section>`
       : `<section class="u2loc sin"><div class="u2lh"><span>Sin ubicación</span></div><p>Este ID no está en la base de ubicaciones. Déjala en la mesa de pendientes o avisa al encargado.</p></section>`;
-    const otras = g.L.slice(1).map(q => `<div class="u2ol"><b>${esc(pasLabel(q[0]))}</b>${[['Cara', q[1]], ['Tramo', q[2]], ['Nivel', q[3]]].filter(x => x[1]).map(x => `<span><small>${x[0]}</small>${esc(x[1])}</span>`).join('')}</div>`).join('');
+    const otras = g.L.slice(1).map(q => `<div class="u2ol"><b>${esc(pasLabel(q[0]))}</b>${[['Nave', q[4]], ['Cara', q[1]], ['Tramo', q[2]], ['Nivel', q[3]]].filter(x => x[1]).map(x => `<span><small>${x[0]}</small>${esc(x[1])}</span>`).join('')}</div>`).join('');
     const desc = String(g.d || '').split('·').map(x => x.trim()).filter(Boolean);
     const cod = codigoTxt(g.e.find(y => !y.ok) || g.e[0]);
     const BK = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';
@@ -768,7 +768,7 @@ export function crearRopa(cx) {
       <div class="u2top"><button type="button" class="u2back" id="runx">${BK}<path d="m15 18-6-6 6-6"/></svg>Lista</button>
         <div class="u2nav"><button type="button" id="u2p" aria-label="Anterior"${i ? '' : ' disabled'}>${BK}<path d="m15 18-6-6 6-6"/></svg></button><b>${i + 1} / ${cola.length}</b><button type="button" id="u2n" aria-label="Siguiente"${i < cola.length - 1 ? '' : ' disabled'}>${BK}<path d="m9 18 6-6-6-6"/></svg></button></div>
         <div class="u2pen"><b>${c.pend.toLocaleString("es-MX")}</b><small>pendientes</small></div><button type="button" class="u2sc" id="rues" aria-label="Escanear la etiqueta para confirmar">${ICONO_ESCANER}</button></div>
-      <div class="runp"><i style="width:${tot ? hechos / tot * 100 : 0}%"></i></div>
+      <div class="u2rw">${nv ? `<span class="u2nv"><small>Nave</small><b>${esc(nv)}</b></span>` : ''}<div class="u2rr"><div class="u2rx"><span>${pk && R.length > 1 ? `Pasillo ${ri + 1} de ${R.length}` : 'Avance'}</span><b>${hechos} de ${tot}</b></div><div class="runp"><i style="width:${tot ? hechos / tot * 100 : 0}%"></i></div></div></div>
       <div class="runb${k0 && k0 !== g.k && !RM() ? ' sig' : ''}">
         ${loc}${otras ? `<section class="u2otr"><h4>Otras ubicaciones</h4>${otras}</section>` : ''}
         <section class="u2id"><div class="u2idm"><small>ID</small><div class="u2idr"><b>${esc(g.id)}</b><button type="button" class="u2cp" id="u2cp" aria-label="Copiar ID"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button></div>
@@ -779,7 +779,7 @@ export function crearRopa(cx) {
         <div class="rusg">${sig ? `<small>Sigue</small><span>${esc(ubiTxt(sig.L))}</span><b>${esc(sig.id)} · T ${esc(tl(sig.id, sig.ta))}</b>` : '<small>Sigue</small><span>Es la última de la ruta ' + fig('fiesta') + '</span>'}</div>
         ${UNO.hechas.length ? '<button type="button" class="lk u2und" id="rund">↶ Deshacer el último Ubicado</button>' : ''}
       </div>
-      <div class="u2acts"><p class="u2hint">Desliza a la derecha para saltar <span aria-hidden="true">›››</span></p>
+      <div class="u2acts"><p class="u2hint">Desliza a la derecha para saltar <span class="u2fl" aria-hidden="true"><i><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></i><i><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></i><i><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></i></span></p>
         <button class="u2b ok" type="button" id="runk"><svg class="u2hg" width="64" height="58" viewBox="0 0 48 44" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="u2rl" d="M2 3h44"/><g class="u2pc"><path d="M24 14v-3a3 3 0 1 0-3-3"/><path d="M15 17l-8 4 3.5 5.5 4-2V37h19V24.5l4 2L41 21l-8-4c-1.2 2.6-3.2 3.8-6.9 3.8S16.2 19.6 15 17z"/></g></svg><span>Ubicado${falta > 1 ? ` (${falta})` : ''}</span></button></div></div>`;
     o.querySelectorAll('.u2lr b').forEach(b => { let f = parseFloat(getComputedStyle(b).fontSize), n = 0; while (b.scrollWidth > b.clientWidth + 1 && f > 22 && n < 40) { f -= 3; b.style.fontSize = f + 'px'; n++; } });
     o.querySelector('#runx').onclick = () => cerrarUno();
