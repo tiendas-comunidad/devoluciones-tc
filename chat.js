@@ -11,8 +11,14 @@ export function crearChat(cx) {
   const LG = crearGrupal({ ...LLX, tono: on => LL.sonar(on), ocupado: () => LL.activa() });
   // Registro de llamadas (en este celular): las que hiciste, las que contestaste y las perdidas
   const regLl = () => { try { return JSON.parse(localStorage.getItem('tc:chat:llamadas') || '[]'); } catch (e) { return []; } };
-  function registrarLlamada(x) { try { const L = regLl().filter(y => !(y.cid === x.cid && Math.abs(y.t - x.t) < 60000 && y.dir === x.dir)); L.unshift(x); localStorage.setItem('tc:chat:llamadas', JSON.stringify(L.slice(0, 150))); } catch (e) {} if (VCH === 'llam') try { dChats(); } catch (e) {} }
+  function registrarLlamada(x) { if (x.t <= (llBorr()[x.cid] || 0) + 60000) return; try { const L = regLl().filter(y => !(y.cid === x.cid && Math.abs(y.t - x.t) < 60000 && y.dir === x.dir)); L.unshift(x); localStorage.setItem('tc:chat:llamadas', JSON.stringify(L.slice(0, 150))); } catch (e) {} if (VCH === 'llam') try { dChats(); } catch (e) {} }
   let VCH = 'chats';
+  // Modo selección (Set de claves) o null. Chats: id del chat; llamadas: "chat|hora".
+  let SELC = null;
+  const kLl = x => x.cid + '|' + x.t;
+  // "Eliminar chat" guarda borrado con un decimal (.5): vacío y fuera de la lista hasta que llegue un mensaje nuevo.
+  const oculto = c => { const b = ms(mio(c, 'borrado')); return b % 1 !== 0 && b >= (ms(c.ult && c.ult.t) || ms(c.creado)); };
+  const llBorr = () => { try { return JSON.parse(localStorage.getItem('tc:chat:llborr') || '{}'); } catch (e) { return {}; } };
   const llamar = (cid, tipo) => { const c = chatDe(cid); if (!c) return; if (c.tipo === 'grupo') { if ((c.miembros || []).length > 8) { toast('Las llamadas grupales son de hasta 8 personas.'); return; } LG.llamar(c, tipo); } else LL.llamar(cid, otroDe(c).uid, tipo); };
   const persona = uid => (DIR || []).find(p => p.uid === uid) || { uid, nombre: '—' };
   const mio = (c, campo) => (c && c[campo] ? c[campo][yo().uid] : undefined);
@@ -91,7 +97,7 @@ export function crearChat(cx) {
         for (const c of v) {
           const t = ms(c.ult && c.ult.t), antes = ultT.get(c.id) || 0; ultT.set(c.id, t);
           if (c.ult && c.ult.de && c.ult.de !== yo().uid && t && t > ms((c.ent || {})[yo().uid]) && t > ms((c.leido || {})[yo().uid]) && api.entregado) api.entregado(c.id);
-          if (c.ult && c.ult.de !== yo().uid && /^📞|^📹|^llamada|^videollamada/i.test(c.ult.texto || '') && /perdida/.test(c.ult.texto) && t && t > antes && !regLl().some(y => y.cid === c.id && Math.abs(y.t - t) < 90000))
+          if (c.ult && c.ult.de !== yo().uid && /^📞|^📹|^llamada|^videollamada/i.test(c.ult.texto || '') && /perdida/.test(c.ult.texto) && t && t > antes && t > (llBorr()[c.id] || 0) + 90000 && !regLl().some(y => y.cid === c.id && Math.abs(y.t - t) < 90000))
             registrarLlamada({ cid: c.id, uid: c.ult.de, tipo: /📹|video/i.test(c.ult.texto) ? 'video' : 'voz', dir: 'ent', estado: 'perdida', dur: 0, t });
           if (primera || !t || t <= antes || !c.ult || c.ult.de === yo().uid || silenciado(c)) continue;
           if (cidAbierto === c.id && !document.hidden) { if (pref('sonidoabierto', '1') === '1') tono('pop'); continue; }
@@ -136,11 +142,12 @@ export function crearChat(cx) {
     lupa: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
   };
   function vChats() {
+    SELC = null;
     cx.main.innerHTML = `<section class="wrap narrow chats2"><div class="chtop"><h1 id="chtit">Chat</h1><button class="lk mo" type="button" id="chmn" aria-label="Más opciones">${ICO.mas}</button></div>
       <div class="vch" role="tablist" aria-label="Chats o llamadas"><button type="button" role="tab" data-v="chats" aria-selected="${VCH === 'chats'}">Chats</button><button type="button" role="tab" data-v="llam" aria-selected="${VCH === 'llam'}">Llamadas</button><i class="vchi" aria-hidden="true"></i></div>
       <label class="chsr">${ICL.lupa}<input id="chq" type="search" placeholder="Buscar" aria-label="Buscar chat" autocomplete="off"></label>
       <div class="chips scr chf" id="chf" role="radiogroup" aria-label="Filtrar chats"></div>
-      <div id="chl" class="chl2"></div>
+      <div id="selbar" class="selbar" hidden></div><div id="chl" class="chl2"></div>
       <button class="fab" type="button" id="chn" aria-label="Nuevo chat" title="Nuevo chat">${ICL.nuevo}</button></section>`;
     $('chn').onclick = () => yo().jefe ? menuPop($('chn'), [{ i: 'msg', t: 'Nuevo chat', f: elegirPersona }, { i: 'grupo', t: 'Nuevo grupo', f: () => editorGrupo(null) }]) : elegirPersona();
     $('chmn').onclick = () => menuPop($('chmn'), [
@@ -150,25 +157,35 @@ export function crearChat(cx) {
       { i: 'ajustes', t: 'Ajustes de chat', f: () => { location.hash = 'perfil=chats'; } },
     ].filter(Boolean));
     $('chq').oninput = dChats;
-    document.querySelector('.vch').onclick = e => { const b = e.target.closest('[data-v]'); if (!b || b.dataset.v === VCH) return; VCH = b.dataset.v; document.querySelectorAll('.vch [data-v]').forEach(x => x.setAttribute('aria-selected', String(x.dataset.v === VCH))); $('chl').dataset.h = ''; $('chl').classList.add('mv-tab'); setTimeout(() => $('chl') && $('chl').classList.remove('mv-tab'), 300); dChats(); };
+    document.querySelector('.vch').onclick = e => { const b = e.target.closest('[data-v]'); if (!b || b.dataset.v === VCH) return; VCH = b.dataset.v; SELC = null; document.querySelectorAll('.vch [data-v]').forEach(x => x.setAttribute('aria-selected', String(x.dataset.v === VCH))); $('chl').dataset.h = ''; $('chl').classList.add('mv-tab'); setTimeout(() => $('chl') && $('chl').classList.remove('mv-tab'), 300); dChats(); };
     $('chf').onclick = e => { const b = e.target.closest('[data-f]'); if (b) { FIL = b.dataset.f; dChats(); } };
     const box = $('chl');
     box.onclick = e => {
       if (lp.hecho) { lp.hecho = false; return; }
+      if (SELC) { if (e.target.closest('#charc,#charx')) return; const r = e.target.closest('[data-sk]'); if (r) togSelC(r.dataset.sk); return; }
       const m = e.target.closest('[data-cm]'); if (m) { e.stopPropagation(); menuFila(m.dataset.cm, m); return; }
       if (e.target.closest('#charc')) { verArch = true; dChats(); return; }
       if (e.target.closest('#charx')) { verArch = false; dChats(); return; }
       const av = e.target.closest('[data-av]'); if (av) { verPerfil(av.dataset.av, av); return; }
       const r = e.target.closest('[data-ir]'); if (r) location.hash = 'chat=' + encodeURIComponent(r.dataset.ir);
     };
+    $('selbar').onclick = e => { const b = e.target.closest('button'); if (!b || !SELC) return;
+      if ('sx' in b.dataset) return salSelC();
+      if ('sall' in b.dataset) { SELC = new Set([...box.querySelectorAll('[data-sk]')].map(r => r.dataset.sk)); return dChats(); }
+      if ('sdel' in b.dataset && SELC.size) confirmaElim([...SELC]); };
     box.onkeydown = e => { const r = e.target.closest('[data-ir]'); if (r && e.target === r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); location.hash = 'chat=' + encodeURIComponent(r.dataset.ir); } };
-    box.oncontextmenu = e => { const r = e.target.closest('[data-ir]'); if (r) { e.preventDefault(); menuFila(r.dataset.ir, { x: e.clientX, y: e.clientY }); } };
+    box.oncontextmenu = e => { const r = e.target.closest('[data-ir]'); if (r) { e.preventDefault(); if (SELC) return; if (VCH === 'llam') entraSelC(r.dataset.sk); else menuFila(r.dataset.ir, { x: e.clientX, y: e.clientY }); } };
     // mantener presionado un chat = menú (como WhatsApp)
     const lp = { t: 0, hecho: false };
-    box.addEventListener('touchstart', e => { const r = e.target.closest('[data-ir]'); if (!r || e.target.closest('[data-av],[data-cm]')) return; const x = e.touches[0].clientX, y = e.touches[0].clientY;
-      clearTimeout(lp.t); lp.t = setTimeout(() => { lp.hecho = true; try { navigator.vibrate && navigator.vibrate(25); } catch (z) {} menuFila(r.dataset.ir, { x, y }); }, 480); }, { passive: true });
+    box.addEventListener('touchstart', e => { const r = e.target.closest('[data-ir]'); if (SELC || !r || e.target.closest('[data-av],[data-cm]')) return; const x = e.touches[0].clientX, y = e.touches[0].clientY;
+      clearTimeout(lp.t); lp.t = setTimeout(() => { lp.hecho = true; try { navigator.vibrate && navigator.vibrate(25); } catch (z) {} if (VCH === 'llam') entraSelC(r.dataset.sk); else menuFila(r.dataset.ir, { x, y }); }, 480); }, { passive: true });
     ['touchmove', 'touchend', 'touchcancel'].forEach(k => box.addEventListener(k, () => clearTimeout(lp.t), { passive: true }));
   }
+  // Hora si es de hoy ("8:27 AM"), "Ayer" si es de ayer y dd/mm/aa si es más antiguo
+  const fechaCh = t => { if (!t) return ''; const d = new Date(t), h = new Date(), z = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(), dd = Math.round((z(h) - z(d)) / 864e5);
+    if (dd <= 0) { const H = d.getHours(); return (H % 12 || 12) + ':' + String(d.getMinutes()).padStart(2, '0') + ' ' + (H < 12 ? 'AM' : 'PM'); }
+    if (dd === 1) return 'Ayer';
+    return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + String(d.getFullYear()).slice(2); };
   function filaChat(c) {
     const me = yo(), u = c.ult || {}, n = cuantos(c), grupo = c.tipo === 'grupo';
     const vacio = ms(mio(c, 'borrado')) >= ms(u.t), mioUlt = u.de === me.uid && !vacio;
@@ -176,11 +193,11 @@ export function crearChat(cx) {
     const quien = grupo && u.de && !mioUlt ? String(u.deNombre || '').split(' ')[0] + ': ' : '';
     const prev = vacio ? '' : (u.texto || (grupo ? (c.miembros || []).length + ' miembros' : ''));
     const p = grupo ? null : otroDe(c);
-    return `<div class="chi2${n ? ' nl' : ''}" data-ir="${esc(c.id)}" role="link" tabindex="0">
-      <button type="button" class="cav" data-av="${esc(c.id)}" aria-label="Ver foto de ${esc(nombreChat(c))}">${avChat(c, 54)}${p && enLinea(p) === 'en línea' ? '<i class="onl" aria-label="En línea"></i>' : ''}</button>
-      <div class="chm"><div class="chr"><b>${esc(nombreChat(c))}</b></div>
-      <div class="chr"><small>${tk}${n > 1 ? `<span class="chnv">${n > 9 ? '9+' : n} mensajes nuevos</span>` : `<span class="cpv">${esc(quien) + prevFig(c, prev)}</span>`}${u.t && !vacio ? `<span class="cht"> · ${hace(ms(u.t))}</span>` : ''}</small></div></div>
-      <span class="chic">${silenciado(c) ? `<i class="ici" title="Silenciado">${ICL.mute}</i>` : ''}${mio(c, 'fijo') ? `<i class="ici" title="Anclado">${ICL.pin}</i>` : ''}${n ? `<i class="cnb dot" aria-label="${n > 0 ? n + ' sin leer' : 'Sin leer'}"></i>` : ''}</span>
+    return `<div class="chi2${n ? ' nl' : ''}${SELC && SELC.has(c.id) ? ' sel' : ''}" data-ir="${esc(c.id)}" data-sk="${esc(c.id)}" role="link" tabindex="0">
+      ${SELC ? `<span class="selc${SELC.has(c.id) ? ' on' : ''}" aria-hidden="true"></span>` : ''}<button type="button" class="cav" data-av="${esc(c.id)}" aria-label="Ver foto de ${esc(nombreChat(c))}">${avChat(c, 54)}${p && enLinea(p) === 'en línea' ? '<i class="onl" aria-label="En línea"></i>' : ''}</button>
+      <div class="chm"><div class="chr"><b>${esc(nombreChat(c))}</b>${u.t && !vacio ? `<span class="cht">${fechaCh(ms(u.t))}</span>` : ''}</div>
+      <div class="chr"><small>${tk}<span class="cpv">${esc(quien) + prevFig(c, prev)}</span></small>
+      <span class="chic">${silenciado(c) ? `<i class="ici" title="Silenciado">${ICL.mute}</i>` : ''}${mio(c, 'fijo') ? `<i class="ici" title="Anclado">${ICL.pin}</i>` : ''}${n > 0 ? `<i class="cnb" aria-label="${n} sin leer">${n > 99 ? '99+' : n}</i>` : n ? `<i class="cnb dot" aria-label="Sin leer"></i>` : ''}</span></div></div>
       <button type="button" class="chx" data-cm="${esc(c.id)}" aria-label="Opciones de ${esc(nombreChat(c))}">⋯</button></div>`;
   }
   function dChats() {
@@ -190,7 +207,7 @@ export function crearChat(cx) {
     if (!CH || !DIR) { if (!box.querySelector('.esq')) box.innerHTML = '<div class="esq"><i class="ea"></i><span class="eb"><i></i><i></i></span></div>'.repeat(6); return; }
     const q = (($('chq') && $('chq').value) || '').trim().toLowerCase();
     const T = c => ms(c.ult && c.ult.t) || ms(c.creado);
-    const base = [...CH].filter(c => (c.tipo === 'grupo' || c.ult) && (!q || nombreChat(c).toLowerCase().includes(q)));
+    const base = [...CH].filter(c => !oculto(c) && (c.tipo === 'grupo' || c.ult) && (!q || nombreChat(c).toLowerCase().includes(q)));
     const A = base.filter(c => !mio(c, 'archivado')), R = base.filter(c => mio(c, 'archivado'));
     const F = { todos: ['Todos', () => true], nl: ['No leídos', noLeido], fav: ['Favoritos', c => !!mio(c, 'favorito')], grupos: ['Grupos', c => c.tipo === 'grupo'], personas: ['Personas', c => c.tipo !== 'grupo'] };
     $('chf').hidden = verArch;
@@ -214,8 +231,8 @@ export function crearChat(cx) {
     const ic = (x) => `<svg class="llf ${x.estado === 'perdida' ? 'per' : x.dir}" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${fl[x.dir]}</svg>`;
     const sub = x => (x.estado === 'perdida' ? 'Perdida' : x.estado === 'sin' ? 'Sin respuesta' : (x.dir === 'sal' ? 'Hecha' : 'Recibida') + ' · ' + durTxt(x.dur)) + ' · ' + horaCorta(x.t);
     ponLista(box, `<button type="button" class="llnueva" id="lln"><span>${LLX.ICLL.tel}</span><b>Llamar a alguien</b></button>`
-      + (L.length ? L.map((x, i) => { const cg = x.grupo ? chatDe(x.cid) : null, p = cg ? { nombre: x.grupo } : persona(x.uid); return `<div class="chi2 llrow${x.estado === 'perdida' ? ' nl' : ''}" data-ir="${esc(x.cid)}" data-k="${i}" role="link" tabindex="0">
-        <span class="cav">${cg ? avChat(cg, 50) : avatar(p, 50)}</span><div class="chm"><div class="chr"><b>${esc(p.nombre)}</b></div><div class="chr"><small>${ic(x)} ${esc(sub(x))}</small></div></div>
+      + (L.length ? L.map((x, i) => { const cg = x.grupo ? chatDe(x.cid) : null, p = cg ? { nombre: x.grupo } : persona(x.uid); return `<div class="chi2 llrow${x.estado === 'perdida' ? ' nl' : ''}${SELC && SELC.has(kLl(x)) ? ' sel' : ''}" data-ir="${esc(x.cid)}" data-sk="${esc(kLl(x))}" data-k="${i}" role="link" tabindex="0">
+        ${SELC ? `<span class="selc${SELC.has(kLl(x)) ? ' on' : ''}" aria-hidden="true"></span>` : ''}<span class="cav">${cg ? avChat(cg, 50) : avatar(p, 50)}</span><div class="chm"><div class="chr"><b>${esc(p.nombre)}</b></div><div class="chr"><small>${ic(x)} ${esc(sub(x))}</small></div></div>
         <button type="button" class="lk mo llb2" data-ll="${esc(x.cid)}" data-tp="${x.tipo}" aria-label="${x.tipo === 'video' ? 'Videollamada' : 'Llamar'} a ${esc(p.nombre)}">${x.tipo === 'video' ? LLX.ICLL.video : LLX.ICLL.tel}</button></div>`; }).join('')
       : '<div class="vacio"><b>Todavía no hay llamadas.</b>Aquí aparecen las que hagas y las que recibas en este celular.</div>'));
     $('lln').onclick = () => elegirPersona(true);
@@ -223,7 +240,36 @@ export function crearChat(cx) {
   }
   // Pinta la lista de chats con movimiento: la primera vez entran escalonados; después, el chat que sube se desliza
   // a su nuevo lugar (y se ilumina un momento) y el número de no leídos brinca cuando cambia.
+  function pintaSelC() {
+    const b = $('selbar'); if (!b) return;
+    if (!SELC) { b.hidden = true; return; }
+    b.hidden = false;
+    b.innerHTML = `<button type="button" class="selx" data-sx aria-label="Salir de la selección">✕</button><b>${SELC.size ? SELC.size + (SELC.size === 1 ? ' seleccionado' : ' seleccionados') : 'Elige qué eliminar'}</b><button type="button" class="selall" data-sall>Todos</button><button type="button" class="seld" data-sdel${SELC.size ? '' : ' disabled'}>Eliminar</button>`;
+  }
+  const entraSelC = k => { SELC = new Set(k ? [k] : []); try { navigator.vibrate && navigator.vibrate(20); } catch (z) {} dChats(); };
+  const salSelC = () => { SELC = null; dChats(); };
+  const togSelC = k => { if (!SELC) return; if (SELC.has(k)) SELC.delete(k); else SELC.add(k); dChats(); };
+  function confirmaElim(keys) {
+    const llam = VCH === 'llam', n = keys.length, d = $('dlg');
+    d.innerHTML = `<div class="dh"><h2>${llam ? (n === 1 ? 'Eliminar llamada' : `Eliminar ${n} llamadas`) : (n === 1 ? 'Eliminar chat' : `Eliminar ${n} chats`)}</h2><p class="sub">${llam ? 'Se quitan de tu registro. A los demás no les cambia nada.' : 'Se borran tus mensajes y se quita de tu lista. Los demás conservan la conversación; si te escriben de nuevo, vuelve a aparecer solo lo nuevo.'}</p></div><div class="db">
+      <div class="acc"><button class="btn" type="button" id="ex">Cancelar</button><button class="btn dan pri" type="button" id="eok">Eliminar</button></div></div>`;
+    d.showModal(); $('ex').onclick = () => d.close();
+    $('eok').onclick = async () => {
+      d.close();
+      try {
+        if (llam) {
+          const S = new Set(keys), L = regLl(), B = llBorr();
+          L.filter(x => S.has(kLl(x))).forEach(x => { B[x.cid] = Math.max(B[x.cid] || 0, x.t); });
+          localStorage.setItem('tc:chat:llborr', JSON.stringify(B));
+          localStorage.setItem('tc:chat:llamadas', JSON.stringify(L.filter(x => !S.has(kLl(x)))));
+        } else for (const k of keys) await api.ajusteChat(k, 'borrado', Date.now() + 0.5);
+        toast(llam ? (n === 1 ? 'Llamada eliminada.' : 'Llamadas eliminadas.') : (n === 1 ? 'Chat eliminado.' : 'Chats eliminados.'));
+      } catch (e) { toast(e.message); }
+      SELC = null; dChats();
+    };
+  }
   function ponLista(box, html) {
+    pintaSelC();
     if (box.dataset.h === html) return;
     const quieto = matchMedia('(prefers-reduced-motion: reduce)').matches;
     const filas = () => [...box.querySelectorAll('.chi2[data-ir]')];
@@ -306,12 +352,14 @@ export function crearChat(cx) {
     const c = chatDe(cid); if (!c) return;
     const ok = t => () => t && toast(t);
     menuPop(a, [
+      { i: 'leido', t: 'Seleccionar', f: () => entraSelC(cid) },
       { i: 'pin', t: mio(c, 'fijo') ? 'Desanclar chat' : 'Anclar chat', f: () => api.ajusteChat(cid, 'fijo', mio(c, 'fijo') ? undefined : true).then(ok(mio(c, 'fijo') ? 'Chat desanclado.' : 'Chat anclado arriba.')) },
       { i: 'bell', t: silenciado(c) ? 'Activar avisos' : 'Silenciar avisos', f: () => silenciado(c) ? api.silenciarChat(cid, false).then(ok('Avisos activados.')) : elegirSilencio(cid) },
       { i: 'corazon', t: mio(c, 'favorito') ? 'Quitar de favoritos' : 'Agregar a favoritos', f: () => api.ajusteChat(cid, 'favorito', mio(c, 'favorito') ? undefined : true).then(ok(mio(c, 'favorito') ? 'Quitado de favoritos.' : 'Agregado a favoritos.')) },
       { i: 'leido', t: noLeido(c) ? 'Marcar como leído' : 'Marcar como no leído', f: () => noLeido(c) ? api.leerChat(cid) : api.ajusteChat(cid, 'nl', true) },
       { i: 'arch', t: mio(c, 'archivado') ? 'Sacar de archivados' : 'Archivar chat', f: () => api.ajusteChat(cid, 'archivado', mio(c, 'archivado') ? undefined : true).then(ok(mio(c, 'archivado') ? 'Chat fuera de archivados.' : 'Chat archivado.')) },
       { i: 'vaciar', t: 'Vaciar chat', dan: true, f: () => vaciar(cid) },
+      { i: 'borrar', t: 'Eliminar chat', dan: true, f: () => confirmaElim([cid]) },
     ]);
   }
   function elegirSilencio(cid) {
