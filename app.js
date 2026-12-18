@@ -2365,5 +2365,5 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
     const t = document.createElement('button'); t.type = 'button'; t.className = 'nver'; t.innerHTML = '<b>Hay una versión nueva</b><span>Actualizar</span>';
     t.onclick = () => location.reload(); document.body.appendChild(t);
   });
-  navigator.serviceWorker.register('./sw.js').then(r => { addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') r.update().catch(() => {}); }); setInterval(() => r.update().catch(() => {}), 20 * 60e3); }).catch(() => {});
+  navigator.serviceWorker.register('./sw.js?v=' + APPV).then(r => { addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') r.update().catch(() => {}); }); setInterval(() => r.update().catch(() => {}), 20 * 60e3); }).catch(() => {});
 }

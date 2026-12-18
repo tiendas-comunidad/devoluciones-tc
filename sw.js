@@ -1,12 +1,12 @@
 // Guarda la página en el teléfono para que abra sin señal. Las marcas las guarda Firestore por su cuenta.
-const V = 'tc-v150';
+const V = 'tc-v151';
 const APP = ['./', './index.html', './lista.html', './app.js', './lista.js', './api.js', './api-firebase.js', './api-demo.js',
   './comun.js', './config.js', './avisos.js', './app.css', './modo.js', './i18n.js', './escaner.js', './chat.js', './llamadas.js', './grupal.js', './stickers.js', './ropa.js', './circuito.js', './solbod.js', './ocr.js', './selector.js', './salud.js', './version.js', './figuras.js', './generacion.js', './fuentes.css', './letras.css', './logo.svg', './icono.svg', './badge.svg', './manifest.webmanifest'];
 
 self.addEventListener('install', e => {
   // Cada archivo por separado: si uno falta, los demás sí se guardan (antes fallaba todo).
   e.waitUntil(caches.open(V).then(async c => {
-    const add = u => c.add(new Request(u, { cache: 'no-cache' }));
+    const add = u => fetch(u + (u.includes('?') ? '&' : '?') + 'v=' + V, { cache: 'no-cache' }).then(r => { if (!r.ok) throw new Error(r.status); return c.put(u, r); });
     const R = await Promise.allSettled(APP.map(add));
     // Con mala señal algún archivo (por ejemplo la lista) puede quedar sin guardar: se reintenta una vez los que fallaron
     await Promise.allSettled(APP.filter((u, i) => R[i].status === 'rejected').map(add));

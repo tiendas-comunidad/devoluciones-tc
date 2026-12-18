@@ -29,15 +29,24 @@ async function forzarActualizacion() {
   o.innerHTML = '<div><span class="spin"></span><b>Actualizando la app…</b><small>Hay una versión nueva obligatoria. Tarda unos segundos.</small></div>';
   document.body.appendChild(o);
   const limpiar = async () => {
-    await frescos();
-    try { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); } catch (e) {}
-    try { for (const k of await caches.keys()) await caches.delete(k); } catch (e) {}
-    location.reload();
+    await reinstalar();
   };
   if (!('serviceWorker' in navigator)) { location.reload(); return; }
   navigator.serviceWorker.addEventListener('controllerchange', () => location.reload());
   navigator.serviceWorker.getRegistration().then(r => r && r.update()).catch(() => {});
   setTimeout(limpiar, 7000);
+}
+// Borra lo guardado y registra el service worker con una dirección única de esta versión: con datos móviles la red a veces
+// entrega un sw.js viejo guardado; con otra dirección no hay copia vieja y baja la versión nueva completa antes de recargar.
+let MINV = APPV;
+async function reinstalar() {
+  try { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); } catch (e) {}
+  try { for (const k of await caches.keys()) await caches.delete(k); } catch (e) {}
+  try {
+    const r = await navigator.serviceWorker.register('./sw.js?v=' + MINV);
+    await Promise.race([new Promise(ok => { const w = r.installing || r.waiting || r.active; if (!w || w.state === 'activated') return ok(); w.addEventListener('statechange', () => { if (w.state === 'activated') ok(); }); }), new Promise(ok => setTimeout(ok, 25000))]);
+  } catch (e) {}
+  location.reload();
 }
 // Baja de GitHub una copia fresca de cada archivo (sin usar la copia guardada del navegador) antes de recargar.
 async function frescos() {
@@ -54,10 +63,7 @@ function botonNueva() {
   t.onclick = async () => {
     t.innerHTML = '<b>Actualizando…</b><span>un momento</span>'; t.disabled = true;
     try { if (api && api.sincronizado) await Promise.race([api.sincronizado(), new Promise(r => setTimeout(r, 6000))]); } catch (e) {}
-    await frescos();
-    try { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); } catch (e) {}
-    try { for (const k of await caches.keys()) await caches.delete(k); } catch (e) {}
-    location.reload();
+    await reinstalar();
   };
   document.body.appendChild(t);
 }
@@ -65,7 +71,7 @@ async function revisarVersion() {
   try {
     const r = await fetch('./version.json?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return;
     const j = await r.json();
-    if (j && +j.min > APPV) { botonNueva(); forzarActualizacion(); } else try { sessionStorage.removeItem('tc:forz'); } catch (e) {}
+    if (j && +j.min > APPV) { MINV = +j.min; botonNueva(); forzarActualizacion(); } else try { sessionStorage.removeItem('tc:forz'); } catch (e) {}
   } catch (e) {}
 }
 
