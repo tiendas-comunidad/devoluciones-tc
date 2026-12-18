@@ -10,6 +10,7 @@ import { prepararLector, leerEtiqueta } from './ocr.js';
 const RX = /^(\d{5,8})(\d{2})\$$/;
 // Talla de código: número del sistema con 2 dígitos (3 → 03, 3.5 → 3.5)
 const taCod = v => { const n = parseFloat(v); return Number.isInteger(n) ? String(n).padStart(2, '0') : n.toFixed(1); };
+const ORDS = [['rec', 'Más reciente primero', 'La última que escaneaste va arriba'], ['esc', 'Por escaneo', 'En el orden en que las escaneaste'], ['ubi', 'Por ubicación', 'Agrupadas por pasillo']];
 const ES_BARRAS = c => /^\d{8,14}\$?$/.test(c);   // código de barras de la etiqueta (ej. 2939724423207): no trae el ID
 const coll = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
 const LSEC = /^(PASILLO PRINCIPAL|OFERTA CALZADO|OUTLET)$/i;
@@ -38,7 +39,7 @@ export function crearRopa(cx) {
   const TACTIL = (() => { try { return matchMedia('(pointer: coarse)').matches; } catch (e) { return false; } })();   // en el celular no se abre el teclado solo
   let PEND0 = -1, HOJA_VISTA = '', SES = null, ERR = '', SID = '', ESC = null, stopS = null, stopE = null, IDX = null, IDXF = '', MODO = '', TV = 0, UNO = null, VISTO = new Set();
   const BORRADAS = new Set();
-  let FLT = 'all', PSEL = null, ROBS = null;
+  let FLT = 'all', PSEL = null, ROBS = null, ORDD = false;
   let QS = '', NUEVA = false, MIOS = [], ESCANER = 0, buf = [], ultK = 0, ULT = null, flashT = 0;
   const yo = () => cx.yo();
   const ses = () => (SES || []).find(s => s.id === SID) || null;
@@ -325,14 +326,17 @@ export function crearRopa(cx) {
 
   // ---------- datos agrupados ----------
   // El mismo ID y talla se junta (×2, ×3…) y se ordena por ruta. Por procesar = falta ubicar; Procesado = ya ubicado.
-  function grupos() {
+  // Orden de la lista y de «Una por una»: más reciente primero (por defecto), por escaneo o por ubicación (pasillo)
+  const ORDK = 'tc:ropa:ord', ORD = () => { const v = lsG(ORDK, 'rec'); return v === 'esc' || v === 'ubi' ? v : 'rec'; };
+  function grupos(ord = ORD()) {
     const M = new Map();
     for (const y of ESC || []) {
       const k = y.id + '|' + y.ta; let g = M.get(k);
-      if (!g) M.set(k, g = { k, id: y.id, ta: y.ta, c: y.c, L: locsDe(y), d: y.d, e: [], ok: 0, t: ms(y.t), tok: 0 });
-      g.e.push(y); if (y.ok) { g.ok++; g.tok = Math.max(g.tok, ms(y.ok)); }
+      if (!g) M.set(k, g = { k, id: y.id, ta: y.ta, c: y.c, L: locsDe(y), d: y.d, e: [], ok: 0, t: ms(y.t), tl: 0, tok: 0 });
+      g.tl = Math.max(g.tl, ms(y.t)); g.e.push(y); if (y.ok) { g.ok++; g.tok = Math.max(g.tok, ms(y.ok)); }
     }
-    return [...M.values()].sort((a, b) => ordenLoc(a.L, b.L) || coll.compare(a.id, b.id));
+    const pu = (a, b) => ordenLoc(a.L, b.L) || coll.compare(a.id, b.id);
+    return [...M.values()].sort(ord === 'rec' ? (a, b) => b.tl - a.tl || pu(a, b) : ord === 'esc' ? (a, b) => a.t - b.t || pu(a, b) : pu);
   }
   const cuenta = () => { const n = (ESC || []).length, ok = (ESC || []).filter(y => y.ok).length; return { n, ok, pend: n - ok }; };
   const pz = n => `${n} ${n === 1 ? 'pz' : 'pzs'}`;
@@ -591,7 +595,7 @@ export function crearRopa(cx) {
     if (c) buscarCodigo(c);
   }
   function hojaUbic() {
-    const G = grupos(), M = new Map(); G.forEach(g => { const k = pkDe(g); if (!M.has(k)) M.set(k, []); M.get(k).push(g); });
+    const G = grupos('ubi'), M = new Map(); G.forEach(g => { const k = pkDe(g); if (!M.has(k)) M.set(k, []); M.get(k).push(g); });
     const it = (k, X, lab, tile) => { const n = X.reduce((a, g) => a + g.e.length, 0), f = X.reduce((a, g) => a + g.e.length - g.ok, 0);
       return `<button type="button" class="rpit" ${k === null ? 'data-all="1"' : `data-p="${esc(k)}"`} aria-pressed="${PSEL === k}">${tile}<span class="rpin2"><b>${esc(lab)}</b><small>${X.length} ${X.length === 1 ? 'ID' : 'IDs'} · ${pz(n)}</small></span><span class="rpst${f ? '' : ' ok'}">${f ? `Faltan ${f}` : '✓ Listo'}</span></button>`; };
     const np = [...M.keys()].filter(Boolean).length;
@@ -614,6 +618,8 @@ export function crearRopa(cx) {
           <div class="rchips" id="rchips"></div>
           <div class="rsrow"><div class="rsrch">${LUPA}<input id="rq2" type="search" placeholder="Buscar ID" aria-label="Buscar ID" autocomplete="off" spellcheck="false" inputmode="search"><button type="button" class="rsesc" id="rsesc" aria-label="Escanear código de la prenda">${ICONO_ESCANER}</button></div>
             <button class="rpbtn" id="rpb" type="button" aria-haspopup="dialog" aria-pressed="false">${PIN}<span id="rpbl">Ubicación</span></button></div>
+          <div class="rord"><span>Orden</span><button type="button" class="rordb" id="rordb" aria-haspopup="menu" aria-expanded="false"><b id="rordl"></b><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+            <div class="rordm" id="rordm" role="menu" hidden>${ORDS.map(([k, t, d]) => `<button type="button" role="menuitemradio" class="rordo" data-ord="${k}"><span><b>${t}</b><small>${d}</small></span><i aria-hidden="true">✓</i></button>`).join('')}</div></div>
           <div class="ruta2" id="rruta" role="navigation" aria-label="Ruta de pasillos"></div>
           <div class="rfbar" id="rfbar" hidden><span id="rfdesc"></span><button type="button" id="rfclr">✕ Quitar filtros</button></div></div>
         <button class="btn pri big runob" type="button" id="runob">Ubicar una por una</button>
@@ -623,6 +629,10 @@ export function crearRopa(cx) {
       $('rq2').value = QS; $('rq2').oninput = () => { QS = $('rq2').value.trim().toLowerCase(); pintar(); };
       $('rxls2').onclick = () => excel(ses()); $('rtxt2').onclick = () => txt(ses());
       $('rsesc').onclick = escaneoCel; $('rpb').onclick = hojaUbic;
+      { const m = $('rordm'), bo = $('rordb'), abre = v => { m.hidden = !v; bo.setAttribute('aria-expanded', String(v)); };
+        bo.onclick = e => { e.stopPropagation(); abre(m.hidden); };
+        m.onclick = e => { const x = e.target.closest('[data-ord]'); if (!x) return; lsS(ORDK, x.dataset.ord); abre(false); VISTO = new Set(); pintar(); window.scrollTo({ top: 0, behavior: RM() ? 'auto' : 'smooth' }); };
+        if (!ORDD) { ORDD = true; document.addEventListener('click', e => { const mm = document.getElementById('rordm'); if (mm && !mm.hidden && !e.target.closest('.rord')) { mm.hidden = true; const b2 = document.getElementById('rordb'); if (b2) b2.setAttribute('aria-expanded', 'false'); } }); } }
       $('rfclr').onclick = () => { FLT = 'all'; PSEL = null; QS = ''; $('rq2').value = ''; pintar(); };
       $('rchips').onclick = e => { const x = e.target.closest('[data-f]'); if (!x) return; FLT = FLT === x.dataset.f ? 'all' : x.dataset.f; pintar(); };
       b.querySelector('.rcel').onclick = e => { if (e.target.closest('[data-fin]')) { hojaFin(); return; } if (e.target.closest('[data-can]')) { cancelarDev(); return; } const x = e.target.closest('[data-ok]'); if (x) acomodar(x.dataset.ok, x.dataset.si === '1'); };
@@ -646,6 +656,7 @@ export function crearRopa(cx) {
     const tile = (k, t, v, cl) => `<button type="button" class="rtile ${cl}" data-f="${k}" aria-pressed="${FLT === k}"><b>${v}</b><span>${t}</span></button>`;
     const chH = tile('pend', 'Pendientes', c.pend, 'pp') + tile('ok', 'Procesado', c.ok, 'pk') + tile('rep', 'Repetidas', nRep, 'rp2') + tile('sin', 'Sin ubicar', nSin, 'su');
     if ($('rchips').dataset.h !== chH) { $('rchips').innerHTML = chH; $('rchips').dataset.h = chH; }
+    { const o = ORD(); $('rordl').textContent = ORDS.find(x => x[0] === o)[1]; document.querySelectorAll('#rordm [data-ord]').forEach(x => x.setAttribute('aria-checked', String(x.dataset.ord === o))); }
     $('rpbl').textContent = PSEL === null ? 'Ubicación' : PSEL ? pasLabel(PSEL) : 'Sin ubicación'; $('rpb').setAttribute('aria-pressed', String(PSEL !== null));
     const fd = [PSEL !== null && (PSEL ? pasLabel(PSEL) : 'Sin ubicación'), { pend: 'Por procesar', ok: 'Procesado', rep: 'Repetidas', sin: 'Sin ubicación' }[FLT], QS && `Búsqueda “${QS}”`].filter(Boolean);
     $('rfbar').hidden = !fd.length; $('rfdesc').textContent = fd.length ? 'Filtrando: ' + fd.join(' · ') : '';
@@ -655,11 +666,11 @@ export function crearRopa(cx) {
     $('rhp').hidden = FLT === 'ok'; $('rcards').hidden = FLT === 'ok';
     $('rhp').textContent = `Por procesar · ${pz(PEN.reduce((a, g) => a + g.e.length - g.ok, 0))}`; $('rhk').textContent = `Procesado · ${pz(OK.reduce((a, g) => a + g.ok, 0))}`;
     $('rproc').hidden = FLT === 'pend' || FLT === 'sin'; if (FLT === 'ok') $('rproc').open = true;
-    const P = []; PEN.forEach(g => { const pk = pkDe(g); let p = P.find(x => x.pk === pk); if (!p) P.push(p = { pk, G: [] }); p.G.push(g); });
-    const rh = P.length > 1 ? P.map((p, j) => (j ? '<span class="rsep">›</span>' : '') + `<button type="button" class="rp${j === 0 ? ' cur' : ''}" data-rp="${esc(p.pk)}">${esc(corto(p.pk))}</button>`).join('') : '';
+    const P = [], plano = ORD() !== 'ubi'; if (plano) { if (PEN.length) P.push({ pk: '', G: PEN, plano: true }); } else PEN.forEach(g => { const pk = pkDe(g); let p = P.find(x => x.pk === pk); if (!p) P.push(p = { pk, G: [] }); p.G.push(g); });
+    const rh = !plano && P.length > 1 ? P.map((p, j) => (j ? '<span class="rsep">›</span>' : '') + `<button type="button" class="rp${j === 0 ? ' cur' : ''}" data-rp="${esc(p.pk)}">${esc(corto(p.pk))}</button>`).join('') : '';
     if ($('rruta').dataset.h !== rh) { $('rruta').innerHTML = rh; $('rruta').dataset.h = rh; } $('rruta').hidden = !rh;
     const filtrando = !!(QS || PSEL !== null || FLT !== 'all');
-    const cardsH = P.map(p => `<section class="rgp" data-pk="${esc(p.pk)}"><div class="rgh"><b>${esc(pasLabel(p.pk))}</b><span>${pz(p.G.reduce((a, g) => a + g.e.length - g.ok, 0))}</span></div>` +
+    const cardsH = P.map(p => `<section class="rgp" data-pk="${esc(p.pk)}">${p.plano ? '' : `<div class="rgh"><b>${esc(pasLabel(p.pk))}</b><span>${pz(p.G.reduce((a, g) => a + g.e.length - g.ok, 0))}</span></div>`}` +
       p.G.map(g => { const falta = g.e.length - g.ok, sig = g.e.find(y => !y.ok);
         return `<article class="rcd${VISTO.size && !VISTO.has(g.k) ? ' nuevo' : ''}" data-k="${esc(g.k)}">${locHTML(g.L)}<div class="rci"><div class="rcl"><b>${esc(g.id)}</b><span class="rta">T ${esc(tl(g.id, g.ta))}</span>${falta > 1 ? `<span class="rx">×${falta}</span>` : ''}</div><small>${esc(g.d || '')}</small>${otrasHTML(g.L)}<button type="button" class="rbok" data-ok="${esc(sig.eid)}" data-si="1">Ubicado${falta > 1 ? ` <i>1 de ${falta}</i>` : ''}</button></div></article>`; }).join('') + '</section>').join('')
       || (filtrando ? '<p class="vacio">Nada por procesar con estos filtros.</p>'
@@ -753,12 +764,12 @@ export function crearRopa(cx) {
     const tot = Math.max(UNO.tot, c.pend), hechos = Math.max(0, tot - c.pend);
     const p = g.L[0] || [], pk = p[0] || '', num = /^\d+$/.test(pk) ? pk : (String(pk).match(/\d+$/) || [''])[0], tipo = pk ? (num ? pasLabel(pk).slice(0, pasLabel(pk).length - num.length).trim() : '') : '';
     const enPas = cola.filter(x => ((x.L[0] || [])[0] || '') === pk).reduce((a, x) => a + x.e.length - x.ok, 0);
-    const AL = grupos(), R = []; AL.forEach(x => { const k = (x.L[0] || [])[0] || ''; if (!R.includes(k)) R.push(k); });
+    const AL = grupos('ubi'), R = []; AL.forEach(x => { const k = (x.L[0] || [])[0] || ''; if (!R.includes(k)) R.push(k); });
     const listo = k => !cola.some(x => ((x.L[0] || [])[0] || '') === k), ri = R.indexOf(pk);
     const ruta = R.map((k, j) => `<span class="rur${j === ri ? ' on' : listo(k) ? ' ya' : ''}">${esc(corto(k))}</span>`).join('<i>›</i>');
     const nv = navDe(p[4]), cel = [['Cara', p[1]], ['Tramo', p[2]], ['Nivel', p[3]]].filter(x => x[1]);
     const largo = v => String(v).length > 3 ? ' lg' : '';
-    const loc = pk ? `<section class="u2loc"><div class="u2lh"><span>Ubicación principal</span><em>${enPas > 1 ? `${pz(enPas)} en este pasillo` : 'Última en este pasillo'}</em></div>
+    const loc = pk ? `<section class="u2loc"><div class="u2lh"><span>Ubicación principal</span>${ORD() === 'ubi' ? `<em>${enPas > 1 ? `${pz(enPas)} en este pasillo` : 'Última en este pasillo'}</em>` : ''}</div>
         <div class="u2lr" style="grid-template-columns:minmax(0,1.35fr) repeat(${cel.length},minmax(0,1fr))"><div class="u2lp"><small>${esc(tipo || (num ? 'Pasillo' : 'Ubicación'))}</small><b class="${num ? '' : 'tx'}">${esc(num || pasLabel(pk))}</b></div>${cel.map(x => `<div><small>${x[0]}</small><b class="${largo(x[1])}">${esc(x[1])}</b></div>`).join('')}</div></section>`
       : `<section class="u2loc sin"><div class="u2lh"><span>Sin ubicación</span></div><p>Este ID no está en la base de ubicaciones. Déjala en la mesa de pendientes o avisa al encargado.</p></section>`;
     const otras = g.L.slice(1).map(q => `<div class="u2ol"><b>${esc(pasLabel(q[0]))}</b>${[['Nave', navDe(q[4])], ['Cara', q[1]], ['Tramo', q[2]], ['Nivel', q[3]]].filter(x => x[1]).map(x => `<span><small>${x[0]}</small>${esc(x[1])}</span>`).join('')}</div>`).join('');
@@ -769,14 +780,14 @@ export function crearRopa(cx) {
       <div class="u2top"><button type="button" class="u2back" id="runx">${BK}<path d="m15 18-6-6 6-6"/></svg>Lista</button>
         <div class="u2nav"><button type="button" id="u2p" aria-label="Anterior"${i ? '' : ' disabled'}>${BK}<path d="m15 18-6-6 6-6"/></svg></button><b>${i + 1} / ${cola.length}</b><button type="button" id="u2n" aria-label="Siguiente"${i < cola.length - 1 ? '' : ' disabled'}>${BK}<path d="m9 18 6-6-6-6"/></svg></button></div>
         <div class="u2pen"><b>${c.pend.toLocaleString("es-MX")}</b><small>pendientes</small></div><button type="button" class="u2sc" id="rues" aria-label="Escanear la etiqueta para confirmar">${ICONO_ESCANER}</button></div>
-      <div class="u2rw">${nv ? `<span class="u2nv"><small>Nave</small><b>${esc(nv)}</b></span>` : ''}<div class="u2rr"><div class="u2rx"><span>${pk && R.length > 1 ? `Pasillo ${ri + 1} de ${R.length}` : 'Avance'}</span><b>${hechos} de ${tot}</b></div><div class="runp"><i style="width:${tot ? hechos / tot * 100 : 0}%"></i></div></div></div>
+      <div class="u2rw">${nv ? `<span class="u2nv"><small>Nave</small><b>${esc(nv)}</b></span>` : ''}<div class="u2rr"><div class="u2rx"><span>${pk && R.length > 1 && ORD() === 'ubi' ? `Pasillo ${ri + 1} de ${R.length}` : 'Avance'}</span><b>${hechos} de ${tot}</b></div><div class="runp"><i style="width:${tot ? hechos / tot * 100 : 0}%"></i></div></div></div>
       <div class="runb${k0 && k0 !== g.k && !RM() ? ' sig' : ''}">
         ${loc}${otras ? `<section class="u2otr"><h4>Otras ubicaciones</h4>${otras}</section>` : ''}
         <section class="u2id"><div class="u2idm"><small>ID</small><div class="u2idr"><b>${esc(g.id)}</b><button type="button" class="u2cp" id="u2cp" aria-label="Copiar ID"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg></button></div>
           <p>${desc.length ? `<b>${esc(desc[0])}</b> ${esc(desc.slice(1).join(', '))}` : '<span class="u2sd">Sin descripción en la base</span>'}</p></div>
           <div class="u2pz"><small>${falta > 1 ? 'Piezas' : 'Pieza'}</small><b>${falta}</b></div></section>
         <section class="u2g"><div><small>Talla</small><b>${esc(tl(g.id, g.ta))}</b></div><div><small>Código de la etiqueta</small><b class="u2cod">${esc(cod)}</b></div></section>
-        ${R.length > 1 ? `<section class="u2rt"><small>Ruta</small><div class="rurt">${ruta}</div></section>` : ''}
+        ${ORD() === 'ubi' && R.length > 1 ? `<section class="u2rt"><small>Ruta</small><div class="rurt">${ruta}</div></section>` : ''}
         <div class="rusg">${sig ? `<small>Sigue</small><span>${esc(ubiTxt(sig.L))}</span><b>${esc(sig.id)} · T ${esc(tl(sig.id, sig.ta))}</b>` : '<small>Sigue</small><span>Es la última de la ruta ' + fig('fiesta') + '</span>'}</div>
         ${UNO.hechas.length ? '<button type="button" class="lk u2und" id="rund">↶ Deshacer el último Ubicado</button>' : ''}
       </div>
