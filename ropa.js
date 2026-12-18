@@ -179,8 +179,14 @@ export function crearRopa(cx) {
   // ---------- Escanear con la cámara del celular (agrega prendas; la cámara sigue abierta) ----------
   async function camaraEscanear() {
     prepararLector().catch(() => {});   // se adelanta la descarga del lector de etiquetas
-    await camara('Apunta al código de la prenda', { web: true, sinSeg: true, seguido: () => true, onSeguido: camCodigo,
+    const c = await camara('Apunta al código de la prenda', { web: true, seguido: esSegD, onSeguido: camCodigo, alternar: alternarD, segTxt: 'La cámara sigue abierta y agrega cada prenda',
       cuentaTxt: n => `${n} ${n === 1 ? 'prenda agregada' : 'prendas agregadas'} · sigue escaneando` });
+    if (c) camUno(c);   // sin escaneo seguido: un código y se cierra la cámara
+  }
+  const SEGD = 'tc:ropa:segdev', esSegD = () => lsG(SEGD, '1') !== '0', alternarD = () => { const v = !esSegD(); lsS(SEGD, v ? '1' : '0'); return v; };
+  async function camUno(raw) {
+    const r = await camCodigo(raw, null);
+    if (r && r.tipo === 'ok') toast(r.txt); else if (r && r.txt) toast(r.txt);
   }
   function camCodigo(raw, H) {
     raw = String(raw || '').trim().replace(/\s+/g, '');
@@ -192,6 +198,7 @@ export function crearRopa(cx) {
       let m = CODS.get(cb);
       if (m === undefined && api.codigo) { try { m = await api.codigo(cb); } catch (e) { m = null; } CODS.set(cb, m); }
       if (m && m.id) { await escanear(cb); return { tipo: 'ok', txt: `${m.id} · Talla ${tl(m.id, m.ta)}` }; }
+      if (!H) { sonido('no'); return { tipo: 'no', txt: `Código ${cb} sin registrar: activa Escaneo seguido para leer la etiqueta.` }; }
       sonido('nuevo'); return etiquetaCam(cb, H);
     })();
   }
@@ -688,7 +695,7 @@ export function crearRopa(cx) {
   // Ubicar una por una: una prenda a la vez en orden de ruta, con su ubicación grande, la ruta, lo que sigue y escáner para confirmar
   async function unoMarca(g) {
     const ids = g.e.filter(y => !y.ok).map(y => y.eid); if (!ids.length) return;
-    UNO.hechas.push(ids); const o = document.querySelector('.runo'); if (o) { o.classList.remove('rbien'); void o.offsetWidth; o.classList.add('rbien'); }
+    UNO.hechas.push(ids); 
     try { await api.ropaAcomodar(SID, ids, true); try { navigator.vibrate && navigator.vibrate(30); } catch (e) {} sonido('ok'); } catch (e) { toast(e.message); }
   }
   async function unoDeshacer() { const ids = UNO && UNO.hechas.pop(); if (!ids) return; try { await api.ropaAcomodar(SID, ids, false); sonido('des'); } catch (e) { toast(e.message); } }
@@ -772,16 +779,22 @@ export function crearRopa(cx) {
         <div class="rusg">${sig ? `<small>Sigue</small><span>${esc(ubiTxt(sig.L))}</span><b>${esc(sig.id)} · T ${esc(tl(sig.id, sig.ta))}</b>` : '<small>Sigue</small><span>Es la última de la ruta ' + fig('fiesta') + '</span>'}</div>
         ${UNO.hechas.length ? '<button type="button" class="lk u2und" id="rund">↶ Deshacer el último Ubicado</button>' : ''}
       </div>
-      <div class="u2acts"><button class="u2b am" type="button" id="runs"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5l7 7-7 7M13 5l7 7-7 7"/></svg><span>Saltar</span></button>
-        <button class="u2b ok" type="button" id="runk"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 12.5l5 5 10-11"/></svg><span>Ubicado${falta > 1 ? ` (${falta})` : ''}</span></button></div></div>`;
+      <div class="u2acts"><p class="u2hint">Desliza a la derecha para saltar <span aria-hidden="true">›››</span></p>
+        <button class="u2b ok" type="button" id="runk"><svg class="u2hg" width="64" height="58" viewBox="0 0 48 44" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="u2rl" d="M2 3h44"/><g class="u2pc"><path d="M24 14v-3a3 3 0 1 0-3-3"/><path d="M15 17l-8 4 3.5 5.5 4-2V37h19V24.5l4 2L41 21l-8-4c-1.2 2.6-3.2 3.8-6.9 3.8S16.2 19.6 15 17z"/></g></svg><span>Ubicado${falta > 1 ? ` (${falta})` : ''}</span></button></div></div>`;
     o.querySelectorAll('.u2lr b').forEach(b => { let f = parseFloat(getComputedStyle(b).fontSize), n = 0; while (b.scrollWidth > b.clientWidth + 1 && f > 22 && n < 40) { f -= 3; b.style.fontSize = f + 'px'; n++; } });
     o.querySelector('#runx').onclick = () => cerrarUno();
     const und = o.querySelector('#rund'); if (und) und.onclick = unoDeshacer;
     o.querySelector('#u2p').onclick = () => { UNO.k = cola[i - 1].k; UNO.nav = true; pintaUno(); };
     o.querySelector('#u2n').onclick = () => { UNO.k = cola[i + 1].k; UNO.nav = true; pintaUno(); };
     o.querySelector('#u2cp').onclick = () => { try { navigator.clipboard.writeText(g.id); toast('ID copiado'); } catch (e) {} };
-    o.querySelector('#runs').onclick = () => { UNO.salt.add(g.k); const j = cola.findIndex((x, n) => n > i && !UNO.salt.has(x.k)); const j2 = j >= 0 ? j : cola.findIndex(x => !UNO.salt.has(x.k)); if (j2 < 0) { UNO.i = -1; UNO.k = ''; } else { UNO.k = cola[j2].k; UNO.nav = true; } pintaUno(); };
-    o.querySelector('#runk').onclick = () => { UNO.k = ''; unoMarca(g); };
+    const ubGo = (b, ms, f) => { if (b.dataset.go) return; if (RM()) { f(); return; } b.dataset.go = '1'; b.classList.add('go'); setTimeout(() => { if (UNO) f(); }, ms); };   // deja ver la animación del botón y luego avanza
+    const saltar = () => { UNO.salt.add(g.k); const j = cola.findIndex((x, n) => n > i && !UNO.salt.has(x.k)); const j2 = j >= 0 ? j : cola.findIndex(x => !UNO.salt.has(x.k)); if (j2 < 0) { UNO.i = -1; UNO.k = ''; } else { UNO.k = cola[j2].k; UNO.nav = true; } pintaUno(); };
+    // Deslizar a la derecha = saltar (queda en "Revisa las que saltaste")
+    const cu = o.querySelector('.runb'); let t0 = null;
+    cu.addEventListener('touchstart', e => { t0 = e.touches.length === 1 ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null; }, { passive: true });
+    cu.addEventListener('touchend', e => { if (!t0 || cu.dataset.go) return; const t = e.changedTouches[0], dx = t.clientX - t0.x, dy = t.clientY - t0.y; t0 = null;
+      if (dx > 80 && Math.abs(dy) < dx / 2) { if (RM()) { saltar(); return; } cu.dataset.go = '1'; cu.classList.add('u2sk'); setTimeout(() => { if (UNO) saltar(); }, 220); } }, { passive: true });
+    o.querySelector('#runk').onclick = e => ubGo(e.currentTarget, 720, () => { UNO.k = ''; unoMarca(g); });
     o.querySelector('#rues').onclick = async () => { const v = await camara(`Escanea ${cod} - ${tallaEq(INV, g.id, g.ta, EQ) || g.ta}`); if (v) unoEscaneo(v); };
   }
   function cerrarUno(desdeAtras) { const at = UNO && UNO.at; UNO = null; const o = document.querySelector('.runo'); if (o) o.remove(); if (at && window.tcAtras) window.tcAtras.quitar(at, desdeAtras === true);
