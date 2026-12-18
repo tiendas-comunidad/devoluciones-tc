@@ -334,6 +334,7 @@ export function crearRopa(cx) {
     return `<div class="rloc${big ? ' big' : ''}"><small>${esc(txt || 'Pasillo')}</small><b>${esc(num || '')}</b><span>${[['Cara', p[1]], ['Tramo', p[2]], ['Nivel', p[3]]].filter(x => x[1]).map(x => `<i>${x[0]} <b>${esc(x[1])}</b></i>`).join('')}</span></div>`; };
   // Otras ubicaciones del ID (como en las listas de calzado): todas, debajo de la principal
   const otrasHTML = L => L.length > 1 ? `<div class="rotr"><small>Otras ubicaciones</small>${L.slice(1).map(q => `<span>${esc(ubiTxt([q]))}</span>`).join('')}</div>` : '';
+  const ubiCorta = L => { const p = L[0] || []; return p[0] ? [/^\d+$/.test(p[0]) ? 'P' + p[0] : p[0], [p[1], p[2], p[3]].filter(Boolean).join('-')].filter(Boolean).join(' · ') : 'Sin ubicación'; };
   const ubiTxt = L => { const p = L[0] || []; return p[0] ? [pasLabel(p[0]), p[1] && 'Cara ' + p[1], p[2] && 'Tramo ' + p[2], p[3] && 'Nivel ' + p[3]].filter(Boolean).join(' · ') : 'Sin ubicación'; };
 
   // ---------- pintar ----------
@@ -470,11 +471,11 @@ export function crearRopa(cx) {
         <div id="raviso"></div>
         <div id="rcnt"></div>
         ${TACTIL ? `<button class="btn pri big rcamb" type="button" id="rcam">${ICONO_ESCANER}Escanear con cámara</button>` : ''}
-        <form id="rman" class="rcod" autocomplete="off"><label for="rmi">Código:</label><input id="rmi" placeholder="${TACTIL ? 'O escribe el código' : 'Da clic aquí y escanea'}" autocomplete="off" spellcheck="false" aria-describedby="rult"><button class="btn pri" type="submit">Agregar</button></form>
+        <form id="rman" class="rcod" autocomplete="off"><label for="rmi">Código:</label><input id="rmi" placeholder="${TACTIL ? 'Escribe el código' : 'Da clic aquí y escanea'}" autocomplete="off" spellcheck="false" aria-describedby="rult"><button class="btn pri" type="submit">Agregar</button></form>
         <div class="rult" id="rult" aria-live="polite"></div>
         <div class="racc"><button class="btn" type="button" id="rdes">Deshacer última <kbd>Ctrl Z</kbd></button><button class="btn" type="button" id="rxls">Excel</button><button class="btn" type="button" id="rtxt">TXT</button><button class="btn" type="button" id="rnew">Terminar devolución</button></div>
         <label class="rbus"><span aria-hidden="true">⌕</span><input id="rq" type="search" placeholder="Buscar ID, código o descripción" autocomplete="off" aria-label="Buscar en lo escaneado"></label>
-        <div class="rotabw"><table class="rotab"><thead><tr><th>#</th><th>Id Art</th><th>Talla</th><th>Código</th><th>Ubicación</th><th>Descripción</th><th>Estado</th></tr></thead><tbody id="rlist"></tbody></table></div></div>`;
+        <div class="rotabw"><table class="rotab"><thead><tr><th class="c-n">#</th><th class="c-id">Id Art</th><th class="c-ta">Talla</th><th class="c-co">Código</th><th class="c-ub">Ubicación</th><th class="c-de">Descripción</th><th class="c-st">Estado</th></tr></thead><tbody id="rlist"></tbody></table></div></div>`;
       $('rq').oninput = () => { QS = $('rq').value.trim().toLowerCase(); pintar(); };
       $('rdes').onclick = deshacer; $('rxls').onclick = () => excel(ses()); $('rtxt').onclick = () => txt(ses()); $('rnew').onclick = terminarDev;
       $('raviso').onclick = e => { const b = e.target.closest('[data-tf]'); if (b) accionFin(b.dataset.tf, b).then(() => { AVISO = 'ok'; pintaAviso(); }); };
@@ -493,7 +494,7 @@ export function crearRopa(cx) {
     const s = ses(); $('rdes').disabled = !s || s.estado !== 'activa' || s.de !== yo().uid || !(ESC || []).length; $('rnew').hidden = yo().jefe; { const c = cuenta(), cero = !c.n && !!miActiva(); $('rnew').textContent = cero ? 'Cancelar devolución' : 'Terminar devolución'; $('rnew').classList.toggle('dan', cero); $('rnew').disabled = !cero && (!s || s.estado !== 'activa' || !c.n || c.pend > 0); $('rnew').title = c.pend > 0 ? `Faltan ${c.pend} por procesar` : ''; }
     revisaPide(); pintaFin();
     const L0 = [...(ESC || [])].reverse(), L = QS ? L0.filter(y => [y.id, y.c, y.d, ubiTxt(locsDe(y))].join(' ').toLowerCase().includes(QS)) : L0;
-    const h = L.map((y, i) => `<tr class="${y.ok ? 'ok' : ''}${i === 0 ? ' ult' : ''}"><td>${L.length - i}</td><td><b>${esc(y.id)}</b></td><td>${esc(tl(y.id, y.ta))}</td><td class="mono">${esc(y.c)}</td><td>${esc(ubiTxt(locsDe(y)))}${locsDe(y).length > 1 ? `<small class="rotl">${locsDe(y).slice(1).map(q => esc(ubiTxt([q]))).join('<br>')}</small>` : ''}</td><td>${esc(y.d || '')}</td><td>${y.ok ? '<span class="rst ok">Procesado</span>' : '<span class="rst">Por procesar</span>'}</td></tr>`).join('') || `<tr><td colspan="7" class="vacio">${QS ? 'Nada coincide con la búsqueda.' : 'Todavía no hay prendas en esta devolución.'}</td></tr>`;
+    const h = L.map((y, i) => `<tr class="${y.ok ? 'ok' : ''}${i === 0 ? ' ult' : ''}"><td class="c-n">${L.length - i}</td><td class="c-id"><b>${esc(y.id)}</b></td><td class="c-ta">${esc(tl(y.id, y.ta))}</td><td class="mono c-co">${esc(y.c)}</td><td class="c-ub"><span class="ubl">${esc(ubiTxt(locsDe(y)))}</span><span class="ubc">${esc(ubiCorta(locsDe(y)))}</span>${locsDe(y).length > 1 ? `<small class="rotl">${locsDe(y).slice(1).map(q => esc(ubiTxt([q]))).join('<br>')}</small>` : ''}</td><td class="c-de">${esc(y.d || '')}</td><td class="c-st">${y.ok ? '<span class="rst ok" title="Procesado">Procesado</span>' : '<span class="rst" title="Por procesar">Por procesar</span>'}</td></tr>`).join('') || `<tr><td colspan="7" class="vacio">${QS ? 'Nada coincide con la búsqueda.' : 'Todavía no hay prendas en esta devolución.'}</td></tr>`;
     if ($('rlist').dataset.h !== h) { $('rlist').innerHTML = h; $('rlist').dataset.h = h; }
   }
   function pintaEstado() {
