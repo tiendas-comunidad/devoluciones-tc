@@ -1851,6 +1851,7 @@ body.arrastra .drop svg{animation:llsalta 1s ease-in-out infinite}
 .rpin{flex:1;min-width:0}.rpin b{display:block;font:700 18px/1.15 var(--lab);letter-spacing:.02em}
 .rpin small{display:flex;flex-wrap:wrap;align-items:center;gap:2px 5px;color:var(--mu);font-size:13px;margin-top:2px}
 .rchips{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:9px;max-height:90px;transition:max-height .3s cubic-bezier(.22,1,.36,1),opacity .2s,margin-top .3s}
+.rctl.mini .rpgr,.rctl.mini .rsrow,.rctl.mini .rord{display:none}.rctl.mini{padding-bottom:6px}.rctl.mini .ruta2{margin-top:0}
 .rctl.mini .rchips{max-height:0;opacity:0;margin-top:0;overflow:hidden;pointer-events:none}
 .rctl.mini .rring{flex-basis:40px;width:40px;height:40px}.rctl.mini .rring b{font-size:12px}
 .rring b{display:flex;align-items:center;justify-content:center}.rring b small{font-size:.62em;margin-left:1px}.rring b.c3{font-size:12px;letter-spacing:-.04em}.rctl.mini .rring b.c3{font-size:10px}   /* 100% cabe dentro del anillo */
@@ -1977,6 +1978,9 @@ html.plock,html.plock body{overflow:hidden}
 .u2hg{overflow:visible}.u2rl{opacity:0}.u2pc{transform-origin:24px 8px;transform:translateY(3px)}
 .u2b.ok.go .u2rl{animation:u2rl .72s ease both}
 .u2b.ok.go .u2pc{animation:u2pc .72s ease both}
+/* viento: de vez en cuando la camisa se mece lento mientras espera */
+.u2b.ok:not(.go) .u2pc{animation:u2vt 9s ease-in-out 2s infinite}
+@keyframes u2vt{0%,50%,100%{transform:translateY(3px) rotate(0)}8%{transform:translateY(3px) rotate(7deg)}20%{transform:translateY(3px) rotate(-6deg)}32%{transform:translateY(3px) rotate(5deg)}42%{transform:translateY(3px) rotate(-3deg)}}
 @keyframes u2rl{0%{opacity:0}25%,100%{opacity:1}}
 @keyframes u2pc{0%{transform:translateY(3px) rotate(0)}28%{transform:translateY(-2px) rotate(0)}52%{transform:translateY(-2px) rotate(8deg)}76%{transform:translateY(-2px) rotate(-5deg)}100%{transform:translateY(-2px) rotate(0)}}
 .u2hint{margin:0;text-align:center;font-size:13px;font-weight:600;color:var(--mu,#667);letter-spacing:.2px}.u2fl{display:inline-flex;vertical-align:middle;margin-left:2px;color:var(--B)}.u2fl i{display:inline-flex;margin-left:-4px;opacity:.15;animation:u2fl 1.2s ease-in-out infinite}.u2fl i:nth-child(2){animation-delay:.2s}.u2fl i:nth-child(3){animation-delay:.4s}
@@ -1988,7 +1992,7 @@ html.plock,html.plock body{overflow:hidden}
 .u2b.am.go .u2ch{animation:u2ch .48s ease-in-out both}
 @keyframes u2ray{0%{transform:translateX(-130%) skewX(-18deg);opacity:0}15%{opacity:1}100%{transform:translateX(330%) skewX(-18deg);opacity:0}}
 @keyframes u2ch{0%{transform:translateX(0)}45%{transform:translateX(14px);filter:drop-shadow(0 0 6px var(--B))}100%{transform:translateX(0)}}
-@media(prefers-reduced-motion:reduce){.u2b.go .u2rl,.u2b.go .u2pc,.u2b.go .u2ch,.u2b.am.go::after{animation:none}}
+@media(prefers-reduced-motion:reduce){.u2b.ok .u2pc{animation:none}.u2b.go .u2rl,.u2b.go .u2pc,.u2b.go .u2ch,.u2b.am.go::after{animation:none}}
 @media(max-width:380px){.u2lr .u2lp b{font-size:80px}.u2lr b{font-size:52px}.u2idr b{font-size:42px}.u2back{padding-right:10px;font-size:15px}}
 .u2lr b{white-space:nowrap;overflow-wrap:normal}.u2lr b.lg,.u2lr .u2lp b.tx{white-space:normal;overflow-wrap:anywhere}
 .u2lr .u2lp b{font-size:clamp(64px,22vw,96px)}.u2lr b{font-size:clamp(44px,14vw,64px)}
