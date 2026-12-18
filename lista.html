@@ -803,13 +803,16 @@ function togCv(i,r,b){if(OPENCV.has(i))OPENCV.delete(i);else OPENCV.add(i);const
 // ---- marcas por piezas, guardadas en este teléfono (mismas llaves que la versión anterior) ----
 let S=SY.S||{},flt='all',qs='';
 const save=()=>SY.save(S);
-SY.remoto=ns=>{S=ns;if(!$('v2').hidden){if(cur>=0)show(cur)}else{const y=window.scrollY;paint();window.scrollTo(0,y)}};
+SY.remoto=ns=>{S=norm1(ns);if(!$('v2').hidden){if(cur>=0)show(cur)}else{const y=window.scrollY;paint();window.scrollTo(0,y)}};
 const cnt=(i,k)=>(S[i]&&S[i][k])||0;
 const asg=i=>ST.reduce((a,t)=>a+cnt(i,t.k),0);
 const rem=i=>Math.max(0,rd(qty(i)-asg(i)));
 const sumK=k=>rd(ALL.reduce((s,i)=>s+cnt(i,k),0));
 const dom=i=>ST.map(t=>t.k).reduce((a,b)=>cnt(i,b)>cnt(i,a)?b:a);
 const marked=k=>ALL.filter(i=>cnt(i,k)>0);
+// Una sola pieza = una sola marca (Ubicado, Bodega o No ubicado): si llegara más de una, se queda la de mayor cantidad (en empate, Ubicado, Bodega, No ubicado).
+function norm1(s){let r=s;for(const i in s){const o=s[i],ks=Object.keys(o).filter(x=>o[x]>0);if(ks.length>1&&qty(+i)<=1){const keep=['U','B','N'].filter(x=>ks.includes(x)).reduce((a,b)=>o[b]>o[a]?b:a);if(r===s)r=Object.assign({},s);r[i]={[keep]:o[keep]}}}return r}
+S=norm1(S);
 // nivel de bodega = nivel de la ubicación principal; solo se muestra cuando el ID está marcado como Bodega
 const nivelDe=i=>String(ni(i)||'').replace(/^\s*nivel\s*/i,'').trim();
 const blOf=i=>!REC&&cnt(i,'B')>0?nivelDe(i):'';
@@ -1026,6 +1029,7 @@ function mark(i,k,a,ok){
   }else if(a==='+'){if(r>0)o[k]=rd(c+Math.min(1,r));else return}
   else if(a==='-'){if(c>0)o[k]=rd(c-1);else return}
   Object.keys(o).forEach(x=>{if(!(o[x]>0))delete o[x]});
+  if(q<=1&&Object.keys(o).length>1)o=o[k]>0?{[k]:o[k]}:norm1({[i]:o})[i];   // una sola pieza: nunca dos botones a la vez
   if(Object.keys(o).length)S[i]=o;else delete S[i];
   save();
   if(!$('v2').hidden){show(cur);fx(i,k,pb,db,c,gb);return}

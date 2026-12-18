@@ -19,7 +19,9 @@ const sinSenal = () => typeof navigator !== 'undefined' && navigator.onLine === 
 export const demo = false;
 const app = initializeApp(FIREBASE);
 const auth = getAuth(app);
-const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }), experimentalAutoDetectLongPolling: true });
+// En celular se fuerza la conexión por "sondeo largo" (más lenta pero la bloquean menos las redes de datos móviles); en compu se deja que Firestore elija sola.
+const ESCEL = typeof navigator !== 'undefined' && (!!window.tcNativa || /Android|iPhone|iPad|Mobi/i.test(navigator.userAgent || ''));
+const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }), ...(ESCEL ? { experimentalForceLongPolling: true } : { experimentalAutoDetectLongPolling: true }) });
 // Con datos móviles la conexión se muere sin avisar cuando la app queda en segundo plano, y Firestore tardaba hasta
 // un minuto en darse cuenta (los mensajes "no llegaban"). Al volver a la app o recuperar señal se reconecta de inmediato.
 let ocultoDesde = 0, reconectando = false;
@@ -45,7 +47,7 @@ if (typeof document !== 'undefined') {
     try {
       est.n++; est.esp = true; avisa();
       const ok = await Promise.race([waitForPendingWrites(db).then(() => true), new Promise(r => setTimeout(() => r(false), 4000))]);
-      if (ok) est.ok = Date.now(); else { est.rec = Date.now(); est.nrec = (est.nrec || 0) + 1; await reconectar(); }
+      if (ok) { est.ok = Date.now(); est.pend = false; } else { est.pend = true; est.rec = Date.now(); est.nrec = (est.nrec || 0) + 1; await reconectar(); setTimeout(vigilar, 6000); }
     }
     catch (e) {} finally { vigilando = false; est.esp = false; avisa(); }
   };

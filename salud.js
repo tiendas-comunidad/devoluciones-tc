@@ -90,24 +90,19 @@ function senal() {
     b.className = 'senal ok'; b.innerHTML = '<b>✓ Todo guardado</b>';
     setTimeout(() => { if (navigator.onLine !== false) b.hidden = true; }, 2200);
   };
+  // Con señal pero con cambios que el servidor no recibe (datos móviles): avisa y cuando suben dice "Todo guardado".
+  addEventListener('tc:vig', () => {
+    const e = window.__vigEst; if (!e || navigator.onLine === false) return;
+    if (e.pend) { b.className = 'senal sube'; b.innerHTML = '<span class="spin"></span><b>Subiendo cambios…</b><span>no cierres la app</span>'; b.hidden = false; b.dataset.v = '1'; }
+    else if (b.dataset.v) { delete b.dataset.v; b.className = 'senal ok'; b.innerHTML = '<b>✓ Todo guardado</b>'; setTimeout(() => { if (!(window.__vigEst || {}).pend && navigator.onLine !== false) b.hidden = true; }, 2200); }
+  });
   addEventListener('offline', pinta); addEventListener('online', pinta);
   setInterval(() => { if (navigator.onLine === false) pinta(); }, 15000);
   pinta();
 }
 
-// Etiqueta de diagnóstico (temporal): última vez que todo estuvo subido y cuántas veces se tuvo que reconectar.
-function etiquetaSync() {
-  const b = document.createElement('div'); b.className = 'vigtag'; b.setAttribute('aria-hidden', 'true');
-  b.style.cssText = 'position:fixed;top:2px;left:50%;transform:translateX(-50%);z-index:99999;font:600 10px/1.2 system-ui,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:1px 7px;border-radius:8px;pointer-events:none;white-space:nowrap';
-  const h = t => t ? new Date(t).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '--';
-  const pinta = () => { const e = window.__vigEst; if (!e) { b.textContent = 'sync: demo'; return; }
-    b.textContent = (e.esp ? 'subiendo… ' : 'subido ' + h(e.ok)) + ' · rec ' + (e.nrec || 0) + (e.rec ? ' (' + h(e.rec) + ')' : ''); };
-  addEventListener('tc:vig', pinta); pinta(); document.body.appendChild(b);
-}
-
 export function iniciarSalud(o) {
   api = o.api; yo = o.yo;
-  etiquetaSync();
   addEventListener('error', e => reportar(e.message || (e.error && e.error.message), { donde: (e.filename || '').split('/').pop() + ':' + (e.lineno || '') }));
   addEventListener('unhandledrejection', e => { const r = e.reason; reportar((r && (r.message || r)) || 'Promesa rechazada'); });
   revisarVersion();
