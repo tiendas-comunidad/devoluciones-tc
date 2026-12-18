@@ -266,7 +266,7 @@ document.addEventListener('keydown', e => {
 addEventListener('online', red); addEventListener('offline', red);
 function red() { $('net').hidden = enLinea(); }
 red();
-setInterval(() => { if (vista === 'tablero' || vista === 'mias') pintar(); }, 30000);   // también actualiza "Transcurrido"
+setInterval(() => { if (!document.hidden && (vista === 'tablero' || vista === 'mias')) pintar(); }, 30000);   // también actualiza "Transcurrido"
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); instalar = e; pintar(); });
 
 // ---------- dibujar ----------

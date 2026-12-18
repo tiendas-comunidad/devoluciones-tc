@@ -85,6 +85,10 @@ body.app #v1 main{padding-bottom:calc(100px + env(safe-area-inset-bottom))}
 .tcd{position:fixed;inset:0;z-index:320;background:rgba(0,0,0,.55);display:flex;align-items:flex-end;justify-content:center}
 .tcd>div{width:min(520px,100%);max-height:90vh;overflow:auto;background:var(--card);color:var(--tx);border-radius:20px 20px 0 0;padding:18px 16px calc(16px + env(safe-area-inset-bottom));box-shadow:0 -10px 40px rgba(0,0,0,.35)}
 @media(min-width:700px){.tcd{align-items:center}.tcd>div{border-radius:20px}}
+@keyframes tcHoja{from{opacity:0;transform:translateY(28px)}}@keyframes tcHojaOut{to{opacity:0;transform:translateY(28px)}}
+.tcd,.exv{animation:tcFade .2s ease-out}.tcd>div,.exc{animation:tcHoja .28s cubic-bezier(.22,1,.36,1)}
+.tcd.sale,.exv.sale{animation:tcFade .16s reverse both;pointer-events:none}.tcd.sale>div,.exv.sale .exc{animation:tcHojaOut .16s ease-in both}
+@media(prefers-reduced-motion:reduce){.tcd,.exv,.tcd>div,.exc{animation:none!important}}
 .tcd h3{margin:0 0 4px;font-size:20px;text-align:center}.tcd p{margin:4px 0 12px;color:var(--mu);font-size:14px;text-align:center}
 .tcd input,.tcd textarea{width:100%;box-sizing:border-box;border:1.5px solid var(--bd);border-radius:10px;background:var(--bg);padding:10px 12px;font:inherit;font-size:16px;color:var(--tx)}
 .tcd .tcb{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px;position:sticky;bottom:calc(-16px - env(safe-area-inset-bottom));background:var(--card);padding:8px 0 calc(4px + env(safe-area-inset-bottom))}
@@ -137,11 +141,13 @@ body.modo-rec .bt button{white-space:normal;line-height:1.1;font-size:14px}body.
 .ronote{max-width:1400px;margin:8px auto 0;padding:10px 14px;border-radius:10px;background:var(--hd);border:1px solid var(--bd);font-size:14px;font-weight:600;color:var(--tx)}`;
 document.head.appendChild(st);
 // Cuadro de la app: html del contenido; botones [{t, cls, v}]. Regresa el valor del botón tocado (o null).
+// Salida suave de los diálogos: se desvanecen y se quitan; con movimiento reducido se quitan al instante.
+function salir(v) { if (matchMedia('(prefers-reduced-motion: reduce)').matches) { v.remove(); return; } v.classList.add('sale'); setTimeout(() => v.remove(), 170); }
 function cuadro(html, botones, alAbrir) {
   return new Promise(ok => {
     const v = document.createElement('div'); v.className = 'tcd'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-modal', 'true');
     v.innerHTML = `<div>${html}<div class="tcb">${botones.map((b, k) => `<button type="button" data-k="${k}" class="${b.cls || ''}">${esc(b.t)}</button>`).join('')}</div></div>`;
-    const fin = x => { v.remove(); removeEventListener('hashchange', no); ok(x); }, no = () => fin(null);
+    const fin = x => { if (v.dataset.s) return; v.dataset.s = '1'; salir(v); removeEventListener('hashchange', no); ok(x); }, no = () => fin(null);
     v.onclick = e => { if (e.target === v) return fin(null); const b = e.target.closest('[data-k]'); if (b && !b.disabled) fin(botones[+b.dataset.k].v === undefined ? true : botones[+b.dataset.k].v(v)); };
     addEventListener('hashchange', no); document.body.appendChild(v); if (alAbrir) alAbrir(v);
   });
@@ -437,7 +443,7 @@ function pintaExi() {
 async function verExi(id) {
   const v = document.createElement('div'); v.className = 'exv'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-label', 'Existencia en bodegas');
   v.innerHTML = `<div class="exc"><h3>Existencia en bodegas</h3><p class="exsub">ID ${esc(id)} · cargando…</p><div class="exl"></div><button type="button" class="exx">Cerrar</button></div>`;
-  const cerrar = () => { v.remove(); removeEventListener('hashchange', cerrar); };
+  const cerrar = () => { if (v.dataset.s) return; v.dataset.s = '1'; salir(v); removeEventListener('hashchange', cerrar); };
   v.onclick = e => { if (e.target === v || e.target.closest('.exx')) cerrar(); };
   addEventListener('hashchange', cerrar); document.body.appendChild(v);
   try {

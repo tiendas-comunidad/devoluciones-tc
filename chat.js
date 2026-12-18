@@ -345,7 +345,7 @@ export function crearChat(cx) {
     POP = { bg, m, esc2 };
   }
   let POP = null;
-  function cerrarPop() { if (!POP) return; document.removeEventListener('keydown', POP.esc2); POP.bg.remove(); POP.m.remove(); POP = null; }
+  function cerrarPop() { if (!POP) return; document.removeEventListener('keydown', POP.esc2); const { bg, m } = POP; POP = null; m.style.pointerEvents = bg.style.pointerEvents = 'none'; m.classList.remove('on'); bg.classList.remove('on'); setTimeout(() => { bg.remove(); m.remove(); }, 150); }
   addEventListener('hashchange', cerrarPop); addEventListener('resize', cerrarPop);
   // Opciones de un chat (en la lista o en la conversación)
   function menuFila(cid, a) {
@@ -656,7 +656,7 @@ export function crearChat(cx) {
     box.addEventListener('click', e => { if (box.dataset.lp === '1') { box.dataset.lp = ''; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
     box.addEventListener('touchmove', e => { if (!el || arrSel) return; const x = e.touches[0].clientX - tx, y = e.touches[0].clientY - ty; if (Math.abs(y) > 30 && dx < 10) { el = null; return; } dx = Math.max(0, Math.min(80, x)); el.style.transform = `translateX(${dx}px)`; el.classList.toggle('arr', dx > 55); }, { passive: true });
     box.addEventListener('touchend', () => { clearTimeout(lpm); sinApr(); if (!el) return; const m = el; if (dx > 0) { m.classList.add('suelta'); setTimeout(() => m.classList.remove('suelta'), 340); } m.style.transform = ''; m.classList.remove('arr'); if (dx > 55) { const x = (MSG || []).find(y => y.id === m.dataset.mid); if (x) responder(x); } el = null; });
-    clearInterval(vConv.t); vConv.t = setInterval(() => { if (cidAbierto === cid) dConv(cid); else clearInterval(vConv.t); }, 30000);
+    clearInterval(vConv.t); vConv.t = setInterval(() => { if (cidAbierto !== cid) clearInterval(vConv.t); else if (!document.hidden) dConv(cid); }, 30000);
     dConv(cid);
   }
   let NMSG = 60, HAYMAS = false, NUEVOS = 0, ULTID = '';

@@ -106,7 +106,7 @@ export function crearRopa(cx) {
     if (SID && SES.some(s => s.id === SID)) return;
     if (!SID && SES.some(s => s.de === yo().uid && s.pend)) return;   // una sesión nueva todavía va al servidor
     const mias = SES.filter(s => s.de === yo().uid && s.estado === 'activa' && !s.pend);
-    const s = mias[0] || (yo().jefe || NUEVA ? null : SES.find(s => s.de === yo().uid && s.n > 0));
+    const s = mias[0];   // solo una sesión activa: al terminar o cancelar, Escanear y Acomodar quedan en blanco (son la misma sesión)
     abrirSes(s ? s.id : '');
   }
   // Las prendas de la sesión. Si la sesión se acaba de crear y el servidor aún no la tiene, la primera lectura
@@ -413,9 +413,10 @@ export function crearRopa(cx) {
     if (HFIN) HFIN.pinta();
   }
   async function terminarDev() {
-    const s = miActiva(); if (!s) return;
-    const c = cuenta(); if (!c.n) return cancelarDev();
-    if (c.pend > 0) { toast(`Para terminar, procesa todo: faltan ${pz(c.pend)}.`); return; }
+    const s = miActiva();
+    if (!s) { NUEVA = false; ULT = null; MIOS = []; try { sessionStorage.removeItem('tc:ropa:nueva'); } catch (e) {} abrirSes(''); return; }   // sin sesión: solo queda en blanco
+    const c = cuenta(); if (!c.n) return cancelarDev();   // sin piezas: se cierra directo
+    if (c.pend > 0) return cerrarConPend(c);   // con piezas sin procesar: pregunta Sí (cerrar) / No (seguir)
     const ok = await new Promise(r => { const d = $('dlg');
       d.innerHTML = `<div class="dh"><h2>¿Terminar la devolución?</h2></div><div class="db"><p style="margin:0">Procesaste ${pz(c.n)}. Antes de terminar, descarga tu TXT para subirlo en Price Soft.</p>
         <div id="tfp">${pasosFin(false)}</div>
@@ -426,17 +427,24 @@ export function crearRopa(cx) {
       $('rtno').onclick = () => { d.close(); fin(false); }; $('rtsi').onclick = () => { if (!txtListo(ses())) return; d.close(); fin(true); }; d.addEventListener('close', () => { if (DFIN) fin(false); }, { once: true }); });
     if (ok) await cerrarDev();
   }
-  // Sin prendas: se cierra sin TXT y sin avisar al encargado
+  // Sin prendas: al tocar Terminar se cierra directo, sin TXT y sin avisar al encargado
   async function cancelarDev() {
     const s = miActiva(); if (!s || cuenta().n) return;
+    try { await (api.ropaCancelar ? api.ropaCancelar(SID) : api.ropaTerminar(SID)); } catch (e) { toast(e.message); return; }
+    NUEVA = false; ULT = null; MIOS = []; try { sessionStorage.removeItem('tc:ropa:nueva'); } catch (e) {} toast('Devolución cerrada.'); abrirSes('');
+  }
+  // Con piezas escaneadas sin procesar: aviso con Sí (cerrar la sesión) y No (seguir). Se cierra sin TXT.
+  async function cerrarConPend(c) {
+    if (!miActiva()) return;
     const ok = await new Promise(r => { const d = $('dlg');
-      d.innerHTML = `<div class="dh"><h2>¿Cancelar la devolución?</h2></div><div class="db"><p style="margin:0">No tiene prendas. Se cierra sin TXT y no se le avisa al encargado.</p>
-        <div class="acc rnacc" style="margin-top:16px"><button class="btn" type="button" id="rtno">Seguir escaneando</button><button class="btn dan pri" type="button" id="rtsi">Cancelar devolución</button></div></div>`;
+      d.innerHTML = `<div class="dh"><h2>${c.ok ? 'Tienes piezas procesadas' : 'Tienes piezas escaneadas sin procesar'}</h2></div><div class="db"><p style="margin:0">${c.ok ? `Procesaste ${pz(c.ok)} y faltan ${pz(c.pend)} por procesar. ¿Terminar la sesión?` : `Faltan ${pz(c.pend)} por procesar. ¿Quieres cerrar la sesión?`}</p>
+        <div class="acc rnacc" style="margin-top:16px"><button class="btn" type="button" id="rtno">No</button><button class="btn dan pri" type="button" id="rtsi">Sí</button></div></div>`;
       d.showModal(); document.activeElement && document.activeElement.blur && document.activeElement.blur();
       $('rtno').onclick = () => { d.close(); r(false); }; $('rtsi').onclick = () => { d.close(); r(true); }; d.addEventListener('cancel', () => r(false), { once: true }); });
     if (!ok) return;
-    try { await (api.ropaCancelar ? api.ropaCancelar(SID) : api.ropaTerminar(SID)); } catch (e) { toast(e.message); return; }
-    NUEVA = false; ULT = null; MIOS = []; try { sessionStorage.removeItem('tc:ropa:nueva'); } catch (e) {} toast('Devolución cancelada.'); abrirSes('');
+    try { await api.ropaTerminar(SID); } catch (e) { toast(e.message); return; }
+    if (api.avisoRopaFin) api.avisoRopaFin(`${String(yo().nombre || '').split(' ')[0]} cerró su devolución de ropa`, `${pz(c.n)} escaneadas · ${pz(c.ok)} procesado · ${pz(c.pend)} sin procesar`);
+    NUEVA = false; ULT = null; MIOS = []; toast('Devolución cerrada. Se avisó al encargado.'); abrirSes('');
   }
   // Celular: hoja que sube sola al procesar la última prenda (y con el botón Terminar devolución)
   let HFIN = null;
@@ -503,7 +511,7 @@ export function crearRopa(cx) {
     }
     pintaEstado();
     const ch = contadores(); if ($('rcnt').dataset.h !== ch) { $('rcnt').innerHTML = ch; $('rcnt').dataset.h = ch; }
-    const s = ses(); $('rdes').disabled = !s || s.estado !== 'activa' || s.de !== yo().uid || !(ESC || []).length; $('rnew').hidden = yo().jefe; { const c = cuenta(), cero = !c.n && !!miActiva(); $('rnew').textContent = cero ? 'Cancelar devolución' : 'Terminar devolución'; $('rnew').classList.toggle('dan', cero); $('rnew').disabled = !cero && (!s || s.estado !== 'activa' || !c.n || c.pend > 0); $('rnew').title = c.pend > 0 ? `Faltan ${c.pend} por procesar` : ''; }
+    const s = ses(); $('rdes').disabled = !s || s.estado !== 'activa' || s.de !== yo().uid || !(ESC || []).length; $('rnew').hidden = yo().jefe; { const c = cuenta(); $('rnew').textContent = 'Terminar devolución'; $('rnew').classList.remove('dan'); $('rnew').disabled = false; $('rnew').title = c.pend > 0 ? `Faltan ${c.pend} por procesar` : ''; }
     revisaPide(); pintaFin();
     const L0 = [...(ESC || [])].reverse(), L = QS ? L0.filter(y => [y.id, y.c, y.d, ubiTxt(locsDe(y))].join(' ').toLowerCase().includes(QS)) : L0;
     const h = L.map((y, i) => `<tr class="${y.ok ? 'ok' : ''}${i === 0 ? ' ult' : ''}"><td class="c-n">${L.length - i}</td><td class="c-id"><b>${esc(y.id)}</b></td><td class="c-ta">${esc(tl(y.id, y.ta))}</td><td class="mono c-co">${esc(y.c)}</td><td class="c-ub"><span class="ubl">${esc(ubiTxt(locsDe(y)))}</span><span class="ubc">${esc(ubiCorta(locsDe(y)))}</span>${locsDe(y).length > 1 ? `<small class="rotl">${locsDe(y).slice(1).map(q => esc(ubiTxt([q]))).join('<br>')}</small>` : ''}</td><td class="c-de">${esc(y.d || '')}</td><td class="c-st">${y.ok ? '<span class="rst ok" title="Procesado">Procesado</span>' : '<span class="rst" title="Por procesar">Por procesar</span>'}</td></tr>`).join('') || `<tr><td colspan="7" class="vacio">${QS ? 'Nada coincide con la búsqueda.' : 'Todavía no hay prendas en esta devolución.'}</td></tr>`;
@@ -603,7 +611,7 @@ export function crearRopa(cx) {
     d.innerHTML = `<div class="rpbg"></div><div class="rpsh" role="dialog" aria-label="Ubicación"><div class="rpshd"><div><b>Ubicación</b><small>${np} ${np === 1 ? 'pasillo' : 'pasillos'} en la sesión · ${G.length} IDs</small></div><button type="button" class="rpx" aria-label="Cerrar">✕</button></div>
       <div class="rplist">${it(null, G, 'Todos los pasillos', '<span class="rpa all"><i>Todos</i></span>')}${[...M.entries()].map(([k, X]) => it(k, X, pasLabel(k), tileP(k))).join('')}</div></div>`;
     document.body.appendChild(d); document.documentElement.classList.add('plock');
-    const cierra = () => { d.remove(); document.documentElement.classList.remove('plock'); removeEventListener('keydown', esc1); }, esc1 = e => { if (e.key === 'Escape') cierra(); };
+    const cierra = () => { if (d.dataset.s) return; d.dataset.s = '1'; document.documentElement.classList.remove('plock'); removeEventListener('keydown', esc1); if (RM()) d.remove(); else { d.classList.add('sale'); setTimeout(() => d.remove(), 180); } }, esc1 = e => { if (e.key === 'Escape') cierra(); };
     addEventListener('keydown', esc1);
     d.querySelector('.rpbg').onclick = cierra; d.querySelector('.rpx').onclick = cierra;
     d.querySelector('.rplist').onclick = e => { const x = e.target.closest('[data-p],[data-all]'); if (!x) return; PSEL = x.dataset.all ? null : x.dataset.p; cierra(); pintar(); window.scrollTo({ top: 0, behavior: RM() ? 'auto' : 'smooth' }); };
@@ -640,7 +648,7 @@ export function crearRopa(cx) {
       // Barra fija: al bajar se encoge (como en la lista de calzado) y los encabezados de pasillo se pegan debajo
       const ctl = $('rctl');
       if (ROBS) ROBS.disconnect(); ROBS = new ResizeObserver(() => { if (!document.body.contains(ctl)) return; const t = document.getElementById('top'), th = t && t.offsetHeight && getComputedStyle(t).position === 'sticky' ? t.offsetHeight : 0; document.documentElement.style.setProperty('--rtop', th + 'px'); document.documentElement.style.setProperty('--rctlh', ctl.offsetHeight + 'px'); }); ROBS.observe(ctl);
-      const sc = () => { if (!document.body.contains(ctl)) { removeEventListener('scroll', sc); return; } ctl.classList.toggle('mini', scrollY > 140);
+      const sc = () => { if (!document.body.contains(ctl)) { removeEventListener('scroll', sc); return; } { const mn = ctl.classList.contains('mini'); if (mn ? scrollY < 60 : scrollY > 140) ctl.classList.toggle('mini', !mn); }
         // la ruta marca el pasillo que se está viendo
         const lim = ctl.getBoundingClientRect().bottom + 30; let cur = null; document.querySelectorAll('#rcards .rgp').forEach(g => { if (g.getBoundingClientRect().top <= lim) cur = g.dataset.pk; });
         const rr = $('rruta'); if (rr) { const fst = rr.querySelector('[data-rp]'); rr.querySelectorAll('[data-rp]').forEach(x => { const on = cur === null ? x === fst : x.dataset.rp === cur; if (on !== x.classList.contains('cur')) { x.classList.toggle('cur', on); if (on) rr.scrollTo({ left: Math.max(0, x.offsetLeft - 40), behavior: RM() ? 'auto' : 'smooth' }); } }); } };
