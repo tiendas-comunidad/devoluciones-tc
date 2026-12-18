@@ -397,6 +397,7 @@ export async function ropaNueva() { await base(); const id = 'r' + uid(), t = Da
 let rsec = 0;
 export function ropaEscanear(sid, x) { const r = ropas()[sid]; const id = 'e' + (Date.now() * 100 + (rsec++ % 100)).toString(36); r.esc[id] = { c: x.c, id: x.id, ta: x.ta, tanda: x.tanda, l: JSON.stringify(x.l || []), d: x.d || '', t: Date.now(), por: ME.uid }; r.n++; r.act = Date.now(); guardar(); return id; }
 export async function ropaDeshacer(sid, eid, ok) { const r = ropas()[sid]; if (r.esc[eid]) { delete r.esc[eid]; r.n--; if (ok) r.ok--; } guardar(); }
+export function ropaTiempo(sid, ms) { const r = ropas()[sid]; if (r) { r.tact = (r.tact || 0) + Math.round(ms); guardar(); } }
 export async function ropaTanda(sid, n) { ropas()[sid].tanda = n; guardar(); }
 export async function ropaAcomodar(sid, eids, si) { const r = ropas()[sid]; if (!ME.jefe) sumaProd(si ? eids.length : -eids.length, 0, 'ropa'); eids.forEach(e => { if (!r.esc[e]) return; r.esc[e].h = [...(r.esc[e].h || []), { a: si ? 'Ubicado' : 'Deshizo', pn: ME.nombre, t: Date.now() }]; if (si) { r.esc[e].ok = Date.now(); r.esc[e].okPor = ME.uid; } else { delete r.esc[e].ok; delete r.esc[e].okPor; } }); r.ok += si ? eids.length : -eids.length; guardar(); }
 export async function ropaTxt(sid, f) { const r = ropas()[sid]; if (!r) return; r.txt = { t: Date.now(), f }; delete r.txtPide; guardar(); }

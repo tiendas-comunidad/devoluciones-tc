@@ -99,6 +99,11 @@ export function crearRopa(cx) {
     document.removeEventListener('keydown', teclas, true);
     const u = document.querySelector('.runo'); if (u) u.remove();
   }
+  // Ícono de Ubicar: la camisa colgada (el mismo de "Ubicar una por una")
+  const ICU = '<svg class="ic icu u2hg" width="28" height="28" viewBox="0 0 48 44" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="u2rl" d="M2 3h44"/><g class="u2pc"><path d="M24 14v-3a3 3 0 1 0-3-3"/><path d="M15 17l-8 4 3.5 5.5 4-2V37h19V24.5l4 2L41 21l-8-4c-1.2 2.6-3.2 3.8-6.9 3.8S16.2 19.6 15 17z"/></g></svg>';
+  // Tiempo activo de la sesión (igual que en las listas de calzado): suma el lapso entre acciones si no pasó más de 10 min
+  let LT = 0, LTS = '';
+  function tic() { const n = Date.now(); if (LTS === SID && LT && n > LT && n - LT <= 10 * 60000 && api.ropaTiempo) api.ropaTiempo(SID, n - LT); LT = n; LTS = SID; }
   // Sesión que se ve: la activa más reciente (mía); el jefe elige cuál.
   function elegir() {
     const pedida = location.hash.startsWith('#ropa=') ? decodeURIComponent(location.hash.split('=')[1] || '') : '';
@@ -164,7 +169,7 @@ export function crearRopa(cx) {
     if (!SID || (ses() && ses().estado !== 'activa')) { const id = await api.ropaNueva(); NUEVA = false; abrirSes(id); await new Promise(r => setTimeout(r, 60)); }
     const s = ses(), tanda = 1, info = IDX && IDX.get(x.id), L = info ? info[0] : [], d = info ? info[1] : '';
     const rep = (ESC || []).filter(y => !y.ok && y.id === x.id && y.ta === x.ta).length;
-    const eid = api.ropaEscanear(SID, { ...x, tanda, l: L, d });
+    tic(); const eid = api.ropaEscanear(SID, { ...x, tanda, l: L, d });
     MIOS.push(eid);
     const sinU = !info || !L.length || !(L[0] || [])[0], tipo = sinU || rep ? 'ya' : 'ok';
     sonido(tipo === 'ok' ? 'ok' : 'ya');
@@ -680,7 +685,7 @@ export function crearRopa(cx) {
     const filtrando = !!(QS || PSEL !== null || FLT !== 'all');
     const cardsH = P.map(p => `<section class="rgp" data-pk="${esc(p.pk)}">${p.plano ? '' : `<div class="rgh"><b>${esc(pasLabel(p.pk))}</b><span>${pz(p.G.reduce((a, g) => a + g.e.length - g.ok, 0))}</span></div>`}` +
       p.G.map(g => { const falta = g.e.length - g.ok, sig = g.e.find(y => !y.ok);
-        return `<article class="rcd${VISTO.size && !VISTO.has(g.k) ? ' nuevo' : ''}" data-k="${esc(g.k)}">${locHTML(g.L)}<div class="rci"><div class="rcl"><b>${esc(g.id)}</b><span class="rta">T ${esc(tl(g.id, g.ta))}</span>${falta > 1 ? `<span class="rx">×${falta}</span>` : ''}</div><small>${esc(g.d || '')}</small>${otrasHTML(g.L)}<button type="button" class="rbok" data-ok="${esc(sig.eid)}" data-si="1">Ubicar${falta > 1 ? ` <i>1 de ${falta}</i>` : ''}</button></div></article>`; }).join('') + '</section>').join('')
+        return `<article class="rcd${VISTO.size && !VISTO.has(g.k) ? ' nuevo' : ''}" data-k="${esc(g.k)}">${locHTML(g.L)}<div class="rci"><div class="rcl"><b>${esc(g.id)}</b><span class="rta">T ${esc(tl(g.id, g.ta))}</span>${falta > 1 ? `<span class="rx">×${falta}</span>` : ''}</div><small>${esc(g.d || '')}</small>${otrasHTML(g.L)}<button type="button" class="rbok" data-ok="${esc(sig.eid)}" data-si="1">${ICU}Ubicar${falta > 1 ? ` <i>1 de ${falta}</i>` : ''}</button></div></article>`; }).join('') + '</section>').join('')
       || (filtrando ? '<p class="vacio">Nada por procesar con estos filtros.</p>'
         : !c.n && miActiva() ? `<div class="tfcard"><h3>Sin prendas</h3><p>Borraste todo lo escaneado. Puedes seguir escaneando en la computadora o cancelar la devolución.</p><div class="acc rnacc"><button class="btn dan pri" type="button" data-can="1">Cancelar devolución</button></div></div>`
         : `<div class="rlisto">✓ Todo procesado${c.n ? '' : '. Escanea en la computadora y aquí aparece.'}</div>${c.n && miActiva() ? '<button class="btn pri big tfbtn" type="button" data-fin="1">Terminar devolución</button>' : ''}`);
@@ -702,7 +707,7 @@ export function crearRopa(cx) {
     PEND0 = c.pend; pintaFin();
   }
   async function acomodar(eid, si) {
-    try { await api.ropaAcomodar(SID, [eid], si); try { navigator.vibrate && navigator.vibrate(si ? 25 : 10); } catch (e) {} } catch (e) { toast(e.message); }
+    try { tic(); await api.ropaAcomodar(SID, [eid], si); try { navigator.vibrate && navigator.vibrate(si ? 25 : 10); } catch (e) {} } catch (e) { toast(e.message); }
   }
   function hist() {
     const L = (SES || []).filter(s => s.de === yo().uid && s.id !== SID && s.n > 0).slice(0, 8); if (!L.length) return '';
@@ -716,9 +721,9 @@ export function crearRopa(cx) {
   async function unoMarca(g) {
     const ids = g.e.filter(y => !y.ok).map(y => y.eid); if (!ids.length) return;
     UNO.hechas.push(ids); 
-    try { await api.ropaAcomodar(SID, ids, true); try { navigator.vibrate && navigator.vibrate(30); } catch (e) {} sonido('ok'); } catch (e) { toast(e.message); }
+    try { tic(); await api.ropaAcomodar(SID, ids, true); try { navigator.vibrate && navigator.vibrate(30); } catch (e) {} sonido('ok'); } catch (e) { toast(e.message); }
   }
-  async function unoDeshacer() { const ids = UNO && UNO.hechas.pop(); if (!ids) return; try { await api.ropaAcomodar(SID, ids, false); sonido('des'); } catch (e) { toast(e.message); } }
+  async function unoDeshacer() { const ids = UNO && UNO.hechas.pop(); if (!ids) return; try { tic(); await api.ropaAcomodar(SID, ids, false); sonido('des'); } catch (e) { toast(e.message); } }
   function unoEscaneo(raw) {
     const g = UNO && UNO.g; if (!g) return;
     const fin = x => { if (!x) { sonido('no'); toast(`«${raw}» no es un código de prenda.`); return; }

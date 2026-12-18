@@ -33,6 +33,23 @@ if (typeof document !== 'undefined') {
     if (ocultoDesde && Date.now() - ocultoDesde > 15000) reconectar(); ocultoDesde = 0;
   });
   addEventListener('online', () => reconectar());
+  // Vigilante de cambios sin subir: con datos móviles el aparato a veces sigue diciendo "en línea" aunque la conexión esté muerta
+  // (el evento "online" nunca llega) y las marcas hechas sin señal se quedaban guardadas en el celular sin subirse. Si hay cambios
+  // pendientes y el servidor no los recibe en 4 s, se reconecta; se vuelve a intentar cada 20 s y cada vez que cambia la red o
+  // se regresa a la app, hasta que todo suba.
+  let vigilando = false;
+  const vigilar = async () => {
+    if (vigilando || document.hidden || sinSenal()) return; vigilando = true;
+    try { const ok = await Promise.race([waitForPendingWrites(db).then(() => true), new Promise(r => setTimeout(() => r(false), 4000))]); if (!ok) await reconectar(); }
+    catch (e) {} finally { vigilando = false; }
+  };
+  setInterval(vigilar, 20000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(vigilar, 1500); });
+  addEventListener('online', () => setTimeout(vigilar, 3000));
+  addEventListener('focus', () => setTimeout(vigilar, 1500));
+  addEventListener('pageshow', () => setTimeout(vigilar, 1500));
+  if (navigator.connection && navigator.connection.addEventListener) navigator.connection.addEventListener('change', () => setTimeout(vigilar, 2000));
+  window.__vigilar = vigilar;
 }
 const correo = u => String(u).trim().toLowerCase() + '@' + DOMINIO;
 const lista = id => doc(db, 'listas', id);
@@ -1003,6 +1020,7 @@ export async function ropaDeshacer(sid, eid, ok) {
   b.update(doc(db, 'ropa', sid), { n: increment(-1), ...(ok ? { ok: increment(-1) } : {}), act: serverTimestamp() });
   await rapido(b.commit()).catch(e => falla(e));
 }
+export function ropaTiempo(sid, ms) { try { updateDoc(doc(db, 'ropa', sid), { tact: increment(Math.round(ms)) }).catch(() => {}); } catch (e) {} }
 export async function ropaTanda(sid, n) { await rapido(updateDoc(doc(db, 'ropa', sid), { tanda: n, act: serverTimestamp() })).catch(e => falla(e)); }
 export async function ropaAcomodar(sid, eids, si) {
   const b = writeBatch(db);

@@ -230,6 +230,7 @@ function guardar(S) {
   const act0 = TM ? TM.act : 0, tm = tic(), tipoP = META && META.tipo === 'rec' ? 'bou' : META && META.tipo === 'ped' ? 'ped' : 'cal';
   api.marcar(lid, cambios, rs, tm, tm ? { pz: dPz, act: Math.max(0, tm.act - act0), tipo: tipoP } : null).catch(e => { estado('err', e.message); aviso('No se guardó la última marca: ' + e.message); });
   api.sincronizado().then(() => { if (--pend <= 0) { pend = 0; estado(navigator.onLine === false ? 'off' : 'ok'); } });
+  setTimeout(() => { if (window.__vigilar) window.__vigilar(); }, 5000);
   subioN.forEach(([i, q]) => ofreceBodega(i, q).catch(() => {}));
   subioB.forEach(([i, q]) => { const b = BSEL[i]; delete BSEL[i];
     solicitar(api, { lid, i, b, q, id: celda(i, 'id'), talla: celda(i, 'talla') || String((D.ta || [])[i] ?? '').trim(), tienda: D.tienda || celda(i, 'tienda'), folio: celda(i, 'pedido'), pn: ME ? ME.nombre : '', marca: celda(i, 'marca'), modelo: celda(i, 'modelo'), color: celda(i, 'color'), ref: META && META.tipo === 'ped' ? 'Pedido' : 'Folio' })
