@@ -432,7 +432,7 @@ function sumaProd(pz, act, tipo) { const k = ME.uid + '_' + diaHoy(), x = col('p
 export async function registrarError(x) { await base(); if (!ME) return; col('errores')['e' + uid()] = { ...x, uid: ME.uid, n: ME.nombre, t: Date.now() }; guardar(); }
 export function watchErrores(cb) { return watch(() => Object.entries(col('errores')).map(([id, e]) => ({ id, ...e })).sort((a, b) => b.t - a.t).slice(0, 100), cb); }
 export async function borrarErrores(ids) { ids.forEach(i => delete col('errores')[i]); guardar(); }
-export async function dispositivo(x) { await base(); if (!ME) return; col('disp')[ME.uid] = { ...(col('disp')[ME.uid] || {}), ...x, uid: ME.uid, n: ME.nombre, t: Date.now() }; guardar(); }
+export async function dispositivo(x) { await base(); if (!ME) return; const o = col('disp')[ME.uid] || {}; col('disp')[ME.uid] = { ...o, ...x, eq: { ...(o.eq || {}), ...(x.eq || {}) }, uid: ME.uid, n: ME.nombre, t: Date.now() }; guardar(); }
 export function watchDispositivos(cb) { return watch(() => Object.entries(col('disp')).map(([id, x]) => ({ id, ...x })), cb); }
 export function watchProd(dia, cb) { return watch(() => Object.entries(col('prod')).map(([id, x]) => ({ id, ...x })).filter(x => x.d === dia && (ME.jefe || x.uid === ME.uid)), cb); }
 export function watchMetas(cb) { return watch(() => DB.metas || {}, cb); }

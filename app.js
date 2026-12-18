@@ -738,11 +738,14 @@ function metasDlg() {
   };
 }
 // ---------- salud de la app (jefe): errores de los celulares y versión de cada uno ----------
-const nSalud = () => { const dia = Date.now() - 864e5; return ERRS.filter(e => ms(e.t) > dia).length + DISP.filter(x => +x.ver < APPV && Date.now() - ms(x.t) < 14 * 864e5).length; };
+// Aparatos de cada persona: uno por tipo (celular / compu). Los registros viejos traían un solo aparato sin clasificar.
+const dispLista = () => DISP.flatMap(x => x.eq && (x.eq.cel || x.eq.pc) ? ['cel', 'pc'].filter(k => x.eq[k]).map(k => ({ ...x.eq[k], k, uid: x.uid, n: x.n, id: x.id + k })) : [{ ver: x.ver, apk: x.apk, ua: x.cel, k: '', uid: x.uid, n: x.n, id: x.id, t: x.t }]);
+const dViejo = x => +x.ver < APPV && Date.now() - ms(x.t) < 14 * 864e5;
+const nSalud = () => { const dia = Date.now() - 864e5; return ERRS.filter(e => ms(e.t) > dia).length + dispLista().filter(dViejo).length; };
 const saludIc = () => { const n = nSalud(); return `<a class="lk mo hsal" href="#salud" title="Salud de la app" aria-label="Salud de la app${n ? ': ' + n + ' avisos' : ''}">${fig('salud')}${n ? `<span class="dot">${n}</span>` : ''}</a>`; };
 function pintaSaludIc() { const n = nSalud(); document.querySelectorAll('.hsal').forEach(a => { let d = a.querySelector('.dot'); if (!n) { if (d) d.remove(); return; } if (!d) { d = document.createElement('span'); d.className = 'dot'; a.appendChild(d); } d.textContent = n; }); }
 function saludAviso() {
-  const dia = Date.now() - 864e5, E = ERRS.filter(e => ms(e.t) > dia), V = DISP.filter(x => +x.ver < APPV && Date.now() - ms(x.t) < 14 * 864e5);
+  const dia = Date.now() - 864e5, E = ERRS.filter(e => ms(e.t) > dia), V = dispLista().filter(dViejo);
   if (!E.length && !V.length) return '';
   return `<a class="avti" href="#salud">${fig('salud')} ${E.length ? `<b>${E.length}</b> ${pl(E.length, 'error', 'errores')} en celulares (24 h)` : ''}${E.length && V.length ? ' · ' : ''}${V.length ? `<b>${V.length}</b> con versión vieja` : ''} · Ver</a>`;
 }
@@ -754,7 +757,8 @@ function vSalud() {
 function dSalud() {
   if (!$('sdv')) return;
   const nom = uid => ((USU || []).find(u => u.uid === uid) || {}).nombre;
-  $('sdv').innerHTML = DISP.length ? `<div class="sdl">${DISP.slice().sort((a, b) => (+a.ver || 0) - (+b.ver || 0)).map(x => `<div class="sdr${+x.ver < APPV ? ' vie' : ''}"><b>${esc(nom(x.uid) || x.n || '—')}</b><span>${x.apk ? 'App' : 'Navegador'} · ${esc(x.cel || '')}</span><em>v${esc(String(x.ver || '?'))}${+x.ver < APPV ? ' · vieja' : ' ✓'}</em><small>${ms(x.t) ? hace(ms(x.t)) : ''}</small></div>`).join('')}</div>` : '<p class="nota">Todavía ningún celular reporta su versión (lo hace al entrar).</p>';
+  const L = dispLista();
+  $('sdv').innerHTML = L.length ? `<div class="sdl">${L.sort((a, b) => (+a.ver || 0) - (+b.ver || 0)).map(x => `<div class="sdr${+x.ver < APPV ? ' vie' : ''}"><b>${esc(nom(x.uid) || x.n || '—')}</b><span>${x.k === 'cel' ? (x.apk ? 'Celular · App' : 'Celular · Navegador') : x.k === 'pc' ? 'Compu · Navegador' : (x.apk ? 'App' : 'Navegador (sin clasificar)')} · ${esc(x.ua || '')}${x.k && (x.rec || x.ok) ? ` · reconectó ${x.rec || 0}×` : ''}</span><em>v${esc(String(x.ver || '?'))}${+x.ver < APPV ? ' · vieja' : ' ✓'}</em><small>${ms(x.t) ? hace(ms(x.t)) : ''}</small></div>`).join('')}</div>` : '<p class="nota">Todavía ningún aparato reporta su versión (lo hace al entrar).</p>';
   const G = new Map(); ERRS.forEach(e => { const k = e.msg || '?'; const g = G.get(k) || { msg: k, n: 0, quien: new Set(), t: 0, pant: e.pant, ver: e.ver }; g.n++; g.quien.add(e.n || nom(e.uid) || '?'); g.t = Math.max(g.t, ms(e.t)); G.set(k, g); });
   $('sde').innerHTML = G.size ? `<div class="sdl">${[...G.values()].sort((a, b) => b.t - a.t).map(g => `<div class="sdr err"><b>${esc(g.msg)}</b><span>${esc([...g.quien].join(', '))} · pantalla ${esc(g.pant || '#')} · v${esc(String(g.ver || '?'))}</span><em>×${g.n}</em><small>${hace(g.t)}</small></div>`).join('')}</div><p class="mas"><button class="btn" type="button" id="sdl">Borrar todos los errores</button></p>` : '<div class="vacio"><b>Sin errores registrados.</b>Cuando algo falle en un celular, aparece aquí con quién, dónde y la versión.</div>';
 }

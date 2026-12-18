@@ -38,10 +38,16 @@ if (typeof document !== 'undefined') {
   // pendientes y el servidor no los recibe en 4 s, se reconecta; se vuelve a intentar cada 20 s y cada vez que cambia la red o
   // se regresa a la app, hasta que todo suba.
   let vigilando = false;
+  const est = window.__vigEst = { n: 0, ok: 0, rec: 0, esp: false };
+  const avisa = () => { try { dispatchEvent(new Event('tc:vig')); } catch (e) {} };
   const vigilar = async () => {
     if (vigilando || document.hidden || sinSenal()) return; vigilando = true;
-    try { const ok = await Promise.race([waitForPendingWrites(db).then(() => true), new Promise(r => setTimeout(() => r(false), 4000))]); if (!ok) await reconectar(); }
-    catch (e) {} finally { vigilando = false; }
+    try {
+      est.n++; est.esp = true; avisa();
+      const ok = await Promise.race([waitForPendingWrites(db).then(() => true), new Promise(r => setTimeout(() => r(false), 4000))]);
+      if (ok) est.ok = Date.now(); else { est.rec = Date.now(); est.nrec = (est.nrec || 0) + 1; await reconectar(); }
+    }
+    catch (e) {} finally { vigilando = false; est.esp = false; avisa(); }
   };
   setInterval(vigilar, 20000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(vigilar, 1500); });

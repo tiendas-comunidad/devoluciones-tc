@@ -95,8 +95,19 @@ function senal() {
   pinta();
 }
 
+// Etiqueta de diagnóstico (temporal): última vez que todo estuvo subido y cuántas veces se tuvo que reconectar.
+function etiquetaSync() {
+  const b = document.createElement('div'); b.className = 'vigtag'; b.setAttribute('aria-hidden', 'true');
+  b.style.cssText = 'position:fixed;top:2px;left:50%;transform:translateX(-50%);z-index:99999;font:600 10px/1.2 system-ui,sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:1px 7px;border-radius:8px;pointer-events:none;white-space:nowrap';
+  const h = t => t ? new Date(t).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '--';
+  const pinta = () => { const e = window.__vigEst; if (!e) { b.textContent = 'sync: demo'; return; }
+    b.textContent = (e.esp ? 'subiendo… ' : 'subido ' + h(e.ok)) + ' · rec ' + (e.nrec || 0) + (e.rec ? ' (' + h(e.rec) + ')' : ''); };
+  addEventListener('tc:vig', pinta); pinta(); document.body.appendChild(b);
+}
+
 export function iniciarSalud(o) {
   api = o.api; yo = o.yo;
+  etiquetaSync();
   addEventListener('error', e => reportar(e.message || (e.error && e.error.message), { donde: (e.filename || '').split('/').pop() + ':' + (e.lineno || '') }));
   addEventListener('unhandledrejection', e => { const r = e.reason; reportar((r && (r.message || r)) || 'Promesa rechazada'); });
   revisarVersion();
@@ -106,8 +117,16 @@ export function iniciarSalud(o) {
 }
 // Al entrar: el celular dice qué versión tiene (el jefe ve quién va atrasado)
 export function avisarVersion() {
-  try { if (!api || !api.dispositivo || !yo()) return; const k = 'tc:verrep', v = APPV + ':' + yo().uid + ':' + new Date().toDateString();
+  try { if (!api || !api.dispositivo || !yo()) return;
+    // Un registro por tipo de aparato (celular / compu): así el celular y la compu de la misma persona no se pisan.
+    const ua = navigator.userAgent || '', ud = navigator.userAgentData;
+    const cel = !!window.tcNativa || !!(ud && ud.mobile) || /Android|iPhone|iPad|Mobi/i.test(ua) || (navigator.maxTouchPoints > 1 && Math.min(screen.width, screen.height) < 820);
+    const tipo = cel ? 'cel' : 'pc', e = window.__vigEst || {};
+    // Se repite cada 3 horas (antes una vez al día) para que el jefe vea datos frescos.
+    const k = 'tc:verrep2', v = APPV + ':' + yo().uid + ':' + tipo + ':' + Math.floor(Date.now() / 108e5);
     if (localStorage.getItem(k) === v) return; localStorage.setItem(k, v);
-    api.dispositivo({ ver: APPV, apk: !!window.tcNativa, cel: ((navigator.userAgent.match(/\(([^)]+)\)/) || [, ''])[1]).split(';').slice(0, 3).join(';').slice(0, 80) }); } catch (e) {}
+    const x = { ver: APPV, apk: !!window.tcNativa, cel: ua.replace(/^[^(]*\(/, '').split(')')[0].split(';').slice(0, 3).join(';').slice(0, 80) };
+    x.eq = { [tipo]: { ver: APPV, apk: !!window.tcNativa, ua: x.cel, rec: e.nrec || 0, ok: e.ok || 0, t: Date.now() } };
+    api.dispositivo(x); } catch (e) {}
 }
 export { APPV };
