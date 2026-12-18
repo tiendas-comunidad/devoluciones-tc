@@ -342,7 +342,8 @@ export function crearRopa(cx) {
   // Otras ubicaciones del ID (como en las listas de calzado): todas, debajo de la principal
   const otrasHTML = L => L.length > 1 ? `<div class="rotr"><small>Otras ubicaciones</small>${L.slice(1).map(q => `<span>${esc(ubiTxt([q]))}</span>`).join('')}</div>` : '';
   const ubiCorta = L => { const p = L[0] || []; return p[0] ? [/^\d+$/.test(p[0]) ? 'P' + p[0] : p[0], [p[1], p[2], p[3]].filter(Boolean).join('-')].filter(Boolean).join(' · ') : 'Sin ubicación'; };
-  const ubiTxt = L => { const p = L[0] || []; return p[0] ? [p[4] && 'Nave ' + p[4], pasLabel(p[0]), p[1] && 'Cara ' + p[1], p[2] && 'Tramo ' + p[2], p[3] && 'Nivel ' + p[3]].filter(Boolean).join(' · ') : 'Sin ubicación'; };
+  const navDe = v => String(v || '').trim().replace(/^nave\s*/i, '');   // el dato ya puede traer la palabra «NAVE» (NAVE A)
+  const ubiTxt = L => { const p = L[0] || []; return p[0] ? [navDe(p[4]) && 'Nave ' + navDe(p[4]), pasLabel(p[0]), p[1] && 'Cara ' + p[1], p[2] && 'Tramo ' + p[2], p[3] && 'Nivel ' + p[3]].filter(Boolean).join(' · ') : 'Sin ubicación'; };
 
   // ---------- pintar ----------
   function pintar() {
@@ -755,12 +756,12 @@ export function crearRopa(cx) {
     const AL = grupos(), R = []; AL.forEach(x => { const k = (x.L[0] || [])[0] || ''; if (!R.includes(k)) R.push(k); });
     const listo = k => !cola.some(x => ((x.L[0] || [])[0] || '') === k), ri = R.indexOf(pk);
     const ruta = R.map((k, j) => `<span class="rur${j === ri ? ' on' : listo(k) ? ' ya' : ''}">${esc(corto(k))}</span>`).join('<i>›</i>');
-    const nv = String(p[4] || '').trim(), cel = [['Cara', p[1]], ['Tramo', p[2]], ['Nivel', p[3]]].filter(x => x[1]);
+    const nv = navDe(p[4]), cel = [['Cara', p[1]], ['Tramo', p[2]], ['Nivel', p[3]]].filter(x => x[1]);
     const largo = v => String(v).length > 3 ? ' lg' : '';
     const loc = pk ? `<section class="u2loc"><div class="u2lh"><span>Ubicación principal</span><em>${enPas > 1 ? `${pz(enPas)} en este pasillo` : 'Última en este pasillo'}</em></div>
         <div class="u2lr" style="grid-template-columns:minmax(0,1.35fr) repeat(${cel.length},minmax(0,1fr))"><div class="u2lp"><small>${esc(tipo || (num ? 'Pasillo' : 'Ubicación'))}</small><b class="${num ? '' : 'tx'}">${esc(num || pasLabel(pk))}</b></div>${cel.map(x => `<div><small>${x[0]}</small><b class="${largo(x[1])}">${esc(x[1])}</b></div>`).join('')}</div></section>`
       : `<section class="u2loc sin"><div class="u2lh"><span>Sin ubicación</span></div><p>Este ID no está en la base de ubicaciones. Déjala en la mesa de pendientes o avisa al encargado.</p></section>`;
-    const otras = g.L.slice(1).map(q => `<div class="u2ol"><b>${esc(pasLabel(q[0]))}</b>${[['Nave', q[4]], ['Cara', q[1]], ['Tramo', q[2]], ['Nivel', q[3]]].filter(x => x[1]).map(x => `<span><small>${x[0]}</small>${esc(x[1])}</span>`).join('')}</div>`).join('');
+    const otras = g.L.slice(1).map(q => `<div class="u2ol"><b>${esc(pasLabel(q[0]))}</b>${[['Nave', navDe(q[4])], ['Cara', q[1]], ['Tramo', q[2]], ['Nivel', q[3]]].filter(x => x[1]).map(x => `<span><small>${x[0]}</small>${esc(x[1])}</span>`).join('')}</div>`).join('');
     const desc = String(g.d || '').split('·').map(x => x.trim()).filter(Boolean);
     const cod = codigoTxt(g.e.find(y => !y.ok) || g.e[0]);
     const BK = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">';

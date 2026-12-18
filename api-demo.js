@@ -402,7 +402,8 @@ export async function ropaAcomodar(sid, eids, si) { const r = ropas()[sid]; if (
 export async function ropaTxt(sid, f) { const r = ropas()[sid]; if (!r) return; r.txt = { t: Date.now(), f }; delete r.txtPide; guardar(); }
 export async function ropaPideTxt(sid, f) { const r = ropas()[sid]; if (!r) return; r.txtPide = { t: Date.now(), f }; guardar(); }
 export async function ropaCancelar(sid) { const r = ropas()[sid]; if (!r) return; r.estado = 'terminada'; r.cancelada = true; r.fin = Date.now(); guardar(); }
-export async function ropaTerminar(sid, si = true) { const r = ropas()[sid]; r.estado = si ? 'terminada' : 'activa'; if (si) r.fin = Date.now(); guardar(); }
+export async function ropaTerminar(sid, si = true) { const r = ropas()[sid]; r.estado = si ? 'terminada' : 'activa'; if (si) r.fin = Date.now(); else { delete r.fin; delete r.cancelada; } guardar(); }
+export async function ropaReasignar(sid, u) { const r = ropas()[sid]; if (!r) return; r.de = u.uid; r.deNombre = u.nombre; r.act = Date.now(); guardar(); }
 // Índice de ubicaciones de ropa de prueba: sale de las listas de ejemplo
 export async function indiceRopaDemo() {
   await base(); const M = {};

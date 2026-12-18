@@ -1016,7 +1016,8 @@ export async function ropaAcomodar(sid, eids, si) {
 export async function ropaTxt(sid, f) { await rapido(updateDoc(doc(db, 'ropa', sid), { txt: { t: serverTimestamp(), f }, txtPide: deleteField() })).catch(e => falla(e)); }
 export async function ropaPideTxt(sid, f) { await rapido(updateDoc(doc(db, 'ropa', sid), { txtPide: { t: serverTimestamp(), f } })).catch(e => falla(e)); }
 export async function ropaCancelar(sid) { await rapido(updateDoc(doc(db, 'ropa', sid), { estado: 'terminada', cancelada: true, fin: serverTimestamp() })).catch(e => falla(e)); }
-export async function ropaTerminar(sid, si = true) { await rapido(updateDoc(doc(db, 'ropa', sid), { estado: si ? 'terminada' : 'activa', fin: si ? serverTimestamp() : deleteField() })).catch(e => falla(e)); }
+export async function ropaTerminar(sid, si = true) { await rapido(updateDoc(doc(db, 'ropa', sid), { estado: si ? 'terminada' : 'activa', fin: si ? serverTimestamp() : deleteField(), ...(si ? {} : { cancelada: deleteField() }) })).catch(e => falla(e)); }
+export async function ropaReasignar(sid, u) { await rapido(updateDoc(doc(db, 'ropa', sid), { de: u.uid, deNombre: u.nombre, act: serverTimestamp() })).catch(e => falla(e)); }   // solo el jefe: la sesión pasa al celular de otra persona
 
 // ---- Vista previa de enlaces y texto de notas de voz (servicio de avisos) ----
 export async function previa(url) { const r = await llamar0('/previa', { url }); if (r && r.error) throw new Error(r.error); return r; }

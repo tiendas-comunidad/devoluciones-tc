@@ -837,8 +837,8 @@ function pintaFiltrosMon(n, m) {
   const T = window.tcT || (x => x), dv = m === 'cal' || m === 'ropa', bo = m === 'bou', ph = dv ? 'Buscar movimiento o colaborador' : bo ? 'Buscar folio o tienda' : 'Buscar lista o colaborador', tt = dv ? 'Todos los movimientos' : bo ? 'Todos los folios' : 'Todas las listas';
   if ($('mfq').placeholder !== T(ph)) { $('mfq').placeholder = T(ph); $('mfq').setAttribute('aria-label', T(ph)); }
   const c0 = f.querySelector('[data-fs=""]'); if (c0 && c0.dataset.t !== tt) { c0.dataset.t = tt; c0.textContent = T(tt); }
-  f.querySelectorAll('[data-me]').forEach(b => { const on = b.dataset.me === MF.est; b.setAttribute('aria-selected', on); const c = b.querySelector('[data-c]'), v = b.dataset.me === 'todas' ? (n.act + n.cer + (ARCH ? n.can : 0)) : b.dataset.me === 'can' && ARCH === null ? '' : n[b.dataset.me]; c.textContent = v ? nf(v) : ''; });
-  f.querySelectorAll('[data-fs]').forEach(b => { b.setAttribute('aria-pressed', b.dataset.fs === MF.fs); b.hidden = MF.est === 'cer' || MF.est === 'can'; });
+  f.querySelectorAll('[data-me]').forEach(b => { const on = b.dataset.me === MF.est; b.setAttribute('aria-selected', on); const c = b.querySelector('[data-c]'), v = b.dataset.me === 'todas' ? (n.act + n.cer + (ARCH || m === 'ropa' ? n.can : 0)) : b.dataset.me === 'can' && ARCH === null && m !== 'ropa' ? '' : n[b.dataset.me]; c.textContent = v ? nf(v) : ''; });
+  f.querySelectorAll('[data-fs]').forEach(b => { b.setAttribute('aria-pressed', b.dataset.fs === MF.fs); b.hidden = MF.est === 'cer' || MF.est === 'can' || (m === 'ropa' && b.dataset.fs === 'rev'); });
   if ($('mfq').value !== MF.q) $('mfq').value = MF.q;
   pintaBtnFiltros();
   if ($('mfd0').value !== MF.d0) $('mfd0').value = MF.d0; if ($('mfd1').value !== MF.d1) $('mfd1').value = MF.d1;
@@ -876,7 +876,7 @@ function dTablero() {
   { const h = prodJefe(); if ($('prodg').dataset.h !== h) { $('prodg').innerHTML = h; $('prodg').dataset.h = h; } };
   pintaAcc3(); gTabs();
   const m = modAct();
-  if (m === 'ropa') { if ($('mfil')) $('mfil').hidden = true; return dRopaG(); }
+  if (m === 'ropa') return dRopaG();
   $('gpie').innerHTML = '<a href="#reportes" data-rhoy>Ver reporte de hoy</a> · <a href="#archivadas">Ver listas archivadas</a>';
   if (!LISTAS) { $('tlink').innerHTML = ''; $('kpis').innerHTML = ''; $('grupos').innerHTML = SKEL(); return; }
   avisarSinAvance();
@@ -1009,6 +1009,7 @@ function confirmaMulti(LS, a) {
     MSEL.clear(); toast(`${nf(hechos)} ${pl(hechos, w === 'folio' ? 'folio' : 'lista', w === 'folio' ? 'folios' : 'listas')} ${cer ? pl(hechos, 'cerrado', 'cerrados') : reg ? pl(hechos, 'regresado', 'regresados') : pl(hechos, 'cancelado', 'cancelados')}${mal ? ` · ${mal} con error` : ''}.`); if (vista === 'tablero') dTablero(); };
 }
 function accionMon(a) {
+  if (modAct() === 'ropa') return accionRopa(a);
   const LS = selLs(); if (LS.length > 1) { if (a === 'cerrar' || a === 'cancel' || a === 'reg') confirmaMulti(LS, a); return; }
   const l = LS[0]; if (!l) return;
   if (a === 'reg') confirmaReg(l); else if (a === 'reas') menuLista(l.id, true); else if (a === 'bit') verBitacora(l); else if (a === 'cerrar' || a === 'cancel') confirmaAcc(l, a);
@@ -1104,16 +1105,16 @@ function monitor(R) {
   const hr = t => new Date(ms(t)).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' });
   R.sort((a, b) => (a.g || 0) - (b.g || 0) || b.para - a.para || b.on - a.on || b.u - a.u || a.nombre.localeCompare(b.nombre));
   const tot = R.reduce((a, r) => a + r.tot, 0), pend = R.reduce((a, r) => a + r.pend, 0), hechas = tot - pend;
-  const SEL = !!R[0] && R[0].attr === 'data-det'; if (SEL) [...MSEL].forEach(k => { if (!R.some(r => r.id === k)) MSEL.delete(k); });
+  const RO = !!R[0] && R[0].attr === 'data-rses', SEL = !!R[0] && (R[0].attr === 'data-det' || RO); if (SEL) [...MSEL].forEach(k => { if (!R.some(r => r.id === k)) MSEL.delete(k); });
   const tb = `<div class="mon${SEL ? ' msel' : ''}" role="table" aria-label="Monitor"><div class="monh" role="row">${SEL ? hdSel(R.map(r => r.id)) : ''}<span>Colaborador</span><span>Lista</span><span>Avance</span><span class="n">Faltan</span></div>${SEL ? barSel(R.map(r => r.id)) : ''}
     ${R.map(r => { const pc = r.tot ? Math.round((r.tot - r.pend) / r.tot * 100) : 0, pu = (USU || []).find(u => u.uid === r.uid) || { nombre: r.nombre };
-      return `<div class="monr${r.para ? ' para' : ''}${SEL && MSEL.has(r.id) ? ' sel' : ''}" role="row">${SEL ? `<a class="cov" href="${linkLista(r.id)}" aria-label="Abrir ${esc(r.lista)} de ${esc(r.nombre)}"></a><button type="button" class="mxrad${MSEL.has(r.id) ? ' on' : ''}" data-sel="${esc(r.id)}" aria-label="Elegir ${esc(r.lista)}" aria-pressed="${MSEL.has(r.id)}"></button>` : `<button type="button" class="cov" ${r.attr}="${esc(r.id)}" aria-label="Ver ${esc(r.lista)} de ${esc(r.nombre)}"></button>`}
+      return `<div class="monr${r.para ? ' para' : ''}${SEL && MSEL.has(r.id) ? ' sel' : ''}" role="row">${SEL ? `${RO ? `<button type="button" class="cov" data-rses="${esc(r.id)}" aria-label="Ver ${esc(r.lista)} de ${esc(r.nombre)}"></button>` : `<a class="cov" href="${linkLista(r.id)}" aria-label="Abrir ${esc(r.lista)} de ${esc(r.nombre)}"></a>`}<button type="button" class="mxrad${MSEL.has(r.id) ? ' on' : ''}" data-sel="${esc(r.id)}" aria-label="Elegir ${esc(r.lista)}" aria-pressed="${MSEL.has(r.id)}"></button>` : `<button type="button" class="cov" ${r.attr}="${esc(r.id)}" aria-label="Ver ${esc(r.lista)} de ${esc(r.nombre)}"></button>`}
         <span class="mc">${avatar(pu, 30)}<b>${esc(nomCorto(r.nombre))}</b>${r.et ? `<i class="mon-${r.et.c}">${r.et.t}</i>` : r.on ? '<i class="mon-on">Procesando</i>' : r.para ? `<i class="mon-pa">Sin avance ${dur(Date.now() - r.u)}</i>` : ''}</span>
         <span class="ml"><b>${esc(r.lista)}</b><small>${hoyR(r.alta) ? 'Hoy' : esc(new Date(ms(r.alta)).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }))} · ${hr(r.alta)}</small></span>
         <span class="ma"><span class="mbar"><i style="width:${pc}%"></i></span><b>${pc}%</b></span>
         <span class="n mf"><b>${nf(r.pend)}</b><small>de ${nf(r.tot)}</small></span></div>`; }).join('')}
     <div class="mont mfin" role="row"><span>${nf(R.length)} ${pl(R.length, R[0] && R[0].attr === 'data-rses' ? 'devolución' : 'lista', R[0] && R[0].attr === 'data-rses' ? 'devoluciones' : 'listas')}</span><span>Piezas <b>${nf(tot)}</b></span><span>Hechas <b>${nf(hechas)}</b></span><span>Faltan <b>${nf(pend)}</b></span><span>Avance <b>${tot ? Math.round(hechas / tot * 100) : 0}%</b></span></div></div>`;
-  return SEL ? `<div class="mxw">${tb}${accMon()}</div>` : tb;
+  return SEL ? `<div class="mxw">${tb}${RO ? accRopa() : accMon()}</div>` : tb;
 }
 // Ropa en Gestión: mismos indicadores que calzado, con las sesiones de escaneo de cada colaborador
 // Detalle de una sesión de ropa para el jefe: tiempos, ritmo, bitácora, deshacer y manejo de la sesión.
@@ -1147,6 +1148,46 @@ function bitacoraRopa(s, pu, E) {
   d.innerHTML = `<div class="dh"><h2>${fig('historial')} Bitácora</h2><p class="sub">Ropa de ${esc(pu.nombre)} · lo más nuevo primero</p></div><div class="db"><div class="bitl">${ev.length ? ev.slice(0, 300).map(x => `<div class="bitr"><small>${dia(x.t)}</small><b>${esc(x.pn || '—')}</b><span>${esc(x.a)}</span></div>`).join('') : '<p class="nota">Sin movimientos.</p>'}</div><div class="sep"></div><button class="btn sec" id="bitx">Cerrar</button></div>`;
   if (!d.open) d.showModal(); $('bitx').onclick = () => d.close();
 }
+// ---- Monitor de ropa: mismas acciones que Calzado (Reasignar, Cerrar, Cancelar, Bitácora y Reabrir) sobre las sesiones elegidas ----
+let RVIEJAS = [], RVIEJAS_D = Infinity;
+async function cargaViejasR() { const d = MF.d0 ? new Date(MF.d0 + 'T00:00:00').getTime() : 0; if (!d || d >= RVIEJAS_D || !api.ropaDesde) return; RVIEJAS_D = d; try { RVIEJAS = (await api.ropaDesde(d)) || []; } catch (e) { RVIEJAS = []; } if (vista === 'tablero') dTablero(); }
+const ropaEst = s => s.cancelada ? 'can' : ropaFin(s) ? 'cer' : 'act';
+const selR = () => [...MSEL].map(id => (RSES || []).find(x => x.id === id) || RVIEJAS.find(x => x.id === id)).filter(Boolean);
+function accRopa() {
+  const SR = selR(), n = SR.length, s = n === 1 ? SR[0] : null, d = n ? '' : ' disabled', ok = SR.filter(x => ropaEst(x) === 'act'), rv = n > 0 && SR.every(x => ropaEst(x) !== 'act'), cerr = !!s && ropaEst(s) !== 'act';
+  const off = a => a === 'reab' ? !rv : n > 1 ? (a === 'bit' || a === 'reas' || !ok.length) : (cerr && a !== 'bit');
+  const B = (a, c, t) => `<button type="button" class="mxb ${c}" data-ac="${a}"${d || off(a) ? ' disabled' : ''}>${t}</button>`;
+  const RE = rv ? B('reab', 're', 'Reabrir') : B('reas', 're', 'Reasignar');
+  const q = `${RE}${B('cerrar', 'ce', n > 1 ? `Cerrar ${n} devoluciones` : 'Cerrar devolución')}${B('cancel', 'ca', n > 1 ? `Cancelar ${n} devoluciones` : 'Cancelar devolución')}${B('bit', '', 'Bitácora')}`;
+  const pista = 'Toca los círculos para elegir una, varias o todas las devoluciones', tit = n > 1 ? `${n} devoluciones elegidas` : s ? esc(nomCorto(s.deNombre || '')) + ' · Ropa' : pista;
+  return `<aside class="mxp"><h4>Opciones</h4><div class="q">${tit}</div>${q}</aside>`
+    + `<div class="mxfix"><p class="mxh">${tit}</p>${RE}${B('cerrar', 'ce', 'Cerrar')}${B('cancel', 'ca', 'Cancelar')}${B('bit', '', 'Bitácora')}</div>`;
+}
+function accionRopa(a) {
+  const SR = selR(); if (!SR.length) return;
+  if (a === 'bit') { const s = SR[0], pu = (USU || []).find(u => u.uid === s.de) || { nombre: s.deNombre || '?' }; api.ropaEscDe(s.id).then(E => bitacoraRopa(s, pu, E)).catch(e => toast(e.message)); return; }
+  if (a === 'reas') { reasignarRopa(SR[0]); return; }
+  confirmaRopa(SR, a);
+}
+function reasignarRopa(s) {
+  const per = (USU || []).filter(u => u.activo && u.uid !== s.de).sort((a, b) => a.nombre.localeCompare(b.nombre));
+  if (!per.length) { toast('No hay otros colaboradores activos.'); return; }
+  const sel = document.createElement('select'); sel.setAttribute('aria-label', 'Reasignar devolución de ropa'); sel.innerHTML = per.map(u => `<option value="${esc(u.uid)}"${cargaOpt(u)}>${esc(u.nombre)}</option>`).join(''); sel.selectedIndex = -1;
+  sel.onchange = async () => { const u = per.find(x => x.uid === sel.value); if (!u) return; try { await api.ropaReasignar(s.id, { uid: u.uid, nombre: u.nombre }); MSEL.clear(); toast(`Devolución pasada a ${u.nombre}.`); if (vista === 'tablero') dTablero(); } catch (e) { toast(e.message); } };
+  abrirSelector(sel, [...document.querySelectorAll('[data-ac="reas"]')].find(b => b.offsetParent));
+}
+function confirmaRopa(SR, a) {
+  const cer = a === 'cerrar', reab = a === 'reab', E = SR.filter(x => reab ? ropaEst(x) !== 'act' : ropaEst(x) === 'act'), n = E.length; if (!n) return;
+  const d = $('dlg'), pw = n === 1 ? 'devolución' : 'devoluciones', verbo = cer ? 'Cerrar' : reab ? 'Reabrir' : 'Cancelar', pend = E.reduce((t, x) => t + (x.n - (x.ok || 0)), 0), saltan = SR.length - n;
+  const txt = cer ? `${pend > 0 ? `Todavía faltan ${nf(pend)} ${pl(pend, 'pieza', 'piezas')} por procesar. ` : ''}Se marcan como terminadas. Lo que ya acomodaron se guarda.`
+    : reab ? 'Vuelven a estar en curso y aparecen en Activas.' : 'Se cancelan y salen de Activas. Quedan en Canceladas por si las necesitas.';
+  d.innerHTML = `<div class="dh"><h2>${verbo} ${n} ${pw}</h2><p class="sub">${esc(E.map(x => nomCorto(x.deNombre || '')).join(' · '))}</p></div><div class="db"><p class="nota">${txt}${saltan ? ` ${saltan} ${pl(saltan, 'ya no aplica y no se toca', 'ya no aplican y no se tocan')}.` : ''}</p>
+    <div class="sep"></div><button class="btn ${cer || reab ? 'pri' : 'dan pri'}" type="button" id="acc-si" style="width:100%">Sí, ${verbo.toLowerCase()} ${n} ${pw}</button><button class="btn sec" type="button" id="acc-no" style="width:100%;margin-top:8px">Volver</button></div>`;
+  d.showModal(); $('acc-no').onclick = () => d.close();
+  $('acc-si').onclick = async () => { $('acc-si').disabled = true; d.close(); let hechos = 0, mal = 0;
+    for (const x of E) { try { if (cer) await api.ropaTerminar(x.id, true); else if (reab) await api.ropaTerminar(x.id, false); else await api.ropaCancelar(x.id); hechos++; } catch (e) { mal++; } }
+    MSEL.clear(); toast(`${nf(hechos)} ${pl(hechos, 'devolución', 'devoluciones')} ${cer ? pl(hechos, 'cerrada', 'cerradas') : reab ? pl(hechos, 'reabierta', 'reabiertas') : pl(hechos, 'cancelada', 'canceladas')}${mal ? ` · ${mal} con error` : ''}.`); if (vista === 'tablero') dTablero(); };
+}
 function dRopaG() {
   $('gpie').innerHTML = '<a href="#ropa">Ver todas las sesiones de ropa y ubicaciones ›</a>';
   if (!RSES) { $('tlink').innerHTML = ''; $('kpis').innerHTML = ''; $('grupos').innerHTML = SKEL(); return; }
@@ -1170,10 +1211,24 @@ function dRopaG() {
     return `<article class="li lc2 lcard est-${!p ? 'ok' : para ? 'para' : s.ok ? 'curso' : 'sin'}${para ? ' stall' : ''}"><button type="button" class="cov" data-rses="${esc(s.id)}" aria-label="Abrir sesión de ${esc(pu.nombre)}"></button>
       ${para ? `<div class="stl">Sin avance desde hace ${dur(now - ms(s.act))}</div>` : ''}<div class="lt">${avatar(pu, 30)}<b>${hoyR(s.creada) ? 'Hoy' : esc(new Date(ms(s.creada)).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }))} · ${hr(s.creada)}${viv(s) ? ' <span class="tg rvv">En vivo</span>' : ''}</b><span class="pct">${pc}<small>%</small></span></div>
       ${barra({ tot: s.n, pend: p, U: s.ok || 0 })}<div class="ln2">${p ? `<span class="fal">Por procesar <b>${nf(p)}</b> ${pl(p, 'pieza', 'piezas')}</span>` : `<span class="ok">${ic('ok', 18)}</span><span class="ok">Todo procesado</span>`}<span class="fe">${nf(s.n)} pz</span></div></article>`; };
-  const G = [...P.values()].sort((a, b) => b.on - a.on || b.u - a.u);
-  $('grupos').innerHTML = (G.length ? monitor(S.map(x => ({ uid: x.de, nombre: (USU || []).find(u => u.uid === x.de)?.nombre || x.deNombre || '?', lista: 'Ropa', alta: x.creada, tot: x.n, pend: x.n - (x.ok || 0), u: ms(x.act) || 0,
-      on: viv(x), para: ropaStall(x), attr: 'data-rses', id: x.id, mas: false })))
-    : `<div class="vacio"><b>No hay ropa escaneada hoy.</b>Cuando un colaborador escanee en Devolución de ropa, aparece aquí en vivo.</div>`);
+  // Pestañas, buscador y filtros como en Calzado: Activas, Cerradas, Canceladas y Todas
+  if (MF.d0) cargaViejasR();
+  const base = [...new Map([...(RSES || []), ...RVIEJAS].map(x => [x.id, x])).values()].filter(x => x.n > 0), porFin = (a, b) => ms(b.fin || b.act) - ms(a.fin || a.act);
+  const LC = { act: S, cer: base.filter(x => ropaFin(x) && !x.cancelada).sort(porFin), can: base.filter(x => x.cancelada).sort(porFin) };
+  const nn = { act: LC.act.length, cer: LC.cer.length, can: LC.can.length };
+  let RR = MF.est === 'act' ? LC.act : MF.est === 'cer' ? LC.cer : MF.est === 'can' ? LC.can : [...LC.act, ...LC.cer, ...LC.can];
+  const nomR = x => (USU || []).find(u => u.uid === x.de)?.nombre || x.deNombre || '?', q = MF.q.trim().toLowerCase(), f0 = MF.d0 ? new Date(MF.d0 + 'T00:00:00').getTime() : 0, f1 = MF.d1 ? new Date(MF.d1 + 'T23:59:59').getTime() : 0;
+  if (q) RR = RR.filter(x => ['ropa', nomR(x), x.deNombre].some(v => String(v || '').toLowerCase().includes(q)));
+  if (f0) RR = RR.filter(x => ms(x.creada) >= f0);
+  if (f1) RR = RR.filter(x => ms(x.creada) <= f1);
+  if (MF.fs) RR = RR.filter(x => ropaEst(x) === 'act' && (MF.fs === 'sin' ? !(x.ok > 0) : x.ok > 0));
+  pintaFiltrosMon(nn, 'ropa');
+  if (MF.est !== 'act') { $('kpis').innerHTML = ''; $('tlink').innerHTML = ''; }
+  const etR = x => x.cancelada ? { t: 'Cancelada', c: 'ca' } : ropaEst(x) === 'cer' ? { t: 'Cerrada', c: 'ce' } : null;
+  const fil = MF.q || MF.d0 || MF.d1 || MF.fs;
+  $('grupos').innerHTML = RR.length ? monitor(RR.map(x => ({ uid: x.de, nombre: nomR(x), lista: 'Ropa', alta: x.creada, tot: x.n, pend: x.n - (x.ok || 0), u: ms(x.act) || 0,
+      on: ropaEst(x) === 'act' && viv(x), para: ropaEst(x) === 'act' && ropaStall(x), et: etR(x), attr: 'data-rses', id: x.id, mas: false })))
+    : `<div class="vacio"><b>${fil ? 'No encontré devoluciones con esos filtros.' : MF.est === 'cer' ? 'Todavía no hay devoluciones de ropa cerradas.' : MF.est === 'can' ? 'No hay devoluciones de ropa canceladas.' : 'No hay ropa escaneada hoy.'}</b>${!fil && MF.est === 'act' ? 'Cuando un colaborador escanee en Devolución de ropa, aparece aquí en vivo.' : ''}</div>`;
 }
 // Listas sin avance: ya empezaron, les faltan piezas y nadie marca desde hace más de X minutos.
 const minSinAvance = () => { try { return parseInt(localStorage.getItem('tc:sinav') || '20', 10) || 20; } catch (e) { return 20; } };
