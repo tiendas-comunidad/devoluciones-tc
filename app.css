@@ -1851,7 +1851,7 @@ body.arrastra .drop svg{animation:llsalta 1s ease-in-out infinite}
 .rpin{flex:1;min-width:0}.rpin b{display:block;font:700 18px/1.15 var(--lab);letter-spacing:.02em}
 .rpin small{display:flex;flex-wrap:wrap;align-items:center;gap:2px 5px;color:var(--mu);font-size:13px;margin-top:2px}
 .rchips{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:9px;max-height:90px;transition:max-height .3s cubic-bezier(.22,1,.36,1),opacity .2s,margin-top .3s}
-.rctl.mini .rpgr,.rctl.mini .rsrow,.rctl.mini .rord{display:none}.rctl.mini{padding-bottom:6px}.rctl.mini .ruta2{margin-top:0}
+.rctl.mini .rpgr,.rctl.mini .rsrow,.rctl.mini .rord{display:none}.rctl.mini:has(>.ruta2[hidden]):has(>.rfbar[hidden]){display:none}.rctl.mini{padding-bottom:6px}.rctl.mini .ruta2{margin-top:0}
 .rctl.mini .rchips{max-height:0;opacity:0;margin-top:0;overflow:hidden;pointer-events:none}
 .rctl.mini .rring{flex-basis:40px;width:40px;height:40px}.rctl.mini .rring b{font-size:12px}
 .rring b{display:flex;align-items:center;justify-content:center}.rring b small{font-size:.62em;margin-left:1px}.rring b.c3{font-size:12px;letter-spacing:-.04em}.rctl.mini .rring b.c3{font-size:10px}   /* 100% cabe dentro del anillo */
