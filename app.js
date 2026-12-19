@@ -992,7 +992,7 @@ const palL = l => l && l.tipo === 'rec' ? 'folio' : 'lista';
 function accMon() {
   const LS = selLs(), n = LS.length, l = n === 1 ? LS[0] : null, rv = n > 0 && LS.every(porRev), w = LS[0] ? palL(LS[0]) : (modAct() === 'bou' ? 'folio' : 'lista'), d = n ? '' : ' disabled';
   const ok = LS.filter(x => x.estado === 'activa' || porRev(x)), cerr = !!l && l.estado !== 'activa' && !rv, pw = w === 'folio' ? 'folios' : 'listas';
-  const off = a => n > 1 ? (a === 'bit' || a === 'reas' || !ok.length) : (cerr && a !== 'bit');
+  const off = a => n > 1 ? (a === 'bit' || !ok.length) : (cerr && a !== 'bit');
   const B = (a, c, t) => `<button type="button" class="mxb ${c}" data-ac="${a}"${d || off(a) ? ' disabled' : ''}>${t}</button>`;
   const RE = rv ? B('reg', 're', 'Regresar') : B('reas', 're', 'Reasignar');
   const q = `${RE}${B('cerrar', 'ce', n > 1 ? `Cerrar ${n} ${pw}` : `Cerrar ${w}`)}${B('cancel', 'ca', n > 1 ? `Cancelar ${n} ${pw}` : `Cancelar ${w}`)}${B('bit', '', 'Bitácora')}`;
@@ -1014,9 +1014,27 @@ function confirmaMulti(LS, a) {
 }
 function accionMon(a) {
   if (modAct() === 'ropa') return accionRopa(a);
-  const LS = selLs(); if (LS.length > 1) { if (a === 'cerrar' || a === 'cancel' || a === 'reg') confirmaMulti(LS, a); return; }
+  const LS = selLs(); if (LS.length > 1) { if (a === 'cerrar' || a === 'cancel' || a === 'reg') confirmaMulti(LS, a); else if (a === 'reas') reasignarMulti(LS); return; }
   const l = LS[0]; if (!l) return;
   if (a === 'reg') confirmaReg(l); else if (a === 'reas') menuLista(l.id, true); else if (a === 'bit') verBitacora(l); else if (a === 'cerrar' || a === 'cancel') confirmaAcc(l, a);
+}
+// Reasignar varias listas o folios a la vez a una misma persona (las que ya son de esa persona se saltan; solo las activas).
+function reasignarMulti(LS) {
+  const E = LS.filter(x => x.estado === 'activa'); if (!E.length) return;
+  const w = palL(E[0]), pw = E.length === 1 ? w : (w === 'folio' ? 'folios' : 'listas');
+  const per = (USU || []).filter(u => u.activo).sort((a, b) => a.nombre.localeCompare(b.nombre));
+  if (!per.length) { toast('No hay colaboradores activos.'); return; }
+  const sel = document.createElement('select'); sel.setAttribute('aria-label', `Reasignar ${E.length} ${pw}`);
+  sel.innerHTML = per.map(u => `<option value="${esc(u.uid)}"${cargaOpt(u)}>${esc(u.nombre)}</option>`).join(''); sel.selectedIndex = -1;
+  sel.onchange = async () => {
+    const u = per.find(x => x.uid === sel.value); if (!u) return; let hechos = 0, mal = 0;
+    for (const l of E) { if (l.asignado === u.uid) continue;
+      try { const ex = l.tipo === 'bodegas' ? { apoyo: !(l.origenes || []).some(o => o.uid === u.uid) } : undefined; await api.reasignar(l.id, { uid: u.uid, nombre: u.nombre }, ex); hechos++; } catch (e) { mal++; } }
+    if (hechos) { try { api.avisarPush(u.uid, hechos === 1 ? 'Lista nueva' : 'Listas nuevas', `${hechos} ${hechos === 1 ? w : pw} para ti`, 'nueva-multi-' + Date.now()); } catch (e) {} }
+    MSEL.clear(); toast(hechos ? `${nf(hechos)} ${pl(hechos, w, pw)} ${w === 'folio' ? pl(hechos, 'pasado', 'pasados') : pl(hechos, 'pasada', 'pasadas')} a ${u.nombre}${mal ? ` · ${mal} con error` : ''}.` : (mal ? 'No se pudo reasignar.' : `Ya eran de ${u.nombre}.`));
+    if (vista === 'tablero') dTablero();
+  };
+  abrirSelector(sel, [...document.querySelectorAll('[data-ac="reas"]')].find(b => b.offsetParent));
 }
 function confirmaAcc(l, a) {
   const w = palL(l), r = l.res || {}, nom = (l.asignadoNombre || 'la persona').split(' ')[0], d = $('dlg'), cer = a === 'cerrar';
@@ -1160,7 +1178,7 @@ const ropaEst = s => s.cancelada ? 'can' : ropaFin(s) ? 'cer' : 'act';
 const selR = () => [...MSEL].map(id => (RSES || []).find(x => x.id === id) || RVIEJAS.find(x => x.id === id)).filter(Boolean);
 function accRopa() {
   const SR = selR(), n = SR.length, s = n === 1 ? SR[0] : null, d = n ? '' : ' disabled', ok = SR.filter(x => ropaEst(x) === 'act'), rv = n > 0 && SR.every(x => ropaEst(x) !== 'act'), cerr = !!s && ropaEst(s) !== 'act';
-  const off = a => a === 'reab' ? !rv : n > 1 ? (a === 'bit' || a === 'reas' || !ok.length) : (cerr && a !== 'bit');
+  const off = a => a === 'reab' ? !rv : n > 1 ? (a === 'bit' || !ok.length) : (cerr && a !== 'bit');
   const B = (a, c, t) => `<button type="button" class="mxb ${c}" data-ac="${a}"${d || off(a) ? ' disabled' : ''}>${t}</button>`;
   const RE = rv ? B('reab', 're', 'Reabrir') : B('reas', 're', 'Reasignar');
   const q = `${RE}${B('cerrar', 'ce', n > 1 ? `Cerrar ${n} devoluciones` : 'Cerrar devolución')}${B('cancel', 'ca', n > 1 ? `Cancelar ${n} devoluciones` : 'Cancelar devolución')}${B('bit', '', 'Bitácora')}`;
@@ -1171,14 +1189,17 @@ function accRopa() {
 function accionRopa(a) {
   const SR = selR(); if (!SR.length) return;
   if (a === 'bit') { const s = SR[0], pu = (USU || []).find(u => u.uid === s.de) || { nombre: s.deNombre || '?' }; api.ropaEscDe(s.id).then(E => bitacoraRopa(s, pu, E)).catch(e => toast(e.message)); return; }
-  if (a === 'reas') { reasignarRopa(SR[0]); return; }
+  if (a === 'reas') { reasignarRopa(SR.filter(x => ropaEst(x) === 'act')); return; }
   confirmaRopa(SR, a);
 }
-function reasignarRopa(s) {
-  const per = (USU || []).filter(u => u.activo && u.uid !== s.de).sort((a, b) => a.nombre.localeCompare(b.nombre));
+function reasignarRopa(S) {
+  S = [].concat(S); if (!S.length) return;
+  const per = (USU || []).filter(u => u.activo && (S.length > 1 || u.uid !== S[0].de)).sort((a, b) => a.nombre.localeCompare(b.nombre));
   if (!per.length) { toast('No hay otros colaboradores activos.'); return; }
-  const sel = document.createElement('select'); sel.setAttribute('aria-label', 'Reasignar devolución de ropa'); sel.innerHTML = per.map(u => `<option value="${esc(u.uid)}"${cargaOpt(u)}>${esc(u.nombre)}</option>`).join(''); sel.selectedIndex = -1;
-  sel.onchange = async () => { const u = per.find(x => x.uid === sel.value); if (!u) return; try { await api.ropaReasignar(s.id, { uid: u.uid, nombre: u.nombre }); MSEL.clear(); toast(`Devolución pasada a ${u.nombre}.`); if (vista === 'tablero') dTablero(); } catch (e) { toast(e.message); } };
+  const sel = document.createElement('select'); sel.setAttribute('aria-label', S.length > 1 ? `Reasignar ${S.length} devoluciones de ropa` : 'Reasignar devolución de ropa'); sel.innerHTML = per.map(u => `<option value="${esc(u.uid)}"${cargaOpt(u)}>${esc(u.nombre)}</option>`).join(''); sel.selectedIndex = -1;
+  sel.onchange = async () => { const u = per.find(x => x.uid === sel.value); if (!u) return; let hechos = 0, mal = 0;
+    for (const s of S) { if (s.de === u.uid) continue; try { await api.ropaReasignar(s.id, { uid: u.uid, nombre: u.nombre }); hechos++; } catch (e) { mal++; } }
+    MSEL.clear(); toast(hechos ? `${hechos === 1 ? 'Devolución pasada' : hechos + ' devoluciones pasadas'} a ${u.nombre}${mal ? ` · ${mal} con error` : ''}.` : (mal ? 'No se pudo reasignar.' : `Ya eran de ${u.nombre}.`)); if (vista === 'tablero') dTablero(); };
   abrirSelector(sel, [...document.querySelectorAll('[data-ac="reas"]')].find(b => b.offsetParent));
 }
 function confirmaRopa(SR, a) {
