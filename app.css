@@ -2711,3 +2711,24 @@ dialog{overscroll-behavior:contain}
 @media(prefers-reduced-motion:reduce){.rbok .u-cj,.rbok .u-ar{animation:none}}
 .rqfl{display:flex;flex-direction:column;gap:10px;padding:12px 14px;margin-bottom:12px;border:1px solid var(--bd);border-radius:14px;background:var(--card)}.rqfr{display:flex;flex-direction:column;gap:6px}.rqfr>span{font-size:12.5px;font-weight:700;color:var(--mu);text-transform:uppercase;letter-spacing:.04em}.rqfl .chip small{margin-left:4px;opacity:.7;font-weight:700}
 .cdet{display:block;color:inherit;text-decoration:none;-webkit-tap-highlight-color:transparent}.cdet:active{opacity:.75}.cc .cn{color:inherit;text-decoration:none}
+/* Monitor en PC, inspirado en el monitor del sistema: filtros y opciones a la derecha, cuadro de totales abajo */
+.mxtot{display:none}
+@media(min-width:901px){
+  .mxw{grid-template-columns:minmax(0,1fr) 250px}
+  .mon.msel .monh{background:color-mix(in srgb,#2b6cb0 24%,var(--card));color:var(--tx,inherit);border-bottom:2px solid color-mix(in srgb,#2b6cb0 45%,var(--bd));text-transform:none;font-size:12.5px;letter-spacing:0}
+  .mon.msel .monh>span{text-align:center}
+  .mon.msel .monr{padding-top:7px;padding-bottom:7px}.mon.msel .monr:nth-of-type(even){background:color-mix(in srgb,var(--hd) 55%,var(--card))}
+  .mon.msel .monr.sel{background:color-mix(in srgb,var(--blk) 12%,var(--card))}
+  .mon.msel .mont.mfin{display:none}
+  .mxtot{display:block;margin:12px;padding:10px 14px 12px;border:1.5px solid var(--bd);border-radius:12px;max-width:340px;background:var(--card)}
+  .mxtot .mxtt{display:block;font-size:12.5px;margin-bottom:6px}
+  .mxtot div{display:flex;justify-content:space-between;gap:16px;font-size:13px;padding:2px 0}.mxtot div b{font-variant-numeric:tabular-nums}
+  .mxp .mxf{margin:0;padding:6px 10px 8px;border:1.5px solid var(--bd);border-radius:12px;display:grid;gap:4px;min-width:0}
+  .mxp .mxf legend{padding:0 6px;font-size:12px;font-weight:800;color:var(--mu)}
+  .mxp .mxr{display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:600;cursor:pointer}.mxp .mxr input{accent-color:var(--blk)}
+  .mxp .mxd{display:grid;grid-template-columns:48px minmax(0,1fr);align-items:center;font-size:12.5px;font-weight:700;gap:6px}
+  .mxp .mxd input,.mxp select{min-width:0;width:100%;font:inherit;font-size:13px;padding:5px 7px;border:1.5px solid var(--bd);border-radius:8px;background:var(--card);color:inherit}
+  .mxp{max-height:calc(100vh - 24px);overflow:auto}
+  body:has(.mxf) #mfp,body:has(.mxf) #mfb,body:has(.mxf) #mfe{display:none!important}
+}
+@media print{.mxp,.mxfix{display:none!important}.mxw{display:block}}

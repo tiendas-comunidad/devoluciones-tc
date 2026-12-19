@@ -786,6 +786,11 @@ function vTablero() {
     const rs = () => { const k = $('kpis'), t = $('tlink'); if (!k || !t) return; rd.hidden = !k.innerHTML.trim() && !t.innerHTML.trim(); const b = t.querySelector('b'), T = window.tcT || (x => x);
       $('resgs').innerHTML = `<span>${T('Resumen')}${b ? ' · ' + esc(b.textContent) + ' ' + T('sin avance') : ''}</span><span class="resc" aria-hidden="true">›</span>`; rd.classList.toggle('am', !!b); };
     new MutationObserver(rs).observe($('kpis'), { childList: true }); new MutationObserver(rs).observe($('tlink'), { childList: true }); rs(); }
+  $('grupos').addEventListener('change', e => { const t = e.target;
+    if (t.dataset.mxe) { MF.est = t.dataset.mxe; if (MF.est !== 'act' && MF.est !== 'todas') MF.fs = ''; if (MF.est === 'can' || MF.est === 'todas') cargaArch(); dTablero(); }
+    else if (t.dataset.mxd) { MF[t.dataset.mxd] = t.value; if (t.dataset.mxd === 'd0') cargaViejas(); dTablero(); }
+    else if ('mxu' in t.dataset) { MF.u = t.value; dTablero(); } });
+  $('grupos').addEventListener('click', e => { const b = e.target.closest('[data-mxx]'); if (!b) return; const k = b.dataset.mxx; if (k === 'exp') exportaMon(); else if (k === 'imp') window.print(); else limpiaMon(); });
   $('mfd0').onchange = e => { MF.d0 = e.target.value; cargaViejas(); dTablero(); };
   $('mfd1').onchange = e => { MF.d1 = e.target.value; dTablero(); };
   $('prodg').onclick = async e => { const b = e.target.closest('#prcalc'); if (!b) return; e.preventDefault(); if (!api.recalcularProd) { toast('No disponible en el modo de prueba.'); return; }
@@ -811,8 +816,8 @@ const porRev = l => l.estado === 'finalizada' && tipoL(l) !== 'dev' && !l.cerrad
 const listaMon = id => (LISTAS || []).find(x => x.id === id) || (TERM || []).find(x => x.id === id && porRev(x)) || MONX.find(x => x.id === id);
 const modAct = () => GT === 'dev' ? GS : GT;
 // Monitor: Activas (en proceso o por revisar), Cerradas, Canceladas y Todas, con buscador, fechas y estatus del folio
-const MF = { est: 'act', q: '', d0: '', d1: '', fs: '' };
-let ARCH = null, VIEJAS = [], VIEJAS_D = Infinity, MONX = [];
+const MF = { est: 'act', q: '', d0: '', d1: '', fs: '', u: '' };
+let ARCH = null, VIEJAS = [], VIEJAS_D = Infinity, MONX = [], MONV = [], MUS = [];
 async function cargaArch() { if (ARCH !== null || !api.listasArchivadas) return; ARCH = []; try { ARCH = (await api.listasArchivadas()) || []; } catch (e) { ARCH = []; } if (vista === 'tablero') dTablero(); }
 async function cargaViejas() { const d = MF.d0 ? new Date(MF.d0 + 'T00:00:00').getTime() : 0; if (!d || d >= Date.now() - 55 * 86400e3 || d >= VIEJAS_D) return; VIEJAS_D = d; try { VIEJAS = (await api.todasListas(d)) || []; } catch (e) { VIEJAS = []; } if (vista === 'tablero') dTablero(); }
 const etMon = l => l.estado === 'archivada' ? { t: 'Cancelada', c: 'ca' } : porRev(l) ? { t: 'Procesada, por revisar', c: 'rv' } : l.estado === 'finalizada' ? { t: 'Cerrada', c: 'ce' } : null;
@@ -824,6 +829,8 @@ function listasMon(m) {
   const act = [...rev, ...[...A].sort((a, b) => (b.res?.pend || 0) - (a.res?.pend || 0))];
   const n = { act: act.length, cer: cer.length, can: can.length };
   let R = MF.est === 'act' ? act : MF.est === 'cer' ? cer : MF.est === 'can' ? can : [...act, ...cer, ...can];
+  MUS = [...new Map(R.map(l => [l.asignado || '', (USU || []).find(x => x.uid === l.asignado)?.nombre || l.asignadoNombre || 'Sin asignar'])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  if (MF.u) R = R.filter(l => (l.asignado || '') === MF.u);
   const q = MF.q.trim().toLowerCase(), d0 = MF.d0 ? new Date(MF.d0 + 'T00:00:00').getTime() : 0, d1 = MF.d1 ? new Date(MF.d1 + 'T23:59:59').getTime() : 0;
   if (q) R = R.filter(l => [l.tienda, titulo(l), l.mov, l.asignadoNombre, ...(l.folios || [])].some(x => String(x || '').toLowerCase().includes(q)));
   if (d0) R = R.filter(l => fechaMon(l) >= d0);
@@ -895,7 +902,7 @@ function dTablero() {
     kpisG(m, tot, pend, Math.min(...H.map(l => Math.max(d0, ms(l.t0) || ms(l.creada) || d0))), Math.max(...H.map(l => ms(l.ult))), vj && { n: vj.asignadoNombre, p: vj.res.pend, c: vj.creada }, 0, { act: L.length, u: pl(L.length, 'lista activa', 'listas activas'), viv: ahora, con }); }
   if (m === 'bou' || m === 'ped') kpisB(L, ahora, con, m);
   const nomMod = { cal: 'de devolución de calzado', bou: 'de recolección Boutique', ped: 'de recolección de pedidos' }[m] || '';
-  const { R: X, n: NX } = listasMon(m); pintaFiltrosMon(NX, m); MONX = X.filter(l => l.estado !== 'activa');
+  const { R: X, n: NX } = listasMon(m); pintaFiltrosMon(NX, m); MONX = X.filter(l => l.estado !== 'activa'); MONV = X;
   if (MF.est !== 'act') { $('kpis').innerHTML = ''; $('tlink').innerHTML = ''; }
   if (!X.length) { const f = MF.q || MF.d0 || MF.d1 || MF.fs; $('grupos').innerHTML = `<div class="vacio"><b>${f ? 'No encontré listas con esos filtros.' : MF.est === 'act' ? `No hay listas activas ${nomMod}.` : MF.est === 'cer' ? 'Todavía no hay listas cerradas.' : MF.est === 'can' ? (ARCH === null ? 'Cargando…' : 'No hay listas canceladas.') : 'No hay listas.'}</b>${!f && MF.est === 'act' ? 'Créalas en <a href="#recibir">Generación</a>.' : ''}</div>`; return; }
   if (m === 'bou' || m === 'ped') { $('grupos').innerHTML = monitorB(X, m === 'ped'); return; }
@@ -989,6 +996,21 @@ const selLs = () => [...MSEL].map(listaMon).filter(Boolean);
 const hdSel = ids => { const k = ids.filter(i => MSEL.has(i)).length, t = ids.length; return `<button type="button" class="mxrad mxall${t && k === t ? ' on' : k ? ' part' : ''}" data-selall aria-label="Elegir todos" aria-pressed="${t > 0 && k === t}"></button>`; };
 const barSel = ids => { const k = ids.filter(i => MSEL.has(i)).length; return `<div class="mxsa">${hdSel(ids)}<span>Elegir todos</span><i>${k} de ${ids.length}</i></div>`; };
 const palL = l => l && l.tipo === 'rec' ? 'folio' : 'lista';
+const mxFil = () => {
+  const E = [['act', 'Activas'], ['cer', 'Cerradas'], ['can', 'Canceladas'], ['todas', 'Todas']], us = MF.u && !MUS.some(x => x[0] === MF.u) ? [[MF.u, 'Seleccionado'], ...MUS] : MUS;
+  return `<fieldset class="mxf"><legend>Estatus</legend>${E.map(([k, t]) => `<label class="mxr"><input type="radio" name="mxe" data-mxe="${k}"${MF.est === k ? ' checked' : ''}>${t}</label>`).join('')}</fieldset>`
+    + `<fieldset class="mxf"><legend>Fechas de alta</legend><label class="mxd">Desde<input type="date" data-mxd="d0" value="${esc(MF.d0)}"></label><label class="mxd">Hasta<input type="date" data-mxd="d1" value="${esc(MF.d1)}"></label></fieldset>`
+    + `<fieldset class="mxf"><legend>Recolector</legend><select data-mxu aria-label="Recolector"><option value="">Todos</option>${us.map(([u, n]) => `<option value="${esc(u)}"${MF.u === u ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></fieldset>`;
+};
+function exportaMon() {
+  const f = t => { const d = new Date(ms(t)); return ms(t) ? `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` : ''; }, q = v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
+  if (!MONV.length) { toast('No hay listas que exportar.'); return; }
+  const L = [['Lista', 'Recolector', 'Fecha de alta', 'Estatus', 'Solicitados', 'Surtidos', 'Pendientes', '% Surtido'].map(q).join(',')];
+  MONV.forEach(l => { const r = l.res || {}, t = r.tot || 0, p = r.pend || 0, e = etMon(l); L.push([titulo(l), (USU || []).find(x => x.uid === l.asignado)?.nombre || l.asignadoNombre || 'Sin asignar', f(l.creada), e ? e.t : 'Activa', t, t - p, p, t ? Math.round((t - p) / t * 100) + '%' : '0%'].map(q).join(',')); });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + L.join('\r\n')], { type: 'text/csv;charset=utf-8' })); a.download = `monitor-${new Date().toISOString().slice(0, 10)}.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+const limpiaMon = () => { Object.assign(MF, { est: 'act', q: '', d0: '', d1: '', fs: '', u: '' }); MSEL.clear(); dTablero(); };
+const mxTot = (n, tot, pend) => `<div class="mxtot" role="group" aria-label="Totales"><b class="mxtt">Totales</b><div><span>Total de listas</span><b>${nf(n)}</b></div><div><span>Piezas solicitadas</span><b>${nf(tot)}</b></div><div><span>Piezas surtidas</span><b>${nf(tot - pend)}</b></div><div><span>Piezas pendientes</span><b>${nf(pend)}</b></div><div><span>Porcentaje surtido</span><b>${tot ? Math.round((tot - pend) / tot * 100) : 0}%</b></div></div>`;
 function accMon() {
   const LS = selLs(), n = LS.length, l = n === 1 ? LS[0] : null, rv = n > 0 && LS.every(porRev), w = LS[0] ? palL(LS[0]) : (modAct() === 'bou' ? 'folio' : 'lista'), d = n ? '' : ' disabled';
   const ok = LS.filter(x => x.estado === 'activa' || porRev(x)), cerr = !!l && l.estado !== 'activa' && !rv, pw = w === 'folio' ? 'folios' : 'listas';
@@ -997,7 +1019,7 @@ function accMon() {
   const RE = rv ? B('reg', 're', 'Regresar') : B('reas', 're', 'Reasignar');
   const q = `${RE}${B('cerrar', 'ce', n > 1 ? `Cerrar ${n} ${pw}` : `Cerrar ${w}`)}${B('cancel', 'ca', n > 1 ? `Cancelar ${n} ${pw}` : `Cancelar ${w}`)}${B('bit', '', 'Bitácora')}`;
   const pista = `Toca los círculos para elegir ${w === 'folio' ? 'uno, varios o todos los folios' : 'una, varias o todas las listas'}`, tit = n > 1 ? `${n} ${pw} elegidos` : l ? esc(titulo(l)) : pista;
-  return `<aside class="mxp"><h4>Opciones</h4><div class="q">${tit}</div>${q}</aside>`
+  return `<aside class="mxp">${mxFil()}<h4>Opciones</h4><div class="q">${tit}</div>${q}<button type="button" class="mxb" data-mxx="exp">Exportar</button><button type="button" class="mxb" data-mxx="imp">Imprimir</button><button type="button" class="mxb" data-mxx="lim">Limpiar</button></aside>`
     + `<div class="mxfix${n ? '' : ' sin'}"><p class="mxh">${tit}</p>${RE}${B('cerrar', 'ce', 'Cerrar')}${B('cancel', 'ca', 'Cancelar')}${B('bit', '', 'Bitácora')}</div>`;
 }
 function confirmaMulti(LS, a) {
@@ -1120,7 +1142,7 @@ function monitorB(R, ped) {
         <span class="ml">${ped ? `<b>${esc(titulo(l))}</b><small>${hoyR(l.creada) ? 'Hoy' : esc(new Date(ms(l.creada)).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }))} · ${new Date(ms(l.creada)).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' })}</small>` : `<b>${esc(l.tienda || '')}</b><small>${esc(String(titulo(l)).startsWith(l.tienda || '\u0000') ? String(titulo(l)).slice(String(l.tienda).length).replace(/^\s*[·\-–]\s*/, '') || 'Folio' : titulo(l))}${l.folios && l.folios.length ? ` · ${l.folios.length > 1 ? 'Folios' : 'Folio'} ${esc(l.folios.slice(0, 3).join(', '))}${l.folios.length > 3 ? ` +${l.folios.length - 3}` : ''}` : ''}</small>`}</span>
         <span class="ma"><span class="mbar mbar3"><i class="s" style="width:${wU}%"></i><i class="b" style="width:${wB}%"></i><i class="x" style="width:${wN}%"></i></span><b>${pc}%</b></span>
         <span class="n mf mu"><small>Surtido</small><b>${nf(r.U || 0)}</b></span><span class="n mf mb"><small>Solicit.</small><b>${nf(r.B || 0)}</b></span><span class="n mf mx"><small>Negadas</small><b>${nf(r.N || 0)}</b></span><span class="n mf mt"><small>General</small><b>${tm ? durMin(tm) : '—'}</b></span><span class="n mf mt2"><small>Activo</small><b>${l.act ? durC(l.act) : '—'}</b></span><span class="n mf mr"><small>Ritmo</small><b>${(() => { const bs = (l.act || 0) >= 6e5 ? l.act : tm * 6e4 >= 6e5 ? tm * 6e4 : 0, h = (r.tot || 0) - (r.pend || 0); return bs && h ? `${nf(Math.round(h / (bs / 36e5)))} pz/h` : '—'; })()}</b></span></div>`; }).join('')}
-    </div>`;
+    ${mxTot(R.length, tot, pend)}</div>`;
   return `<div class="mxw">${tb}${accMon()}</div>`;
 }
 // Monitor de Gestión (como el monitor de listas del sistema): un renglón por lista o sesión con su avance, y totales al final
@@ -1136,7 +1158,7 @@ function monitor(R) {
         <span class="ml"><b>${esc(r.lista)}</b><small>${hoyR(r.alta) ? 'Hoy' : esc(new Date(ms(r.alta)).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }))} · ${hr(r.alta)}</small></span>
         <span class="ma"><span class="mbar"><i style="width:${pc}%"></i></span><b>${pc}%</b></span>
         <span class="n mf mh"><small>Procesadas</small><b>${nf(r.tot - r.pend)}</b></span><span class="n mf"><b>${nf(r.pend)}</b><small>de ${nf(r.tot)}</small></span><span class="n mf mg"><small>General</small><b>${r.gen ? durC(r.gen) : '—'}</b></span><span class="n mf ma2"><small>Activo</small><b>${r.actv ? durC(r.actv) : '—'}</b></span><span class="n mf mr"><small>Ritmo</small><b>${(() => { const bs = r.actv >= 6e5 ? r.actv : r.gen >= 6e5 ? r.gen : 0, h = r.tot - r.pend; return bs && h ? `${nf(Math.round(h / (bs / 36e5)))} pz/h` : '—'; })()}</b></span></div>`; }).join('')}
-    <div class="mont mfin" role="row"><span>${nf(R.length)} ${pl(R.length, R[0] && R[0].attr === 'data-rses' ? 'devolución' : 'lista', R[0] && R[0].attr === 'data-rses' ? 'devoluciones' : 'listas')}</span><span>Piezas <b>${nf(tot)}</b></span><span>Procesadas <b>${nf(hechas)}</b></span><span>Faltan <b>${nf(pend)}</b></span><span>Avance <b>${tot ? Math.round(hechas / tot * 100) : 0}%</b></span></div></div>`;
+    <div class="mont mfin" role="row"><span>${nf(R.length)} ${pl(R.length, R[0] && R[0].attr === 'data-rses' ? 'devolución' : 'lista', R[0] && R[0].attr === 'data-rses' ? 'devoluciones' : 'listas')}</span><span>Piezas <b>${nf(tot)}</b></span><span>Procesadas <b>${nf(hechas)}</b></span><span>Faltan <b>${nf(pend)}</b></span><span>Avance <b>${tot ? Math.round(hechas / tot * 100) : 0}%</b></span></div>${SEL && !RO ? mxTot(R.length, tot, pend) : ''}</div>`;
   return SEL ? `<div class="mxw">${tb}${RO ? accRopa() : accMon()}</div>` : tb;
 }
 // Ropa en Gestión: mismos indicadores que calzado, con las sesiones de escaneo de cada colaborador
