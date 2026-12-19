@@ -706,8 +706,16 @@ export function crearRopa(cx) {
     if (sf && c.n && !c.pend && PEND0 > 0 && HOJA_VISTA !== k && !filtrando) { HOJA_VISTA = k; setTimeout(() => { if (!UNO) hojaFin(); }, 350); }
     PEND0 = c.pend; pintaFin();
   }
+  // Una prenda cuenta una sola vez: un doble toque en Ubicar (o un reintento) no la suma dos veces ni a la sesión ni a la productividad.
+  const EN_C = new Set();
+  async function aco(ids, si) {
+    const L = ids.filter(e => { if (EN_C.has(e)) return false; const y = (ESC || []).find(x => x.eid === e); return !(y && !!y.ok === !!si); });
+    if (!L.length) return false;
+    L.forEach(e => EN_C.add(e));
+    try { await api.ropaAcomodar(SID, L, si); return true; } finally { L.forEach(e => EN_C.delete(e)); }
+  }
   async function acomodar(eid, si) {
-    try { tic(); await api.ropaAcomodar(SID, [eid], si); try { navigator.vibrate && navigator.vibrate(si ? 25 : 10); } catch (e) {} } catch (e) { toast(e.message); }
+    try { tic(); if (!(await aco([eid], si))) return; try { navigator.vibrate && navigator.vibrate(si ? 25 : 10); } catch (e) {} } catch (e) { toast(e.message); }
   }
   function hist() {
     const L = (SES || []).filter(s => s.de === yo().uid && s.id !== SID && s.n > 0).slice(0, 8); if (!L.length) return '';
@@ -721,9 +729,9 @@ export function crearRopa(cx) {
   async function unoMarca(g) {
     const ids = g.e.filter(y => !y.ok).map(y => y.eid); if (!ids.length) return;
     UNO.hechas.push(ids); 
-    try { tic(); await api.ropaAcomodar(SID, ids, true); try { navigator.vibrate && navigator.vibrate(30); } catch (e) {} sonido('ok'); } catch (e) { toast(e.message); }
+    try { tic(); if (!(await aco(ids, true))) return; try { navigator.vibrate && navigator.vibrate(30); } catch (e) {} sonido('ok'); } catch (e) { toast(e.message); }
   }
-  async function unoDeshacer() { const ids = UNO && UNO.hechas.pop(); if (!ids) return; try { tic(); await api.ropaAcomodar(SID, ids, false); sonido('des'); } catch (e) { toast(e.message); } }
+  async function unoDeshacer() { const ids = UNO && UNO.hechas.pop(); if (!ids) return; try { tic(); if (!(await aco(ids, false))) return; sonido('des'); } catch (e) { toast(e.message); } }
   function unoEscaneo(raw) {
     const g = UNO && UNO.g; if (!g) return;
     const fin = x => { if (!x) { sonido('no'); toast(`«${raw}» no es un código de prenda.`); return; }
