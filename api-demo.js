@@ -225,6 +225,13 @@ export async function terminarLista(id, res, tipo) {
   guardar();
 }
 export async function regresarActiva(id) { await base(); Object.assign(DB.listas[id], { estado: 'activa', porConsolidar: false, cerradaPorJefe: false }); bitD(id, 'Regresó al colaborador para corregir'); guardar(); }
+export async function ubicarBodegas(fuentes) {
+  await base(); let piezas = 0, listas = 0, t = Date.now();
+  for (const f of fuentes) { const l = DB.listas[f.id]; if (!l) continue; let b = 0;
+    for (const x of Object.values(l.marcas || {})) { const m = x.m || {}, q = +m.B || 0; if (q > 0) { b += q; x.m = { U: (+m.U || 0) + q, B: 0, N: +m.N || 0 }; x.t = t; x.pn = ME.nombre; x.h = [...(x.h || []), { m: x.m, pn: ME.nombre, t, a: 'Bodega marcada como ubicada' }]; } }
+    l.res = { ...(l.res || {}), U: (+(l.res || {}).U || 0) + b, B: 0 }; Object.assign(l, { porConsolidar: false, bodegasUbicadas: true, ubicadasEl: t, ubicadasPor: ME.nombre }); piezas += b; listas++; }
+  guardar(); return { piezas, listas };
+}
 export async function consolidarBodegas(fuentes, persona, avance) {
   await base();
   if (avance) avance('Leyendo listas…', 0.3); await espera(300);

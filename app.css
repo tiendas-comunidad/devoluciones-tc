@@ -2709,3 +2709,5 @@ dialog{overscroll-behavior:contain}
 /* Ropa, lista: ícono de Ubicar igual al de calzado */
 .rbok .icu{flex:none;width:28px;height:28px}.rbok .u2pc{animation:u2vt 9s ease-in-out 2s infinite}
 @media(prefers-reduced-motion:reduce){.rbok .u-cj,.rbok .u-ar{animation:none}}
+.rqfl{display:flex;flex-direction:column;gap:10px;padding:12px 14px;margin-bottom:12px;border:1px solid var(--bd);border-radius:14px;background:var(--card)}.rqfr{display:flex;flex-direction:column;gap:6px}.rqfr>span{font-size:12.5px;font-weight:700;color:var(--mu);text-transform:uppercase;letter-spacing:.04em}.rqfl .chip small{margin-left:4px;opacity:.7;font-weight:700}
+.cdet{display:block;color:inherit;text-decoration:none;-webkit-tap-highlight-color:transparent}.cdet:active{opacity:.75}.cc .cn{color:inherit;text-decoration:none}

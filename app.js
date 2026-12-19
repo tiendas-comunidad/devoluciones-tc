@@ -992,7 +992,7 @@ const palL = l => l && l.tipo === 'rec' ? 'folio' : 'lista';
 function accMon() {
   const LS = selLs(), n = LS.length, l = n === 1 ? LS[0] : null, rv = n > 0 && LS.every(porRev), w = LS[0] ? palL(LS[0]) : (modAct() === 'bou' ? 'folio' : 'lista'), d = n ? '' : ' disabled';
   const ok = LS.filter(x => x.estado === 'activa' || porRev(x)), cerr = !!l && l.estado !== 'activa' && !rv, pw = w === 'folio' ? 'folios' : 'listas';
-  const off = a => n > 1 ? (a === 'bit' || !ok.length) : (cerr && a !== 'bit');
+  const off = a => n > 1 ? (a !== 'bit' && !ok.length) : (cerr && a !== 'bit');
   const B = (a, c, t) => `<button type="button" class="mxb ${c}" data-ac="${a}"${d || off(a) ? ' disabled' : ''}>${t}</button>`;
   const RE = rv ? B('reg', 're', 'Regresar') : B('reas', 're', 'Reasignar');
   const q = `${RE}${B('cerrar', 'ce', n > 1 ? `Cerrar ${n} ${pw}` : `Cerrar ${w}`)}${B('cancel', 'ca', n > 1 ? `Cancelar ${n} ${pw}` : `Cancelar ${w}`)}${B('bit', '', 'Bitácora')}`;
@@ -1014,7 +1014,7 @@ function confirmaMulti(LS, a) {
 }
 function accionMon(a) {
   if (modAct() === 'ropa') return accionRopa(a);
-  const LS = selLs(); if (LS.length > 1) { if (a === 'cerrar' || a === 'cancel' || a === 'reg') confirmaMulti(LS, a); else if (a === 'reas') reasignarMulti(LS); return; }
+  const LS = selLs(); if (LS.length > 1) { if (a === 'cerrar' || a === 'cancel' || a === 'reg') confirmaMulti(LS, a); else if (a === 'reas') reasignarMulti(LS); else if (a === 'bit') verBitacoraMulti(LS); return; }
   const l = LS[0]; if (!l) return;
   if (a === 'reg') confirmaReg(l); else if (a === 'reas') menuLista(l.id, true); else if (a === 'bit') verBitacora(l); else if (a === 'cerrar' || a === 'cancel') confirmaAcc(l, a);
 }
@@ -1171,6 +1171,18 @@ function bitacoraRopa(s, pu, E) {
   d.innerHTML = `<div class="dh"><h2>${fig('historial')} Bitácora</h2><p class="sub">Ropa de ${esc(pu.nombre)} · lo más nuevo primero</p></div><div class="db"><div class="bitl">${ev.length ? ev.slice(0, 300).map(x => `<div class="bitr"><small>${dia(x.t)}</small><b>${esc(x.pn || '—')}</b><span>${esc(x.a)}</span></div>`).join('') : '<p class="nota">Sin movimientos.</p>'}</div><div class="sep"></div><button class="btn sec" id="bitx">Cerrar</button></div>`;
   if (!d.open) d.showModal(); $('bitx').onclick = () => d.close();
 }
+async function bitacoraRopaMulti(SR) {
+  const d = $('dlg'), dia = t => new Date(t).toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+  d.innerHTML = `<div class="dh"><h2>${fig('historial')} Bitácora</h2><p class="sub">Ropa · ${SR.length} devoluciones · lo más nuevo primero</p></div><div class="db"><div id="bitl" class="bitl">${SKEL(2)}</div><div class="sep"></div><button class="btn" type="button" id="bitx" style="width:100%">Cerrar</button></div>`;
+  if (!d.open) d.showModal(); $('bitx').onclick = () => d.close();
+  try {
+    const ev = [];
+    await Promise.all(SR.map(async s => { const pu = (USU || []).find(u => u.uid === s.de) || { nombre: s.deNombre || '?' }, E = (await api.ropaEscDe(s.id)) || [], dueño = nomCorto(pu.nombre || '');
+      E.forEach(x => { const nom = (USU || []).find(u => u.uid === x.por)?.nombre || pu.nombre; if (ms(x.t)) ev.push({ t: ms(x.t), pn: nom + ' · ' + dueño, a: `Escaneó ${x.id || x.c}${x.ta ? ' · talla ' + x.ta : ''}` }); (x.h || []).forEach(h => ev.push({ t: +h.t || 0, pn: (h.pn || '—') + ' · ' + dueño, a: `${h.a === 'Ubicado' ? 'Acomodó' : 'Deshizo'} ${x.id || x.c}` })); }); }));
+    ev.sort((a, b) => b.t - a.t);
+    $('bitl').innerHTML = ev.length ? ev.slice(0, 300).map(x => `<div class="bitr"><small>${dia(x.t)}</small><b>${esc(x.pn || '—')}</b><span>${esc(x.a)}</span></div>`).join('') : '<p class="nota">Sin movimientos.</p>';
+  } catch (e) { $('bitl').innerHTML = `<p class="nota">${esc(e.message)}</p>`; }
+}
 // ---- Monitor de ropa: mismas acciones que Calzado (Reasignar, Cerrar, Cancelar, Bitácora y Reabrir) sobre las sesiones elegidas ----
 let RVIEJAS = [], RVIEJAS_D = Infinity;
 async function cargaViejasR() { const d = MF.d0 ? new Date(MF.d0 + 'T00:00:00').getTime() : 0; if (!d || d >= RVIEJAS_D || !api.ropaDesde) return; RVIEJAS_D = d; try { RVIEJAS = (await api.ropaDesde(d)) || []; } catch (e) { RVIEJAS = []; } if (vista === 'tablero') dTablero(); }
@@ -1178,7 +1190,7 @@ const ropaEst = s => s.cancelada ? 'can' : ropaFin(s) ? 'cer' : 'act';
 const selR = () => [...MSEL].map(id => (RSES || []).find(x => x.id === id) || RVIEJAS.find(x => x.id === id)).filter(Boolean);
 function accRopa() {
   const SR = selR(), n = SR.length, s = n === 1 ? SR[0] : null, d = n ? '' : ' disabled', ok = SR.filter(x => ropaEst(x) === 'act'), rv = n > 0 && SR.every(x => ropaEst(x) !== 'act'), cerr = !!s && ropaEst(s) !== 'act';
-  const off = a => a === 'reab' ? !rv : n > 1 ? (a === 'bit' || !ok.length) : (cerr && a !== 'bit');
+  const off = a => a === 'reab' ? !rv : n > 1 ? (a !== 'bit' && !ok.length) : (cerr && a !== 'bit');
   const B = (a, c, t) => `<button type="button" class="mxb ${c}" data-ac="${a}"${d || off(a) ? ' disabled' : ''}>${t}</button>`;
   const RE = rv ? B('reab', 're', 'Reabrir') : B('reas', 're', 'Reasignar');
   const q = `${RE}${B('cerrar', 'ce', n > 1 ? `Cerrar ${n} devoluciones` : 'Cerrar devolución')}${B('cancel', 'ca', n > 1 ? `Cancelar ${n} devoluciones` : 'Cancelar devolución')}${B('bit', '', 'Bitácora')}`;
@@ -1188,6 +1200,7 @@ function accRopa() {
 }
 function accionRopa(a) {
   const SR = selR(); if (!SR.length) return;
+  if (a === 'bit' && SR.length > 1) { bitacoraRopaMulti(SR); return; }
   if (a === 'bit') { const s = SR[0], pu = (USU || []).find(u => u.uid === s.de) || { nombre: s.deNombre || '?' }; api.ropaEscDe(s.id).then(E => bitacoraRopa(s, pu, E)).catch(e => toast(e.message)); return; }
   if (a === 'reas') { reasignarRopa(SR.filter(x => ropaEst(x) === 'act')); return; }
   confirmaRopa(SR, a);
@@ -1307,6 +1320,19 @@ async function verBitacora(l) {
     $('bitl').innerHTML = L.length ? L.slice(0, 300).map(x => `<div class="bitr"><small>${dia(x.t)}</small><b>${esc(x.pn || '—')}</b><span>${x.i != null ? `Renglón ${x.i + 1} · ` : ''}${esc(x.a || txt(x.m))}</span></div>`).join('') : '<p class="nota">Todavía no hay movimientos registrados (se guardan desde esta versión).</p>';
   } catch (e) { $('bitl').innerHTML = `<p class="nota">${esc(e.message)}</p>`; }
 }
+// Bitácora de varias listas o folios juntas: movimientos mezclados, lo más nuevo primero, con el nombre de la lista.
+async function verBitacoraMulti(LS) {
+  const d = $('dlg');
+  d.innerHTML = `<div class="dh"><h2>${fig('historial')} Bitácora</h2><p class="sub">${LS.length} ${palL(LS[0]) === 'folio' ? 'folios' : 'listas'} · lo más nuevo primero</p></div><div class="db"><div id="bitl" class="bitl">${SKEL(2)}</div><div class="sep"></div><button class="btn" type="button" id="bitx" style="width:100%">Cerrar</button></div>`;
+  if (!d.open) d.showModal(); $('bitx').onclick = () => d.close();
+  try {
+    const R = await Promise.all(LS.map(l => api.bitacora(l.id).then(L => (L || []).map(x => ({ ...x, lt: titulo(l) }))).catch(() => [])));
+    const L = R.flat().sort((a, b) => ms(b.t) - ms(a.t));
+    const txt = m => { const q = Object.entries(m || {}).filter(([, v]) => +v > 0).map(([k, v]) => `${v} ${{ U: 'Ubicado', B: 'Bodega', N: 'No ubicado' }[k] || k}`); return q.length ? q.join(' · ') : 'Desmarcó'; };
+    const dia = t => new Date(ms(t)).toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+    $('bitl').innerHTML = L.length ? L.slice(0, 300).map(x => `<div class="bitr"><small>${dia(x.t)}</small><b>${esc(x.pn || '—')} · ${esc(x.lt)}</b><span>${x.i != null ? `Renglón ${x.i + 1} · ` : ''}${esc(x.a || txt(x.m))}</span></div>`).join('') : '<p class="nota">Todavía no hay movimientos registrados.</p>';
+  } catch (e) { $('bitl').innerHTML = `<p class="nota">${esc(e.message)}</p>`; }
+}
 function menuLista(id, soloPersona) {
   const l = (LISTAS || []).find(x => x.id === id); if (!l) return;
   const per = (USU || []).filter(u => u.activo && u.uid !== l.asignado).sort((a, b) => a.nombre.localeCompare(b.nombre));
@@ -1420,6 +1446,8 @@ function vFinalizadas() {
     const c = e.target.closest('[data-pa]'); if (c && CONS && CONS.estado === 'elegir') { CONS.para = c.dataset.pa; dFinalizadas(); return; }
     if (e.target.closest('#cbtn')) { CONS = { estado: 'elegir', para: '', sel: null }; dFinalizadas(); return; }
     if (e.target.closest('#csel')) { CONS = { estado: 'sel', sel: new Set() }; dFinalizadas(); return; }
+    if (e.target.closest('#cubi')) { CONS = { estado: 'sel', modo: 'ubi', sel: new Set((TERM || []).filter(l => l.porConsolidar).map(l => l.id)) }; dFinalizadas(); return; }
+    if (e.target.closest('#cubi2')) { confirmaUbicadas(); return; }
     if (e.target.closest('#cnext')) { CONS = { estado: 'elegir', para: '', sel: CONS.sel }; dFinalizadas(); return; }
     if (e.target.closest('#ctodas')) { const PC = (TERM || []).filter(l => l.porConsolidar); CONS.sel = CONS.sel.size === PC.length ? new Set() : new Set(PC.map(l => l.id)); dFinalizadas(); return; }
     if (e.target.closest('#ccan')) { CONS = null; dFinalizadas(); return; }
@@ -1468,8 +1496,9 @@ function dFinalizadas() {
     cb.innerHTML = `<p class="q">${esc(CONS.msg || 'Procesando…')}</p><div class="prg"><i style="width:${Math.round((CONS.av || 0) * 100)}%"></i></div>`;
   } else if (sel && PC.length) {
     const n = CONS.sel.size;
-    cb.innerHTML = `<h2>Elige las listas</h2><p class="sub">Marca abajo las listas cuyas bodegas quieres juntar. ${n ? `<b>${n} ${pl(n, 'lista', 'listas')} · ${nf(bod)} ${pl(bod, 'pieza', 'piezas')} en bodega.</b>` : 'Todavía no eliges ninguna.'}</p>
-      <div class="bts"><button class="btn pri" type="button" id="cnext"${n ? '' : ' disabled'}>Continuar${n ? ` con ${n} ${pl(n, 'lista', 'listas')}` : ''}</button><button class="btn" type="button" id="ctodas">${n === PC.length ? 'Quitar todas' : 'Marcar todas'}</button></div>
+    const ubi = CONS.modo === 'ubi';
+    cb.innerHTML = `<h2>${ubi ? 'Bodegas que ya están ubicadas' : 'Elige las listas'}</h2><p class="sub">${ubi ? 'Marca abajo las listas cuyas piezas de bodega ya se ubicaron. Esas piezas pasan a Ubicado y la lista deja de estar por consolidar (no se crea lista de bodegas). ' : 'Marca abajo las listas cuyas bodegas quieres juntar. '}${n ? `<b>${n} ${pl(n, 'lista', 'listas')} · ${nf(bod)} ${pl(bod, 'pieza', 'piezas')} en bodega.</b>` : 'Todavía no eliges ninguna.'}</p>
+      <div class="bts">${ubi ? `<button class="btn pri" type="button" id="cubi2"${n ? '' : ' disabled'}>Pasar ${n ? nf(bod) + ' ' + pl(bod, 'pieza', 'piezas') + ' ' : ''}a ubicadas</button>` : `<button class="btn pri" type="button" id="cnext"${n ? '' : ' disabled'}>Continuar${n ? ` con ${n} ${pl(n, 'lista', 'listas')}` : ''}</button>`}<button class="btn" type="button" id="ctodas">${n === PC.length ? 'Quitar todas' : 'Marcar todas'}</button></div>
       <p style="margin:10px 0 0"><button class="lk" type="button" id="ccan">Cancelar</button></p>`;
   } else if (CONS && CONS.estado === 'elegir' && F.length) {
     const P = (USU || []).filter(u => u.activo).sort((a, b) => a.nombre.localeCompare(b.nombre));
@@ -1485,7 +1514,7 @@ function dFinalizadas() {
     if (CONS && CONS.estado !== 'hecha') CONS = null;
     const tb = pzs(PC);
     cb.innerHTML = `<div class="crow"><div><h2>${nf(tb)} ${pl(tb, 'pieza', 'piezas')} en bodega por consolidar</h2><p class="sub">De ${PC.length} ${pl(PC.length, 'lista finalizada', 'listas finalizadas')}.</p></div>
-      <div class="cbts"><button class="btn pri" type="button" id="cbtn">${ic('sub', 18)}Consolidar todas</button>${PC.length > 1 ? '<button class="btn" type="button" id="csel">Elegir listas</button>' : ''}</div></div>`;
+      <div class="cbts"><button class="btn pri" type="button" id="cbtn">${ic('sub', 18)}Consolidar todas</button>${PC.length > 1 ? '<button class="btn" type="button" id="csel">Elegir listas</button>' : ''}<button class="btn" type="button" id="cubi">Ya están ubicadas</button></div></div>`;
   } else {
     if (CONS) CONS = null;
     cb.innerHTML = T.length ? '<p class="sub" style="margin:0">No hay bodegas pendientes por consolidar.</p>' : '';
@@ -1524,6 +1553,17 @@ function dFinalizadas() {
       <div class="lt"><b>${esc(titulo(l))}</b><span class="fe">${esc((l.asignadoNombre || '').split(' ')[0])} · ${hace(ms(l.terminada)) || ''}</span>${l.consolidada ? '' : `<button class="mas" type="button" data-regm="${esc(l.id)}" aria-label="Más opciones" title="Más opciones">⋯</button>`}</div>${tagApoyo(l)}${estadoB(l)}
       ${barra(r)}<div class="ln2"><span class="fal"><b>${nf(r.tot)}</b> ${pl(r.tot, 'pieza', 'piezas')}</span>${tiempo(l, true)}</div>${cifrasDe(r, l.id, l.tipo)}</article>`; }).join('') + ropaCards()
     : ropaCards() || '<div class="vacio"><b>No hay nada terminado en este periodo.</b>Elige otro proceso o periodo arriba.</div>';
+}
+function confirmaUbicadas() {
+  const F = fuentesCons(), pz = F.reduce((x, l) => x + (l.res?.B || 0), 0); if (!F.length) return;
+  const d = $('dlg');
+  d.innerHTML = `<div class="dh"><h2>Pasar ${nf(pz)} ${pl(pz, 'pieza', 'piezas')} a ubicadas</h2><p class="sub">${F.length} ${pl(F.length, 'lista', 'listas')}: ${esc(F.map(titulo).join(' · '))}</p></div><div class="db">
+    <p class="nota">Las piezas que siguen en Bodega de estas listas se marcan como Ubicado (queda en la bitácora de cada renglón) y las listas dejan de estar por consolidar. No se crea lista de bodegas.</p>
+    <div class="sep"></div><button class="btn pri" type="button" id="ubi-si" style="width:100%">Sí, pasar a ubicadas</button><button class="btn sec" type="button" id="ubi-no" style="width:100%;margin-top:8px">Volver</button></div>`;
+  d.showModal(); $('ubi-no').onclick = () => d.close();
+  $('ubi-si').onclick = async () => { $('ubi-si').disabled = true; d.close();
+    try { const r = await api.ubicarBodegas(F); CONS = null; toast(`${nf(r.piezas)} ${pl(r.piezas, 'pieza pasada', 'piezas pasadas')} a ubicadas en ${r.listas} ${pl(r.listas, 'lista', 'listas')}.`); } catch (e) { toast(e.message); }
+    dFinalizadas(); };
 }
 async function consolidarYa() {
   const p = (USU || []).find(u => u.uid === CONS.para); if (!p) return;

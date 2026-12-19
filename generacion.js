@@ -575,19 +575,30 @@ export function crearGeneracion(cx) {
       <div id="rql"></div><div id="rqa"></div></section>`;
     const P = () => (cx.usuarios ? cx.usuarios() : []);
     let para = '';
+    // Filtros de los folios subidos: por categoría (solo las que traen los archivos) y por tienda. Vacío = todo. Lo marcado y lo enviado solo cuenta lo que se ve.
+    const FC = new Set(), FT = new Set();
+    const catsDe = fo => [...new Set(fo.rows.map(x => x.e.__cat).filter(Boolean))];
+    const vis = () => FO.filter(x => (!FC.size || catsDe(x).some(c => FC.has(c))) && (!FT.size || FT.has(x.tienda)));
     const resumenCats = fo => CATS.map(c => [c, fo.rows.filter(x => x.e.__cat === c).reduce((a, x) => a + x.q, 0)]).filter(([, q]) => q).map(([c, q]) => `${c} ${nf(q)}`).join(' · ');
     const pintar = () => {
       $('rqs').hidden = !FO.length; if (!FO.length) return;
-      const T = [...new Set(FO.map(x => x.tienda))];
-      const LB = FO.filter(x => !x.estado), SB = LB.filter(x => x.sel), pzB = SB.reduce((a, x) => a + x.pz, 0);
+      for (const c of [...FC]) if (!FO.some(x => catsDe(x).includes(c))) FC.delete(c);
+      for (const t of [...FT]) if (!FO.some(x => x.tienda === t)) FT.delete(t);
+      const V = vis(), T = [...new Set(V.map(x => x.tienda))];
+      const catsAll = [...new Set(FO.flatMap(catsDe))].sort((a, b) => (CATS.indexOf(a) + 1 || 99) - (CATS.indexOf(b) + 1 || 99)), tiendasAll = [...new Set(FO.map(x => x.tienda))];
+      const nCat = c => FO.filter(x => catsDe(x).includes(c)).length, nTi = t => FO.filter(x => x.tienda === t).length;
+      const filtros = catsAll.length > 1 || tiendasAll.length > 1 ? `<div class="rqfl" role="group" aria-label="Filtrar folios">
+        ${catsAll.length > 1 ? `<div class="rqfr"><span>Categoría</span><div class="chips"><button type="button" class="chip" data-fc="" aria-pressed="${!FC.size}">Todas</button>${catsAll.map(c => `<button type="button" class="chip" data-fc="${esc(c)}" aria-pressed="${FC.has(c)}">${esc(c)} <small>${nCat(c)}</small></button>`).join('')}</div></div>` : ''}
+        ${tiendasAll.length > 1 ? `<div class="rqfr"><span>Tienda</span><div class="chips"><button type="button" class="chip" data-ft="" aria-pressed="${!FT.size}">Todas</button>${tiendasAll.map(t => `<button type="button" class="chip" data-ft="${esc(t)}" aria-pressed="${FT.has(t)}">${esc(t)} <small>${nTi(t)}</small></button>`).join('')}</div></div>` : ''}</div>` : '';
+      const LB = V.filter(x => !x.estado), SB = LB.filter(x => x.sel), pzB = SB.reduce((a, x) => a + x.pz, 0);
       const todo = LB.length > 1 ? `<div class="rqall"><div><b>Todos los folios</b><small>${SB.length ? `${SB.length} de ${LB.length} marcados · ${nf(pzB)} ${pl(pzB, 'pieza', 'piezas')}` : `${LB.length} folios de ${T.length} ${pl(T.length, 'tienda', 'tiendas')} · ${nf(LB.reduce((a, x) => a + x.pz, 0))} piezas`}</small></div><button type="button" class="btn sm" data-todos>${SB.length === LB.length ? 'Quitar todos' : 'Marcar todos los folios'}</button></div>` : '';
-      $('rql').innerHTML = todo + T.map(tienda => { const L = FO.filter(x => x.tienda === tienda), libres = L.filter(x => !x.estado);
+      $('rql').innerHTML = filtros + (V.length ? todo : '<p class="nota">Ningún folio con esos filtros.</p>') + T.map(tienda => { const L = V.filter(x => x.tienda === tienda), libres = L.filter(x => !x.estado);
         return `<div class="rqt"><div class="rqh"><b>${fig('tienda')} ${esc(tienda)}</b><small>${L.length} ${pl(L.length, 'folio', 'folios')}</small>${libres.length > 1 ? `<button type="button" class="lk" data-todas="${esc(tienda)}">${libres.every(x => x.sel) ? 'Quitar todos' : 'Marcar todos'}</button>` : ''}</div>` +
           L.map(x => `<div class="rqi${x.estado === 'ok' ? ' ok' : ''}"><label><input type="checkbox" data-k="${x.k}"${x.sel ? ' checked' : ''}${x.estado ? ' disabled' : ''}>
             <span><b>Folio ${esc(x.folio)}</b><small>${nf(x.ids)} ${pl(x.ids, 'ID', 'IDs')} · ${nf(x.pz)} ${pl(x.pz, 'pieza', 'piezas')} · ${esc(resumenCats(x))}</small>
             ${x.estado === 'ok' ? `<em>✓ ${esc(x.a)}</em>` : x.estado === 'env' ? '<em>Mandando…</em>' : x.err ? `<em class="err">${esc(x.err)}</em>` : ''}</span></label>
             ${x.estado ? '' : `<button type="button" class="btn sm" data-div="${x.k}">${fig('tijeras')} Dividir</button>`}</div>`).join('') + '</div>'; }).join('');
-      const S = FO.filter(x => x.sel && !x.estado), gente = P();
+      const S = V.filter(x => x.sel && !x.estado), gente = P();
       if (para && !gente.some(u => u.uid === para)) para = '';
       const quien = gente.find(u => u.uid === para);
       $('rqa').innerHTML = `<div class="q">¿A quién ${S.length === 1 ? 'le mandas el folio' : 'le mandas los folios'}?</div>
@@ -634,15 +645,17 @@ export function crearGeneracion(cx) {
     qd.ondrop = e => { e.preventDefault(); qd.classList.remove('sobre'); if (e.dataTransfer.files.length) tomar([...e.dataTransfer.files]); };
     $('rql').onchange = e => { const c = e.target.closest('[data-k]'); if (!c) return; const x = FO.find(y => y.k === c.dataset.k); if (x) x.sel = c.checked; pintar(); };
     $('rql').onclick = e => {
-      const g = e.target.closest('[data-todos]'); if (g) { e.preventDefault(); const L = FO.filter(x => !x.estado), v = !L.every(x => x.sel); L.forEach(x => { x.sel = v; }); pintar(); return; }
-      const b = e.target.closest('[data-todas]'); if (b) { e.preventDefault(); const L = FO.filter(x => x.tienda === b.dataset.todas && !x.estado), v = !L.every(x => x.sel); L.forEach(x => { x.sel = v; }); pintar(); return; }
+      const fc = e.target.closest('[data-fc]'); if (fc) { const c = fc.dataset.fc; if (!c) FC.clear(); else if (FC.has(c)) FC.delete(c); else FC.add(c); pintar(); return; }
+      const ft = e.target.closest('[data-ft]'); if (ft) { const t = ft.dataset.ft; if (!t) FT.clear(); else if (FT.has(t)) FT.delete(t); else FT.add(t); pintar(); return; }
+      const g = e.target.closest('[data-todos]'); if (g) { e.preventDefault(); const L = vis().filter(x => !x.estado), v = !L.every(x => x.sel); L.forEach(x => { x.sel = v; }); pintar(); return; }
+      const b = e.target.closest('[data-todas]'); if (b) { e.preventDefault(); const L = vis().filter(x => x.tienda === b.dataset.todas && !x.estado), v = !L.every(x => x.sel); L.forEach(x => { x.sel = v; }); pintar(); return; }
       const d = e.target.closest('[data-div]'); if (d) dialogoDividir(FO.find(x => x.k === d.dataset.div));
     };
     $('rqa').onclick = async e => {
       const c = e.target.closest('[data-pa]'); if (c) { para = c.dataset.pa; pintar(); return; }
       if (!e.target.closest('#rqgo')) return;
       const p = P().find(u => u.uid === para); if (!p) return;
-      const S = FO.filter(x => x.sel && !x.estado); S.forEach(x => { x.estado = 'env'; x.err = ''; }); pintar();
+      const S = vis().filter(x => x.sel && !x.estado); S.forEach(x => { x.estado = 'env'; x.err = ''; }); pintar();
       try { const n = await mandar(p, S.flatMap(x => x.rows.map(r => ({ e: r.e, folio: x.folio, q: r.q, tienda: x.tienda }))));
         S.forEach(x => { x.estado = 'ok'; x.a = 'Asignado a ' + p.nombre; x.sel = false; }); toast(`${n} ${pl(n, 'lista mandada', 'listas mandadas')} a ${p.nombre}. Ya le aparecen en su celular.`); }
       catch (err) { S.forEach(x => { x.estado = ''; x.err = err.message; }); }

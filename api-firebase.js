@@ -408,6 +408,24 @@ export async function vistoAvisoBod(id) { try { await updateDoc(doc(db, 'avisosb
 export async function evidencia(lid, i, ev) {
   try { await rapido(setDoc(doc(db, 'listas', lid, 'marcas', String(i)), { ev: ev || null, por: ME.uid }, { merge: true })); } catch (e) { falla(e); }
 }
+// Si las piezas en Bodega ya se subieron o procesaron antes de consolidar: pasa a Ubicado lo que sigue en Bodega de cada lista
+// (renglón por renglón, con su bitácora) y la lista deja de estar "por consolidar".
+export async function ubicarBodegas(fuentes) {
+  let piezas = 0, listas = 0;
+  try {
+    for (const l of fuentes) {
+      const s = await getDocs(sub(l.id, 'marcas')), t = Date.now(), ops = []; let b = 0;
+      s.forEach(d => { const m = (d.data().m) || {}, q = Number(m.B) || 0; if (q > 0) { b += q; ops.push([d.id, { U: (Number(m.U) || 0) + q, B: 0, N: Number(m.N) || 0 }]); } });
+      const rl = (await getDoc(lista(l.id))).data() || {}, res = { ...(rl.res || {}) };
+      res.U = (Number(res.U) || 0) + b; res.B = 0;
+      let bt = writeBatch(db), n = 0;
+      for (const [i, nm] of ops) { bt.set(doc(db, 'listas', l.id, 'marcas', i), { m: nm, t: serverTimestamp(), por: ME.uid, pn: ME.nombre, h: arrayUnion({ m: nm, pn: ME.nombre, t, a: 'Bodega marcada como ubicada' }) }, { merge: true }); if (++n >= 400) { await bt.commit(); bt = writeBatch(db); n = 0; } }
+      bt.update(lista(l.id), { res, porConsolidar: false, bodegasUbicadas: true, ubicadasEl: serverTimestamp(), ubicadasPor: ME.nombre });
+      await bt.commit(); piezas += b; listas++;
+    }
+    return { piezas, listas };
+  } catch (e) { throw new Error(e && e.message ? e.message : errTxt(e)); }
+}
 // Junta las bodegas de las listas finalizadas que no se han consolidado en una lista nueva y se la manda a una persona.
 export async function consolidarBodegas(fuentes, persona, avance) {
   const paso = (t, x) => { if (avance) avance(t, x); };
