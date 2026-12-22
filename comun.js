@@ -41,6 +41,9 @@ export const limpio = S => {
 };
 // Marca de un renglón con sus tres estados, los que no tiene van en 0. Sin marca se guarda {} (el renglón vuelve a estar sin marcar).
 export const marcaCompleta = m => Object.keys(m || {}).length ? { U: 0, B: 0, N: 0, ...m } : {};
+// Piezas trabajadas de un renglón, para la productividad. En Devolución, Bodega ya es pieza procesada. En Boutique y Pedidos (rec) lo
+// solicitado a bodega sigue pendiente por surtir: cuenta hasta que se resuelve como Surtido o Negado.
+export const trabajadas = (m, rec) => (+(m || {}).U || 0) + (+(m || {}).N || 0) + (rec ? 0 : +(m || {}).B || 0);
 
 // Datos de una lista HTML generada por Devoluciones TC (bloque <script id="d">)
 export function leerListaHTML(text) {

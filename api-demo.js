@@ -199,6 +199,7 @@ export async function resolverSolicitud(lid, i, accion, motivo) {
   if (b <= 0) throw new Error('Esta solicitud ya se resolvió.');
   const k = accion === 'ent' ? 'U' : 'N'; x.m = { ...m, B: 0, [k]: (+m[k] || 0) + b }; x.sol = { ...sol, est: accion, tj: t, jn: ME.nombre, ...(accion === 'neg' ? { mot: motivo || '' } : {}) };
   x.t = t; x.pn = ME.nombre; x.h = [...(x.h || []), { m: x.m, pn: ME.nombre, t }];
+  if (l.asignado) { x.h[x.h.length - 1].s = l.asignado; sumaProd(b, 0, l.tipo === 'ped' ? 'ped' : 'bou', { uid: l.asignado, nombre: l.asignadoNombre || '' }); }
   if (l.res) l.res = { ...l.res, [k]: (+l.res[k] || 0) + b, B: Math.max(0, (+l.res.B || 0) - b) };
   guardar();
 }
@@ -435,7 +436,7 @@ export async function guardarCodigo(c, x) { await base(); CODD()[c] = { id: x.id
 // ---- Salud de la app, productividad, metas y bitácora (modo de prueba) ----
 const diaHoy = () => { const d = new Date(); return d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0'); };
 const col = k => (DB[k] = DB[k] || {});
-function sumaProd(pz, act, tipo) { const k = ME.uid + '_' + diaHoy(), x = col('prod')[k] || { uid: ME.uid, n: ME.nombre, d: diaHoy(), pz: 0, act: 0 }; x.pz += pz; x.act += act; x[tipo] = (x[tipo] || 0) + pz; x.t = Date.now(); col('prod')[k] = x; }
+function sumaProd(pz, act, tipo, q = ME) { const k = q.uid + '_' + diaHoy(), x = col('prod')[k] || { uid: q.uid, n: q.nombre, d: diaHoy(), pz: 0, act: 0 }; x.pz += pz; x.act += act; x[tipo] = (x[tipo] || 0) + pz; x.t = Date.now(); col('prod')[k] = x; }
 export async function registrarError(x) { await base(); if (!ME) return; col('errores')['e' + uid()] = { ...x, uid: ME.uid, n: ME.nombre, t: Date.now() }; guardar(); }
 export function watchErrores(cb) { return watch(() => Object.entries(col('errores')).map(([id, e]) => ({ id, ...e })).sort((a, b) => b.t - a.t).slice(0, 100), cb); }
 export async function borrarErrores(ids) { ids.forEach(i => delete col('errores')[i]); guardar(); }

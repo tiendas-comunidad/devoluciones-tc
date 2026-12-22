@@ -4,7 +4,7 @@ import { fig } from './figuras.js';
 import { api, DEMO } from './api.js';
 import { escanear, sonido, ICONO_ESCANER } from './escaner.js';
 import { ventanaBodega, solicitar, bodegasCon as bodegasConT, ventanaNegar, defectoFoto, cuerpoAviso } from './solbod.js';
-import { resumen, canon, limpio, esc, ms, tiempoDe, existenciaDe } from './comun.js';
+import { resumen, canon, limpio, trabajadas, esc, ms, tiempoDe, existenciaDe } from './comun.js';
 import { iniciarSalud, reportar } from './salud.js';
 
 const $ = id => document.getElementById(id);
@@ -216,7 +216,7 @@ function guardar(S) {
   for (const k of new Set([...Object.keys(now), ...Object.keys(last)])) if (canon(now[k] || {}) !== canon(last[k] || {})) cambios[k] = now[k] || {};
   if (!Object.keys(cambios).length) return;
   // productividad del día: piezas marcadas (o desmarcadas) en este cambio
-  const suma = m => Object.values(m || {}).reduce((a, v) => a + (+v || 0), 0);
+  const suma = m => trabajadas(m, !!META && (META.tipo === 'rec' || META.tipo === 'ped'));
   const dPz = Object.keys(cambios).reduce((a, k) => a + suma(now[k]) - suma(last[k]), 0);
   // Recolección: renglones donde subió "No encontrado" en este cambio (para ofrecer la bodega si tiene existencia)
   const subioN = REC() && !soloVer && ME && !ME.jefe ? Object.keys(cambios).map(k => [+k, Math.round(((+(now[k] || {}).N || 0) - (+(last[k] || {}).N || 0)) * 100) / 100]).filter(([, d]) => d > 0) : [];

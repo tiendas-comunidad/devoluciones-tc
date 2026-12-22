@@ -61,8 +61,10 @@ function barra(r) {
     `<i class="u" style="width:${w(r?.U || 0)}%"></i><i class="b" style="width:${w(r?.B || 0)}%"></i><i class="n" style="width:${w(r?.N || 0)}%"></i></div>`;
 }
 // Estado de una lista para pintar su tarjeta: sin iniciar, en curso, sin avance o completa
-const estadoL = (l, para) => { const r = l.res || {}; return r.tot && !r.pend ? 'ok' : para ? 'para' : r.pend < r.tot ? 'curso' : 'sin'; };
-const pctL = l => { const r = l.res || {}; return r.tot ? Math.round((r.tot - r.pend) / r.tot * 100) : 0; };
+// Piezas que faltan: en Boutique y Pedidos lo solicitado a bodega sigue pendiente por surtir hasta que se resuelve. (res.pend no cambia: es lo que falta marcar.)
+const faltan = l => { const r = l.res || {}; return (r.pend || 0) + (tipoL(l) === 'dev' ? 0 : r.B || 0); };
+const estadoL = (l, para) => { const r = l.res || {}, f = faltan(l); return r.tot && !f ? 'ok' : para ? 'para' : r.pend < r.tot ? 'curso' : 'sin'; };
+const pctL = l => { const r = l.res || {}; return r.tot ? Math.round((r.tot - faltan(l)) / r.tot * 100) : 0; };
 // Hoja que sube desde abajo (detalle de una lista, etc.)
 // Atrás del celular: si hay una hoja o un cuadro abierto, lo cierra (no cambia de pantalla).
 // Cada ventana deja un paso en el historial; al cerrarla con un botón, ese paso se quita.
@@ -103,7 +105,7 @@ function hojaApp(html, alAbrir) {
   h.addEventListener('touchend', fin); h.addEventListener('touchcancel', fin);
   if (alAbrir) alAbrir(h, cierra); return cierra;
 }
-const falta = r => (r && r.pend > 0 ? `<span class="fal">Faltan <b>${nf(r.pend)}</b> ${pl(r.pend, 'pieza', 'piezas')}</span>` : `<span class="ok">${ic('ok', 18)}</span><span class="ok">Completa</span>`);
+const falta = l => (faltan(l) > 0 ? `<span class="fal">Faltan <b>${nf(faltan(l))}</b> ${pl(faltan(l), 'pieza', 'piezas')}</span>` : `<span class="ok">${ic('ok', 18)}</span><span class="ok">Completa</span>`);
 const linkLista = id => `lista.html?id=${encodeURIComponent(id)}${dq}`;
 // La lista se abre ENCIMA de la app (sin salir de ella): al regresar no se vuelve a cargar todo ni sale el logo.
 // En el APK se abre como antes (su escáner nativo vive en la página principal).
@@ -648,7 +650,7 @@ function dMias() {
   const carta = l => `<a class="li lcard est-${estadoL(l)}${NV.has(l.id) ? ' nueva' : ''}" href="${linkLista(l.id)}" data-lid="${esc(l.id)}">
       ${NV.has(l.id) ? '<span class="tg nv">Nueva</span>' : ''}<div class="lt"><b>${esc(titulo(l))}</b><span class="pct" style="--p:${pctL(l)}">${pctL(l)}<small>%</small></span></div>${tagApoyo(l)}
       <div class="ln">${nf(l.ids)} ${pl(l.ids, 'ID', 'IDs')} · ${nf(l.res?.tot)} ${pl(l.res?.tot, 'pieza', 'piezas')}${l.nfotos ? ' · con fotos' : ''} · ${esc(fechaCorta(l.fecha))}</div>
-      ${barra(l.res)}<div class="est">${falta(l.res)}</div></a>`;
+      ${barra(l.res)}<div class="est">${falta(l)}</div></a>`;
   // Secciones por tipo de lista: Devolución (Calzado / Ropa), Recolección Boutique y Recolección Pedidos
   const tipoDe = l => l.tipo === 'rec' ? 'bou' : l.tipo === 'ped' ? 'ped' : 'dev';
   const cuenta = k => LISTAS.filter(l => tipoDe(l) === k).length, nuevasDe = k => LISTAS.filter(l => tipoDe(l) === k && NV.has(l.id)).length;
@@ -679,7 +681,7 @@ function dMias() {
   const cartaB = l => `<a class="li lcard est-${estadoL(l)}${NV.has(l.id) ? ' nueva' : ''}" href="${linkLista(l.id)}" data-lid="${esc(l.id)}">
       ${NV.has(l.id) ? '<span class="tg nv">Nueva</span>' : ''}<div class="lt"><b>${esc(l.tienda || '—')}</b><span class="pct" style="--p:${pctL(l)}">${pctL(l)}<small>%</small></span></div>
       <div class="ln">${esc(l.cat || 'Otras')} · ${nf(l.ids)} ${pl(l.ids, 'ID', 'IDs')} · ${nf(l.res?.tot)} ${pl(l.res?.tot, 'pieza', 'piezas')}${l.nfotos ? ' · con fotos' : ''} · ${esc(fechaCorta(l.fecha))}</div>
-      ${folios4(l)}${barra(l.res)}<div class="est">${falta(l.res)}</div></a>`;
+      ${folios4(l)}${barra(l.res)}<div class="est">${falta(l)}</div></a>`;
   const vis = rec.filter(l => !MTF || (l.tienda || '—') === MTF).sort((a, b) => (a.tienda || '—').localeCompare(b.tienda || '—') || (a.cat || '').localeCompare(b.cat || ''));
   const chips = tiendas.length > 1 ? `<div class="mtf" role="group" aria-label="Filtrar por tienda">${['', ...tiendas].map(t => `<button type="button" class="chip${MTF === t ? ' on' : ''}" data-tf="${esc(t)}" aria-pressed="${MTF === t}">${t ? esc(t) : 'Todas'}</button>`).join('')}</div>` : '';
   const circB = `<a class="circb" href="#circuito"><span><b>Circuito</b><small>Todas tus tiendas juntas, en orden de pasillo</small></span><span class="circc" aria-hidden="true">›</span></a>`;
@@ -713,7 +715,7 @@ function elegirPersona(uid, ancla, cb) {
   s.innerHTML = P.map(u => `<option value="${esc(u.uid)}"${cargaOpt(u)}>${esc(u.nombre)}</option>`).join(''); s.value = uid || ''; if (!uid) s.selectedIndex = -1;
   s.onchange = () => cb(s.value); abrirSelector(s, ancla);
 }
-const cargaOpt = u => { const L = (LISTAS || []).filter(l => l.asignado === u.uid && !(l.res && l.res.pend === 0)), pz = L.reduce((a, l) => a + ((l.res && l.res.pend) || 0), 0), ult = Math.max(0, ...L.map(l => ms(l.ult) || 0));
+const cargaOpt = u => { const L = (LISTAS || []).filter(l => l.asignado === u.uid && !(l.res && faltan(l) === 0)), pz = L.reduce((a, l) => a + faltan(l), 0), ult = Math.max(0, ...L.map(l => ms(l.ult) || 0));
   if (!L.length) return ` data-sub="Libre ahora" data-est="ok"`;
   const par = ult && Date.now() - ult > minSinAvance() * 60000;
   return ` data-sub="${esc(par ? `Sin avance hace ${hace(ult).replace(/^hace\s+/i, '')}` : `${nf(L.length)} ${pl(L.length, 'lista activa', 'listas activas')} · ${nf(pz)} pz`)}" data-est="${par ? 'mal' : 'am'}"`; };
@@ -1071,7 +1073,7 @@ function accMon() {
 }
 function confirmaMulti(LS, a) {
   const w = palL(LS[0]), d = $('dlg'), cer = a === 'cerrar', reg = a === 'reg', E = LS.filter(x => reg ? porRev(x) : (x.estado === 'activa' || porRev(x))), n = E.length;
-  if (!n) return; const pw = n === 1 ? w : (w === 'folio' ? 'folios' : 'listas'), verbo = cer ? 'Cerrar' : reg ? 'Regresar' : 'Cancelar', pend = E.reduce((s, x) => s + ((x.res && x.res.pend) || 0), 0), saltan = LS.length - n;
+  if (!n) return; const pw = n === 1 ? w : (w === 'folio' ? 'folios' : 'listas'), verbo = cer ? 'Cerrar' : reg ? 'Regresar' : 'Cancelar', pend = E.reduce((s, x) => s + faltan(x), 0), saltan = LS.length - n;
   const txt = cer ? `${pend > 0 ? `Todavía faltan ${nf(pend)} ${pl(pend, 'pieza', 'piezas')} en total. ` : ''}Se marcan como finalizados y dejan de aparecer en el celular de quien los lleva. Lo que ya marcaron se guarda.`
     : reg ? 'Vuelven al celular de quien los procesó para que los corrija. Lo que ya marcó se conserva.' : 'Se quitan del celular de quien los lleva y del Monitor. Quedan en Listas archivadas por si los necesitas.';
   d.innerHTML = `<div class="dh"><h2>${verbo} ${n} ${pw}</h2><p class="sub">${esc(E.map(titulo).join(' · '))}</p></div><div class="db"><p class="nota">${txt}${saltan ? ` ${saltan} ${pl(saltan, 'ya está cerrado y no se toca', 'ya están cerrados y no se tocan')}.` : ''}</p>
@@ -1108,9 +1110,9 @@ function reasignarMulti(LS) {
 function confirmaAcc(l, a) {
   const w = palL(l), r = l.res || {}, nom = (l.asignadoNombre || 'la persona').split(' ')[0], d = $('dlg'), cer = a === 'cerrar';
   d.innerHTML = `<div class="dh"><h2>${cer ? 'Cerrar' : 'Cancelar'} ${w} ${esc(titulo(l))}</h2><p class="sub">Asignada a ${esc(l.asignadoNombre || '—')}</p></div><div class="db">
-    <p class="nota">${cer && porRev(l) ? `${esc(l.asignadoNombre || 'La persona')} ya la procesó. Se cierra y pasa al Historial.` : cer ? `${r.pend > 0 ? `Todavía faltan ${nf(r.pend)} ${pl(r.pend, 'pieza', 'piezas')}. ` : ''}Se marca como finalizada y deja de aparecer en el celular de ${esc(nom)}. Lo que ya marcó se guarda.`
+    <p class="nota">${cer && porRev(l) ? `${esc(l.asignadoNombre || 'La persona')} ya la procesó. Se cierra y pasa al Historial.` : cer ? `${faltan(l) > 0 ? `Todavía faltan ${nf(faltan(l))} ${pl(faltan(l), 'pieza', 'piezas')}. ` : ''}Se marca como finalizada y deja de aparecer en el celular de ${esc(nom)}. Lo que ya marcó se guarda.`
       : `Se quita del celular de ${esc(nom)} y del Monitor. Queda en Listas archivadas por si la necesitas.`}</p>
-    <div class="sep"></div><button class="btn ${cer ? 'pri' : 'dan pri'}" type="button" id="acc-si" style="width:100%">${cer ? `Sí, cerrar ${w}${r.pend > 0 ? ' con pendientes' : ''}` : `Sí, cancelar ${w}`}</button><button class="btn sec" type="button" id="acc-no" style="width:100%;margin-top:8px">Volver</button></div>`;
+    <div class="sep"></div><button class="btn ${cer ? 'pri' : 'dan pri'}" type="button" id="acc-si" style="width:100%">${cer ? `Sí, cerrar ${w}${faltan(l) > 0 ? ' con pendientes' : ''}` : `Sí, cancelar ${w}`}</button><button class="btn sec" type="button" id="acc-no" style="width:100%;margin-top:8px">Volver</button></div>`;
   d.showModal(); $('acc-no').onclick = () => d.close();
   $('acc-si').onclick = async () => { $('acc-si').disabled = true; d.close(); try { if (cer && porRev(l)) await api.cerrarRevisada(l.id); else if (cer) await api.cerrarLista(l.id, l.tipo, l.res || {}); else await api.cancelarLista(l.id); MSEL.clear(); toast(cer ? `${w === 'folio' ? 'Folio cerrado' : 'Lista cerrada'}.` : `${w === 'folio' ? 'Folio cancelado' : 'Lista cancelada'}.`); if (vista === 'tablero') dTablero(); } catch (e) { toast(e.message); } };
 }
@@ -1162,7 +1164,7 @@ const tmin = l => { const a = ms(l.t0) || ms(l.creada), b = ms(l.ult); return a 
 const durC = x => x < 6e4 ? '< 1 min' : dur(x);
 const durMin = m => m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
 function kpisB(L, viv, con, k = 'bou') {
-  const R = l => l.res || {}, sum = f => L.reduce((a, l) => a + (f(l) || 0), 0), tot = sum(l => R(l).tot), pend = sum(l => R(l).pend), ok = sum(l => R(l).U);
+  const R = l => l.res || {}, sum = f => L.reduce((a, l) => a + (f(l) || 0), 0), tot = sum(l => R(l).tot), pend = sum(faltan), ok = sum(l => R(l).U);
   const H = L.filter(l => ms(l.ult) && hoyR(l.ult)), d0 = new Date().setHours(0, 0, 0, 0);
   const P = (PROD || []).filter(x => +x[k] > 0), okP = P.reduce((a, x) => a + (+x[k] || 0), 0), okH = okP || H.reduce((a, l) => a + (R(l).U || 0), 0);
   const neg = H.reduce((a, l) => a + (R(l).N || 0), 0), sol = sum(l => R(l).B);
@@ -1373,7 +1375,7 @@ function cartaJefe(l) {
   const pu = (USU || []).find(u => u.uid === l.asignado) || { nombre: l.asignadoNombre || '?' };
   return `<article class="li lc2 lcard est-${estadoL(l, para)}${para ? ' stall' : ''}"><button type="button" class="cov" data-det="${esc(l.id)}" aria-label="Ver detalle de ${esc(titulo(l))}"></button>
     ${para ? `<div class="stl">Sin avance desde hace ${dur(Date.now() - ms(l.ult))}</div>` : ''}<div class="lt">${avatar(pu, 30)}<b>${esc(titulo(l))}</b><span class="pct" style="--p:${pctL(l)}">${pctL(l)}<small>%</small></span><button class="mas" type="button" data-mas="${esc(l.id)}" aria-label="Más opciones" title="Más opciones">⋯</button></div>
-    ${barra(r)}<div class="ln2">${falta(r)}<span class="fe">${nf(r.tot)} pz</span></div>
+    ${barra(r)}<div class="ln2">${falta(l)}<span class="fe">${nf(r.tot)} pz</span></div>
   </article>`;
 }
 // Detalle de una lista (Gestión): sube desde abajo con su avance, cifras, tiempos y acciones
@@ -1381,7 +1383,7 @@ function detalleLista(id) {
   const l = (LISTAS || []).find(x => x.id === id); if (!l) return; const r = l.res || {}, pu = (USU || []).find(u => u.uid === l.asignado) || { nombre: l.asignadoNombre || '—' };
   const para = r.pend > 0 && ms(l.ult) && Date.now() - ms(l.ult) > minSinAvance() * 60000, p = pctL(l);
   hojaApp(`<div class="dlh"><div class="dlr" style="--p:${p}"><b>${p}<small>%</small></b></div><div><h2>${esc(titulo(l))}</h2><p class="sub">${avatar(pu, 22)} ${esc(pu.nombre)}</p>${tagApoyo(l)}</div></div>
-    <div class="dlb">${barra(r)}<div class="ln2">${falta(r)}<span class="fe">${nf(l.ids || 0)} IDs · ${nf(r.tot)} pz</span></div>${para ? `<div class="stl dls">Sin avance desde hace ${dur(Date.now() - ms(l.ult))}</div>` : ''}
+    <div class="dlb">${barra(r)}<div class="ln2">${falta(l)}<span class="fe">${nf(l.ids || 0)} IDs · ${nf(r.tot)} pz</span></div>${para ? `<div class="stl dls">Sin avance desde hace ${dur(Date.now() - ms(l.ult))}</div>` : ''}
     ${r.U || r.B || r.N ? cifrasDe(r, l.id, l.tipo) : ''}<div class="dlt">${tiempo(l, false)}</div></div>
     <div class="dla"><a class="btn pri" href="${linkLista(l.id)}">Abrir lista</a><button class="btn" type="button" data-x="mas">Reasignar, cerrar o cancelar</button></div>`, (h, cierra) => {
     h.querySelector('[data-x="mas"]').onclick = () => { cierra(); setTimeout(() => menuLista(id), 200); };
@@ -1448,7 +1450,7 @@ function vArchivadas() {
   const cargar = async () => {
     try {
       const L = (await api.listasArchivadas()).sort((a, b) => (ms(b.archivada) || 0) - (ms(a.archivada) || 0));
-      $('arl').innerHTML = L.length ? L.map(l => `<div class="pp"><div class="pn"><b>${esc(titulo(l))}</b><small>${esc(l.asignadoNombre || '')} · ${nf(l.ids)} IDs · ${l.res?.pend ? `faltaron ${nf(l.res.pend)} pz` : 'completa'}</small></div>
+      $('arl').innerHTML = L.length ? L.map(l => `<div class="pp"><div class="pn"><b>${esc(titulo(l))}</b><small>${esc(l.asignadoNombre || '')} · ${nf(l.ids)} IDs · ${faltan(l) ? `faltaron ${nf(faltan(l))} pz` : 'completa'}</small></div>
         <button class="btn sm" type="button" data-re="${esc(l.id)}">Regresar</button><button class="btn sm dan" type="button" data-bo="${esc(l.id)}">Borrar</button></div>`).join('')
         : '<div class="vacio"><b>No hay listas archivadas.</b></div>';
     } catch (e) { $('arl').innerHTML = `<div class="aviso err">${esc(e.message)}</div>`; }
@@ -1699,9 +1701,9 @@ function dPersonas() {
   // tarjeta de cada quien: foto grande (punto verde si está en línea), su avance de hoy y botón para escribirle
   const hoy0 = (() => { const d = new Date(); d.setHours(0, 0, 0, 0); return +d; })();
   const tarjeta = u => {
-    const act = (LISTAS || []).filter(l => l.asignado === u.uid), tot = act.reduce((s, l) => s + (l.res?.tot || 0), 0), pend = act.reduce((s, l) => s + (l.res?.pend || 0), 0);
+    const act = (LISTAS || []).filter(l => l.asignado === u.uid), tot = act.reduce((s, l) => s + (l.res?.tot || 0), 0), pend = act.reduce((s, l) => s + faltan(l), 0);
     const hechasHoy = (TERM || []).filter(l => l.asignado === u.uid && ms(l.terminada) >= hoy0).reduce((s, l) => s + (l.res?.tot || 0), 0);
-    const hoy = hechasHoy + act.filter(l => ms(l.ult) >= hoy0).reduce((s, l) => s + ((l.res?.tot || 0) - (l.res?.pend || 0)), 0);
+    const hoy = hechasHoy + act.filter(l => ms(l.ult) >= hoy0).reduce((s, l) => s + ((l.res?.tot || 0) - faltan(l)), 0);
     const p = tot ? Math.round((tot - pend) / tot * 100) : 0, el = chat.enLinea ? chat.enLinea(u.uid) : '', on = el === 'en línea', marc = act.some(vivo);
     return `<article class="eqc${marc ? ' marca' : ''}"><a class="cov" href="#persona=${esc(u.uid)}" aria-label="Ver a ${esc(u.nombre)}"></a>
       <div class="eqa">${avatar(u, 66)}${on ? '<i class="eqon" title="En línea"></i>' : ''}</div><b>${esc(nomCorto(u.nombre, u))}</b><small>${esc(u.puesto || 'Colaborador')}</small>
@@ -2220,7 +2222,7 @@ function pintaRep() {
       <div><dt>Inicio</dt><dd class="hf">${fh(p.ini)}</dd></div><div><dt>Fin</dt><dd class="hf">${fh(p.fin)}</dd></div><div></div>
       <div><dt>${E[0]}</dt><dd class="u">${nf(p.U)}</dd></div><div><dt>${E[1]}</dt><dd class="b">${nf(p.B)}</dd></div><div><dt>${E[2]}</dt><dd class="n">${nf(p.N)}</dd></div></dl></article>`).join('')}</div>`
     : `<div class="vacio"><b>No hay listas terminadas en este periodo.</b>Elige otro periodo arriba.</div>`)
-    + (act.length ? `<p class="nota mas">En curso ahora: ${act.length} ${pl(act.length, 'lista activa', 'listas activas')} con ${nf(act.reduce((s, l) => s + (l.res?.pend || 0), 0))} piezas por procesar (se cuentan cuando las terminen).</p>` : '')
+    + (act.length ? `<p class="nota mas">En curso ahora: ${act.length} ${pl(act.length, 'lista activa', 'listas activas')} con ${nf(act.reduce((s, l) => s + faltan(l), 0))} piezas por procesar (se cuentan cuando las terminen).</p>` : '')
     + (T.length ? `<h2 class="h2s" style="margin-top:22px">Listas del periodo</h2><div class="rtw"><table class="rtb"><thead><tr>${th('l', 'Lista')}${th('c', 'Colaborador')}${th('p', 'Piezas')}${th('d', 'Tiempo')}${th('i', 'Inicio')}${th('t', 'Terminó')}</tr></thead><tbody>
       ${TO.map(l => `<tr data-href="${linkLista(l.id)}"><td><b>${esc(titulo(l))}</b></td><td>${esc(nomCorto(l.asignadoNombre || ''))}</td><td class="num">${nf(l.res?.tot)}</td><td class="num">${ms(l.t0) ? dur(ms(l.t1) - ms(l.t0)) : '—'}</td><td class="num">${fh(ms(l.t0))}</td><td class="num">${fh(ms(l.t1) || ms(l.terminada))}</td></tr>`).join('')}</tbody></table></div>` : '');
   const rs = $('rsum'); if (rs) rs.onscroll = () => { const k = Math.round(rs.scrollLeft / (rs.firstElementChild.offsetWidth + 12)); $('rdots').querySelectorAll('i').forEach((x, i) => x.classList.toggle('on', i === k)); };

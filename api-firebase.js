@@ -10,7 +10,7 @@ import {
   addDoc, orderBy, limit, deleteField, arrayUnion, arrayRemove, increment, documentId, Timestamp, disableNetwork, enableNetwork, runTransaction } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { FIREBASE, DOMINIO } from './config.js';
 import { PUSH } from './avisos.js';
-import { tiempoDe, partir, gruposFotos, resumen, errTxt, marcaCompleta, consolidar, nombreBodegas, diaClave, gzB64, unGzB64, cacheGet, cachePut, eqDeTxt, mezclaEq } from './comun.js';
+import { tiempoDe, partir, gruposFotos, resumen, errTxt, marcaCompleta, trabajadas, consolidar, nombreBodegas, diaClave, gzB64, unGzB64, cacheGet, cachePut, eqDeTxt, mezclaEq } from './comun.js';
 // Sin señal, Firestore guarda los cambios en el celular y los sube solo al volver. "rapido" no se queda esperando al servidor:
 // si contesta en 1.5 s se ven sus errores; si no (sin señal), el cambio ya quedó guardado y se sube después.
 const rapido = p => Promise.race([p, new Promise(r => setTimeout(r, 1500))]);
@@ -291,10 +291,10 @@ export function watchProd(dia, cb) { const q0 = ME.jefe ? query(collection(db, '
 // L: [{id, tipo: 'cal'|'bou'|'ped'}], ropaIds: sesiones de ropa de hoy, nombres: {nombre: uid}, previo: [{uid, cal, ropa, bou, ped}]
 export async function recalcularProd(L, ropaIds, nombres, previo) {
   const t0 = new Date(); t0.setHours(0, 0, 0, 0); const ini = +t0, R = {};
-  const suma = m => Object.values(m || {}).reduce((a, v) => a + (+v || 0), 0), cuenta = (u, k, n) => { if (!u || !n) return; (R[u] = R[u] || {})[k] = ((R[u] || {})[k] || 0) + n; };
+  const cuenta = (u, k, n) => { if (!u || !n) return; (R[u] = R[u] || {})[k] = ((R[u] || {})[k] || 0) + n; };
   for (const l of L) {
-    const s = await getDocs(sub(l.id, 'marcas'));
-    s.forEach(d => { let prev = 0; ((d.data().h) || []).slice().sort((x, y) => (x.t || 0) - (y.t || 0)).forEach(e => { const v = suma(e.m); if ((e.t || 0) >= ini) cuenta(nombres[e.pn], l.tipo, v - prev); prev = v; }); });
+    const s = await getDocs(sub(l.id, 'marcas')), suma = m => trabajadas(m, l.tipo !== 'cal');
+    s.forEach(d => { let prev = 0; ((d.data().h) || []).slice().sort((x, y) => (x.t || 0) - (y.t || 0)).forEach(e => { const v = suma(e.m); if ((e.t || 0) >= ini) cuenta(e.s || nombres[e.pn], l.tipo, v - prev); prev = v; }); });
   }
   for (const sid of ropaIds) {
     const s = await getDocs(collection(db, 'ropa', sid, 'esc'));
@@ -387,9 +387,12 @@ export async function resolverSolicitud(lid, i, accion, motivo) {
     const d = sm.data(), m = d.m || {}, sol = d.sol || {}, b = Number(m.B) || 0, t = Date.now();
     if (accion === 'sol') { if (sol.est === 'ent' || sol.est === 'neg') return; tx.set(rm, { sol: { ...sol, est: 'sol', tj: t, jn: ME.nombre }, por: ME.uid }, { merge: true }); return; }
     if (b <= 0) throw new Error('Esta solicitud ya se resolvió.');
+    const l = sl.exists() ? sl.data() : {}, col = l.asignado || '', tp = l.tipo === 'ped' ? 'ped' : 'bou', hoy = diaHoy();
     const k = accion === 'ent' ? 'U' : 'N', nm = { U: Number(m.U) || 0, B: 0, N: Number(m.N) || 0 }; nm[k] += b;
-    tx.set(rm, { m: nm, sol: { ...sol, est: accion, tj: t, jn: ME.nombre, ...(accion === 'neg' ? { mot: motivo || '' } : {}) }, t: serverTimestamp(), por: ME.uid, pn: ME.nombre, h: arrayUnion({ m: nm, pn: ME.nombre, t }) }, { merge: true });
-    if (sl.exists()) { const r = { ...(sl.data().res || {}) }; r[k] = (Number(r[k]) || 0) + b; r.B = Math.max(0, (Number(r.B) || 0) - b); tx.update(rl, { res: r }); }
+    tx.set(rm, { m: nm, sol: { ...sol, est: accion, tj: t, jn: ME.nombre, ...(accion === 'neg' ? { mot: motivo || '' } : {}) }, t: serverTimestamp(), por: ME.uid, pn: ME.nombre, h: arrayUnion({ m: nm, pn: ME.nombre, t, ...(col ? { s: col } : {}) }) }, { merge: true });
+    // Resuelta: la pieza ya cuenta en la productividad de quien lleva la lista (s en la bitácora = a quién se le suma), no del jefe
+    if (col) tx.set(doc(db, 'prod', col + '_' + hoy), { uid: col, n: l.asignadoNombre || '', d: hoy, pz: increment(b), [tp]: increment(b), t: serverTimestamp() }, { merge: true });
+    if (sl.exists()) { const r = { ...(l.res || {}) }; r[k] = (Number(r[k]) || 0) + b; r.B = Math.max(0, (Number(r.B) || 0) - b); tx.update(rl, { res: r }); }
   }); } catch (e) { throw new Error(errTxt(e)); }
 }
 // Avisos para el jefe y los administradores (solicitudes a bodega y defectos): quedan en la app y llegan como notificación.

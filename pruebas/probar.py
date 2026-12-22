@@ -124,6 +124,9 @@ INYECTA = r"""() => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem
   d.inventario = { fecha: '2026-12-16 08:00', n: 1, por: 'Encargado', txt: '1226349|2:22=3\n1261749|2:25=1' };
   localStorage.setItem(K, JSON.stringify(d)); return true; }"""
 
+# piezas de Boutique que lleva hoy Juan en su productividad
+HECHAS_JUAN = "(Object.entries(JSON.parse(localStorage.getItem('tcdemo:v2')).prod || {}).filter(([k]) => k.startsWith('u_juan_')).sort().pop() || ['', {}])[1].bou || 0"
+
 async def circuito(b):
     ctx = await b.new_context(viewport={'width': 390, 'height': 860}, is_mobile=True, has_touch=True)
     pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
@@ -146,10 +149,13 @@ async def circuito(b):
     else: await pg.click('.sbv [data-m=nf]'); await pg.wait_for_timeout(900)
     if not await pg.is_visible('.sbv'): falla('circuito', 'no salió la ventana de existencia en bodega')
     else:
-        await pg.click('.sbv [data-b=Tapanco]'); await pg.wait_for_timeout(1000)
+        antes = await pg.evaluate(HECHAS_JUAN); await pg.click('.sbv [data-b=Tapanco]'); await pg.wait_for_timeout(1000)
+        pide = await pg.evaluate(HECHAS_JUAN)
+        if pide >= antes: falla('circuito', f'lo solicitado a bodega no debe contar como hecho: {antes} -> {pide}')
         if 'Tapanco' not in ' '.join(await pg.locator('.cb').all_inner_texts()): falla('circuito', 'no quedó solicitado a Tapanco')
         if not await pg.evaluate("(JSON.parse(localStorage.getItem('tcdemo:v2')).avisos || JSON.stringify(JSON.parse(localStorage.getItem('tcdemo:v2')))).toString().includes('Solicitud a Tapanco')"): falla('circuito', 'no se avisó al encargado')
         await pg.locator('[data-a=b2u]').first.click(); await pg.wait_for_timeout(600)
+        if await pg.evaluate(HECHAS_JUAN) != antes: falla('circuito', 'al llegar de bodega la pieza debe contar')
         if await pg.locator('.cb').count() != 0: falla('circuito', 'Ya llegó no pasó la pieza a surtida')
     if not await pg.is_visible('.ctp'): falla('circuito', 'no sale el pie con las tiendas')
     if errs: falla('circuito', 'error JS: ' + errs[0])
@@ -174,12 +180,16 @@ async def solicitudes(b):
     pct = await pg.evaluate("[...document.querySelectorAll('.monn .monr')].find(r => r.textContent.includes('MERIDA')).querySelectorAll('.d')[9].textContent")
     if pct.strip() != '33%': falla('porcentaje', 'la fila debe mostrar solo lo surtido (1 de 3 = 33%), muestra ' + pct)
     await pg.get_by_text('Resumen', exact=True).first.click(); await pg.wait_for_timeout(400)
+    kpi = await pg.inner_text('#kpis .kpi >> nth=0')
+    if '3 pz' not in kpi or '25% de avance' not in kpi: falla('solicitudes', 'Por surtir debe incluir lo solicitado a bodega (2 + 1 sin marcar de 4): ' + ' '.join(kpi.split()))
+    hechas = await pg.evaluate(HECHAS_JUAN)
     await pg.click('[data-vsol]'); await pg.wait_for_timeout(1500)
     if not await pg.locator('.svac').count(): falla('solicitudes', 'no salen las acciones del jefe'); await ctx.close(); return
     await pg.click('[data-svs=neg] >> nth=0'); await pg.wait_for_timeout(300)
     if not await pg.is_visible('.svmo button >> nth=0'): falla('solicitudes', 'Negado no despliega los motivos')
     await pg.click('[data-svm=nf]'); await pg.wait_for_timeout(1200)
     r = await pg.evaluate("(() => { const l = JSON.parse(localStorage.getItem('tcdemo:v2')).listas.l_t1; return [l.res.B, l.res.N, l.res.U, l.marcas['0'].sol.est] })()")
+    if await pg.evaluate(HECHAS_JUAN) != hechas + 2: falla('solicitudes', 'al resolver la solicitud, las piezas deben contar para el colaborador')
     if r != [0, 2, 1, 'neg']: falla('solicitudes', 'Negado no movió las piezas de Solicitado a Negado: ' + str(r))
     dup = await pg.evaluate("import('./api.js').then(m => m.api.resolverSolicitud('l_t1', '0', 'ent')).then(() => 'ok', e => e.message)")
     if dup == 'ok': falla('solicitudes', 'una pieza ya resuelta se pudo contar otra vez')
@@ -257,6 +267,9 @@ const pon = (r, d, op = {}) => { const a = DOCS[r.ruta] || {};
   else DOCS[r.ruta] = op.merge ? mezcla(a, d) : mezcla({}, d); };
 const cambia = (r, d) => { const o = { ...(DOCS[r.ruta] || {}) }; for (const [k, v] of Object.entries(d)) o[k] = valor(v, o[k]); DOCS[r.ruta] = o; };
 export const doc = (_, ...p) => ({ ruta: p.join('/') }), collection = doc, arrayUnion = (...v) => ({ __op: 'union', v }), increment = v => ({ __op: 'inc', v }), serverTimestamp = () => ({ __op: 'hora' });
+const foto = r => ({ id: r.ruta.split('/').pop(), exists: () => r.ruta in DOCS, data: () => DOCS[r.ruta] });
+export const getDocs = async r => ({ forEach: f => Object.keys(DOCS).filter(k => k.startsWith(r.ruta + '/')).forEach(k => f(foto({ ruta: k }))) });
+export const runTransaction = async (_, f) => { const L = []; await f({ get: async r => foto(r), set: (...a) => L.push(() => pon(...a)), update: (...a) => L.push(() => cambia(...a)) }); L.forEach(x => x()); };
 export const setDoc = async (r, d, op) => pon(r, d, op), updateDoc = async (r, d) => cambia(r, d);
 export const writeBatch = () => { const L = []; return { set: (...a) => L.push(() => pon(...a)), update: (...a) => L.push(() => cambia(...a)), delete: r => L.push(() => { delete DOCS[r.ruta]; }), commit: async () => L.forEach(f => f()) }; };
 """
@@ -295,6 +308,16 @@ async def guardadoReal(b):
     s = await pg.evaluate("""async () => { const api = await import('/api-firebase.js'), k = 'listas/L/marcas/9'; globalThis.__docs[k] = { m: { U: 0, B: 2, N: 0 }, sol: { b: 'TAPANCO', q: 2, est: 'neg', mot: 'nf' } };
       await api.extraMarca('L', 9, 'sol', { b: 'BODEGA 3', q: 2 }); return [globalThis.__docs[k].sol, globalThis.__docs[k].m.B]; }""")
     if s != [{'b': 'BODEGA 3', 'q': 2}, 2]: falla('guardado', f'la solicitud nueva heredó datos de la anterior: {s}')
+    # el jefe resuelve una solicitud: la pieza se suma a quien lleva la lista (una sola vez), y Recalcular da lo mismo
+    p = await pg.evaluate("""async () => { const api = await import('/api-firebase.js'), D = globalThis.__docs; for (const k in D) delete D[k];
+      D['listas/P'] = { asignado: 'juan', asignadoNombre: 'Juan', tipo: 'ped', res: { tot: 3, U: 0, B: 3, N: 0, pend: 0 } };
+      const t = Date.now(); D['listas/P/marcas/0'] = { m: { U: 0, B: 2, N: 0 }, h: [{ m: { N: 2 }, pn: 'Juan', t: t - 2000 }, { m: { B: 2 }, pn: 'Juan', t: t - 1000 }] };
+      D['listas/P/marcas/1'] = { m: { U: 0, B: 1, N: 0 }, h: [{ m: { B: 1 }, pn: 'Juan', t: t - 1000 }] };
+      await api.resolverSolicitud('P', 0, 'ent'); await api.resolverSolicitud('P', 0, 'ent').catch(() => {});
+      const k = Object.keys(D).filter(x => x.startsWith('prod/')), a = k.map(x => [x.split('_')[0], D[x].pz, D[x].ped]);
+      k.forEach(x => delete D[x]); await api.recalcularProd([{ id: 'P', tipo: 'ped' }], [], { Juan: 'juan' }, []);
+      return [a, Object.keys(D).filter(x => x.startsWith('prod/')).map(x => [x.split('_')[0], D[x].pz, D[x].ped]), D['listas/P'].res]; }""")
+    if p != [[['prod/juan', 2, 2]], [['prod/juan', 2, 2]], {'tot': 3, 'U': 2, 'B': 1, 'N': 0, 'pend': 0}]: falla('guardado', f'solicitud resuelta por el jefe: productividad mal sumada: {p}')
     await ctx.close()
 
 async def main():

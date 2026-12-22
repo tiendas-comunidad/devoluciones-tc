@@ -2,7 +2,7 @@
 // Cada pieza dice de qué tienda y folio es. Si varias tiendas piden el mismo ID y talla, el colaborador reparte las que sí
 // encontró con el "+" de cada tienda. Las marcas se guardan en la lista de cada tienda con el mismo api.marcar de siempre,
 // así que la tarjeta por tienda y el Circuito siempre muestran lo mismo (también sin señal).
-import { resumen, limpio, esc, nf, pl, rd, tallaVer } from './comun.js';
+import { resumen, limpio, trabajadas, esc, nf, pl, rd, tallaVer } from './comun.js';
 import { escanear, sonido, ICONO_ESCANER } from './escaner.js';
 import { bodegasCon, ventanaBodega, solicitar, pedirDefecto, ventanaNegar, cuerpoAviso } from './solbod.js';
 
@@ -74,7 +74,7 @@ export function crearCircuito({ api, $, toast, yo, listas, linkLista }) {
     else if (a === 'b2n') { if (m.B < 1) return; m.N = rd(m.N + m.B); m.B = 0; }   // la bodega no lo tiene -> no encontrado
     else if (a === 'n2b') { const c = Math.min(+ex || 0, m.N); if (c <= 0) return; m.N = rd(m.N - c); m.B = rd(m.B + c); }   // no encontrado -> solicitado a bodega
     else return;
-    const S2 = { ...s.M, [i]: m }, now = limpio(S2), suma = o => (o.U || 0) + (o.B || 0) + (o.N || 0);
+    const S2 = { ...s.M, [i]: m }, now = limpio(S2), suma = o => trabajadas(o, true);
     s.M = now;
     try { if (navigator.vibrate && (!window.tcVibrar || window.tcVibrar())) navigator.vibrate(18); } catch (e) {}
     const rs = resumen(s.D, now), act0 = s.TM ? s.TM.act : 0, tm = tic(s);
