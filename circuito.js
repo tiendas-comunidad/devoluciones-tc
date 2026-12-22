@@ -135,6 +135,7 @@ export function crearCircuito({ api, $, toast, yo, listas, linkLista }) {
     marca(P[0].lid, P[0].i, 'u+'); sonido('ok');
     return { tipo: 'ok', txt: `✓ ${id} · ${P[0].tienda}`, fin: [...S.keys()].every(l => pendientesDe2(l) === 0) };
   };
+  const enBodega = lid => { const s = S.get(lid); return !s || !s.D ? 0 : s.D.r.reduce((a, _, i) => a + (+(s.M[i] || {}).B || 0), 0); };
   const pendientesDe2 = lid => { const s = S.get(lid); if (!s || !s.D) return 0; return s.D.r.reduce((a, _, i) => { const m = s.M[i] || {}; return a + Math.max(0, qty(s, i) - (+m.U || 0) - (+m.B || 0) - (+m.N || 0)); }, 0); };
   async function escaneo() {
     const jefe = (yo() || {}).jefe;
@@ -184,8 +185,8 @@ export function crearCircuito({ api, $, toast, yo, listas, linkLista }) {
       ${it.desc ? `<div class="cds">${esc(it.desc)}</div>` : ''}${ub ? `<div class="cub">${esc(ub)}</div>` : ''}${it.more ? `<div class="cub otra">También en: ${esc(it.more)}</div>` : ''}</a>${it.rows.map(fila).join('')}</article>`; };
 
   // Pie: cada tienda con lo que le falta; cuando ya no falta nada, entrar a su lista para finalizarla
-  const tiendasPie = () => { const T = [...S].filter(([, s]) => s.D).map(([lid, s]) => ({ lid, t: s.meta.tienda || '—', p: rd(pendientesDe2(lid)) })).sort((a, b) => !a.p - !b.p || nat.compare(a.t, b.t)); if (!T.length) return '';
-    return `<section class="ctp"><b>Tus tiendas</b>${T.map(x => `<a href="${esc(linkLista(x.lid))}" class="${x.p ? '' : 'ok'}"><span>${esc(x.t)}</span><small>${x.p ? `faltan ${nf(x.p)} ${pl(x.p, 'pieza', 'piezas')}` : 'lista · Finalizar'} ›</small></a>`).join('')}</section>`; };
+  const tiendasPie = () => { const T = [...S].filter(([, s]) => s.D).map(([lid, s]) => ({ lid, t: s.meta.tienda || '—', p: rd(pendientesDe2(lid)), b: rd(enBodega(lid)) })).sort((a, b) => !a.p - !b.p || !a.b - !b.b || nat.compare(a.t, b.t)); if (!T.length) return '';
+    return `<section class="ctp"><b>Tus tiendas</b>${T.map(x => `<a href="${esc(linkLista(x.lid))}" class="${x.p || x.b ? '' : 'ok'}"><span>${esc(x.t)}</span><small>${x.p ? `faltan ${nf(x.p)} ${pl(x.p, 'pieza', 'piezas')}` : x.b ? `${nf(x.b)} ${pl(x.b, 'espera', 'esperan')} a bodega` : 'lista · Finalizar'} ›</small></a>`).join('')}</section>`; };
   const TXT = { ok: 'Guardado ✓', sync: 'Guardando…', off: 'Sin señal · guardado en el celular', err: 'No se guardó' };
   function pinta() {
     if (!host || !host.isConnected) return;
@@ -201,9 +202,9 @@ export function crearCircuito({ api, $, toast, yo, listas, linkLista }) {
     A.pas.forEach(p => { p.items = p.items.filter(it => filtro ? seccion(it) === filtro : norm(it.id).includes(f) || norm(it.ta) === f || it.rows.some(r => norm(r.tienda).includes(f) || norm(r.pe).includes(f))); });
     const conAlgo = A.pas.filter(p => p.items.length), pasF = A.pas.filter(p => p.pend > 0).length;
     if (!cargando && psel !== null && !conAlgo.some(p => p.pk === psel) && !f) psel = null;
-    const T = [...S.keys()].filter(l => pendientesDe2(l) > 0).length, hay = A.pas.length > 0;
-    $('cfal').textContent = !hay ? '' : A.pendT ? `Faltan ${nf(A.pendT)} ${pl(A.pendT, 'pieza', 'piezas')}` : cargando ? '' : 'Ya no falta nada';
-    $('cres').textContent = !hay ? '' : (A.pendT ? `en ${pasF} ${pl(pasF, 'pasillo', 'pasillos')} · ${T} ${pl(T, 'tienda', 'tiendas')} · ` : '') + `ya van ${nf(rd(A.totT - A.pendT))} de ${nf(A.totT)}`;
+    const T = [...S.keys()].filter(l => pendientesDe2(l) > 0).length, hay = A.pas.length > 0, bodT = rd([...S.keys()].reduce((a, l) => a + enBodega(l), 0));
+    $('cfal').textContent = !hay ? '' : A.pendT ? `Faltan ${nf(A.pendT)} ${pl(A.pendT, 'pieza', 'piezas')}` : cargando ? '' : bodT ? 'Ya recorriste todo' : 'Ya no falta nada';
+    $('cres').textContent = !hay ? '' : (!A.pendT && bodT ? `${nf(bodT)} ${pl(bodT, 'pieza espera', 'piezas esperan')} a bodega` : (A.pendT ? `en ${pasF} ${pl(pasF, 'pasillo', 'pasillos')} · ${T} ${pl(T, 'tienda', 'tiendas')} · ` : '') + `ya van ${nf(rd(A.totT - A.pendT))} de ${nf(A.totT)}`);
     $('cbar').hidden = !hay; $('cbar').firstElementChild.style.width = (A.totT ? Math.floor((A.totT - A.pendT) / A.totT * 100) : 0) + '%';
     $('ctab').hidden = !hay || !!f;
     $('ctab').querySelectorAll('[data-m]').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === modo));

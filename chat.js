@@ -1,6 +1,7 @@
 // Chat del equipo: conversaciones 1 a 1 (cualquiera con cualquiera), grupos (los crea el encargado), fotos en calidad
 // original, compartir listas y avisos. Rutas: #chat (conversaciones) y #chat=<id> (una conversación).
 import { fig, figPre, sinEmoji } from './figuras.js';
+import { buscable } from './comun.js';
 import { crearLlamadas } from './llamadas.js';
 import { crearGrupal } from './grupal.js';
 export function crearChat(cx) {
@@ -205,9 +206,9 @@ export function crearChat(cx) {
     const sec = box.closest('.chats2'); if (sec) sec.classList.toggle('enllam', VCH === 'llam');
     if (VCH === 'llam') return dLlamadas(box);
     if (!CH || !DIR) { if (!box.querySelector('.esq')) box.innerHTML = '<div class="esq"><i class="ea"></i><span class="eb"><i></i><i></i></span></div>'.repeat(6); return; }
-    const q = (($('chq') && $('chq').value) || '').trim().toLowerCase();
+    const q = buscable($('chq') && $('chq').value);
     const T = c => ms(c.ult && c.ult.t) || ms(c.creado);
-    const base = [...CH].filter(c => !oculto(c) && (c.tipo === 'grupo' || c.ult) && (!q || nombreChat(c).toLowerCase().includes(q)));
+    const base = [...CH].filter(c => !oculto(c) && (c.tipo === 'grupo' || c.ult) && (!q || buscable(nombreChat(c)).includes(q)));
     const A = base.filter(c => !mio(c, 'archivado')), R = base.filter(c => mio(c, 'archivado'));
     const F = { todos: ['Todos', () => true], nl: ['No leídos', noLeido], fav: ['Favoritos', c => !!mio(c, 'favorito')], grupos: ['Grupos', c => c.tipo === 'grupo'], personas: ['Personas', c => c.tipo !== 'grupo'] };
     $('chf').hidden = verArch;
@@ -386,8 +387,8 @@ export function crearChat(cx) {
     d.innerHTML = `<div class="dh"><h2>${paraLlamar ? 'Llamar' : 'Nuevo chat'}</h2><p class="sub">${paraLlamar ? '¿A quién le llamas?' : '¿A quién le escribes?'}</p></div><div class="db">
       <div class="srch" style="margin:0 0 10px">${'<svg class="ic" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>'}<input id="pq" type="search" placeholder="Buscar" aria-label="Buscar persona" autocomplete="off"></div>
       <div class="pls" id="pls"></div><div class="sep"></div><button class="btn" type="button" id="pcer" style="width:100%">Cancelar</button></div>`;
-    const pinta = () => { const q = $('pq').value.trim().toLowerCase();
-      $('pls').innerHTML = P.filter(p => !q || p.nombre.toLowerCase().includes(q)).map(p => `<div class="pli${paraLlamar ? ' plll' : ''}" ${paraLlamar ? '' : `role="button" tabindex="0" data-u="${esc(p.uid)}"`}>${avatar(p, 42)}<span><b>${esc(p.nombre)}</b><small>${esc(p.puesto || (p.jefe ? 'Encargado' : ''))}</small></span>${paraLlamar ? `<button type="button" class="lk mo" data-lu="${esc(p.uid)}" data-tp="voz" aria-label="Llamar">${LLX.ICLL.tel}</button><button type="button" class="lk mo" data-lu="${esc(p.uid)}" data-tp="video" aria-label="Videollamada">${LLX.ICLL.video}</button>` : ''}</div>`).join('') || '<p class="nota">Nadie coincide.</p>'; };
+    const pinta = () => { const q = buscable($('pq').value);
+      $('pls').innerHTML = P.filter(p => !q || buscable(p.nombre).includes(q)).map(p => `<div class="pli${paraLlamar ? ' plll' : ''}" ${paraLlamar ? '' : `role="button" tabindex="0" data-u="${esc(p.uid)}"`}>${avatar(p, 42)}<span><b>${esc(p.nombre)}</b><small>${esc(p.puesto || (p.jefe ? 'Encargado' : ''))}</small></span>${paraLlamar ? `<button type="button" class="lk mo" data-lu="${esc(p.uid)}" data-tp="voz" aria-label="Llamar">${LLX.ICLL.tel}</button><button type="button" class="lk mo" data-lu="${esc(p.uid)}" data-tp="video" aria-label="Videollamada">${LLX.ICLL.video}</button>` : ''}</div>`).join('') || '<p class="nota">Nadie coincide.</p>'; };
     pinta(); d.showModal(); sinTeclado(); $('pq').oninput = pinta; $('pcer').onclick = () => d.close();
     $('pls').onkeydown = e => { const b = e.target.closest('[data-u]'); if (b && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); b.click(); } };
     $('pls').onclick = async e => { const lu = e.target.closest('[data-lu]'); if (lu) { d.close(); try { const cid = await api.abrirDM(lu.dataset.lu); LL.llamar(cid, lu.dataset.lu, lu.dataset.tp); } catch (err) { toast(err.message); } return; }
@@ -547,7 +548,7 @@ export function crearChat(cx) {
       mic.onclick = e => e.preventDefault(); }
     const conEnter = () => { const v = pref('enter'); return v ? v === '1' : !/Android|iPhone|iPad/i.test(navigator.userAgent); };
     ta.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && conEnter()) { e.preventDefault(); $('cin').requestSubmit(); } };
-    $('cbq').oninput = () => { BUS = $('cbq').value.trim().toLowerCase(); $('cmsgs').dataset.h = ''; if (BUS && HAYMAS && NMSG < 2000) { NMSG = 2000; escuchar(cid); } dConv(cid); };
+    $('cbq').oninput = () => { BUS = buscable($('cbq').value); $('cmsgs').dataset.h = ''; if (BUS && HAYMAS && NMSG < 2000) { NMSG = 2000; escuchar(cid); } dConv(cid); };
     $('cbx').onclick = () => { BUS = ''; $('cbq').value = ''; $('cbus').hidden = true; $('cmsgs').dataset.h = ''; dConv(cid); };
     // tocar la barra lleva al mensaje y pasa al siguiente fijado
     $('cfij').onclick = e => { const c = chatDe(cid), FJ = fijadosDe(c), fj = FJ[FIJI]; if (!fj) return;
@@ -769,7 +770,7 @@ export function crearChat(cx) {
   let FIJI = 0;
   const TEMPS = [[0, 'Desactivados'], [86400, '24 horas'], [604800, '7 días'], [7776000, '90 días']];
   const tempTxt = s => (TEMPS.find(x => x[0] === +s) || [0, s ? Math.round(s / 86400) + ' días' : 'Desactivados'])[1];
-  const marca = (txt, q) => { const h = textoHTML(txt); if (!q) return h; const i = txt.toLowerCase().indexOf(q); if (i < 0) return h; return textoHTML(txt.slice(0, i)) + '<mark>' + esc(txt.slice(i, i + q.length)) + '</mark>' + textoHTML(txt.slice(i + q.length)); };
+  const marca = (txt, q) => { const h = textoHTML(txt); if (!q) return h; const i = txt.split('').map(c => buscable(c) || c).join('').indexOf(q); if (i < 0) return h; return textoHTML(txt.slice(0, i)) + '<mark>' + esc(txt.slice(i, i + q.length)) + '</mark>' + textoHTML(txt.slice(i + q.length)); };
   function dConv(cid) {
     if (cid !== cidAbierto || !$('cmsgs')) return;
     const c = chatDe(cid), me = yo(); let escr = [];
@@ -794,7 +795,7 @@ export function crearChat(cx) {
     const MK = marcas(c);
     const favs = new Set(mio(c, 'fav') || []);
     let L = visibles(c); const total = L.length;
-    if (BUS) L = L.filter(m => String(m.texto || (m.archivo && m.archivo.nombre) || '').toLowerCase().includes(BUS));
+    if (BUS) L = L.filter(m => buscable(m.texto || (m.archivo && m.archivo.nombre)).includes(BUS));
     if ($('cbn')) $('cbn').textContent = BUS ? `${L.length} de ${total}` : '';
     let dia = '', html = '', ant = '';
     const items = [];
@@ -1497,7 +1498,7 @@ export function crearChat(cx) {
     const c = chatDe(cid), box = $('cmenl'), ta = $('ctx'); if (!box) return;
     if (!c || c.tipo !== 'grupo') { box.hidden = true; return; }
     const m = ta.value.slice(0, ta.selectionStart).match(/(?:^|\s)@([^\s@]*)$/); if (!m) { box.hidden = true; return; }
-    const q = m[1].toLowerCase(), P = (c.miembros || []).filter(u => u !== yo().uid).map(persona).filter(p => !q || p.nombre.toLowerCase().includes(q)).slice(0, 6);
+    const q = buscable(m[1]), P = (c.miembros || []).filter(u => u !== yo().uid).map(persona).filter(p => !q || buscable(p.nombre).includes(q)).slice(0, 6);
     box.innerHTML = P.map(p => `<button type="button" class="pli" data-mn="${esc(p.nombre.split(' ')[0])}">${avatar(p, 30)}<span><b>${esc(p.nombre)}</b></span></button>`).join('');
     box.hidden = !P.length;
   }
