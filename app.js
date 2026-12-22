@@ -257,6 +257,7 @@ document.addEventListener('click', e => { const a = e.target.closest('a.nit, [da
 { let y0 = 0, tk = false;
   addEventListener('scroll', () => { if (tk) return; tk = true; requestAnimationFrame(() => { tk = false;
     const y = scrollY, b = document.body, d = y - y0;
+    if (window.tcAjuste) { window.tcAjuste = false; y0 = y; return; }   // el Circuito acomodó la lista solo: no es que el usuario haya subido
     if (y < 60 || d < -6) b.classList.remove('topoculto'); else if (d > 6 && y > 120) b.classList.add('topoculto');
     b.classList.toggle('topsombra', y > 4); if (Math.abs(d) > 6) y0 = y; }); }, { passive: true });
   addEventListener('hashchange', () => document.body.classList.remove('topoculto')); }
