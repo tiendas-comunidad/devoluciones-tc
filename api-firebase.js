@@ -10,7 +10,7 @@ import {
   addDoc, orderBy, limit, deleteField, arrayUnion, arrayRemove, increment, documentId, Timestamp, disableNetwork, enableNetwork, runTransaction } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { FIREBASE, DOMINIO } from './config.js';
 import { PUSH } from './avisos.js';
-import { tiempoDe, partir, gruposFotos, resumen, errTxt, consolidar, nombreBodegas, diaClave, gzB64, unGzB64, cacheGet, cachePut, eqDeTxt, mezclaEq } from './comun.js';
+import { tiempoDe, partir, gruposFotos, resumen, errTxt, marcaCompleta, consolidar, nombreBodegas, diaClave, gzB64, unGzB64, cacheGet, cachePut, eqDeTxt, mezclaEq } from './comun.js';
 // Sin señal, Firestore guarda los cambios en el celular y los sube solo al volver. "rapido" no se queda esperando al servidor:
 // si contesta en 1.5 s se ven sus errores; si no (sin señal), el cambio ya quedó guardado y se sube después.
 const rapido = p => Promise.race([p, new Promise(r => setTimeout(r, 1500))]);
@@ -267,8 +267,10 @@ export function watchMarcas(id, cb, err) {
 // Guarda cambios de marcas {renglón: {U,B,N}} y el resumen de avance (sin señal se guardan en el teléfono y se suben solos).
 export function marcar(id, cambios, res, tm, pr) {
   const b = writeBatch(db), t = Date.now();
-  // h = bitácora del renglón (quién lo marcó, qué y cuándo), va en la misma escritura
-  for (const [i, m] of Object.entries(cambios)) b.set(doc(db, 'listas', id, 'marcas', String(i)), { m, t: serverTimestamp(), por: ME.uid, pn: ME.nombre, h: arrayUnion({ m, pn: ME.nombre, t }) }, { merge: true });
+  // h = bitácora del renglón (quién lo marcó, qué y cuándo), va en la misma escritura.
+  // marcaCompleta manda los tres estados: con merge, Firestore conserva los que no vienen y las piezas quedaban en dos estados a la vez.
+  // (No usar mergeFields: con arrayUnion borra la bitácora anterior.)
+  for (const [i, m] of Object.entries(cambios)) b.set(doc(db, 'listas', id, 'marcas', String(i)), { m: marcaCompleta(m), t: serverTimestamp(), por: ME.uid, pn: ME.nombre, h: arrayUnion({ m, pn: ME.nombre, t }) }, { merge: true });
   if (pr && !ME.jefe && (pr.pz || pr.act)) b.set(doc(db, 'prod', ME.uid + '_' + diaHoy()), { uid: ME.uid, n: ME.nombre, d: diaHoy(), pz: increment(pr.pz || 0), act: increment(pr.act || 0), [pr.tipo || 'cal']: increment(pr.pz || 0), t: serverTimestamp() }, { merge: true });
   if (res) b.update(lista(id), { res, ult: serverTimestamp(), ultPor: ME.nombre, ...(tm ? { t0: tm.t0, t1: tm.t1, act: tm.act } : {}) });
   return b.commit().catch(e => { throw new Error(errTxt(e)); });
@@ -374,7 +376,7 @@ async function leerMarcas(id, EV) {
 // Recolección: solicitud a una bodega (sol = {b, q, t, pn}) o defecto con foto (def = {id, t, pn, nota}); null lo quita.
 export async function extraMarca(lid, i, campo, v) {
   if (!['sol', 'def'].includes(campo)) return;
-  try { await rapido(setDoc(doc(db, 'listas', lid, 'marcas', String(i)), { [campo]: v || null, por: ME.uid }, { merge: true })); } catch (e) { falla(e); }
+  try { await rapido(setDoc(doc(db, 'listas', lid, 'marcas', String(i)), { [campo]: v || null, por: ME.uid }, { mergeFields: [campo, 'por'] })); } catch (e) { falla(e); }
 }
 // El jefe resuelve una solicitud a bodega: 'sol' = ya la pidió; 'ent' = ya se entregó (pasa de Solicitado a Surtido); 'neg' = no se surte (pasa a Negado, con motivo).
 // Solo mueve lo que sigue como Solicitado, así una pieza nunca se cuenta dos veces.

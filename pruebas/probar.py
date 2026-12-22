@@ -3,12 +3,13 @@
 Revisa con cada usuario de prueba (jefe y colaboradores), en celular y computadora:
   - que ninguna pantalla tenga errores de JavaScript,
   - que no haya textos o números que se salgan de su recuadro (encimados),
-  - los flujos principales: marcar una pieza, chat, ropa (escanear y acomodar), Gestión, metas y salud.
+  - los flujos principales: marcar una pieza, chat, ropa (escanear y acomodar), Gestión, metas y salud,
+  - el guardado de marcas de la conexión real (api-firebase.js) con un Firestore simulado en memoria.
 
 Uso:  python3 pruebas/probar.py [url]      (por defecto http://localhost:8767/)
 Sale con código 1 si algo falla y deja capturas en pruebas/fallas/.
 """
-import asyncio, sys, os, json
+import asyncio, sys, os, json, re
 from playwright.async_api import async_playwright
 
 BASE = (sys.argv[1] if len(sys.argv) > 1 else 'http://localhost:8767/').rstrip('/') + '/'
@@ -196,6 +197,60 @@ async def pasillosJuntos(b):
     if sec != ['Nave A · Pasillo 07', 'Nave B · Pasillo 10']: falla('circuito', 'el pasillo 10 salió partido o mal agrupado: ' + str(sec))
     await ctx.close()
 
+# Guardado de marcas con la conexión real. El modo de prueba usa api-demo.js, así que un error de api-firebase.js no se veía aquí.
+# Se carga el api-firebase.js verdadero con un Firestore en memoria que respeta las reglas de set(): merge mezcla los mapas
+# por dentro, mergeFields reemplaza completos los campos nombrados (y arrayUnion empieza de cero, así se perdería la bitácora)
+# y sin opciones se reemplaza todo el documento.
+FIRESTORE_SIMULADO = r"""
+const DOCS = globalThis.__docs = {}, esMapa = v => !!v && typeof v === 'object' && !Array.isArray(v) && !v.__op;
+const valor = (v, antes) => v && v.__op === 'union' ? [...(antes || []), ...v.v] : v && v.__op === 'inc' ? (antes || 0) + v.v : v && v.__op === 'hora' ? Date.now()
+  : esMapa(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, valor(x)])) : v;
+const mezcla = (a, b) => { const o = { ...(a || {}) }; for (const [k, v] of Object.entries(b)) o[k] = esMapa(v) && Object.keys(v).length ? mezcla(esMapa(o[k]) ? o[k] : {}, v) : valor(v, o[k]); return o; };
+const pon = (r, d, op = {}) => { const a = DOCS[r.ruta] || {};
+  if (op.mergeFields) { const o = { ...a }; for (const k of op.mergeFields) { if (!(k in d)) throw new Error('mergeFields pide un campo que no viene: ' + k); o[k] = valor(d[k]); } DOCS[r.ruta] = o; }
+  else DOCS[r.ruta] = op.merge ? mezcla(a, d) : mezcla({}, d); };
+const cambia = (r, d) => { const o = { ...(DOCS[r.ruta] || {}) }; for (const [k, v] of Object.entries(d)) o[k] = valor(v, o[k]); DOCS[r.ruta] = o; };
+export const doc = (_, ...p) => ({ ruta: p.join('/') }), collection = doc, arrayUnion = (...v) => ({ __op: 'union', v }), increment = v => ({ __op: 'inc', v }), serverTimestamp = () => ({ __op: 'hora' });
+export const setDoc = async (r, d, op) => pon(r, d, op), updateDoc = async (r, d) => cambia(r, d);
+export const writeBatch = () => { const L = []; return { set: (...a) => L.push(() => pon(...a)), update: (...a) => L.push(() => cambia(...a)), delete: r => L.push(() => { delete DOCS[r.ruta]; }), commit: async () => L.forEach(f => f()) }; };
+"""
+
+async def guardadoReal(b):
+    raiz = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
+    fuente = open(os.path.join(raiz, 'api-firebase.js'), encoding='utf-8').read()
+    ctx = await b.new_context(service_workers='block'); pg = await ctx.new_page()
+    def responde(cuerpo):
+        async def r(ruta): await ruta.fulfill(body=cuerpo, content_type='text/javascript', headers={'Access-Control-Allow-Origin': '*'})
+        return r
+    # cada módulo de Firebase se cambia por uno simulado que exporta todos los nombres que pide api-firebase.js
+    for nombres, modulo in re.findall(r"import \{([^}]*)\} from '(https://www\.gstatic\.com/[^']+)'", fuente):
+        cuerpo = FIRESTORE_SIMULADO if 'firestore' in modulo else ''
+        for n in [x.strip() for x in nombres.split(',') if x.strip()]:
+            if not re.search(r'\b' + n + r' = ', cuerpo): cuerpo += f'export const {n} = () => ({{}});\n'
+        await pg.route(modulo, responde(cuerpo))
+    await pg.route('**/api-firebase.js*', responde(fuente + "\nME = { uid: 'ana', nombre: 'Ana' };\n"))
+    await pg.goto(BASE + 'version.json')
+    casos = [
+        ('No ubicado a Bodega', [{'N': 2}, {'B': 2}]),
+        ('Bodega a Ubicado', [{'B': 2}, {'U': 2}]),
+        ('Ubicado a No ubicado', [{'U': 1}, {'N': 1}]),
+        ('repartir en dos estados', [{'U': 2}, {'U': 1, 'N': 1}]),
+        ('quitar la marca', [{'U': 2}, {}]),
+    ]
+    for n, (nombre, pasos) in enumerate(casos):
+        r = await pg.evaluate("""async ([i, pasos]) => { const api = await import('/api-firebase.js'), k = 'listas/L/marcas/' + i;
+          globalThis.__docs[k] = { ev: { id: 'foto' }, def: { id: 'd' } };
+          for (const m of pasos) await api.marcar('L', { [i]: m }, null, null, null);
+          const d = globalThis.__docs[k]; return { m: d.m, bitacora: (d.h || []).map(e => e.m), extras: !!(d.ev && d.def) }; }""", [n, pasos])
+        if {k: v for k, v in r['m'].items() if v} != pasos[-1] or (not pasos[-1] and r['m']): falla('guardado', f'{nombre}: debía quedar {pasos[-1]} y quedó {r["m"]}')
+        if r['bitacora'] != pasos: falla('guardado', f'{nombre}: la bitácora quedó {r["bitacora"]}')
+        if not r['extras']: falla('guardado', f'{nombre}: se perdió la foto o el defecto del renglón')
+    # una solicitud nueva reemplaza a la anterior: no hereda que el jefe ya la había negado
+    s = await pg.evaluate("""async () => { const api = await import('/api-firebase.js'), k = 'listas/L/marcas/9'; globalThis.__docs[k] = { m: { U: 0, B: 2, N: 0 }, sol: { b: 'TAPANCO', q: 2, est: 'neg', mot: 'nf' } };
+      await api.extraMarca('L', 9, 'sol', { b: 'BODEGA 3', q: 2 }); return [globalThis.__docs[k].sol, globalThis.__docs[k].m.B]; }""")
+    if s != [{'b': 'BODEGA 3', 'q': 2}, 2]: falla('guardado', f'la solicitud nueva heredó datos de la anterior: {s}')
+    await ctx.close()
+
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch()
@@ -206,6 +261,7 @@ async def main():
         print('· circuito'); await circuito(b)
         print('· solicitudes'); await solicitudes(b)
         print('· pasillos'); await pasillosJuntos(b)
+        print('· guardado real'); await guardadoReal(b)
         await b.close()
     print('\nRESULTADO:', 'TODO BIEN ✓' if not FALLAS else f'{len(FALLAS)} falla(s)')
     for f in FALLAS: print(' -', f)
