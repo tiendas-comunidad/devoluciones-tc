@@ -2779,3 +2779,5 @@ dialog{overscroll-behavior:contain}
 .tb{height:7px;border-radius:7px;background:color-mix(in srgb,var(--N,#b3261e) 22%,var(--card));margin:7px 0 4px;overflow:hidden}.tb i{display:block;height:100%;background:var(--S,#15803d);border-radius:7px}
 .tc4,.tc5{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;white-space:nowrap}.tc5{color:var(--mu);font-size:12px;margin-top:2px}.tc5 b{color:var(--tx)}.tc4 b{font-size:14.5px}
 @media(min-width:901px){.wrap:has(#gmod){max-width:1640px}}
+.mped .tc3.t1{grid-template-columns:repeat(4,1fr)}
+@media(min-width:901px){.mon.msel:not(.monn) .monh,.mon.msel:not(.monn) .monr{grid-template-columns:28px minmax(0,1.9fr) minmax(0,1fr) minmax(0,1.2fr) 82px 48px 80px 60px 60px}.mon.msel:not(.monn) .mc i{flex:0 1 auto;max-width:100%;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:11px;padding:2px 7px}}
