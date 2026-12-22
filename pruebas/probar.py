@@ -186,6 +186,24 @@ async def solicitudes(b):
     if errs: falla('seleccion', 'error JS: ' + errs[0])
     await ctx.close()
 
+# % surtido de Boutique y Pedidos: sobre todo lo pedido. Con 100 pedidas, 70 surtidas, 20 negadas y 10 solicitadas es 70% (no 88%), y falta 10%
+async def porcentajeSurtido(b):
+    for ancho in (390, 1300):
+        ctx = await b.new_context(viewport={'width': ancho, 'height': 860}, is_mobile=ancho < 600, has_touch=ancho < 600)
+        pg = await ctx.new_page(); await entrar(pg, 'encargado'); await pg.evaluate(INYECTA)
+        await pg.evaluate("""() => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)), res = { tot: 100, U: 70, B: 10, N: 20, pend: 0 };
+          d.listas.l_t1.res = { ...res }; d.listas.l_t2.res = { ...res }; d.listas.l_t2.tipo = 'ped'; localStorage.setItem(K, JSON.stringify(d)); }""")
+        await pg.reload(); await pg.wait_for_timeout(1800)
+        for cat in ('bou', 'ped'):
+            await pg.click(f'[data-gm={cat}]'); await pg.wait_for_timeout(700)
+            quien = f'porcentaje {cat} {ancho}px'
+            tot = await pg.inner_text('.mtot'); fila = await pg.evaluate("document.querySelector('.monn .monr').innerText")
+            for donde, txt in (('totales', tot), ('fila', fila)):
+                if '70%' not in txt: falla(quien, f'{donde}: el % surtido debe ser 70% de lo pedido: ' + ' '.join(txt.split()))
+                if '88%' in txt or '12%' in txt: falla(quien, f'{donde}: calcula sobre el total sin negadas')
+            if '10%' not in tot: falla(quien, 'totales: lo que falta debe ser 10%: ' + ' '.join(tot.split()))
+        await ctx.close()
+
 # Circuito: el mismo pasillo no debe salir partido en dos (una pieza sin nave va con la nave de ese pasillo)
 async def pasillosJuntos(b):
     ctx = await b.new_context(viewport={'width': 390, 'height': 860}, is_mobile=True, has_touch=True)
@@ -260,6 +278,7 @@ async def main():
         print('· flujos'); await flujos(b)
         print('· circuito'); await circuito(b)
         print('· solicitudes'); await solicitudes(b)
+        print('· % surtido'); await porcentajeSurtido(b)
         print('· pasillos'); await pasillosJuntos(b)
         print('· guardado real'); await guardadoReal(b)
         await b.close()

@@ -2773,7 +2773,7 @@ dialog{overscroll-behavior:contain}
 }
 .tarj{min-width:0}.tc1{display:flex;align-items:center;gap:7px;min-width:0}.tc1>b{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}.tce{margin-left:auto;display:flex;align-items:center;gap:5px;flex:none}
 .tc2{display:flex;flex-wrap:wrap;gap:0 10px;margin-top:4px;font-size:13px;color:var(--mu)}.tc2 b{color:var(--tx)}
-.tb{height:7px;border-radius:7px;background:color-mix(in srgb,var(--N,#b3261e) 22%,var(--card));margin:7px 0 4px;overflow:hidden}.tb i{display:block;height:100%;background:var(--S,#15803d);border-radius:7px}
+.tb{height:7px;border-radius:7px;background:color-mix(in srgb,var(--N,#b3261e) 22%,var(--card));margin:7px 0 4px;overflow:hidden;display:flex;justify-content:space-between}.tb i{display:block;height:100%;background:var(--S,#15803d);border-radius:7px}.tb .ng{background:#9a938b;border-radius:0}
 .tc4,.tc5{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;white-space:nowrap}.tc5{color:var(--mu);font-size:12px;margin-top:2px}.tc5 b{color:var(--tx)}.tc4 b{font-size:14.5px}
 @media(min-width:901px){.wrap:has(#gmod){max-width:1640px}}
 @media(min-width:901px){.mon.msel:not(.monn) .monh,.mon.msel:not(.monn) .monr{grid-template-columns:28px minmax(0,1.9fr) minmax(0,1fr) minmax(0,1.2fr) 82px 48px 80px 60px 60px}.mon.msel:not(.monn) .mc i{flex:0 1 auto;max-width:100%;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:11px;padding:2px 7px}}
