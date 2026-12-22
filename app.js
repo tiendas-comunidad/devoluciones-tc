@@ -5,6 +5,7 @@ import { crearChat } from './chat.js';
 import { crearGeneracion } from './generacion.js';
 import { crearRopa } from './ropa.js';
 import { crearCircuito } from './circuito.js';
+import { compartirSolicitud } from './solbod.js';
 import { iniciarSelector, abrirSelector } from './selector.js';
 import { fig, figPre, sinEmoji } from './figuras.js';
 import { iniciarSalud, avisarVersion, reportar, buscarActualizacion, APPV } from './salud.js';
@@ -1168,6 +1169,8 @@ const MOTN = { inv: 'Error de inventario', nf: 'No encontrado', def: 'Defecto' }
 // `una` = { lid, i }: solo esa solicitud (desde su aviso). Si ya se resolvió, dice cómo terminó.
 // `cer`: las que quedaron sin resolver en folios ya cerrados.
 const solCerr = todas => (TERM || []).filter(l => (todas || modDe(l) === modAct()) && solB(l) > 0);
+const ICO_COMP = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.5 6.8-4M8.6 13.5l6.8 4"/></svg>';
+const folioDe = f => f.fo ? `${tipoL(f.l) === 'ped' ? 'Pedido' : 'Folio'} ${f.fo}` : f.l.folios && f.l.folios.length ? `Folio ${f.l.folios.slice(0, 3).join(', ')}${f.l.folios.length > 3 ? ` +${f.l.folios.length - 3}` : ''}` : '';
 async function verSolicitadas(todas, una, cer, sy) {
   const d = $('dlg'), LS = una ? [[...(LISTAS || []), ...(TERM || [])].find(l => l.id === una.lid) || { id: una.lid }] : cer ? solCerr(todas) : (LISTAS || []).filter(l => (todas || modDe(l) === modAct()) && solB(l) > 0);
   const nc = una || cer ? 0 : solCerr(todas).reduce((a, l) => a + solB(l), 0);
@@ -1188,7 +1191,7 @@ async function verSolicitadas(todas, una, cer, sy) {
   filas.sort((a, b) => (b.t || 0) - (a.t || 0));
   const PLN = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14 21 3"/><path d="M21 3l-6.5 18a.55.55 0 0 1-1 0L10 14l-7-3.5a.55.55 0 0 1 0-1z"/></svg>';
   const cj = (l, v, c) => `<span class="avx${c ? ' ' + c : ''}"><i>${l}</i><b>${esc(String(v))}</b></span>`;
-  $('svl').innerHTML = filas.length ? filas.map(f => { const k = `${esc(f.l.id)}|${f.i}`, fol = f.fo ? `${tipoL(f.l) === 'ped' ? 'Pedido' : 'Folio'} ${f.fo}` : f.l.folios && f.l.folios.length ? `Folio ${f.l.folios.slice(0, 3).join(', ')}${f.l.folios.length > 3 ? ` +${f.l.folios.length - 3}` : ''}` : '';
+  $('svl').innerHTML = filas.length ? filas.map(f => { const k = `${esc(f.l.id)}|${f.i}`, fol = folioDe(f);
     return `<div class="avc am ab svc"><div class="avh"><span class="avi">${PLN}</span><span class="avtx"><small>PEDIDA A BODEGA${f.t ? ' · ' + esc(hace(f.t)) : ''}</small><b${f.b ? '' : ' class="avnb"'}>${esc(f.b || 'Sin bodega asignada')}</b></span><span class="avs">ID ${esc(f.id)}</span></div>
       <div class="avcb"><div class="avf"><div class="avxs">${cj('ID', f.id, 'pr')}${String(f.talla) ? cj('Talla', f.talla) : ''}${cj('Pzas', f.q)}</div>${f.prod ? `<p class="avm">${esc(f.prod)}</p>` : ''}</div>
         <p class="avti"><span>${esc([f.l.tienda, fol].filter(Boolean).join(' · ') || titulo(f.l))}</span></p>
@@ -1196,10 +1199,17 @@ async function verSolicitadas(todas, una, cer, sy) {
         <div class="svst"><span${f.est === 'sol' ? '' : ' class="on"'}>Pendiente</span><span${f.est === 'sol' ? ' class="on"' : ''}>Solicitada</span></div>
         <div class="svac"><button type="button" data-svs="sol" data-k="${k}"${f.est === 'sol' ? ' disabled' : ''}>Solicitada</button><button type="button" class="svok" data-svs="ent" data-k="${k}">Entregado</button><button type="button" class="svno" data-svs="neg" data-k="${k}">Negado</button></div>
         <div class="svmo" hidden><button type="button" data-svm="inv" data-k="${k}">Error de inventario</button><button type="button" data-svm="nf" data-k="${k}">No encontrado</button><button type="button" data-svm="def" data-k="${k}">Defecto</button></div>
+        <button type="button" class="btn svsh" data-svp="${k}">${ICO_COMP}Compartir</button>
         <a class="btn pri" href="${linkLista(f.l.id)}#${f.i}" style="margin-top:10px;width:100%;text-align:center">Abrir la lista</a></div></div>`; }).join('')
     : fin || (una ? '<p class="nota">No se pudo abrir esta solicitud. Puede que su lista ya no exista.</p>' : `<p class="nota">No encontré piezas solicitadas en las listas ${cer ? 'cerradas' : 'activas'}.</p>`);
   if (sy) caja.scrollTop = sy;   // después de tocar un botón, se queda en el mismo lugar
   $('svl').onclick = async e => {
+    const cp = e.target.closest('[data-svp]');
+    if (cp) { const f = filas.find(x => x.l.id + '|' + x.i === cp.dataset.svp); if (!f) return; cp.disabled = true;
+      try { const r = await compartirSolicitud({ id: f.id, talla: String(f.talla || ''), q: f.q, prod: f.prod, b: f.b, tienda: f.l.tienda || titulo(f.l), folio: folioDe(f), quien: nomCorto(f.quien || '') });
+        if (r === 'copiada') toast('Imagen copiada: pégala en el chat de WhatsApp.'); else if (r === 'descargada') toast('Imagen descargada: adjúntala en el chat de WhatsApp.'); }
+      catch (err) { toast('No se pudo compartir: ' + err.message); }
+      cp.disabled = false; return; }
     const s = e.target.closest('[data-svs]'), mo = e.target.closest('[data-svm]'); if (!s && !mo) return;
     const b = s || mo, [lid, i] = b.dataset.k.split('|');
     if (s && s.dataset.svs === 'neg') { const p = s.closest('.svc').querySelector('.svmo'); p.hidden = !p.hidden; return; }

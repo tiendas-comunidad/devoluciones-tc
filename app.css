@@ -2611,6 +2611,7 @@ dialog{overscroll-behavior:contain}
 .svac{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.svac button,.svmo button{min-height:42px;border-radius:10px;border:1px solid var(--bd2);background:var(--card);color:var(--tx);font:700 14px var(--lab);cursor:pointer}
 .svac .svok{background:var(--St,#e3f6ea);color:var(--S,#14783c);border-color:transparent}.svac .svno{background:var(--Nt,#fde3e1);color:var(--N,#b3261e);border-color:transparent}
 .svac button:disabled{opacity:.5}
+.svsh{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:10px}
 .svmo{display:grid;gap:0;margin-top:8px;border:1px solid var(--bd2);border-radius:12px;overflow:hidden}.svmo[hidden]{display:none}.svmo button{border:0;border-bottom:1px solid var(--bd);border-radius:0;text-align:left;padding:0 12px;font-weight:600}.svmo button:last-child{border-bottom:0}
 .avc .ava .btn.ges{grid-column:1/-1}
 

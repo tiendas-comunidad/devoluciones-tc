@@ -105,3 +105,47 @@ export function defectoFoto(api, { lid, i, id, ta, tienda, folio, pn, marca, mod
   };
   window.tcAbrirCamara ? window.tcAbrirCamara(inp) : inp.click();
 }
+
+// ---------- Compartir una solicitud (jefe): imagen con la bodega en grande + mensaje ya escrito ----------
+// f = { id, talla, q, prod, b (bodega), tienda, folio ('Folio 123'), quien }
+const saludo = h => (h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches');
+export function textoSolicitud(f, hora = new Date().getHours()) {
+  const a = !f.b ? 'a bodega' : /^bodega\b/i.test(f.b) ? 'a ' + f.b : 'a bodega ' + f.b;
+  const tienda = String(f.tienda || '').toLowerCase().replace(/(^|[\s.(-])(\p{L})/gu, (_, x, y) => x + y.toUpperCase());
+  return `${saludo(hora)}, me apoyan con esta solicitud ${a}, por favor.\n${[`ID ${f.id}`, f.talla ? `Talla ${f.talla}` : '', `${f.q} ${f.q === 1 ? 'pieza' : 'piezas'}`].filter(Boolean).join(' · ')}\n${[tienda, f.folio].filter(Boolean).join(' · ')}`.trim();
+}
+export async function imagenSolicitud(f) {
+  const FT = '"TC Titulo",system-ui,sans-serif', FL = '"TC Texto",Roboto,system-ui,sans-serif', W = 1080, H = 750, P = 48;
+  try { await Promise.all([document.fonts.load('800 60px "TC Titulo"'), document.fonts.load('600 40px "TC Texto"'), document.fonts.load('800 40px "TC Texto"')]); } catch (e) {}
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
+  const caja = (X, Y, w, h, r, col) => { x.fillStyle = col; x.beginPath(); x.roundRect(X, Y, w, h, r); x.fill(); };
+  // Cada texto se encoge hasta caber; si ni así cabe, se corta con puntos
+  const txt = (t, X, Y, w, px, col, peso = 700, fam = FL) => { t = String(t || ''); x.fillStyle = col; let n = px; do { x.font = `${peso} ${n}px ${fam}`; } while (x.measureText(t).width > w && (n -= 2) > px * 0.55);
+    if (x.measureText(t).width > w) { while (t.length > 1 && x.measureText(t + '…').width > w) t = t.slice(0, -1); t += '…'; } x.fillText(t, X, Y); };
+  x.fillStyle = '#fff'; x.fillRect(0, 0, W, H);
+  x.fillStyle = '#fdf0cf'; x.fillRect(0, 0, W, 250);
+  txt('SOLICITUD A BODEGA', P, 84, W - 2 * P, 36, '#7a5200', 800);
+  txt(String(f.b || 'Sin bodega asignada').toUpperCase(), P, 192, W - 2 * P, 100, '#0b1b3d', 800, FT);
+  const dato = (X, w, l, v, osc) => { caja(X, 290, w, 170, 24, osc ? '#001b52' : '#e8eaf0'); txt(l, X + 28, 344, w - 56, 32, osc ? '#c9d4ee' : '#55607a', 600); txt(v, X + 28, 424, w - 56, 66, osc ? '#fff' : '#0b1b3d', 800, FT); };
+  const an = W - 2 * P, G = 20;
+  if (f.talla) { dato(P, 480, 'ID', f.id, true); dato(P + 480 + G, 262, 'Talla', f.talla); dato(P + 742 + 2 * G, an - 742 - 2 * G, 'Pzas', f.q); }
+  else { dato(P, 700, 'ID', f.id, true); dato(P + 700 + G, an - 700 - G, 'Pzas', f.q); }
+  let y = 546; if (f.prod) { txt(f.prod, P, y, an, 44, '#0b1b3d', 600); y += 88; }
+  txt([f.tienda, f.folio].filter(Boolean).join(' · '), P, y, an, 52, '#0b1b3d', 800); y += 72;
+  if (f.quien) txt('Pide: ' + f.quien, P, y, an, 38, '#55607a', 600);
+  return new Promise((ok, mal) => c.toBlob(b => (b ? ok(b) : mal(new Error('No se pudo hacer la imagen.'))), 'image/png'));
+}
+// Regresa 'menu' (se abrió el menú de compartir), 'copiada' (computadora: imagen copiada y WhatsApp abierto), 'descargada' o '' si se canceló.
+export async function compartirSolicitud(f) {
+  const text = textoSolicitud(f), nombre = `solicitud-${String(f.id).replace(/[^\w-]+/g, '') || 'bodega'}.png`, img = imagenSolicitud(f);
+  if (window.tcNativa) { if (!window.tcCompartir) throw new Error('Actualiza la app para compartir.'); return (await window.tcCompartir(await img, nombre, text)) ? 'menu' : ''; }
+  if (matchMedia('(pointer: coarse)').matches && navigator.canShare) {
+    const file = new File([await img], nombre, { type: 'image/png' });
+    if (navigator.canShare({ files: [file], text })) { try { await navigator.share({ files: [file], text }); return 'menu'; } catch (e) { if (e.name === 'AbortError') return ''; throw e; } }
+  }
+  // Computadora: se copia la imagen (se pega en el chat) y WhatsApp abre con el mensaje escrito
+  let copiada = false;
+  try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': img })]); copiada = true; } catch (e) { await window.tcGuardar(await img, nombre); }
+  window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener');
+  return copiada ? 'copiada' : 'descargada';
+}

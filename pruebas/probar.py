@@ -276,6 +276,28 @@ async def solicitudColaborador(b):
     if await pg.locator('.avc').count() != 1 or not await pg.locator('[data-avt=x2]').count(): falla('avisos', 'si cambia de bodega, solo debe quedar el último aviso')
     await ctx.close()
 
+# Compartir una solicitud a bodega: imagen + mensaje con la bodega, en el celular, en la app de Android y en la computadora
+async def compartirSol(b):
+    for modo in ('celular', 'android', 'computadora'):
+        cel = modo != 'computadora'
+        ctx = await b.new_context(viewport={'width': 390 if cel else 1300, 'height': 860}, is_mobile=cel, has_touch=cel); pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+        await pg.add_init_script("""window.__c = []; navigator.canShare = () => true; navigator.share = async d => { window.__c.push({ text: d.text, tipo: d.files[0].type, n: d.files[0].size }); };
+          window.open = u => { window.__c.push({ url: u }); return null; }; navigator.clipboard.write = async L => { const x = await L[0].getType('image/png'); window.__c.push({ tipo: x.type, n: x.size }); };""")
+        await entrar(pg, 'encargado'); await pg.evaluate(INYECTA)
+        await pg.evaluate("() => { const K='tcdemo:v2', d=JSON.parse(localStorage.getItem(K)), l=d.listas.l_t1; l.marcas['0']={m:{U:0,B:2,N:0},sol:{b:'Tapanco',q:2,t:Date.now(),pn:'Juan Pérez'}}; l.res={...l.res,B:2,pend:1}; localStorage.setItem(K,JSON.stringify(d)); }")
+        await pg.reload(); await pg.wait_for_timeout(1500)
+        if modo == 'android': await pg.evaluate("() => { window.tcNativa = true; window.Capacitor = { Plugins: { Filesystem: { writeFile: async o => ({ uri: 'file:///cache/' + o.path }) }, Share: { share: async o => { window.__c.push({ text: o.text, archivo: o.files[0], total: o.files.length }); } } } }; }")
+        await pg.click('[data-gm=bou]'); await pg.wait_for_timeout(300); await pg.click('[data-acc=sol]'); await pg.wait_for_timeout(1000)
+        await pg.click('[data-svp]'); await pg.wait_for_timeout(1500); r = await pg.evaluate('window.__c')
+        from urllib.parse import unquote
+        txt = unquote(r[-1].get('url', '')) if modo == 'computadora' and r else (r[0].get('text') or '' if r else '')
+        for x in ('a bodega Tapanco, por favor.', 'ID 1226349 · Talla 22 · 2 piezas', 'Merida · Folio 4417'):
+            if x not in txt: falla('compartir ' + modo, f'al mensaje le falta "{x}": {txt!r}')
+        if modo == 'android' and (not r or r[0].get('archivo') != 'file:///cache/solicitud-1226349.png' or r[0].get('total') != 1): falla('compartir android', 'no manda una sola imagen: ' + str(r))
+        if modo != 'android' and (not r or r[0].get('tipo') != 'image/png' or r[0].get('n', 0) < 5000): falla('compartir ' + modo, 'no manda la imagen: ' + str(r))
+        if errs: falla('compartir ' + modo, 'error JS: ' + errs[0])
+        await ctx.close()
+
 # % surtido de Boutique y Pedidos: sobre todo lo pedido. Con 100 pedidas, 70 surtidas, 20 negadas y 10 solicitadas es 70% (no 88%), y falta 10%
 async def porcentajeSurtido(b):
     for ancho in (390, 1300):
@@ -521,7 +543,7 @@ async def main():
         print('· circuito'); await circuito(b); await circuitoPendientes(b)
         print('· barra de estado'); await barraEstado(b)
         print('· monitor en celular'); await monitorCelular(b)
-        print('· solicitudes'); await solicitudes(b); await avisosClics(b); await solicitudColaborador(b)
+        print('· solicitudes'); await solicitudes(b); await avisosClics(b); await solicitudColaborador(b); await compartirSol(b)
         print('· % surtido'); await porcentajeSurtido(b)
         print('· historial con inactivos'); await historialInactivos(b)
         print('· pasillos'); await pasillosJuntos(b)

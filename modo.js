@@ -121,21 +121,24 @@
 // Guardar un archivo (Excel, lista, foto). En el navegador se descarga normal; dentro de la app de Android
 // (donde las descargas del navegador no funcionan) se guarda y se abre el menú para mandarlo o guardarlo.
 window.tcNativa = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
-window.tcGuardar = async function (blob, nombre) {
+window.tcGuardar = async function (blob, nombre, texto) {
   const P = window.Capacitor && window.Capacitor.Plugins;
   if (window.tcNativa && P && P.Filesystem && P.Share) {
     try {
       const b64 = await new Promise((ok, mal) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = mal; r.readAsDataURL(blob); });
       const limpio = String(nombre || 'archivo').replace(/[\\/:*?"<>|]+/g, '-');
       const w = await P.Filesystem.writeFile({ path: limpio, data: b64, directory: 'CACHE' });
-      await P.Share.share({ title: limpio, files: [w.uri], dialogTitle: 'Guardar o mandar' });
+      await P.Share.share({ title: limpio, files: [w.uri], ...(texto ? { text: texto } : {}), dialogTitle: texto ? 'Compartir' : 'Guardar o mandar' });
       return true;
-    } catch (e) { if (!/cancel/i.test(String(e && e.message))) console.warn('tcGuardar', e); return false; }
+    } catch (e) { if (!/cancel/i.test(String(e && e.message))) { console.warn('tcGuardar', e); if (texto) throw e; } return false; }
   }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre; document.body.appendChild(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 30000);
   return true;
 };
+
+// Compartir una imagen con su mensaje (app de Android): el mismo menú, con el texto ya escrito.
+window.tcCompartir = (blob, nombre, texto) => window.tcGuardar(blob, nombre, texto);
 
 // Cámara para fotos de evidencia: en la app de Android usa la cámara del celular directo (la foto no se guarda en la galería).
 window.tcAbrirCamara = async function (inp) {
