@@ -331,6 +331,9 @@ async def totalesYTextos(b):
     await pg.evaluate("localStorage.setItem('tc:fvis', 'l')"); await pg.reload(); await pg.wait_for_timeout(1500)
     if not await pg.locator('#tlist table').count() or not await pg.locator('#tlist [data-rses]').count(): falla(q, 'la vista de tabla no muestra la ropa que suma arriba')
     await pg.evaluate("localStorage.setItem('tc:fvis', 't')")
+    await pg.reload(); await pg.wait_for_timeout(1500)
+    alto = await pg.evaluate("Math.max(...[...document.querySelectorAll('#tlist [data-rses]')].map(x => x.parentElement.querySelector('.lt b').getBoundingClientRect().height))")
+    if alto > 50: falla(q, f'el nombre de la tarjeta de ropa sale letra por letra ({alto:.0f} px de alto)')
     await pg.goto(DEMO + '#personas'); await pg.reload(); await pg.wait_for_timeout(1300)
     for t in ('perez', 'PÉREZ'):
         await pg.fill('#pq', t); await pg.wait_for_timeout(400)
