@@ -134,7 +134,9 @@ function abrirListaEnApp(url) {
 }
 document.addEventListener('click', e => {
   const a = e.target.closest('a[href*="lista.html?"]'); if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button || window.tcNativa) return;
-  e.preventDefault(); abrirListaEnApp(a.getAttribute('href'));
+  e.preventDefault(); const d = $('dlg'), url = a.getAttribute('href');
+  // La ventana se cierra primero (si no, taparía la lista); la lista se abre después para que Atrás siga en orden
+  if (d && d.open) { d.close(); setTimeout(() => abrirListaEnApp(url), 0); } else abrirListaEnApp(url);
 }, true);
 // Chat del equipo (ver chat.js)
 const listasParaCompartir = () => [...(LISTAS || []).map(l => ({ id: l.id, titulo: titulo(l), sub: (ME.jefe ? (l.asignadoNombre || '') + ' · ' : '') + 'activa' })),
@@ -507,7 +509,7 @@ function pintaAvb() {
         ${pie ? `<p class="avti">${SV(TIENDA, 16)}<span>${esc(pie)}</span></p>` : ''}
         ${a.foto ? `<a href="${esc(api.urlFoto(a.foto))}" target="_blank" rel="noopener"><img src="${esc(api.urlFoto(a.foto))}" alt="Foto del defecto"></a>` : ''}
         ${pide ? `<p class="avp">${esc(pide)}</p>` : ''}
-        <div class="ava">${a.tipo === 'sol' ? '<button class="btn pri ges" type="button" data-avg>Gestionar solicitud</button>' : ''}${a.visto ? '' : `<button class="btn" type="button" data-avv="${esc(a.id)}">Visto</button>`}${a.lid ? `<a class="btn pri" href="${linkLista(a.lid)}">Abrir la lista</a>` : ''}</div></div></div>`;
+        <div class="ava">${a.tipo === 'sol' ? `<button class="btn pri ges" type="button" data-avg="${esc(a.id)}">Gestionar solicitud</button>` : ''}${a.visto ? '' : `<button class="btn" type="button" data-avv="${esc(a.id)}">Visto</button>`}${a.lid ? `<a class="btn pri" href="${linkLista(a.lid)}${a.i != null ? '#' + esc(a.i) : ''}">Abrir la lista</a>` : ''}</div></div></div>`;
   }).join('')
     : `<p class="nota">${AVTAB === 'v' ? 'Todavía no hay avisos vistos.' : 'No hay avisos pendientes.'}</p>`;
 }
@@ -516,7 +518,7 @@ function verAvb(kind) {
   d.innerHTML = `<div class="dh"><h2>${fig('tienda')} ${AVKIND === 'rep' ? 'Reportes de defecto' : AVKIND === 'avi' ? 'Avisos' : 'Avisos e incidencias'}</h2><p class="sub">${AVKIND === 'rep' ? 'Piezas con defecto reportadas con foto.' : AVKIND === 'avi' ? 'Solicitudes a bodega y otros avisos.' : 'Solicitudes a bodega, defectos e incidencias con foto.'}</p></div><div class="db"><div id="avtabs" class="avtabs"></div><div id="avbl" class="avbl"></div>
     <button class="btn" type="button" id="avsolb" hidden style="width:100%;margin-top:10px"></button><div class="sep"></div><button class="btn" type="button" id="avbx" style="width:100%">Cerrar</button></div>`;
   d.showModal(); AVTAB = 'n'; $('avbx').onclick = () => d.close(); $('avsolb').onclick = () => verSolicitadas(true); $('avtabs').onclick = e => { const t = e.target.closest('[data-avtab]'); if (t) { AVTAB = t.dataset.avtab; pintaAvb(); } }; pintaAvb();
-  $('avbl').onclick = async e => { const g = e.target.closest('[data-avg]'); if (g) { verSolicitadas(true); return; } const h = e.target.closest('[data-avt]'); if (h) { const c = h.closest('.avc'); AVABR.set(h.dataset.avt, !c.classList.contains('ab')); pintaAvb(); return; } const b = e.target.closest('[data-avv]'); if (!b) return; b.disabled = true; try { await api.vistoAvisoBod(b.dataset.avv); } catch (err) { toast(err.message); b.disabled = false; } };
+  $('avbl').onclick = async e => { const g = e.target.closest('[data-avg]'); if (g) { const a = [...AVB, ...AVV].find(x => x.id === g.dataset.avg); verSolicitadas(true, a && a.lid && a.i != null ? { lid: a.lid, i: String(a.i) } : null); return; } const h = e.target.closest('[data-avt]'); if (h) { const c = h.closest('.avc'); AVABR.set(h.dataset.avt, !c.classList.contains('ab')); pintaAvb(); return; } const b = e.target.closest('[data-avv]'); if (!b) return; b.disabled = true; try { await api.vistoAvisoBod(b.dataset.avv); } catch (err) { toast(err.message); b.disabled = false; } };
 }
 // ---------- Olvidé mi contraseña ----------
 // 1) el colaborador escribe su usuario y pide; 2) al jefe le llega el aviso y autoriza (sí o no);
@@ -1120,18 +1122,24 @@ function confirmaAcc(l, a) {
 const marcasUna = id => new Promise(ok => { let u = null, hecho = false; u = api.watchMarcas(id, (M, info) => { if (hecho) return; hecho = true; ok({ M: M || {}, sol: (info && info.sol) || {} }); setTimeout(() => { try { u && u(); } catch (e) {} }, 0); }, () => ok({ M: {}, sol: {} })); });
 // La copia del aparato puede venir atrasada justo después de tocar un botón: lo recién hecho manda sobre lo leído.
 const SOLH = new Map();
-async function verSolicitadas(todas) {
-  const d = $('dlg'), LS = (LISTAS || []).filter(l => (todas || modDe(l) === modAct()) && l.res && l.res.B > 0);
-  d.innerHTML = `<div class="dh"><h2>Solicitado a bodega</h2><p class="sub">Piezas que el colaborador pidió y siguen sin entregarse.</p></div><div class="db"><div id="svl" class="avbl"><p class="nota">Cargando…</p></div><div class="sep"></div><button class="btn" type="button" id="svx" style="width:100%">Cerrar</button></div>`;
-  d.showModal(); $('svx').onclick = () => d.close();
-  const filas = [];
+const MOTN = { inv: 'Error de inventario', nf: 'No encontrado', def: 'Defecto' };
+// `una` = { lid, i }: solo esa solicitud (desde su aviso). Si ya se resolvió, dice cómo terminó.
+async function verSolicitadas(todas, una) {
+  const d = $('dlg'), LS = una ? [[...(LISTAS || []), ...(TERM || [])].find(l => l.id === una.lid) || { id: una.lid }] : (LISTAS || []).filter(l => (todas || modDe(l) === modAct()) && l.res && l.res.B > 0);
+  d.innerHTML = `<div class="dh"><h2>Solicitado a bodega</h2><p class="sub">${una ? 'La solicitud de este aviso.' : 'Piezas que el colaborador pidió y siguen sin entregarse.'}</p></div><div class="db"><div id="svl" class="avbl"><p class="nota">Cargando…</p></div><div class="sep"></div>${una ? '<button class="btn" type="button" id="svt" style="width:100%;margin-bottom:8px">Ver todas las pendientes</button>' : ''}<button class="btn" type="button" id="svx" style="width:100%">Cerrar</button></div>`;
+  d.showModal(); $('svx').onclick = () => d.close(); if (una) $('svt').onclick = () => verSolicitadas(true);
+  const filas = [], caja = $('svl'); let fin = '';
   await Promise.all(LS.map(async l => { try {
-    const [{ D }, { M, sol }] = await Promise.all([api.cargarLista(l.id), marcasUna(l.id)]);
+    const [{ D, meta }, { M, sol }] = await Promise.all([api.cargarLista(l.id), marcasUna(l.id)]);
+    if (una) l = { ...(meta || {}), ...l };
     const ix = n => (D.c || []).findIndex(c => String(c).trim().toLowerCase() === n), cel = (i, n) => { const k = ix(n); return k >= 0 ? String((D.r[i] || [])[k] ?? '').trim() : ''; };
-    Object.entries(M).filter(([, m]) => +m.B > 0).forEach(([i, m]) => { const x = sol[i] || null, hz = SOLH.get(l.id + '|' + i), h = hz && !(x && x.t > hz.t) ? hz.a : ''; if (h === 'ent' || h === 'neg') return;
+    if (una) { const m = M[una.i] || {}, x = sol[una.i] || {}, hz = SOLH.get(una.lid + '|' + una.i), e = hz && !(x.t > hz.t) && hz.a !== 'sol' ? hz.a : +m.B > 0 ? '' : ['ent', 'neg'].includes(x.est) ? x.est : +m.U > 0 ? 'ent' : +m.N > 0 ? 'neg' : 'no';
+      const mot = MOTN[x.mot] ? ` Motivo: ${MOTN[x.mot]}.` : '';
+      if (e) fin = `<p class="nota"><b>ID ${esc(cel(una.i, 'id'))}${l.tienda ? ' · ' + esc(l.tienda) : ''}</b><br>${e === 'ent' ? 'Ya se resolvió: quedó como surtida.' : e === 'neg' ? 'Ya se resolvió: quedó como negada.' + mot : 'Esta pieza ya no está solicitada a bodega.'}</p>`; }
+    Object.entries(M).filter(([i, m]) => +m.B > 0 && (!una || i === una.i)).forEach(([i, m]) => { const x = sol[i] || null, hz = SOLH.get(l.id + '|' + i), h = hz && !(x && x.t > hz.t) ? hz.a : ''; if (h === 'ent' || h === 'neg') return;
       filas.push({ l, i, est: h || (x ? x.est || '' : ''), id: cel(i, 'id') || String((D.r[i] || [])[0] ?? ''), prod: [cel(i, 'marca'), cel(i, 'modelo'), cel(i, 'color')].filter(Boolean).join(' · '), talla: tallaVer(cel(i, 'talla') || (D.ta || [])[i]), q: +m.B, b: x ? x.b : '', quien: x ? x.pn : l.asignadoNombre, t: x ? x.t : 0 }); });
   } catch (e) {} }));
-  if (!$('svl')) return;
+  if ($('svl') !== caja || !d.open) return;   // mientras cargaba se cerró o se abrió otra ventana
   filas.sort((a, b) => (b.t || 0) - (a.t || 0));
   const PLN = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14 21 3"/><path d="M21 3l-6.5 18a.55.55 0 0 1-1 0L10 14l-7-3.5a.55.55 0 0 1 0-1z"/></svg>';
   const cj = (l, v, c) => `<span class="avx${c ? ' ' + c : ''}"><i>${l}</i><b>${esc(String(v))}</b></span>`;
@@ -1143,14 +1151,14 @@ async function verSolicitadas(todas) {
         <div class="svst"><span${f.est === 'sol' ? '' : ' class="on"'}>Pendiente</span><span${f.est === 'sol' ? ' class="on"' : ''}>Solicitada</span></div>
         <div class="svac"><button type="button" data-svs="sol" data-k="${k}"${f.est === 'sol' ? ' disabled' : ''}>Solicitada</button><button type="button" class="svok" data-svs="ent" data-k="${k}">Entregado</button><button type="button" class="svno" data-svs="neg" data-k="${k}">Negado</button></div>
         <div class="svmo" hidden><button type="button" data-svm="inv" data-k="${k}">Error de inventario</button><button type="button" data-svm="nf" data-k="${k}">No encontrado</button><button type="button" data-svm="def" data-k="${k}">Defecto</button></div>
-        <a class="btn pri" href="${linkLista(f.l.id)}" style="margin-top:10px;width:100%;text-align:center">Abrir la lista</a></div></div>`; }).join('')
-    : '<p class="nota">No encontré piezas solicitadas en las listas activas.</p>';
+        <a class="btn pri" href="${linkLista(f.l.id)}#${f.i}" style="margin-top:10px;width:100%;text-align:center">Abrir la lista</a></div></div>`; }).join('')
+    : fin || (una ? '<p class="nota">No se pudo abrir esta solicitud. Puede que su lista ya no exista.</p>' : '<p class="nota">No encontré piezas solicitadas en las listas activas.</p>');
   $('svl').onclick = async e => {
     const s = e.target.closest('[data-svs]'), mo = e.target.closest('[data-svm]'); if (!s && !mo) return;
     const b = s || mo, [lid, i] = b.dataset.k.split('|');
     if (s && s.dataset.svs === 'neg') { const p = s.closest('.svc').querySelector('.svmo'); p.hidden = !p.hidden; return; }
     const acc = s ? s.dataset.svs : 'neg'; b.disabled = true;
-    try { await api.resolverSolicitud(lid, i, acc, mo ? mo.dataset.svm : ''); SOLH.set(lid + '|' + i, { a: acc, t: Date.now() }); toast(acc === 'sol' ? 'Marcada como solicitada.' : acc === 'ent' ? 'Entregado: ya cuenta como surtido.' : 'Negado.'); verSolicitadas(todas); } catch (err) { toast(err.message); b.disabled = false; }
+    try { await api.resolverSolicitud(lid, i, acc, mo ? mo.dataset.svm : ''); SOLH.set(lid + '|' + i, { a: acc, t: Date.now() }); toast(acc === 'sol' ? 'Marcada como solicitada.' : acc === 'ent' ? 'Entregado: ya cuenta como surtido.' : 'Negado.'); if (d.open && $('svl') === caja) verSolicitadas(todas, una); } catch (err) { toast(err.message); b.disabled = false; }
   };
 }
 function confirmaReg(l) {

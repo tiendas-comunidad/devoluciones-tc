@@ -196,6 +196,38 @@ async def solicitudes(b):
     if errs: falla('seleccion', 'error JS: ' + errs[0])
     await ctx.close()
 
+# Desde los avisos: Gestionar abre esa solicitud (o dice cómo terminó), Abrir la lista cierra la ventana y la ventana cerrada no se vuelve a abrir
+async def avisosClics(b):
+    ctx = await b.new_context(viewport={'width': 1300, 'height': 860})
+    pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+    await entrar(pg, 'encargado'); await pg.evaluate(INYECTA)
+    await pg.evaluate("""() => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)), t = Date.now(), A = d.listas.l_t1, B = d.listas.l_t2;
+      A.marcas['0'] = { m: { U: 0, B: 2, N: 0 }, sol: { b: 'Tapanco', q: 2, t: t - 1000, pn: 'Juan Pérez' } }; A.marcas['1'] = { m: { U: 0, B: 1, N: 0 }, sol: { b: 'Recepción', q: 1, t: t - 2000, pn: 'Juan Pérez' } }; A.res = { ...A.res, B: 3, pend: 0 };
+      B.marcas['0'] = { m: { U: 0, B: 0, N: 1 }, sol: { b: 'Tapanco', q: 1, t: t - 3000, pn: 'Juan Pérez', est: 'neg', mot: 'nf' } }; B.res = { ...B.res, N: 1, pend: 0 };
+      const av = (lid, i, id, n) => ({ tipo: 'sol', lid, i, titulo: `Solicitud a Tapanco: ID ${id} talla 22`, cuerpo: `ID ${id} · Talla 22 · 1 pieza`, t: t - n, visto: false });
+      d.avisosbod = { a1: av('l_t1', 0, '1226349', 1), a2: av('l_t1', 1, '1261749', 2), a3: av('l_t2', 0, '1226349', 3) }; localStorage.setItem(K, JSON.stringify(d)); }""")
+    await pg.reload(); await pg.wait_for_timeout(1800)
+    async def gestionar(a):
+        await pg.click('#avbb'); await pg.wait_for_timeout(300)
+        if not await pg.is_visible(f'[data-avg={a}]'): await pg.click(f'[data-avt={a}]')
+        await pg.click(f'[data-avg={a}]'); await pg.wait_for_timeout(1000); return await pg.inner_text('#svl')
+    x = await gestionar('a2')
+    if await pg.locator('.svc').count() != 1 or '1261749' not in x: falla('avisos', 'Gestionar no abrió la solicitud de ese aviso: ' + ' '.join(x.split())[:120])
+    await pg.evaluate("document.querySelector('[data-svs=sol]').click(); document.getElementById('svx').click()"); await pg.wait_for_timeout(1200)
+    if await pg.evaluate("document.getElementById('dlg').open"): falla('avisos', 'la ventana cerrada se volvió a abrir sola')
+    x = await gestionar('a3')
+    if 'quedó como negada' not in x or 'No encontrado' not in x or await pg.locator('.svc').count(): falla('avisos', 'una solicitud resuelta debe decir cómo terminó: ' + ' '.join(x.split())[:120])
+    await pg.click('#svt'); await pg.wait_for_timeout(1000)
+    if await pg.locator('.svc', has_text='MERIDA').count() != 2: falla('avisos', 'Ver todas las pendientes no muestra las dos de MERIDA')
+    await pg.click('#svx'); await gestionar('a2'); await pg.click('.svc a.btn'); await pg.wait_for_timeout(2500)
+    if await pg.evaluate("document.getElementById('dlg').open") or not await pg.is_visible('#lemb'): falla('avisos', 'Abrir la lista debe cerrar la ventana y mostrar la lista')
+    elif '1261749' not in await pg.frame_locator('#lemb iframe').locator('#v2').inner_text(): falla('avisos', 'la lista no abrió en la pieza de la solicitud')
+    for _ in range(3):
+        if await pg.locator('#lemb').count(): await pg.go_back(); await pg.wait_for_timeout(700)
+    if await pg.locator('#lemb').count() or not await pg.is_visible('#acc3, #gmod'): falla('avisos', 'Atrás no regresa de la lista al Monitor')
+    if errs: falla('avisos', 'error JS: ' + errs[0])
+    await ctx.close()
+
 # % surtido de Boutique y Pedidos: sobre todo lo pedido. Con 100 pedidas, 70 surtidas, 20 negadas y 10 solicitadas es 70% (no 88%), y falta 10%
 async def porcentajeSurtido(b):
     for ancho in (390, 1300):
@@ -328,7 +360,7 @@ async def main():
                 print('·', u, ancho); await pantallas(b, u, ancho)
         print('· flujos'); await flujos(b)
         print('· circuito'); await circuito(b); await circuitoPendientes(b)
-        print('· solicitudes'); await solicitudes(b)
+        print('· solicitudes'); await solicitudes(b); await avisosClics(b)
         print('· % surtido'); await porcentajeSurtido(b)
         print('· pasillos'); await pasillosJuntos(b)
         print('· guardado real'); await guardadoReal(b)
