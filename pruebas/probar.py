@@ -323,6 +323,50 @@ async def dobleToque(b):
         if errs: falla(f'doble toque {ms} ms', 'error JS: ' + errs[0])
         await ctx.close()
 
+# Lista encima de la app: lo de la lista no se cruza con lo de abajo (doble toque al terminar, versión nueva mientras se escanea, llamadas y avisos)
+async def listaEncima(b):
+    raiz = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); app = open(os.path.join(raiz, 'app.js'), encoding='utf-8').read()
+    fuente = app.replace("location.protocol === 'https:'", 'true') + '\nwindow.__irA = irA;\n'
+    async def conPuerta(ruta): await ruta.fulfill(body=fuente, content_type='text/javascript')
+    async def nuevo(u):
+        ctx = await b.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True); await ctx.route(re.compile(r'/app\.js'), conPuerta)
+        await ctx.add_init_script("""const sw = new EventTarget(); sw.controller = { postMessage: () => sw.dispatchEvent(Object.assign(new Event('message'), { data: { v: 'tc-v9999' } })) }; sw.getRegistration = async () => null; sw.register = async () => Object.assign(new EventTarget(), { update: async () => {} });
+          Object.defineProperty(navigator, 'serviceWorker', { value: sw }); window.Capacitor = { isNativePlatform: () => true, Plugins: { BarcodeScanner: { isGoogleBarcodeScannerModuleAvailable: async () => ({ available: true }), scan: async () => { window.__scan = 1; return { barcodes: [{ rawValue: '0' }] }; } } } };""")
+        pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); await entrar(pg, u); return ctx, pg, errs
+    async def abierta(pg):
+        await pg.frame_locator('#lemb iframe').locator('#carga').wait_for(state='hidden', timeout=7000); await pg.wait_for_timeout(300); return pg.frame_locator('#lemb iframe')
+    # doble toque en Terminar: el segundo no debe caer en la app de abajo cuando la lista ya se cerró
+    ctx, pg, errs = await nuevo('juan')
+    await pg.evaluate("""() => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)), l = d.listas.l_martinez, q = l.D.c.findIndex(c => /^(PIEZAS|PZAS?|CANT)/i.test(c)); let U = 0; l.marcas = {};
+      l.D.r.forEach((r, i) => { const x = q < 0 ? 1 : +r[q] || 1; U += x; l.marcas[i] = { m: { U: x, B: 0, N: 0 }, t: Date.now(), por: 'u_juan' }; });
+      l.asignado = 'u_juan'; l.estado = 'activa'; l.res = { ...l.res, tot: U, U, B: 0, N: 0, pend: 0, idsPend: 0 }; localStorage.setItem(K, JSON.stringify(d)); }""")
+    await pg.reload(); await pg.wait_for_function("document.querySelector('.lemb.prep iframe')"); await pg.evaluate("window.__cl = []; addEventListener('click', e => { if (e.isTrusted && e.target.closest('a,button')) window.__cl.push(e.target.closest('a,button').outerHTML.slice(0, 80)); }, true)")
+    await pg.evaluate("document.querySelector('main a[href*=l_martinez]').click()"); f = await abierta(pg)
+    await f.locator('#term').evaluate('x => x.click()'); await pg.wait_for_timeout(700); c = await f.locator('.tcb .si').bounding_box(); x, y = c['x'] + c['width'] / 2, c['y'] + c['height'] / 2
+    await pg.touchscreen.tap(x, y); await pg.wait_for_function("!document.getElementById('lemb')", timeout=5000); await pg.wait_for_timeout(40); await pg.touchscreen.tap(x, y); await pg.wait_for_timeout(700)
+    if await pg.evaluate('window.__cl.length'): falla('lista encima', 'el segundo toque de Terminar cayó en la app de abajo: ' + str(await pg.evaluate('window.__cl')))
+    await ctx.close()
+    # versión nueva lista mientras se trabaja en una lista: el escáner oculta la app un momento y no debe recargarse; al salir de la lista sí
+    ctx, pg, e2 = await nuevo('juan'); errs += e2; await pg.wait_for_function("document.querySelector('.lemb.prep iframe')")
+    await pg.evaluate("window.__misma = 1; document.querySelector('main a[href*=\"lista.html\"]').click()"); f = await abierta(pg)
+    oculta = "() => { Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange', { bubbles: true })); }"
+    await pg.evaluate("navigator.serviceWorker.dispatchEvent(new Event('controllerchange'))"); await pg.wait_for_timeout(500)
+    if await pg.locator('#lemb').count(): await f.locator('.escfab').click(); await pg.evaluate(oculta); await pg.wait_for_timeout(1200)
+    if not await pg.evaluate("window.__misma === 1 && window.__scan === 1 && !!document.getElementById('lemb')"): falla('lista encima', 'al escanear con una versión nueva pendiente se recargó la app y se perdió la lista')
+    # una llamada que entra se ve encima de la lista
+    z = await pg.evaluate("() => { const v = document.createElement('div'); v.className = 'llv on'; document.body.appendChild(v); const r = document.elementFromPoint(195, 400) === v; v.remove(); return r; }")
+    if not z: falla('lista encima', 'la lista tapa la llamada que entra')
+    if await pg.locator('#lemb').count(): await pg.evaluate("history.back()")
+    await pg.wait_for_timeout(500); await pg.evaluate(oculta); await pg.wait_for_timeout(1500)
+    if await pg.evaluate("window.__misma === 1"): falla('lista encima', 'ya sin lista, la versión nueva no se aplicó al salir de la app')
+    await ctx.close()
+    # un aviso abre una lista aunque haya una ventana abierta: la lista queda encima y no tapada
+    ctx, pg, e3 = await nuevo('encargado'); errs += e3; await pg.wait_for_function("document.querySelector('.lemb.prep iframe')")
+    await pg.evaluate("document.getElementById('dlg').innerHTML = '<p>x</p>'; document.getElementById('dlg').showModal(); window.__irA('lista.html?id=l_martinez&demo=1')"); await abierta(pg)
+    if await pg.evaluate("document.getElementById('dlg').open || document.elementFromPoint(195, 400).tagName !== 'IFRAME'"): falla('lista encima', 'la ventana abierta tapa la lista que abrió el aviso')
+    if errs: falla('lista encima', 'error JS: ' + errs[0])
+    await ctx.close()
+
 # % surtido de Boutique y Pedidos: sobre todo lo pedido. Con 100 pedidas, 70 surtidas, 20 negadas y 10 solicitadas es 70% (no 88%), y falta 10%
 async def porcentajeSurtido(b):
     for ancho in (390, 1300):
@@ -570,6 +614,7 @@ async def main():
         print('· monitor en celular'); await monitorCelular(b)
         print('· solicitudes'); await solicitudes(b); await avisosClics(b); await solicitudColaborador(b); await compartirSol(b)
         print('· doble toque al terminar'); await dobleToque(b)
+        print('· lista encima de la app'); await listaEncima(b)
         print('· % surtido'); await porcentajeSurtido(b)
         print('· historial con inactivos'); await historialInactivos(b)
         print('· pasillos'); await pasillosJuntos(b)

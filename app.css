@@ -839,7 +839,7 @@ html:has(body.enconv),body.enconv{background:var(--card)}
 .cllic.per{background:color-mix(in srgb,#D33 14%,transparent);color:#D33}.cllic.sin{background:var(--hd);color:var(--mu)}
 .cllt{flex:1;display:flex;flex-direction:column}.cllt small{opacity:.7}
 .cllm .lk{color:var(--ac)}
-.llv{position:fixed;inset:0;z-index:400;background:radial-gradient(120% 80% at 50% 20%,#1d3a7a 0%,#0b1630 55%,#060b18 100%);color:#fff;display:flex;flex-direction:column;align-items:center;opacity:0;transition:opacity .2s;overflow:hidden}
+.llv{position:fixed;inset:0;z-index:460;background:radial-gradient(120% 80% at 50% 20%,#1d3a7a 0%,#0b1630 55%,#060b18 100%);color:#fff;display:flex;flex-direction:column;align-items:center;opacity:0;transition:opacity .2s;overflow:hidden}
 .llv.on{opacity:1}
 .llrv{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000;opacity:0;pointer-events:none;transition:opacity .25s}
 .llv.convid .llrv{opacity:1;pointer-events:auto}

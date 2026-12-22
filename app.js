@@ -124,6 +124,8 @@ function preparaLista() {
 const quitaPrep = () => { if (PREP) { PREP.fin(); PREP.w.remove(); } PREP = null; };
 // Enlace a otra pantalla de la app: solo cambia de pantalla, sin volver a cargar la página
 const irApp = u => { const h = new URL(u, location.href); if (h.origin === location.origin && /(\/|index\.html)$/.test(h.pathname)) location.hash = h.hash || '#'; else location.href = u; };
+// Al cerrarse la lista, un segundo toque (el dedo rebota) no debe caer en la pantalla de abajo
+function escudo() { const x = document.createElement('div'); x.style.cssText = 'position:fixed;inset:0;z-index:451'; document.body.appendChild(x); setTimeout(() => x.remove(), 400); }
 function abrirListaEnApp(url) {
   if (document.getElementById('lemb')) return;
   preparaLista(); const p = PREP; if (!p) { location.href = url; return; }
@@ -148,8 +150,8 @@ function abrirListaEnApp(url) {
   const msg = e => { if (e.source !== fr.contentWindow || !e.data) return;
     if (e.data.t === 'tc-lista-viva') { viva = true; clearTimeout(tmr); }
     else if (e.data.t === 'tc-lista-falla') { viva = false; falla(); }
-    else if (e.data.t === 'tc-lista-cerrar') { cierra(); if (at) atrasQuitar(at); }
-    else if (e.data.t === 'tc-lista-ir' && e.data.u) { cierra(); if (at) atrasQuitar(at, true); irApp(e.data.u); } };
+    else if (e.data.t === 'tc-lista-cerrar') { cierra(); escudo(); if (at) atrasQuitar(at); }
+    else if (e.data.t === 'tc-lista-ir' && e.data.u) { cierra(); escudo(); if (at) atrasQuitar(at, true); irApp(e.data.u); } };
   addEventListener('message', msg); p.abre = abre; if (p.ok) abre();
   if (window.tcBarras) window.tcBarras();
   at = atrasAbrir(() => cierra());   // atrás del celular (después de los pasos de la propia lista) la cierra
@@ -409,7 +411,8 @@ let NATIVO_OK = false;
 function irA(u) {
   u = String(u || ''); if (!u) return;
   const i = u.indexOf('#');
-  if (u.includes('lista.html')) { if (document.getElementById('lemb')) location.href = new URL(u, location.href).href; else abrirListaEnApp(u); return; }
+  if (u.includes('lista.html')) { if (document.getElementById('lemb')) { location.href = new URL(u, location.href).href; return; }
+    const d = $('dlg'); if (d && d.open) { d.close(); setTimeout(() => abrirListaEnApp(u), 0); } else abrirListaEnApp(u); return; }   // con una ventana abierta, la lista quedaría tapada
   if (i >= 0) location.hash = u.slice(i);
 }
 async function nativoListo() {
@@ -2624,7 +2627,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
   // segundo plano y aquí se avisa para recargar cuando conviene.
   let habia = !!navigator.serviceWorker.controller;
   let pendienteVer = false;
-  addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && pendienteVer) location.reload(); });
+  addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && pendienteVer && !document.getElementById('lemb')) location.reload(); });   // con una lista abierta no: el escáner y la cámara de Android también ocultan la app
   navigator.serviceWorker.addEventListener('controllerchange', async () => {
     if (!habia) { habia = true; return; }
     // si el que entró es de esta misma versión (solo cambió su dirección) no hay nada que recargar
@@ -2635,7 +2638,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
     if (v === 'tc-v' + APPV) return;
     // recién abierta y sin nada escrito: se actualiza sola; si ya la estás usando, solo avisa
     const tx = document.querySelector('textarea,input[type=text],input[type=search]');
-    if (performance.now() < 20000 && !(tx && tx.value)) { location.reload(); return; }
+    if (performance.now() < 20000 && !(tx && tx.value) && !document.getElementById('lemb')) { location.reload(); return; }
     // si no la actualizan, se actualiza sola en cuanto salen de la app (al volver ya está la nueva)
     pendienteVer = true;
     document.querySelectorAll('.nver').forEach(x => x.remove());
