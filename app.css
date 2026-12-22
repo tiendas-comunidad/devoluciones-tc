@@ -196,6 +196,7 @@ dialog::backdrop{background:rgba(8,14,28,.55)}
 .tg.fin{margin:0 0 0 auto;background:var(--hd);color:var(--mu)}
 .tg.pc{background:var(--Bt);color:var(--Bk);border:1px solid var(--B);margin-right:6px}
 .tg.hc{background:var(--hd);color:var(--mu);margin-right:6px}
+.tg.ina{margin:0 0 0 4px;padding:2px 7px;background:var(--hd);color:var(--mu);border:1px solid var(--bd);font-size:11.5px;vertical-align:1px}
 .cons{background:var(--card);border:1.5px solid var(--ink);border-radius:14px;padding:16px;margin:0 0 18px}
 .cons h2{font-size:22px}
 .cons .q{font-weight:650;margin:14px 0 8px}

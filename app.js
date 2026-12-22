@@ -744,6 +744,9 @@ const cargaOpt = u => { const L = (LISTAS || []).filter(l => l.asignado === u.ui
   const par = ult && Date.now() - ult > minSinAvance() * 60000;
   return ` data-sub="${esc(par ? `Sin avance hace ${hace(ult).replace(/^hace\s+/i, '')}` : `${nf(L.length)} ${pl(L.length, 'lista activa', 'listas activas')} · ${nf(pz)} pz`)}" data-est="${par ? 'mal' : 'am'}"`; };
 const soloColabs = () => (USU || []).filter(u => u.activo !== false && !u.jefe && !ADM.includes(u.uid) && !(ME && u.uid === ME.uid));
+// Historial: también quienes ya están inactivos, para que sus piezas de días pasados no desaparezcan (para asignar trabajo se usa soloColabs)
+const colabsHist = () => (USU || []).filter(u => !u.jefe && !ADM.includes(u.uid) && !(ME && u.uid === ME.uid));
+const tagIna = u => u && u.activo === false ? ' <span class="tg ina">Inactivo</span>' : '';
 const NPROC = { cal: 'Calzado', ropa: 'Ropa', bou: 'Boutique', ped: 'Pedidos' };
 // Productividad general: todo lo que hace una persona en el día (de cualquier proceso) suma a su meta diaria
 function prodJefe() {
@@ -1522,7 +1525,7 @@ const histHead = (k, extra = '') => { const d0 = HF.per === 'rango' ? HF.d0 : in
   const opt = (v, t, on) => `<option value="${esc(v)}"${on ? ' selected' : ''}>${esc(t)}</option>`, cv = ic('abajo', 14);
   const fc = t => new Date(t).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }).replace('.', '');
   const perT = HF.per !== 'rango' ? (PERS.find(p => p[0] === HF.per) || [, ''])[1] : `${fc(HF.d0)} – ${fc(HF.d1 || Date.now())} ${new Date(HF.d1 || Date.now()).getFullYear()}`;
-  const col = soloColabs().sort((a, b) => String(a.nombre).localeCompare(String(b.nombre))), colN = HF.col ? ((col.find(u => u.uid === HF.col) || {}).nombre || 'Uno').split(' ')[0] : 'Todos';
+  const ina = u => u.activo === false, col = colabsHist().sort((a, b) => ina(a) - ina(b) || String(a.nombre).localeCompare(String(b.nombre))), colN = HF.col ? ((col.find(u => u.uid === HF.col) || {}).nombre || 'Uno').split(' ')[0] : 'Todos';
   // Píldoras: cada filtro muestra su valor; el select va encima (transparente) para que se abra al tocar
   const pil = (lab, val, sel) => `<label class="hpil"><span>${lab}</span><b>${esc(val)}</b>${cv}${sel}</label>`;
   return `<div class="thead"><div><h1>Historial</h1></div></div>
@@ -1532,7 +1535,7 @@ const histHead = (k, extra = '') => { const d0 = HF.per === 'rango' ? HF.d0 : in
     <details class="hpop"><summary class="hpil">${ic('cal', 15)}<b>${esc(perT)}</b>${cv}</summary><div class="hpopc">
       <div class="hper">${PERS.map(([x, t]) => `<button type="button" class="chip" data-hper="${x}" aria-pressed="${HF.per === x}">${t}</button>`).join('')}</div>
       <div class="hfec"><label><span>Desde</span><input type="date" data-hf="d0" value="${fISO(d0)}" max="${fISO(Date.now())}"></label><label><span>Hasta</span><input type="date" data-hf="d1" value="${fISO(d1)}" max="${fISO(Date.now())}"></label></div></div></details>
-    ${pil('Colaborador', colN, `<select data-hf="col" aria-label="Colaborador">${opt('', 'Todos', !HF.col)}${col.map(u => opt(u.uid, u.nombre, HF.col === u.uid)).join('')}</select>`)}
+    ${pil('Colaborador', colN, `<select data-hf="col" aria-label="Colaborador">${opt('', 'Todos', !HF.col)}${col.map(u => opt(u.uid, u.nombre + (ina(u) ? ' · Inactivo' : ''), HF.col === u.uid)).join('')}</select>`)}
   </div><div class="hacc">${extra}<button class="btn" type="button" data-hprint title="Imprimir" aria-label="Imprimir">${ic('imprimir', 18)}</button></div></div>`; };
 document.addEventListener('click', e => { document.querySelectorAll('.hpop[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; }); });   // el panel del periodo se cierra al tocar fuera
 document.addEventListener('click', e => { const s = e.target.closest('[data-son]'); if (s) { sonido(s.dataset.son); return; }
@@ -2118,7 +2121,7 @@ function vProductividad() {
 function pintaPrd() {
   const box = $('pbody'); if (!box || !PRD.D) return;
   if (!USU) { box.innerHTML = SKEL(); return; }
-  const col = soloColabs(), U = new Map(col.map(u => [u.uid, u])), P = new Map();
+  const U = new Map(colabsHist().map(u => [u.uid, u])), P = new Map();
   const fd = finPer() === Infinity ? '99999999' : claveDia(finPer() - 1);
   PRD.D.filter(x => U.has(x.uid) && x.d <= fd && (!HF.col || x.uid === HF.col)).forEach(x => { const a = P.get(x.d) || []; a.push(x); P.set(x.d, a); });
   const dias = [...P.keys()].sort().reverse();
@@ -2127,7 +2130,7 @@ function pintaPrd() {
     const tot = F.reduce((a, f) => a + f.pz, 0), metaT = F.reduce((a, f) => a + f.meta, 0), ok = F.filter(f => f.meta && f.pz >= f.meta).length, nm = F.filter(f => f.meta).length;
     const f0 = new Date(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8)), tt0 = f0.toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'short' }), tt = tt0.charAt(0).toUpperCase() + tt0.slice(1);
     return `<details class="prom" data-dia="${d}"${PRD.ab.has(d) ? ' open' : ''}><summary><span class="prmt"><b>${esc(tt)}</b><small>${nm ? `${ok} de ${nm} ${pl(nm, 'cumplió su meta', 'cumplieron su meta')}` : 'Sin meta ese día'}</small></span><span class="prmv">${nf(tot)}<small>${metaT ? 'de ' + nf(metaT) : 'pz'}</small></span><span class="chev" aria-hidden="true">›</span></summary>
-      <div class="prl">${F.map(({ u, pz, meta, h }) => `<div class="prr"><span class="pra">${avatar(u, 30)}</span><span class="prn"><b>${esc(String(u.nombre).split(' ')[0])}</b>${barraMeta(pz, meta)}${h ? `<small class="prh">Inicio ${fh(h.i)} · Fin ${fh(h.f)}</small>` : ''}</span><span class="prv"><b>${nf(pz)}</b><small>${meta ? Math.round(pz / meta * 100) + '% de ' + nf(meta) : 'pz'}</small></span></div>`).join('')}</div></details>`; }).join('')
+      <div class="prl">${F.map(({ u, pz, meta, h }) => `<div class="prr"><span class="pra">${avatar(u, 30)}</span><span class="prn"><b>${esc(String(u.nombre).split(' ')[0])}${tagIna(u)}</b>${barraMeta(pz, meta)}${h ? `<small class="prh">Inicio ${fh(h.i)} · Fin ${fh(h.f)}</small>` : ''}</span><span class="prv"><b>${nf(pz)}</b><small>${meta ? Math.round(pz / meta * 100) + '% de ' + nf(meta) : 'pz'}</small></span></div>`).join('')}</div></details>`; }).join('')
     : `<div class="vacio"><b>No hay productividad registrada en este periodo.</b>Elige otro periodo arriba.</div>`;
 }
 // ---------- Reportes (encargado) ----------
@@ -2184,7 +2187,7 @@ function pintaGenRep(box) {
   box.innerHTML = tot ? `<div class="rsum"><article class="rsc r1"><small>Resumen del periodo</small><b>${nf(tot)}</b><span>piezas procesadas de devolución</span><em>Calzado ${nf(cal)} · Ropa ${nf(ropa)}</em></article>
     ${mejor ? `<article class="rsc r2"><small>Quién procesó más</small><div class="rscp">${avatar(usu(mejor.uid) || { nombre: mejor.nombre }, 54)}<div><b>${esc(String(mejor.nombre).split(' ')[0])}</b><span>${nf(mejor.tot)} piezas</span></div></div><em>Calzado ${nf(mejor.cal)} · Ropa ${nf(mejor.ropa)}</em></article>` : ''}</div>
     <h2 class="h2s" style="margin-top:22px">Por colaborador</h2><div class="rtab">${per.map((p, i) => `<article class="rcol" style="--d:${i * 60}ms">
-      <header>${avatar(usu(p.uid) || { nombre: p.nombre }, 40)}<div><b>${esc(p.nombre)}</b><small>${nf(p.tot)} piezas procesadas</small></div></header>
+      <header>${avatar(usu(p.uid) || { nombre: p.nombre }, 40)}<div><b>${esc(p.nombre)}${tagIna(usu(p.uid))}</b><small>${nf(p.tot)} piezas procesadas</small></div></header>
       <div class="rbar"><i style="width:${Math.round(p.tot / mx * 100)}%"></i></div>
       <dl><div><dt>Calzado</dt><dd>${nf(p.cal)}</dd></div><div><dt>Ropa</dt><dd>${nf(p.ropa)}</dd></div><div><dt>Total</dt><dd class="u">${nf(p.tot)}</dd></div></dl></article>`).join('')}</div>`
     : `<div class="vacio"><b>No hay piezas procesadas en este periodo.</b>Elige otro periodo arriba.</div>`;
@@ -2201,7 +2204,7 @@ function pintaRopaRep(box) {
   const { S, per, n, ok } = datosRopaRep(), usu = uid => (USU || []).find(u => u.uid === uid), mx = Math.max(1, ...per.map(p => p.n)), pc = n ? Math.round(ok / n * 100) : 0;
   box.innerHTML = S.length ? `<div class="rsum"><article class="rsc r1"><small>Resumen del periodo</small><b>${nf(n)}</b><span>piezas escaneadas en ${nf(S.length)} ${pl(S.length, 'sesión', 'sesiones')}</span><em>${nf(ok)} procesadas · ${pc}%</em></article></div>
     <h2 class="h2s" style="margin-top:22px">Por colaborador</h2><div class="rtab">${per.map((p, i) => `<article class="rcol" style="--d:${i * 60}ms">
-      <header>${avatar(usu(p.uid) || { nombre: p.nombre }, 40)}<div><b>${esc(p.nombre)}</b><small>${nf(p.ses)} ${pl(p.ses, 'sesión', 'sesiones')} · ${nf(p.n)} piezas</small></div></header>
+      <header>${avatar(usu(p.uid) || { nombre: p.nombre }, 40)}<div><b>${esc(p.nombre)}${tagIna(usu(p.uid))}</b><small>${nf(p.ses)} ${pl(p.ses, 'sesión', 'sesiones')} · ${nf(p.n)} piezas</small></div></header>
       <div class="rbar"><i style="width:${Math.round(p.n / mx * 100)}%"></i></div>
       <dl><div><dt>Escaneadas</dt><dd>${nf(p.n)}</dd></div><div><dt>Procesadas</dt><dd class="u">${nf(p.ok)}</dd></div><div><dt>Por procesar</dt><dd class="b">${nf(p.n - p.ok)}</dd></div></dl></article>`).join('')}</div>
     <h2 class="h2s" style="margin-top:22px">Sesiones del periodo</h2><div class="rtw"><table class="rtb"><thead><tr><th>Colaborador</th><th>Piezas</th><th>Procesadas</th><th>Estado</th><th>Inicio</th><th>Fin</th></tr></thead><tbody>
@@ -2250,7 +2253,7 @@ function pintaRep() {
     + graf
     + `<h2 class="h2s" style="margin-top:22px">Por colaborador</h2>`
     + (per.length ? `<div class="rtab">${per.map((p, i) => `<article class="rcol" style="--d:${i * 60}ms">
-      <header>${avatar(usu(p.uid) || { nombre: p.nombre }, 40)}<div><b>${esc(p.nombre)}</b><small>${nf(p.n)} ${pl(p.n, 'lista', 'listas')} · ${nf(p.pz)} piezas</small></div></header>
+      <header>${avatar(usu(p.uid) || { nombre: p.nombre }, 40)}<div><b>${esc(p.nombre)}${tagIna(usu(p.uid))}</b><small>${nf(p.n)} ${pl(p.n, 'lista', 'listas')} · ${nf(p.pz)} piezas</small></div></header>
       <div class="rbar"><i style="width:${Math.round(p.pz / mx * 100)}%"></i></div>
       <dl><div><dt>Piezas/hora</dt><dd>${n1(p.pzh)}</dd></div><div><dt>Promedio por lista</dt><dd>${p.prom ? dur(p.prom) : '—'}</dd></div><div><dt>Tiempo activo</dt><dd>${p.act ? dur(p.act) : '—'}</dd></div>
       <div><dt>Inicio</dt><dd class="hf">${fh(p.ini)}</dd></div><div><dt>Fin</dt><dd class="hf">${fh(p.fin)}</dd></div><div></div>

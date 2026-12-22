@@ -332,6 +332,44 @@ async def circuitoPendientes(b):
     if errs: falla('circuito', 'error JS: ' + errs[0])
     await ctx.close()
 
+# Historial: desactivar a alguien no baja los totales de días pasados; sus piezas y su nombre siguen ahí, con la etiqueta Inactivo
+async def historialInactivos(b):
+    for ancho in (390, 1300):
+        ctx = await b.new_context(viewport={'width': ancho, 'height': 860}, is_mobile=ancho < 600, has_touch=ancho < 600)
+        pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); quien = f'historial inactivos {ancho}px'
+        await entrar(pg, 'encargado')
+        uid = await pg.evaluate("""() => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)), id = n => Object.keys(d.usuarios).find(k => d.usuarios[k].usuario === n), j = id('juan'), a = id('ana');
+          const t = new Date(); t.setHours(12, 0, 0, 0); t.setDate(t.getDate() - 2); const dia = t.getFullYear() + String(t.getMonth() + 1).padStart(2, '0') + String(t.getDate()).padStart(2, '0');
+          d.prod = { [j + '_' + dia]: { uid: j, n: 'Juan', d: dia, pz: 120 }, [a + '_' + dia]: { uid: a, n: 'Ana', d: dia, pz: 80 } }; d.metas = { general: 100, por: {} };
+          const l = Object.values(d.listas).find(l => l.asignado === j && !l.tipo); Object.assign(l, { estado: 'terminada', terminada: +t, t0: +t - 36e5, t1: +t, act: 36e5, res: { tot: 120, U: 120, B: 0, N: 0, pend: 0 } });
+          localStorage.setItem(K, JSON.stringify(d)); localStorage.setItem('tc:hf', JSON.stringify({ pro: 'cal', per: 'semana' })); return j; }""")
+        async def ver(ruta):
+            await pg.goto(DEMO + ruta); await pg.reload(); await pg.wait_for_timeout(1500)
+        async def dia():
+            await ver('#productividad')
+            return await pg.evaluate("[...document.querySelectorAll('.prom')].map(x => [x.querySelector('summary').innerText.replace(/\\s+/g, ' ').trim(), x.querySelectorAll('.prr').length])")
+        antes = await dia()
+        if len(antes) != 1 or '200' not in antes[0][0] or antes[0][1] != 2: falla(quien, f'los datos de prueba no salen en Por día: {antes}')
+        if await pg.locator('.tg.ina').count(): falla(quien, 'etiqueta Inactivo en alguien activo')
+        await pg.evaluate("u => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)); d.usuarios[u].activo = false; localStorage.setItem(K, JSON.stringify(d)); }", uid)
+        desp = await dia()
+        if desp != antes: falla(quien, f'al desactivar cambiaron los totales de un día pasado: {antes} -> {desp}')
+        if await pg.locator('.prr .tg.ina').count() != 1: falla(quien, 'Por día no marca a la persona inactiva')
+        if await pg.locator(f'select[data-hf=col] option[value="{uid}"]').count() != 1: falla(quien, 'el filtro Colaborador no ofrece a la persona inactiva')
+        else:
+            await pg.evaluate("u => { const s = document.querySelector('select[data-hf=col]'); s.value = u; s.dispatchEvent(new Event('change', { bubbles: true })); }", uid); await pg.wait_for_timeout(900)
+            r = await pg.evaluate("[...document.querySelectorAll('.prom .prmv')].map(x => x.innerText.replace(/\\s+/g, ' ').trim())")
+            if len(r) != 1 or not r[0].startswith('120'): falla(quien, f'el filtro por la persona inactiva no muestra sus piezas: {r}')
+        await ver('#reportes')
+        if await pg.locator('.rcol .tg.ina').count() != 1: falla(quien, 'Por colaborador no marca a la persona inactiva')
+        enc = await pg.evaluate(ENCIMADOS)
+        if enc: falla(quien, 'texto encimado: ' + ', '.join(enc))
+        # para asignar trabajo sigue sin aparecer
+        await ver('#personas')
+        if await pg.evaluate("u => [...document.querySelectorAll('select option')].some(o => o.value === u)", uid): falla(quien, 'se puede asignar trabajo a alguien inactivo')
+        if errs: falla(quien, 'error JS: ' + errs[0])
+        await ctx.close()
+
 # Circuito: el mismo pasillo no debe salir partido en dos (una pieza sin nave va con la nave de ese pasillo)
 async def pasillosJuntos(b):
     ctx = await b.new_context(viewport={'width': 390, 'height': 860}, is_mobile=True, has_touch=True)
@@ -421,6 +459,7 @@ async def main():
         print('· barra de estado'); await barraEstado(b)
         print('· solicitudes'); await solicitudes(b); await avisosClics(b); await solicitudColaborador(b)
         print('· % surtido'); await porcentajeSurtido(b)
+        print('· historial con inactivos'); await historialInactivos(b)
         print('· pasillos'); await pasillosJuntos(b)
         print('· guardado real'); await guardadoReal(b)
         await b.close()
