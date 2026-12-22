@@ -1,4 +1,4 @@
-# Corre las pruebas automáticas (jefe y colaboradores, celular y computadora) cada vez que se publica.
+# Corre las pruebas automáticas (jefe y colaboradores, celular y computadora) en cada cambio y en cada pull request.
 name: Pruebas
 on: [push, pull_request, workflow_dispatch]
 permissions:
@@ -9,6 +9,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - name: Los números de versión coinciden
+        run: herramientas/preparar_version.sh --revisar
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
       - run: pip install playwright && python -m playwright install --with-deps chromium

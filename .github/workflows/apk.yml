@@ -1,4 +1,6 @@
-# Compila la app de Android (APK) de Tiendas Comunidad y la deja para descargar en "Releases".
+# Compila la app de Android (APK) de Tiendas Comunidad.
+# En pull requests y en main solo compila y ensaya la firma con una llave desechable: no publica nada.
+# El APK oficial se firma y se deja en "Releases" a mano, desde main y con la aprobación del entorno produccion-apk.
 name: APK de Android
 on:
   workflow_dispatch:
@@ -15,6 +17,9 @@ on:
     paths: ['android-app/**', '.github/workflows/apk.yml']
 permissions:
   contents: read
+env:
+  # huella SHA-256 del certificado con el que está firmada la app instalada en los celulares (no es secreta)
+  HUELLA_OFICIAL: 3b6eb98a9f60ca4fd9f6217e2a2c9da432cba5bd331ea3b0d6f5c6a66b1db91c
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -23,6 +28,10 @@ jobs:
       run:
         working-directory: android-app
     steps:
+      - name: Publicar solo se permite desde main
+        if: ${{ inputs.publicar && github.ref != 'refs/heads/main' }}
+        working-directory: .
+        run: echo 'El APK oficial solo se publica desde main.' && exit 1
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -42,46 +51,51 @@ jobs:
       - name: Sincronizar
         run: npx cap sync android
       - name: Compilar APK de prueba
-        if: ${{ !(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publicar) }}
+        if: ${{ !inputs.publicar }}
         working-directory: android-app/android
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
           cp app/build/outputs/apk/debug/app-debug.apk ../TiendasComunidad-debug.apk
-      - name: Compilar APK firmado
-        if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publicar }}
+      - name: Compilar APK oficial sin firmar
         working-directory: android-app/android
-        env:
-          KS: ${{ secrets.ANDROID_KEYSTORE }}
-          KSP: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release-unsigned.apk ../TiendasComunidad-sin-firmar.apk
+      - name: Ensayar la firma con una llave desechable
+        if: ${{ !inputs.publicar }}
+        working-directory: .
         run: |
           set -euo pipefail
-          test -n "$KS" && test -n "$KSP" || { echo 'Faltan credenciales de firma'; exit 1; }
-          chmod +x gradlew
-          umask 077
-          trap 'rm -f tc.jks alineado.apk' EXIT
-          printf '%s' "$KS" | base64 -d > tc.jks
-          ./gradlew assembleRelease --no-daemon
-          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$BT/zipalign" -p -f 4 app/build/outputs/apk/release/app-release-unsigned.apk alineado.apk
-          "$BT/apksigner" sign --ks tc.jks --ks-pass env:KSP --ks-key-alias tiendascomunidad --key-pass env:KSP --out ../TiendasComunidad.apk alineado.apk
-          "$BT/apksigner" verify --verbose ../TiendasComunidad.apk
+          T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+          export KSP=ensayo-desechable
+          keytool -genkeypair -keystore "$T/e.jks" -storepass "$KSP" -keypass "$KSP" -alias tiendascomunidad -keyalg RSA -keysize 2048 -validity 1 -dname 'CN=Ensayo'
+          KS=$(base64 -w0 "$T/e.jks"); export KS
+          H=$(keytool -exportcert -keystore "$T/e.jks" -storepass "$KSP" -alias tiendascomunidad | sha256sum | cut -d' ' -f1)
+          herramientas/firmar_apk.sh android-app/TiendasComunidad-sin-firmar.apk "$T/bien.apk" "$H"
+          test -s "$T/bien.apk"
+          # una llave que no es la oficial debe rechazarse
+          if herramientas/firmar_apk.sh android-app/TiendasComunidad-sin-firmar.apk "$T/mal.apk" "$HUELLA_OFICIAL"; then echo 'Se aceptó una llave ajena'; exit 1; fi
+          test ! -e "$T/mal.apk"
       - uses: actions/upload-artifact@v4
-        if: ${{ !(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publicar) }}
+        if: ${{ !inputs.publicar }}
         with:
           name: TiendasComunidad-debug
           path: android-app/TiendasComunidad-debug.apk
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
-        if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publicar }}
+        if: ${{ inputs.publicar }}
         with:
-          name: TiendasComunidad-firmado
-          path: android-app/TiendasComunidad.apk
+          name: TiendasComunidad-sin-firmar
+          path: android-app/TiendasComunidad-sin-firmar.apk
           if-no-files-found: error
+  # Las llaves solo se usan aquí, después de la aprobación del entorno.
   publicar:
     if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publicar }}
     needs: apk
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     environment: produccion-apk
     permissions:
       contents: write
@@ -89,16 +103,26 @@ jobs:
       group: publicacion-apk
       cancel-in-progress: false
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: TiendasComunidad-firmado
+          name: TiendasComunidad-sin-firmar
+      - name: Firmar y comprobar la llave
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE }}
+          KSP: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+        run: herramientas/firmar_apk.sh TiendasComunidad-sin-firmar.apk TiendasComunidad.apk "$HUELLA_OFICIAL"
       - name: Publicar en Releases
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
         with:
           tag_name: apk
-          target_commitish: ${{ github.sha }}
           name: App de Android (Tiendas Comunidad)
-          body: "Descarga TiendasComunidad.apk e instálala en el celular Android."
+          body: |
+            Descarga TiendasComunidad.apk e instálala en el celular Android.
+
+            Compilada desde el commit ${{ github.sha }}.
           prerelease: true
           files: TiendasComunidad.apk
           fail_on_unmatched_files: true
