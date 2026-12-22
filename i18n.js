@@ -88,7 +88,7 @@
     'Te avisa cuando una lista se queda sin avance. Funcionan mientras la app esté abierta, aunque estés en otra app.': 'Alerts you when a list stops progressing. They work while the app is open, even if you are in another app.',
     'Activar avisos en este aparato': 'Turn on alerts on this device', '✓ Avisos activados': '✓ Alerts on', 'Avisos bloqueados (actívalos en el navegador)': 'Alerts blocked (allow them in the browser)',
     'Este navegador no permite avisos': "This browser doesn't support alerts", 'Avisos activados': 'Alerts on', 'Así se verán los avisos de Tiendas Comunidad.': 'This is how Tiendas Comunidad alerts will look.',
-    'Cuenta': 'Account', 'Cambiar contraseña': 'Change password', 'Cerrar sesión': 'Sign out', 'Contraseña actual': 'Current password', 'Contraseña nueva': 'New password',
+    'Cuenta': 'Account', 'Buscar actualización': 'Check for update', 'Ya tienes la versión más nueva.': 'You already have the latest version.', 'Sin señal: intenta otra vez.': 'No signal: try again.', 'Cambiar contraseña': 'Change password', 'Cerrar sesión': 'Sign out', 'Contraseña actual': 'Current password', 'Contraseña nueva': 'New password',
     'Repite la nueva': 'Repeat the new one', 'Guardar contraseña': 'Save password', 'Contraseña cambiada.': 'Password changed.',
     'La contraseña nueva debe tener al menos 6 caracteres.': 'The new password must have at least 6 characters.', 'La contraseña nueva debe tener al menos 8 caracteres.': 'The new password must have at least 8 characters.', 'Las contraseñas nuevas no coinciden.': "The new passwords don't match.",
     // reportes

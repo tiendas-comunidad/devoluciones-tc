@@ -7,7 +7,7 @@ import { crearRopa } from './ropa.js';
 import { crearCircuito } from './circuito.js';
 import { iniciarSelector, abrirSelector } from './selector.js';
 import { fig, figPre, sinEmoji } from './figuras.js';
-import { iniciarSalud, avisarVersion, reportar, APPV } from './salud.js';
+import { iniciarSalud, avisarVersion, reportar, buscarActualizacion, APPV } from './salud.js';
 import { esc, nf, pl, hace, fechaCorta, ms, leerListaHTML, validarLista, TEMAS, aplicarTema, fotoChica, avatar, leerInventario, tallasDe, existenciaDe } from './comun.js';
 
 const $ = id => document.getElementById(id);
@@ -2424,12 +2424,17 @@ function vPerfil(sec) {
       <div class="pset"><dl class="dl"><div><dt>Usuario para entrar</dt><dd>${esc(verUsu(ME))}</dd></div><div><dt>Tipo de cuenta</dt><dd>${ME.jefe ? (ME.delegado ? 'Administrador' : 'Jefe (todos los permisos)') : 'Colaborador'}</dd></div></dl>
       <p class="nota">${ME.jefe ? 'Si alguien de tu equipo olvida su contraseña, la puede pedir desde la pantalla de entrar (te llega un aviso para autorizar) o tú le pones una en Equipo → su nombre → Restablecer contraseña.' : 'Si la olvidas, en la pantalla de entrar toca «¿Olvidaste tu contraseña?» y tu jefe la autoriza.'}</p></div>`;
     const [tit, padre] = SECP[sec] || ['Mi perfil', ''];
-    main.innerHTML = `<section class="wrap narrow">${sec ? `<a class="atras" href="#perfil${padre ? '=' + padre : ''}">‹ ${padre ? 'Configuración' : 'Mi perfil'}</a>` : ''}<h1>${sec ? tit : 'Mi perfil'}</h1>${cuerpo}${sec ? '' : `<p class="pver">Versión ${APPV}${window.tcNativa ? ' · app' : ''}</p>`}</section>`;
+    main.innerHTML = `<section class="wrap narrow">${sec ? `<a class="atras" href="#perfil${padre ? '=' + padre : ''}">‹ ${padre ? 'Configuración' : 'Mi perfil'}</a>` : ''}<h1>${sec ? tit : 'Mi perfil'}</h1>${cuerpo}${sec ? '' : `<p style="text-align:center;margin-top:14px"><button class="btn" type="button" id="pact">Buscar actualización</button></p><p class="pver" id="pactr" role="status" hidden></p><p class="pver">Versión ${APPV}${window.tcNativa ? ' · app' : ''}</p>`}</section>`;
     if (sec === 'chats') chat.ajustesBind(main);
     if (sec === 'estadisticas') estadisticas($('estb'), () => api.misListasTodas(), 'tus');
     const foto = () => elegirFoto(async url => { await api.guardarPerfil({ foto: url }); toast('Foto guardada.'); pinta(); top(); },
       ME.foto ? async () => { await api.guardarPerfil({ foto: '' }); toast('Foto quitada.'); pinta(); top(); } : null);
     if ($('pf')) $('pf').onclick = foto; if ($('pf2')) $('pf2').onclick = foto; if ($('psal')) $('psal').onclick = salir;
+    if ($('pact')) $('pact').onclick = async () => {
+      const b = $('pact'), m = $('pactr'); b.disabled = true; b.textContent = 'Buscando…'; m.hidden = true;
+      const r = await buscarActualizacion(); if (r === 'nueva') return;
+      b.disabled = false; b.textContent = 'Buscar actualización'; m.hidden = false; m.textContent = r === 'igual' ? 'Ya tienes la versión más nueva.' : 'Sin señal: intenta otra vez.';
+    };
     if ($('finf')) {
       const ii = $('iinf'), emo = () => { const m = ii.value.match(/^\p{Extended_Pictographic}\uFE0F?/u); if (m) $('infe').textContent = m[0]; else $('infe').innerHTML = fig('sticker'); };
       $('infe').onclick = () => { $('infem').hidden = !$('infem').hidden; $('infe').setAttribute('aria-expanded', String(!$('infem').hidden)); };

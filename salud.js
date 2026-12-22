@@ -75,6 +75,17 @@ async function revisarVersion() {
   } catch (e) {}
 }
 
+// Botón de Perfil: compara con la última publicada (aunque no sea obligatoria) y, si hay una nueva, la instala.
+export async function buscarActualizacion() {
+  let n = 0;
+  try { const r = await fetch('./sw.js?t=' + Date.now(), { cache: 'no-store' }); if (r.ok) n = +((await r.text()).match(/const V = 'tc-v(\d+)'/) || [])[1] || 0; } catch (e) {}
+  if (!n) return 'sinred';
+  if (n <= APPV) return 'igual';
+  MINV = n;
+  try { if (api && api.sincronizado) await Promise.race([api.sincronizado(), new Promise(r => setTimeout(r, 6000))]); } catch (e) {}
+  await reinstalar(); return 'nueva';
+}
+
 // Sin señal: barrita arriba; al volver, "Subiendo cambios…" hasta que Firestore confirma, y luego "Todo guardado".
 function senal() {
   let b = document.querySelector('.senal');
