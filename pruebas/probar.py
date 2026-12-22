@@ -310,9 +310,10 @@ async def totalesYTextos(b):
     await entrar(pg, 'encargado'); await pg.evaluate(INYECTA)
     await pg.evaluate("""() => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)), t = Date.now();
       for (const [k, tipo, cer] of [['l_t1', 'rec', false], ['l_t2', 'ped', true]]) { const l = d.listas[k], M = {}; let n = 0; l.D.r.forEach((r, i) => { M[i] = { m: { U: +r[2], B: 0, N: 0 }, t, h: [{ m: { U: +r[2] }, pn: 'Juan Pérez', t }] }; n += +r[2]; });
-        Object.assign(l, { tipo, marcas: M, estado: 'finalizada', terminada: t, t0: t - 6e5, t1: t, act: 6e5, cerradaPorJefe: cer, res: { ...l.res, U: n, pend: 0, idsPend: 0 } }); }
+        Object.assign(l, { tipo, marcas: M, estado: 'finalizada', terminada: t, t0: t - 6e5, t1: t, act: 6e5, cerradaPorJefe: cer, porConsolidar: tipo === 'ped', res: { ...l.res, U: n, pend: 0, idsPend: 0 } }); }
       const c = Object.values(d.listas).find(l => !l.tipo && l.asignado === 'u_juan'); Object.assign(c, { estado: 'finalizada', terminada: t, cerradaPorJefe: true, porConsolidar: false, res: { tot: 9, U: 9, B: 0, N: 0, pend: 0 } });
-      d.ropa = { r1: { de: 'u_pedro', deNombre: 'Pedro Ruiz', estado: 'terminada', creada: t - 6e5, act: t, fin: t, n: 5, ok: 4 } };
+      d.ropa = { r1: { de: 'u_pedro', deNombre: 'Pedro Ruiz', estado: 'terminada', creada: t - 6e5, act: t, fin: t, n: 5, ok: 4 }, r2: { de: 'u_juan', deNombre: 'Juan P.', estado: 'terminada', creada: t - 6e5, act: t, fin: t, n: 1, ok: 1 } };
+      c.asignadoNombre = 'Juan Pérez Antes';
       localStorage.setItem(K, JSON.stringify(d)); }""")
     async def piezas(ruta, pro):
         await pg.goto(DEMO + ruta); await pg.wait_for_timeout(500); await pg.evaluate("p => localStorage.setItem('tc:hf', JSON.stringify({ pro: p, per: 'todo' }))", pro); await pg.reload(); await pg.wait_for_timeout(1500)
@@ -323,7 +324,13 @@ async def totalesYTextos(b):
         if pro == 'bou' and 'Por revisar' not in await pg.inner_text('#tlist'): falla(q, 'la lista procesada no dice Por revisar')
         if pro == 'ped' and 'Ubicado' in await pg.inner_text('#tlist'): falla(q, 'Pedidos usa palabras de devolución')
     f, c = await piezas('#finalizadas', 'gen'), await pg.evaluate("document.querySelector('.rsum .rsc.r1 em')?.textContent || ''")
-    if f != [13] or c != 'Calzado 9 · Ropa 4': falla(q, f'el resumen de Calzado y ropa no suma la ropa: {f} {c}')
+    if f != [14] or c != 'Calzado 9 · Ropa 5': falla(q, f'el resumen de Calzado y ropa no suma la ropa: {f} {c}')
+    if await pg.locator('#cbtn').count(): falla(q, 'un Pedido cerrado antes sale por consolidar en Calzado')
+    r2 = await pg.evaluate("document.querySelector('.rsum .rsc.r2')?.textContent || ''")
+    if '10 piezas en 2' not in r2: falla(q, 'una persona que cambió de nombre se cuenta dos veces: ' + r2)
+    await pg.evaluate("localStorage.setItem('tc:fvis', 'l')"); await pg.reload(); await pg.wait_for_timeout(1500)
+    if not await pg.locator('#tlist table').count() or not await pg.locator('#tlist [data-rses]').count(): falla(q, 'la vista de tabla no muestra la ropa que suma arriba')
+    await pg.evaluate("localStorage.setItem('tc:fvis', 't')")
     await pg.goto(DEMO + '#personas'); await pg.reload(); await pg.wait_for_timeout(1300)
     for t in ('perez', 'PÉREZ'):
         await pg.fill('#pq', t); await pg.wait_for_timeout(400)

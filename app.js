@@ -236,7 +236,8 @@ api.onAuth(me => {
       stop.push(api.watchAdmins(v => { ADM = v || []; pintar(); }));
       revisarSols(); const isol = setInterval(revisarSols, 45000), vsol = () => { if (!document.hidden) revisarSols(); };
       document.addEventListener('visibilitychange', vsol); stop.push(() => { clearInterval(isol); document.removeEventListener('visibilitychange', vsol); });
-      stop.push(api.watchTerminadas((v, e) => { if (v) TERM = v; else ERR = e; pintar(); }));
+      stop.push(api.watchTerminadas((v, e) => { if (v) TERM = v.map(l => l.tipo === 'ped' && l.porConsolidar ? { ...l, porConsolidar: false } : l); else ERR = e;   // los Pedidos cerrados antes de la v178 no se consolidan
+         pintar(); }));
       let avb0 = null;
       stop.push(api.watchAvisosBod(v => {
         AVB = (v || []).sort((a, b) => ms(b.t) - ms(a.t));
@@ -1674,7 +1675,7 @@ function dFinalizadas() {
   const RT = ['ropa', 'gen'].includes(HF.pro) ? (HR || []).filter(s => s.n > 0 && ropaFin(s) && ms(s.fin || s.act || s.creada) >= d0 && enHF(ms(s.fin || s.act || s.creada), s.de)) : [];
   // resumen de los últimos 7 días (tarjetas que se deslizan)
   { const sem = TV.filter(l => ms(l.terminada) >= d0), rv = sem.filter(porRev).length, rn = RT.reduce((x, s) => x + (s.ok || 0), 0), E = ETQ(FTJ), s = k => sem.reduce((x, l) => x + (l.res?.[k] || 0), 0), pz = s('tot');
-    const quien = new Map(); sem.forEach(l => { const k = l.asignadoNombre || '—', q = quien.get(k) || [0, 0]; quien.set(k, [q[0] + (l.res?.tot || 0), q[1] + 1]); });
+    const quien = new Map(); sem.forEach(l => { const k = (USU || []).find(u => u.uid === l.asignado)?.nombre || l.asignadoNombre || '—', q = quien.get(k) || [0, 0]; quien.set(k, [q[0] + (l.res?.tot || 0), q[1] + 1]); });
     RT.forEach(s => { const k = (USU || []).find(u => u.uid === s.de)?.nombre || s.deNombre || '—', q = quien.get(k) || [0, 0]; quien.set(k, [q[0] + (s.ok || 0), q[1] + 1]); });
     const top = [...quien.entries()].sort((x, y) => y[1][0] - x[1][0])[0], pc = k => pz ? Math.round(s(k) / pz * 100) : 0, nT = sem.length + RT.length, tx = rn && HF.pro === 'gen' ? `Calzado ${nf(pz)} · Ropa ${nf(rn)}` : rv ? `${nf(rv)} por revisar` : '';
     const C = nT ? [`<article class="rsc r1"><small>${esc((PERS.find(p => p[0] === HF.per) || [, ''])[1])}</small><b>${nf(nT)}</b><span>${pl(nT, 'lista finalizada', 'listas finalizadas')} · ${nf(pz + rn)} ${pl(pz + rn, 'pieza', 'piezas')}</span>${tx ? `<em>${tx}</em>` : ''}</article>`,
@@ -1692,7 +1693,7 @@ function dFinalizadas() {
   if (FVIS === 'l' && TV.length && !sel) {
     const E = ETQ(FTJ);
     box.innerHTML = `<div class="rtw"><table class="rtb"><thead><tr><th><button type="button">Lista</button></th><th><button type="button">Colaborador</button></th><th><button type="button">Piezas</button></th><th><button type="button">${E[0]}</button></th><th><button type="button">${E[1]}</button></th><th><button type="button">${E[2]}</button></th><th><button type="button">Inicio</button></th><th><button type="button">Terminó</button></th><th><button type="button">Tiempo</button></th></tr></thead><tbody>
-      ${TV.map(l => { const r = l.res || {}; return `<tr data-href="${linkLista(l.id)}"><td><b>${esc(titulo(l))}</b>${l.porConsolidar ? ' <span class="tg pc">Bodegas</span>' : ''}${porRev(l) ? ' <span class="tg pc">Por revisar</span>' : ''}</td><td>${esc(nomCorto(l.asignadoNombre || ''))}</td><td class="num">${nf(r.tot)}</td><td class="num u">${nf(r.U)}</td><td class="num b">${nf(r.B)}</td><td class="num n">${nf(r.N)}</td><td class="num" title="${esc(hace(ms(l.terminada)) || '')}">${fh(ms(l.t0))}</td><td class="num" title="${esc(hace(ms(l.terminada)) || '')}">${fh(ms(l.t1) || ms(l.terminada))}</td><td class="num">${ms(l.t0) ? dur((ms(l.t1) || ms(l.terminada)) - ms(l.t0)) : '—'}</td></tr>`; }).join('')}</tbody></table></div>`;
+      ${TV.map(l => { const r = l.res || {}; return `<tr data-href="${linkLista(l.id)}"><td><b>${esc(titulo(l))}</b>${l.porConsolidar ? ' <span class="tg pc">Bodegas</span>' : ''}${porRev(l) ? ' <span class="tg pc">Por revisar</span>' : ''}</td><td>${esc(nomCorto(l.asignadoNombre || ''))}</td><td class="num">${nf(r.tot)}</td><td class="num u">${nf(r.U)}</td><td class="num b">${nf(r.B)}</td><td class="num n">${nf(r.N)}</td><td class="num" title="${esc(hace(ms(l.terminada)) || '')}">${fh(ms(l.t0))}</td><td class="num" title="${esc(hace(ms(l.terminada)) || '')}">${fh(ms(l.t1) || ms(l.terminada))}</td><td class="num">${ms(l.t0) ? dur((ms(l.t1) || ms(l.terminada)) - ms(l.t0)) : '—'}</td></tr>`; }).join('')}</tbody></table></div>${ropaCards()}`;
     box.querySelectorAll('tr[data-href]').forEach(t => t.onclick = () => { location.href = t.dataset.href; });
     return;
   }
