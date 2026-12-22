@@ -2265,7 +2265,7 @@ html.con-lemb,html.con-lemb body{overflow:hidden}
 .monr.sel{background:color-mix(in srgb,var(--blk) 12%,var(--card));box-shadow:inset 4px 0 0 var(--blk)}
 .mxrad{width:18px;height:18px;border-radius:50%;border:2px solid var(--bd);display:inline-block;position:relative;z-index:0}.mxrad.on{border-color:var(--blk);background:radial-gradient(var(--blk) 45%,transparent 50%)}
 @media(max-width:900px){.mxw{grid-template-columns:minmax(0,1fr)}.mxp{display:none}
-  .mxfix{position:sticky;bottom:78px;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;background:var(--card);border:1.5px solid var(--blk);border-radius:16px;padding:8px;box-shadow:var(--sh2);margin-top:10px;z-index:5}.mxfix .mxb{padding:10px 4px;font-size:12.5px}}
+  .mxfix{position:sticky;bottom:calc(86px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(4,1fr);gap:6px;background:var(--card);border:1.5px solid var(--blk);border-radius:16px;padding:8px;box-shadow:var(--sh2);margin-top:10px;z-index:5}.mxfix .mxb{padding:10px 4px;font-size:12.5px}}
 @media(max-width:700px){.mon.msel .monr{grid-template-columns:24px minmax(0,1fr) auto;grid-template-areas:"r c f" "r l l" "r a a"}.mon.msel .monr .mxrad{grid-area:r;align-self:start}
   .mon.monb.msel .monr{grid-template-columns:24px repeat(4,minmax(0,1fr));grid-template-areas:"r c c c c" "r l l l l" "r a a a a" "r u b x t"}.mon.monb.msel .monr .mxrad{grid-area:r;align-self:start}}
 .grupos>.mxw{grid-column:1/-1;width:100%}#grupos:has(>.mxw){display:block}
@@ -2787,4 +2787,6 @@ dialog{overscroll-behavior:contain}
 .ctab i,.crp i{font-style:normal;font-size:13px;line-height:1;border-radius:999px;padding:4px 7px;background:var(--N,#C42121);color:#fff}.ctab i:empty{display:none}
 .crp{gap:6px;min-height:44px}
 @media(max-width:899px){.cph{top:calc(6px + env(safe-area-inset-top));transition:top .3s}body:not(.topoculto) .cph{top:calc(58px + env(safe-area-inset-top))}
-.circ::before{content:'';position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top);background:var(--bg);z-index:3}}
+.filtros{top:env(safe-area-inset-top)}.selbar{top:calc(6px + env(safe-area-inset-top))}
+/* Al bajar se esconde el encabezado: esta franja evita que el contenido se encime con la hora y la señal */
+body.connav:not(.enconv)::before{content:'';position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top);background:var(--bg);z-index:19}}

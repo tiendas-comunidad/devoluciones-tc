@@ -135,8 +135,20 @@ function abrirListaEnApp(url) {
   addEventListener('message', msg);
   at = atrasAbrir(() => cierra());   // atrás del celular (después de los pasos de la propia lista) la cierra
 }
+// En el APK abrir una lista sale de la página: se anota dónde iba (y los filtros del Monitor) para volver al mismo folio
+let POS = null; try { POS = JSON.parse(sessionStorage.getItem('tc:pos') || 'null'); sessionStorage.removeItem('tc:pos'); } catch (e) {}
+const guardaPos = a => { try { sessionStorage.setItem('tc:pos', JSON.stringify({ uid: ME.uid, h: location.hash, a: a.getAttribute('href'), top: a.getBoundingClientRect().top, y: scrollY, mf: vista === 'tablero' ? MF : null })); } catch (e) {} };
+function regresaPos(p) {
+  if (p.mf) { Object.assign(MF, p.mf); if (MF.est === 'can' || MF.est === 'todas') cargaArch(); if (MF.d0) cargaViejas(); }
+  // Los datos llegan por partes y recorren la lista: se acomoda durante un momento, o hasta que la persona toque la pantalla
+  const EV = ['touchstart', 'wheel', 'keydown'], fin = () => { clearInterval(iv); EV.forEach(k => removeEventListener(k, fin)); }, t0 = Date.now();
+  const iv = setInterval(() => { const a = [...main.querySelectorAll('a[href]')].find(x => x.getAttribute('href') === p.a), y = a ? scrollY + a.getBoundingClientRect().top - p.top : p.y;
+    if (Math.abs(y - scrollY) > 1) window.scrollTo(0, y); if (Date.now() - t0 > 2500) fin(); }, 80);
+  EV.forEach(k => addEventListener(k, fin, { passive: true }));
+}
 document.addEventListener('click', e => {
-  const a = e.target.closest('a[href*="lista.html?"]'); if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button || window.tcNativa) return;
+  const a = e.target.closest('a[href*="lista.html?"]'); if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+  if (window.tcNativa) { if (ME && main.contains(a)) guardaPos(a); return; }
   e.preventDefault(); const d = $('dlg'), url = a.getAttribute('href');
   // La ventana se cierra primero (si no, taparía la lista); la lista se abre después para que Atrás siga en orden
   if (d && d.open) { d.close(); setTimeout(() => abrirListaEnApp(url), 0); } else abrirListaEnApp(url);
@@ -322,6 +334,7 @@ function ver(k, esqueleto, datos) {
   if (vista !== k) { const antes = vista; if (antes) SCR.set(antes, scrollY); if (vista.startsWith('conv:')) chat.alSalirConv(); if (vista === 'ropa') ROPA.salir(); if (vista === 'circuito') CIRC.salir(); vista = k; main.innerHTML = ''; esqueleto(); window.scrollTo(0, 0); entrada(antes, k);
     if (VOLVER && SCR.get(k)) { const y = SCR.get(k); setTimeout(() => window.scrollTo(0, y), 60); setTimeout(() => window.scrollTo(0, y), 400); } }
   VOLVER = false;
+  if (POS && ME) { const p = POS; POS = null; if (p.uid === ME.uid && p.h === location.hash) regresaPos(p); }
   if (datos) datos();
 }
 // Al cambiar de pantalla: el chat entra desde la derecha, al regresar la lista vuelve desde la izquierda, las pestañas suben suave.
