@@ -332,41 +332,63 @@ async def circuitoPendientes(b):
     if errs: falla('circuito', 'error JS: ' + errs[0])
     await ctx.close()
 
-# Historial: desactivar a alguien no baja los totales de días pasados; sus piezas y su nombre siguen ahí, con la etiqueta Inactivo
+# Historial: desactivar a alguien no cambia los días pasados (piezas, metas y porcentajes); sale con la etiqueta Inactivo y ya no se le puede asignar trabajo
 async def historialInactivos(b):
+    # metas por fecha: el modo de prueba solo guarda la vigente, así que aquí se le agregan las de días anteriores (como config/metas_AAAAMMDD)
+    fuente = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'api-demo.js'), encoding='utf-8').read()
+    vieja = 'return { metas: DB.metas || {} };'
+    if fuente.count(vieja) != 1: falla('historial inactivos', 'cambió metasHistorial en api-demo.js: hay que ajustar esta prueba'); return
+    async def conMetas(ruta): await ruta.fulfill(body=fuente.replace(vieja, 'return { metas: DB.metas || {}, ...(DB.metasDia || {}) };'), content_type='text/javascript')
     for ancho in (390, 1300):
         ctx = await b.new_context(viewport={'width': ancho, 'height': 860}, is_mobile=ancho < 600, has_touch=ancho < 600)
+        await ctx.route(re.compile(r'/api-demo\.js'), conMetas)
         pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); quien = f'historial inactivos {ancho}px'
         await entrar(pg, 'encargado')
-        uid = await pg.evaluate("""() => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)), id = n => Object.keys(d.usuarios).find(k => d.usuarios[k].usuario === n), j = id('juan'), a = id('ana');
-          const t = new Date(); t.setHours(12, 0, 0, 0); t.setDate(t.getDate() - 2); const dia = t.getFullYear() + String(t.getMonth() + 1).padStart(2, '0') + String(t.getDate()).padStart(2, '0');
-          d.prod = { [j + '_' + dia]: { uid: j, n: 'Juan', d: dia, pz: 120 }, [a + '_' + dia]: { uid: a, n: 'Ana', d: dia, pz: 80 } }; d.metas = { general: 100, por: {} };
-          const l = Object.values(d.listas).find(l => l.asignado === j && !l.tipo); Object.assign(l, { estado: 'terminada', terminada: +t, t0: +t - 36e5, t1: +t, act: 36e5, res: { tot: 120, U: 120, B: 0, N: 0, pend: 0 } });
-          localStorage.setItem(K, JSON.stringify(d)); localStorage.setItem('tc:hf', JSON.stringify({ pro: 'cal', per: 'semana' })); return j; }""")
+        # Hace 4 días regía la meta general 100 y Juan tenía 150; hace 3 cambió a 90 y Juan 60; ayer y hoy hay otras que no deben afectar lo pasado
+        juan, ana = await pg.evaluate("""() => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)), id = n => Object.keys(d.usuarios).find(k => d.usuarios[k].usuario === n), j = id('juan'), a = id('ana');
+          const hace = n => { const t = new Date(); t.setHours(12, 0, 0, 0); t.setDate(t.getDate() - n); return t; }, dia = n => { const t = hace(n); return t.getFullYear() + String(t.getMonth() + 1).padStart(2, '0') + String(t.getDate()).padStart(2, '0'); };
+          d.prod = {}; for (const [n, pj, pa] of [[4, 120, 80], [2, 90, 45]]) { d.prod[j + '_' + dia(n)] = { uid: j, n: 'Juan', d: dia(n), pz: pj }; d.prod[a + '_' + dia(n)] = { uid: a, n: 'Ana', d: dia(n), pz: pa }; }
+          d.metasDia = { ['metas_' + dia(5)]: { general: 100, por: { [j]: 150 } }, ['metas_' + dia(3)]: { general: 90, por: { [j]: 60 } }, ['metas_' + dia(1)]: { general: 500, por: { [j]: 700 } } }; d.metas = { general: 800, por: { [j]: 900 } };
+          const L = Object.values(d.listas).filter(l => l.asignado === j && !l.tipo), t = +hace(2); Object.assign(L[0], { estado: 'finalizada', terminada: t, t0: t - 36e5, t1: t, act: 36e5, porConsolidar: true, res: { tot: 90, U: 80, B: 10, N: 0, pend: 0 } });
+          localStorage.setItem(K, JSON.stringify(d)); localStorage.setItem('tc:hf', JSON.stringify({ pro: 'cal', per: 'semana' })); return [j, a]; }""")
         async def ver(ruta):
             await pg.goto(DEMO + ruta); await pg.reload(); await pg.wait_for_timeout(1500)
-        async def dia():
+        # cada día: [piezas y meta del día, cuántos cumplieron, [persona, piezas, % y meta]…]
+        async def dias():
             await ver('#productividad')
-            return await pg.evaluate("[...document.querySelectorAll('.prom')].map(x => [x.querySelector('summary').innerText.replace(/\\s+/g, ' ').trim(), x.querySelectorAll('.prr').length])")
-        antes = await dia()
-        if len(antes) != 1 or '200' not in antes[0][0] or antes[0][1] != 2: falla(quien, f'los datos de prueba no salen en Por día: {antes}')
+            return await pg.evaluate("""() => { const x = e => e.textContent.replace(/\\s+/g, ' ').trim(); return [...document.querySelectorAll('.prom')].map(d => [x(d.querySelector('.prmv')), x(d.querySelector('.prmt small')),
+              ...[...d.querySelectorAll('.prr')].map(r => [r.querySelector('.prn b').firstChild.textContent.trim(), x(r.querySelector('.prv b')), x(r.querySelector('.prv small'))])]); }""")
+        # abre el selector de verdad (Historial > Terminadas > Consolidar bodegas > Elegir persona) y lee sus opciones
+        async def opciones():
+            await ver('#finalizadas'); await pg.click('#cbtn'); await pg.wait_for_timeout(300); await pg.click('#cons [data-pick]'); await pg.wait_for_timeout(500)
+            return await pg.evaluate("[...document.querySelectorAll('.sp-w .sp-i .sp-t > span')].map(x => x.textContent.trim())")
+        nj, na = await pg.evaluate("u => { const d = JSON.parse(localStorage.getItem('tcdemo:v2')); return u.map(k => d.usuarios[k].nombre); }", [juan, ana])
+        espera = [['135de 150', '1 de 2 cumplieron su meta', ['Juan', '90', '150% de 60'], ['Ana', '45', '50% de 90']],
+                  ['200de 250', '0 de 2 cumplieron su meta', ['Juan', '120', '80% de 150'], ['Ana', '80', '80% de 100']]]
+        antes = await dias()
+        for a, e in zip(antes, espera):
+            if a != e: falla(quien, f'metas de días pasados mal calculadas: {a}, se esperaba {e}')
+        if len(antes) != 2: falla(quien, f'deben salir 2 días: {antes}')
         if await pg.locator('.tg.ina').count(): falla(quien, 'etiqueta Inactivo en alguien activo')
-        await pg.evaluate("u => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)); d.usuarios[u].activo = false; localStorage.setItem(K, JSON.stringify(d)); }", uid)
-        desp = await dia()
-        if desp != antes: falla(quien, f'al desactivar cambiaron los totales de un día pasado: {antes} -> {desp}')
-        if await pg.locator('.prr .tg.ina').count() != 1: falla(quien, 'Por día no marca a la persona inactiva')
-        if await pg.locator(f'select[data-hf=col] option[value="{uid}"]').count() != 1: falla(quien, 'el filtro Colaborador no ofrece a la persona inactiva')
+        ops = await opciones()
+        if nj not in ops or na not in ops: falla(quien, f'el selector para asignar debe ofrecer a los activos: {ops}')
+        await pg.evaluate("u => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)); d.usuarios[u].activo = false; localStorage.setItem(K, JSON.stringify(d)); }", juan)
+        desp = await dias()
+        if desp != antes: falla(quien, f'al desactivar cambiaron piezas, metas o porcentajes de días pasados: {antes} -> {desp}')
+        if await pg.locator('.prr .tg.ina').count() != 2: falla(quien, 'Por día no marca a la persona inactiva en sus dos días')
+        if await pg.locator(f'select[data-hf=col] option[value="{juan}"]').count() != 1: falla(quien, 'el filtro Colaborador no ofrece a la persona inactiva')
         else:
-            await pg.evaluate("u => { const s = document.querySelector('select[data-hf=col]'); s.value = u; s.dispatchEvent(new Event('change', { bubbles: true })); }", uid); await pg.wait_for_timeout(900)
-            r = await pg.evaluate("[...document.querySelectorAll('.prom .prmv')].map(x => x.innerText.replace(/\\s+/g, ' ').trim())")
-            if len(r) != 1 or not r[0].startswith('120'): falla(quien, f'el filtro por la persona inactiva no muestra sus piezas: {r}')
+            await pg.evaluate("u => { const s = document.querySelector('select[data-hf=col]'); s.value = u; s.dispatchEvent(new Event('change', { bubbles: true })); }", juan); await pg.wait_for_timeout(900)
+            r = await pg.evaluate("[...document.querySelectorAll('.prom .prmv')].map(x => x.textContent.replace(/\\s+/g, ' ').trim())")
+            if r != ['90de 60', '120de 150']: falla(quien, f'el filtro por la persona inactiva no muestra sus piezas y metas: {r}')
+            await pg.evaluate("localStorage.setItem('tc:hf', JSON.stringify({ pro: 'cal', per: 'semana' }))")
         await ver('#reportes')
         if await pg.locator('.rcol .tg.ina').count() != 1: falla(quien, 'Por colaborador no marca a la persona inactiva')
         enc = await pg.evaluate(ENCIMADOS)
         if enc: falla(quien, 'texto encimado: ' + ', '.join(enc))
-        # para asignar trabajo sigue sin aparecer
-        await ver('#personas')
-        if await pg.evaluate("u => [...document.querySelectorAll('select option')].some(o => o.value === u)", uid): falla(quien, 'se puede asignar trabajo a alguien inactivo')
+        ops = await opciones()
+        if nj in ops: falla(quien, f'el selector para asignar ofrece a la persona inactiva: {ops}')
+        if na not in ops: falla(quien, f'el selector para asignar perdió a quien sigue activa: {ops}')
         if errs: falla(quien, 'error JS: ' + errs[0])
         await ctx.close()
 
