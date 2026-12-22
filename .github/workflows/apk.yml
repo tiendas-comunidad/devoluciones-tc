@@ -2,14 +2,23 @@
 name: APK de Android
 on:
   workflow_dispatch:
+    inputs:
+      publicar:
+        description: 'Publicar APK firmado (solo main, con autorización de Adán)'
+        type: boolean
+        default: false
+  pull_request:
+    branches: [main]
+    paths: ['android-app/**', '.github/workflows/apk.yml']
   push:
     branches: [main]
     paths: ['android-app/**', '.github/workflows/apk.yml']
 permissions:
-  contents: write
+  contents: read
 jobs:
   apk:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: android-app
@@ -32,34 +41,64 @@ jobs:
         run: python3 scripts/parche.py
       - name: Sincronizar
         run: npx cap sync android
-      - name: Compilar APK
+      - name: Compilar APK de prueba
+        if: ${{ !(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publicar) }}
+        working-directory: android-app/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../TiendasComunidad-debug.apk
+      - name: Compilar APK firmado
+        if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publicar }}
         working-directory: android-app/android
         env:
           KS: ${{ secrets.ANDROID_KEYSTORE }}
           KSP: ${{ secrets.ANDROID_KEYSTORE_PASS }}
         run: |
+          set -euo pipefail
+          test -n "$KS" && test -n "$KSP" || { echo 'Faltan credenciales de firma'; exit 1; }
           chmod +x gradlew
-          if [ -n "$KS" ] && [ -n "$KSP" ]; then
-            # firma fija: así cada versión nueva se instala encima de la anterior
-            echo "$KS" | base64 -d > tc.jks
-            ./gradlew assembleRelease --no-daemon
-            BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-            "$BT/zipalign" -p -f 4 app/build/outputs/apk/release/app-release-unsigned.apk alineado.apk
-            "$BT/apksigner" sign --ks tc.jks --ks-pass env:KSP --ks-key-alias tiendascomunidad --key-pass env:KSP --out ../TiendasComunidad.apk alineado.apk
-            rm -f tc.jks
-          else
-            ./gradlew assembleDebug --no-daemon
-            cp app/build/outputs/apk/debug/app-debug.apk ../TiendasComunidad.apk
-          fi
+          umask 077
+          trap 'rm -f tc.jks alineado.apk' EXIT
+          printf '%s' "$KS" | base64 -d > tc.jks
+          ./gradlew assembleRelease --no-daemon
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/zipalign" -p -f 4 app/build/outputs/apk/release/app-release-unsigned.apk alineado.apk
+          "$BT/apksigner" sign --ks tc.jks --ks-pass env:KSP --ks-key-alias tiendascomunidad --key-pass env:KSP --out ../TiendasComunidad.apk alineado.apk
+          "$BT/apksigner" verify --verbose ../TiendasComunidad.apk
       - uses: actions/upload-artifact@v4
+        if: ${{ !(github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publicar) }}
         with:
-          name: TiendasComunidad-apk
+          name: TiendasComunidad-debug
+          path: android-app/TiendasComunidad-debug.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publicar }}
+        with:
+          name: TiendasComunidad-firmado
           path: android-app/TiendasComunidad.apk
+          if-no-files-found: error
+  publicar:
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publicar }}
+    needs: apk
+    runs-on: ubuntu-latest
+    environment: produccion-apk
+    permissions:
+      contents: write
+    concurrency:
+      group: publicacion-apk
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: TiendasComunidad-firmado
       - name: Publicar en Releases
         uses: softprops/action-gh-release@v2
         with:
           tag_name: apk
+          target_commitish: ${{ github.sha }}
           name: App de Android (Tiendas Comunidad)
-          body: "Descarga TiendasComunidad.apk e instálala en el celular Android. Versión de prueba."
+          body: "Descarga TiendasComunidad.apk e instálala en el celular Android."
           prerelease: true
-          files: android-app/TiendasComunidad.apk
+          files: TiendasComunidad.apk
+          fail_on_unmatched_files: true
