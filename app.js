@@ -63,6 +63,9 @@ function barra(r) {
 // Estado de una lista para pintar su tarjeta: sin iniciar, en curso, sin avance o completa
 // Piezas que faltan: en Boutique y Pedidos lo solicitado a bodega sigue pendiente por surtir hasta que se resuelve. (res.pend no cambia: es lo que falta marcar.)
 const faltan = l => { const r = l.res || {}; return (r.pend || 0) + (tipoL(l) === 'dev' ? 0 : r.B || 0); };
+// Piezas solicitadas a bodega sin resolver. En devolución, "bodega" es donde se guardó la pieza, no una solicitud.
+const solB = l => (tipoL(l) === 'dev' ? 0 : (l.res && +l.res.B) || 0);
+const avisoSolB = L => { const n = L.reduce((a, l) => a + solB(l), 0); return n ? `<p class="nota" id="acc-sol"><b>Hay ${nf(n)} ${pl(n, 'pieza solicitada', 'piezas solicitadas')} a bodega sin resolver.</b> Conviene marcarlas como Entregado o Negado antes de continuar.</p>` : ''; };
 const estadoL = (l, para) => { const r = l.res || {}, f = faltan(l); return r.tot && !f ? 'ok' : para ? 'para' : r.pend < r.tot ? 'curso' : 'sin'; };
 const pctL = l => { const r = l.res || {}; return r.tot ? Math.round((r.tot - faltan(l)) / r.tot * 100) : 0; };
 // Hoja que sube desde abajo (detalle de una lista, etc.)
@@ -474,10 +477,10 @@ const esRep = a => a.tipo === 'def' || /defecto/i.test(a.titulo || '');
 // Acceso fijo en el Monitor (Boutique y Pedidos): solicitudes a bodega, avisos y reportes de defecto, aunque ya estén vistos
 function pintaAcc3() {
   const c = $('acc3'); if (!c) return; if (GT === 'dev') { c.hidden = true; c.innerHTML = ''; return; } c.hidden = false;
-  const L = (LISTAS || []).filter(l => modDe(l) === GT), pz = L.reduce((a, l) => a + ((l.res && l.res.B) || 0), 0), nfol = L.filter(l => l.res && l.res.B > 0).length;
+  const L = (LISTAS || []).filter(l => modDe(l) === GT), pz = L.reduce((a, l) => a + ((l.res && l.res.B) || 0), 0), nfol = L.filter(l => l.res && l.res.B > 0).length, cz = solCerr().reduce((a, l) => a + solB(l), 0);
   const nA = AVB.filter(a => !esRep(a)).length, nR = AVB.filter(esRep).length, vA = AVV.filter(a => !esRep(a)).length, vR = AVV.filter(esRep).length;
   const k = (id, cl, l, cs, v, s) => `<button type="button" class="acc3k ${cl}" data-acc="${id}"><small><span class="l">${l}</span><span class="c">${cs}</span></small><b>${v}</b><span>${s}</span></button>`;
-  c.innerHTML = k('sol', pz ? 'am' : '', 'Solicitudes a bodega', 'Solicitudes', `${nf(pz)} pz`, pz ? `${nf(nfol)} ${pl(nfol, 'folio', 'folios')}` : 'Nada pendiente')
+  c.innerHTML = k('sol', pz ? 'am' : '', 'Solicitudes a bodega', 'Solicitudes', `${nf(pz)} pz`, pz ? `${nf(nfol)} ${pl(nfol, 'folio', 'folios')}` : cz ? `${nf(cz)} pz en cerrados` : 'Nada pendiente')
     + k('avi', nA ? 'am' : '', 'Avisos', 'Avisos', nf(nA), nA ? `${nf(nA)} ${pl(nA, 'nuevo', 'nuevos')}` : `${nf(vA)} ${pl(vA, 'visto', 'vistos')}`)
     + k('rep', nR ? 'rj' : '', 'Reportes de defecto', 'Reportes', nf(nR), nR ? `${nf(nR)} ${pl(nR, 'nuevo', 'nuevos')}` : `${nf(vR)} ${pl(vR, 'visto', 'vistos')}`);
 }
@@ -485,7 +488,7 @@ function pintaAvb() {
   const box = $('avbl'); if (!box) return;
   const SV = (d, w = 20) => `<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   const PLANE = '<path d="M10 14 21 3"/><path d="M21 3l-6.5 18a.55.55 0 0 1-1 0L10 14l-7-3.5a.55.55 0 0 1 0-1z"/>', ALERTA = '<path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4.5M12 17.4v.1"/>', TIENDA = '<path d="M3 9l1.5-5h15L21 9M3 9v1a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0V9M5 13v7h14v-7"/>', FLECHA = '<path d="m6 9 6 6 6-6"/>';
-  const fk = a => AVKIND === 'rep' ? esRep(a) : AVKIND === 'avi' ? !esRep(a) : true, nN = AVB.filter(fk).length, LA = (AVTAB === 'v' ? AVV : AVB).filter(fk), tabs = $('avtabs'), nsol = (LISTAS || []).reduce((s, l) => s + ((l.res && l.res.B) || 0), 0), bs = $('avsolb');
+  const fk = a => AVKIND === 'rep' ? esRep(a) : AVKIND === 'avi' ? !esRep(a) : true, nN = AVB.filter(fk).length, LA = (AVTAB === 'v' ? AVV : AVB).filter(fk), tabs = $('avtabs'), nsol = (LISTAS || []).reduce((s, l) => s + solB(l), 0), bs = $('avsolb');
   if (tabs) tabs.innerHTML = `<button type="button" data-avtab="n"${AVTAB === 'n' ? ' class="on"' : ''}>Nuevos${nN ? ' (' + nN + ')' : ''}</button><button type="button" data-avtab="v"${AVTAB === 'v' ? ' class="on"' : ''}>Vistos</button>`;
   if (bs) { bs.hidden = !nsol; bs.textContent = `Ver solicitudes pendientes · ${nf(nsol)} pz`; }
   box.innerHTML = LA.length ? LA.map((a, n) => {
@@ -1078,7 +1081,7 @@ function confirmaMulti(LS, a) {
   if (!n) return; const pw = n === 1 ? w : (w === 'folio' ? 'folios' : 'listas'), verbo = cer ? 'Cerrar' : reg ? 'Regresar' : 'Cancelar', pend = E.reduce((s, x) => s + faltan(x), 0), saltan = LS.length - n;
   const txt = cer ? `${pend > 0 ? `Todavía faltan ${nf(pend)} ${pl(pend, 'pieza', 'piezas')} en total. ` : ''}Se marcan como finalizados y dejan de aparecer en el celular de quien los lleva. Lo que ya marcaron se guarda.`
     : reg ? 'Vuelven al celular de quien los procesó para que los corrija. Lo que ya marcó se conserva.' : 'Se quitan del celular de quien los lleva y del Monitor. Quedan en Listas archivadas por si los necesitas.';
-  d.innerHTML = `<div class="dh"><h2>${verbo} ${n} ${pw}</h2><p class="sub">${esc(E.map(titulo).join(' · '))}</p></div><div class="db"><p class="nota">${txt}${saltan ? ` ${saltan} ${pl(saltan, 'ya está cerrado y no se toca', 'ya están cerrados y no se tocan')}.` : ''}</p>
+  d.innerHTML = `<div class="dh"><h2>${verbo} ${n} ${pw}</h2><p class="sub">${esc(E.map(titulo).join(' · '))}</p></div><div class="db"><p class="nota">${txt}${saltan ? ` ${saltan} ${pl(saltan, 'ya está cerrado y no se toca', 'ya están cerrados y no se tocan')}.` : ''}</p>${reg ? '' : avisoSolB(E)}
     <div class="sep"></div><button class="btn ${cer || reg ? 'pri' : 'dan pri'}" type="button" id="acc-si" style="width:100%">Sí, ${verbo.toLowerCase()} ${n} ${pw}</button><button class="btn sec" type="button" id="acc-no" style="width:100%;margin-top:8px">Volver</button></div>`;
   d.showModal(); $('acc-no').onclick = () => d.close();
   $('acc-si').onclick = async () => { $('acc-si').disabled = true; d.close(); let hechos = 0, mal = 0;
@@ -1113,7 +1116,7 @@ function confirmaAcc(l, a) {
   const w = palL(l), r = l.res || {}, nom = (l.asignadoNombre || 'la persona').split(' ')[0], d = $('dlg'), cer = a === 'cerrar';
   d.innerHTML = `<div class="dh"><h2>${cer ? 'Cerrar' : 'Cancelar'} ${w} ${esc(titulo(l))}</h2><p class="sub">Asignada a ${esc(l.asignadoNombre || '—')}</p></div><div class="db">
     <p class="nota">${cer && porRev(l) ? `${esc(l.asignadoNombre || 'La persona')} ya la procesó. Se cierra y pasa al Historial.` : cer ? `${faltan(l) > 0 ? `Todavía faltan ${nf(faltan(l))} ${pl(faltan(l), 'pieza', 'piezas')}. ` : ''}Se marca como finalizada y deja de aparecer en el celular de ${esc(nom)}. Lo que ya marcó se guarda.`
-      : `Se quita del celular de ${esc(nom)} y del Monitor. Queda en Listas archivadas por si la necesitas.`}</p>
+      : `Se quita del celular de ${esc(nom)} y del Monitor. Queda en Listas archivadas por si la necesitas.`}</p>${avisoSolB([l])}
     <div class="sep"></div><button class="btn ${cer ? 'pri' : 'dan pri'}" type="button" id="acc-si" style="width:100%">${cer ? `Sí, cerrar ${w}${faltan(l) > 0 ? ' con pendientes' : ''}` : `Sí, cancelar ${w}`}</button><button class="btn sec" type="button" id="acc-no" style="width:100%;margin-top:8px">Volver</button></div>`;
   d.showModal(); $('acc-no').onclick = () => d.close();
   $('acc-si').onclick = async () => { $('acc-si').disabled = true; d.close(); try { if (cer && porRev(l)) await api.cerrarRevisada(l.id); else if (cer) await api.cerrarLista(l.id, l.tipo, l.res || {}); else await api.cancelarLista(l.id); MSEL.clear(); toast(cer ? `${w === 'folio' ? 'Folio cerrado' : 'Lista cerrada'}.` : `${w === 'folio' ? 'Folio cancelado' : 'Lista cancelada'}.`); if (vista === 'tablero') dTablero(); } catch (e) { toast(e.message); } };
@@ -1124,10 +1127,13 @@ const marcasUna = id => new Promise(ok => { let u = null, hecho = false; u = api
 const SOLH = new Map();
 const MOTN = { inv: 'Error de inventario', nf: 'No encontrado', def: 'Defecto' };
 // `una` = { lid, i }: solo esa solicitud (desde su aviso). Si ya se resolvió, dice cómo terminó.
-async function verSolicitadas(todas, una) {
-  const d = $('dlg'), LS = una ? [[...(LISTAS || []), ...(TERM || [])].find(l => l.id === una.lid) || { id: una.lid }] : (LISTAS || []).filter(l => (todas || modDe(l) === modAct()) && l.res && l.res.B > 0);
-  d.innerHTML = `<div class="dh"><h2>Solicitado a bodega</h2><p class="sub">${una ? 'La solicitud de este aviso.' : 'Piezas que el colaborador pidió y siguen sin entregarse.'}</p></div><div class="db"><div id="svl" class="avbl"><p class="nota">Cargando…</p></div><div class="sep"></div>${una ? '<button class="btn" type="button" id="svt" style="width:100%;margin-bottom:8px">Ver todas las pendientes</button>' : ''}<button class="btn" type="button" id="svx" style="width:100%">Cerrar</button></div>`;
-  d.showModal(); $('svx').onclick = () => d.close(); if (una) $('svt').onclick = () => verSolicitadas(true);
+// `cer`: las que quedaron sin resolver en folios ya cerrados.
+const solCerr = todas => (TERM || []).filter(l => (todas || modDe(l) === modAct()) && solB(l) > 0);
+async function verSolicitadas(todas, una, cer) {
+  const d = $('dlg'), LS = una ? [[...(LISTAS || []), ...(TERM || [])].find(l => l.id === una.lid) || { id: una.lid }] : cer ? solCerr(todas) : (LISTAS || []).filter(l => (todas || modDe(l) === modAct()) && solB(l) > 0);
+  const nc = una || cer ? 0 : solCerr(todas).reduce((a, l) => a + solB(l), 0);
+  d.innerHTML = `<div class="dh"><h2>Solicitado a bodega</h2><p class="sub">${una ? 'La solicitud de este aviso.' : cer ? 'Quedaron sin resolver en folios ya cerrados.' : 'Piezas que el colaborador pidió y siguen sin entregarse.'}</p></div><div class="db"><div id="svl" class="avbl"><p class="nota">Cargando…</p></div><div class="sep"></div>${una || cer ? '<button class="btn" type="button" id="svt" style="width:100%;margin-bottom:8px">Ver todas las pendientes</button>' : ''}${nc ? `<button class="btn" type="button" id="svc" style="width:100%;margin-bottom:8px">En folios cerrados · ${nf(nc)} pz</button>` : ''}<button class="btn" type="button" id="svx" style="width:100%">Cerrar</button></div>`;
+  d.showModal(); $('svx').onclick = () => d.close(); if (una || cer) $('svt').onclick = () => verSolicitadas(una ? true : todas); if (nc) $('svc').onclick = () => verSolicitadas(todas, null, true);
   const filas = [], caja = $('svl'); let fin = '';
   await Promise.all(LS.map(async l => { try {
     const [{ D, meta }, { M, sol }] = await Promise.all([api.cargarLista(l.id), marcasUna(l.id)]);
@@ -1152,13 +1158,13 @@ async function verSolicitadas(todas, una) {
         <div class="svac"><button type="button" data-svs="sol" data-k="${k}"${f.est === 'sol' ? ' disabled' : ''}>Solicitada</button><button type="button" class="svok" data-svs="ent" data-k="${k}">Entregado</button><button type="button" class="svno" data-svs="neg" data-k="${k}">Negado</button></div>
         <div class="svmo" hidden><button type="button" data-svm="inv" data-k="${k}">Error de inventario</button><button type="button" data-svm="nf" data-k="${k}">No encontrado</button><button type="button" data-svm="def" data-k="${k}">Defecto</button></div>
         <a class="btn pri" href="${linkLista(f.l.id)}#${f.i}" style="margin-top:10px;width:100%;text-align:center">Abrir la lista</a></div></div>`; }).join('')
-    : fin || (una ? '<p class="nota">No se pudo abrir esta solicitud. Puede que su lista ya no exista.</p>' : '<p class="nota">No encontré piezas solicitadas en las listas activas.</p>');
+    : fin || (una ? '<p class="nota">No se pudo abrir esta solicitud. Puede que su lista ya no exista.</p>' : `<p class="nota">No encontré piezas solicitadas en las listas ${cer ? 'cerradas' : 'activas'}.</p>`);
   $('svl').onclick = async e => {
     const s = e.target.closest('[data-svs]'), mo = e.target.closest('[data-svm]'); if (!s && !mo) return;
     const b = s || mo, [lid, i] = b.dataset.k.split('|');
     if (s && s.dataset.svs === 'neg') { const p = s.closest('.svc').querySelector('.svmo'); p.hidden = !p.hidden; return; }
     const acc = s ? s.dataset.svs : 'neg'; b.disabled = true;
-    try { await api.resolverSolicitud(lid, i, acc, mo ? mo.dataset.svm : ''); SOLH.set(lid + '|' + i, { a: acc, t: Date.now() }); toast(acc === 'sol' ? 'Marcada como solicitada.' : acc === 'ent' ? 'Entregado: ya cuenta como surtido.' : 'Negado.'); if (d.open && $('svl') === caja) verSolicitadas(todas, una); } catch (err) { toast(err.message); b.disabled = false; }
+    try { await api.resolverSolicitud(lid, i, acc, mo ? mo.dataset.svm : ''); SOLH.set(lid + '|' + i, { a: acc, t: Date.now() }); toast(acc === 'sol' ? 'Marcada como solicitada.' : acc === 'ent' ? 'Entregado: ya cuenta como surtido.' : 'Negado.'); if (d.open && $('svl') === caja) verSolicitadas(todas, una, cer); } catch (err) { toast(err.message); b.disabled = false; }
   };
 }
 function confirmaReg(l) {

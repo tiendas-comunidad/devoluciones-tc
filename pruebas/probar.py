@@ -225,6 +225,22 @@ async def avisosClics(b):
     for _ in range(3):
         if await pg.locator('#lemb').count(): await pg.go_back(); await pg.wait_for_timeout(700)
     if await pg.locator('#lemb').count() or not await pg.is_visible('#acc3, #gmod'): falla('avisos', 'Atrás no regresa de la lista al Monitor')
+    # La devolución no son solicitudes; al cerrar un folio se avisa y sus solicitudes no se pierden
+    await pg.click('#avbb'); await pg.wait_for_timeout(300)
+    if '3 pz' not in await pg.inner_text('#avsolb'): falla('avisos', 'las piezas de devolución se cuentan como solicitudes: ' + await pg.inner_text('#avsolb'))
+    await pg.click('#avsolb'); await pg.wait_for_timeout(1000)
+    if await pg.locator('.svc').count() != await pg.locator('.svc', has_text='MERIDA').count(): falla('avisos', 'salen piezas de devolución como solicitudes a bodega')
+    await pg.click('#svx'); await pg.click('[data-gm=bou]'); await pg.wait_for_timeout(500)
+    await pg.locator('.monr', has_text='MERIDA').locator('.mxrad').click(); await pg.evaluate("[...document.querySelectorAll('[data-ac=cerrar]')].find(x => x.offsetParent).click()"); await pg.wait_for_timeout(400)
+    if not await pg.is_visible('#acc-sol') or '3 piezas solicitadas' not in await pg.inner_text('#acc-sol'): falla('avisos', 'al cerrar no avisa de las solicitudes sin resolver')
+    await pg.click('#acc-si'); await pg.wait_for_timeout(1500)
+    if '3 pz en cerrados' not in await pg.inner_text('[data-acc=sol]'): falla('avisos', 'el Monitor no muestra las solicitudes de folios cerrados: ' + ' '.join((await pg.inner_text('[data-acc=sol]')).split()))
+    await pg.click('[data-acc=sol]'); await pg.wait_for_timeout(600); await pg.click('#svc'); await pg.wait_for_timeout(1000)
+    if await pg.locator('.svc').count() != 2: falla('avisos', 'no salen las solicitudes del folio cerrado')
+    else:
+        await pg.click('[data-svs=ent] >> nth=0'); await pg.wait_for_timeout(1500)
+        r = await pg.evaluate("(() => { const r = JSON.parse(localStorage.getItem('tcdemo:v2')).listas.l_t1.res; return [r.U, r.B] })()")
+        if r != [2, 1] or await pg.locator('.svc').count() != 1: falla('avisos', 'no se pudo resolver una solicitud de un folio cerrado: ' + str(r))
     if errs: falla('avisos', 'error JS: ' + errs[0])
     await ctx.close()
 
