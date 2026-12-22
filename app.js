@@ -187,6 +187,11 @@ iniciarSelector();
 // En el celular, al abrir un cuadro de diálogo no se abre el teclado solo (el navegador enfoca el primer campo)
 try { const tact = matchMedia('(pointer: coarse)').matches, orig = HTMLDialogElement.prototype.showModal;
   if (tact) HTMLDialogElement.prototype.showModal = function () { orig.call(this); const a = document.activeElement; if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && this.contains(a)) { a.blur(); this.setAttribute('tabindex', '-1'); this.focus({ preventScroll: true }); } }; } catch (e) {}
+// Copia de las listas del Monitor: al volver de una lista se pinta de una vez, sin pantalla de carga
+const guardaMon = () => { if (!ME || !ME.jefe || !LISTAS || !USU) return; try { sessionStorage.setItem('tc:mon', JSON.stringify({ uid: ME.uid, L: LISTAS, U: USU }, function (k, v) { const o = this[k]; return o && typeof o.toMillis === 'function' ? o.toMillis() : v; })); } catch (e) {} };
+const copiaMon = uid => { try { const c = JSON.parse(sessionStorage.getItem('tc:mon') || 'null'); return c && c.uid === uid ? c : null; } catch (e) { return null; } };
+// El código de la lista se va bajando en segundo plano para que abra más rápido
+const precargaLista = () => ['lista.js', 'solbod.js', 'escaner.js'].forEach(f => { if (document.querySelector(`link[href="./${f}"]`)) return; const l = document.createElement('link'); l.rel = 'modulepreload'; l.href = './' + f; document.head.appendChild(l); });
 api.onAuth(me => {
   stop.forEach(f => f()); stop = []; CIRC.salir(); LISTAS = null; USU = null; TERM = null; MIST = null; ERR = ''; vista = ''; CONS = null;
   ME = me;
@@ -197,9 +202,11 @@ api.onAuth(me => {
   if (me) {
     const sig = new URLSearchParams(location.search).get('next');
     if (sig && /^lista\.html\?id=[\w-]+/.test(sig)) { location.replace(sig + (DEMO && !/demo=/.test(sig) ? dq : '')); return; }
+    setTimeout(precargaLista, 1200);
     if (me.jefe) {
-      stop.push(api.watchListas((v, e) => { if (v) LISTAS = v; else ERR = e; pintar(); }));
-      stop.push(api.watchUsuarios((v, e) => { if (v) USU = v; else ERR = e; pintar(); }));
+      const c = copiaMon(me.uid); if (c) { LISTAS = c.L; USU = c.U; }
+      stop.push(api.watchListas((v, e) => { if (v) { LISTAS = v; guardaMon(); } else ERR = e; pintar(); }));
+      stop.push(api.watchUsuarios((v, e) => { if (v) { USU = v; guardaMon(); } else ERR = e; pintar(); }));
       stop.push(api.watchAdmins(v => { ADM = v || []; pintar(); }));
       revisarSols(); const isol = setInterval(revisarSols, 45000), vsol = () => { if (!document.hidden) revisarSols(); };
       document.addEventListener('visibilitychange', vsol); stop.push(() => { clearInterval(isol); document.removeEventListener('visibilitychange', vsol); });
@@ -397,6 +404,7 @@ async function salir() {
   if (RECIB.some(x => x.estado === 'nueva') && !(await confirmarApp('Tienes listas recibidas sin mandar', '¿Salir de todos modos? Esas listas se pierden.', 'Salir'))) return;
   if (api.pendientesLocales && (await api.pendientesLocales()) > 0 && !(await confirmarApp('Hay cosas sin subir', 'Tienes avisos o fotos guardados sin señal que todavía no se mandan. Si sales, se mandan cuando vuelvas a entrar en este celular.', 'Salir'))) return;
   if (window.tcNativa && api.cerrarSesionNativa) api.cerrarSesionNativa();
+  try { sessionStorage.removeItem('tc:mon'); } catch (e) {}
   await api.logout();
 }
 const errBox = () => (ERR ? `<div class="aviso err" role="alert">${esc(ERR)}</div>` : '');
@@ -504,8 +512,8 @@ function verAvb(kind) {
   const d = $('dlg'); AVKIND = kind === 'rep' || kind === 'avi' ? kind : 'todo';
   d.innerHTML = `<div class="dh"><h2>${fig('tienda')} ${AVKIND === 'rep' ? 'Reportes de defecto' : AVKIND === 'avi' ? 'Avisos' : 'Avisos e incidencias'}</h2><p class="sub">${AVKIND === 'rep' ? 'Piezas con defecto reportadas con foto.' : AVKIND === 'avi' ? 'Solicitudes a bodega y otros avisos.' : 'Solicitudes a bodega, defectos e incidencias con foto.'}</p></div><div class="db"><div id="avtabs" class="avtabs"></div><div id="avbl" class="avbl"></div>
     <button class="btn" type="button" id="avsolb" hidden style="width:100%;margin-top:10px"></button><div class="sep"></div><button class="btn" type="button" id="avbx" style="width:100%">Cerrar</button></div>`;
-  d.showModal(); AVTAB = 'n'; $('avbx').onclick = () => d.close(); $('avsolb').onclick = () => verSolicitadas(); $('avtabs').onclick = e => { const t = e.target.closest('[data-avtab]'); if (t) { AVTAB = t.dataset.avtab; pintaAvb(); } }; pintaAvb();
-  $('avbl').onclick = async e => { const g = e.target.closest('[data-avg]'); if (g) { verSolicitadas(); return; } const h = e.target.closest('[data-avt]'); if (h) { const c = h.closest('.avc'); AVABR.set(h.dataset.avt, !c.classList.contains('ab')); pintaAvb(); return; } const b = e.target.closest('[data-avv]'); if (!b) return; b.disabled = true; try { await api.vistoAvisoBod(b.dataset.avv); } catch (err) { toast(err.message); b.disabled = false; } };
+  d.showModal(); AVTAB = 'n'; $('avbx').onclick = () => d.close(); $('avsolb').onclick = () => verSolicitadas(true); $('avtabs').onclick = e => { const t = e.target.closest('[data-avtab]'); if (t) { AVTAB = t.dataset.avtab; pintaAvb(); } }; pintaAvb();
+  $('avbl').onclick = async e => { const g = e.target.closest('[data-avg]'); if (g) { verSolicitadas(true); return; } const h = e.target.closest('[data-avt]'); if (h) { const c = h.closest('.avc'); AVABR.set(h.dataset.avt, !c.classList.contains('ab')); pintaAvb(); return; } const b = e.target.closest('[data-avv]'); if (!b) return; b.disabled = true; try { await api.vistoAvisoBod(b.dataset.avv); } catch (err) { toast(err.message); b.disabled = false; } };
 }
 // ---------- Olvidé mi contraseña ----------
 // 1) el colaborador escribe su usuario y pide; 2) al jefe le llega el aviso y autoriza (sí o no);
@@ -1069,8 +1077,8 @@ function confirmaAcc(l, a) {
 }
 // Qué piezas se pidieron a bodega, a cuál y quién las pidió (lo que está en "Solicitado a bodega" del Monitor)
 const marcasUna = id => new Promise(ok => { let u = null, hecho = false; u = api.watchMarcas(id, (M, info) => { if (hecho) return; hecho = true; ok({ M: M || {}, sol: (info && info.sol) || {} }); setTimeout(() => { try { u && u(); } catch (e) {} }, 0); }, () => ok({ M: {}, sol: {} })); });
-async function verSolicitadas() {
-  const d = $('dlg'), LS = (LISTAS || []).filter(l => modDe(l) === modAct() && l.res && l.res.B > 0);
+async function verSolicitadas(todas) {
+  const d = $('dlg'), LS = (LISTAS || []).filter(l => (todas || modDe(l) === modAct()) && l.res && l.res.B > 0);
   d.innerHTML = `<div class="dh"><h2>Solicitado a bodega</h2><p class="sub">Piezas que el colaborador pidió y siguen sin entregarse.</p></div><div class="db"><div id="svl" class="avbl"><p class="nota">Cargando…</p></div><div class="sep"></div><button class="btn" type="button" id="svx" style="width:100%">Cerrar</button></div>`;
   d.showModal(); $('svx').onclick = () => d.close();
   const filas = [];
@@ -1099,7 +1107,7 @@ async function verSolicitadas() {
     const b = s || mo, [lid, i] = b.dataset.k.split('|');
     if (s && s.dataset.svs === 'neg') { const p = s.closest('.svc').querySelector('.svmo'); p.hidden = !p.hidden; return; }
     const acc = s ? s.dataset.svs : 'neg'; b.disabled = true;
-    try { await api.resolverSolicitud(lid, i, acc, mo ? mo.dataset.svm : ''); toast(acc === 'sol' ? 'Marcada como solicitada.' : acc === 'ent' ? 'Entregado: ya cuenta como surtido.' : 'Negado.'); verSolicitadas(); } catch (err) { toast(err.message); b.disabled = false; }
+    try { await api.resolverSolicitud(lid, i, acc, mo ? mo.dataset.svm : ''); toast(acc === 'sol' ? 'Marcada como solicitada.' : acc === 'ent' ? 'Entregado: ya cuenta como surtido.' : 'Negado.'); verSolicitadas(todas); } catch (err) { toast(err.message); b.disabled = false; }
   };
 }
 function confirmaReg(l) {
