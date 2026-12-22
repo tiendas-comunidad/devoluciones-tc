@@ -60,7 +60,7 @@ async def flujos(b):
     # la lista se abre encima de la app (iframe): se prueba que abra y luego se entra directo a su página
     await pg.click('text=WILLIAMS'); await pg.wait_for_timeout(2300)
     if not await pg.is_visible('#lemb'): falla('lista', 'no se abrió encima de la app')
-    href = await pg.evaluate("document.querySelector('#lemb iframe').src.replace('&emb=1','')")
+    href = await pg.evaluate("document.querySelector('#lemb iframe').contentWindow.location.href.replace('&emb=1','')")
     await pg.goto(href); await pg.wait_for_timeout(2300)
     await pg.evaluate("location.hash='#5'"); await pg.wait_for_timeout(800)
     await pg.locator('#v2 button:visible', has_text='Ubicado').first.click(); await pg.wait_for_timeout(1000)
@@ -304,7 +304,7 @@ async def barraEstado(b):
         if not r or r['estClara'] != claro: falla('barra de estado ' + modo, 'la hora no se distingue del fondo: ' + str(r))
         await ctx.close()
 
-# Monitor en el celular: con folios elegidos los botones no quedan bajo el menú, nada se encima con la hora y, en el APK, al volver de un folio se regresa al mismo lugar
+# Monitor en el celular: con folios elegidos los botones no quedan bajo el menú, nada se encima con la hora y, en el APK, el folio abre encima y al volver el Monitor sigue en el mismo lugar
 async def monitorCelular(b):
     ctx = await b.new_context(viewport={'width': 407, 'height': 904}, is_mobile=True, has_touch=True)
     await ctx.add_init_script("window.Capacitor = { isNativePlatform: () => true, Plugins: {} }")
@@ -321,11 +321,27 @@ async def monitorCelular(b):
     if not r['oculto'] or not r['franja']: falla('monitor celular', 'el contenido se encima con la hora: ' + str(r))
     lugar = "h => { const a = [...document.querySelectorAll('.monr a.cov')].find(x => x.getAttribute('href') === h); return a ? a.getBoundingClientRect().top : null; }"
     await pg.fill('#mfq', 'TIENDA'); await pg.wait_for_timeout(300); await pg.evaluate("scrollTo(0, 1200)"); await pg.wait_for_timeout(500)
+    await pg.wait_for_function("document.querySelector('.lemb.prep iframe')")
     h = await pg.evaluate("[...document.querySelectorAll('.monr a.cov')].find(x => x.getBoundingClientRect().top > 200).getAttribute('href')"); antes = await pg.evaluate(lugar, h)
-    await pg.evaluate("h => [...document.querySelectorAll('.monr a.cov')].find(x => x.getAttribute('href') === h).click()", h); await pg.wait_for_timeout(2000)
-    if 'lista.html' not in pg.url: falla('monitor celular', 'el folio no abrió')
-    await pg.click('#aback'); await pg.wait_for_timeout(3500); luego = await pg.evaluate(lugar, h)
-    if luego is None or abs(luego - antes) > 3 or await pg.input_value('#mfq') != 'TIENDA': falla('monitor celular', f'al volver del folio se perdió el lugar o la búsqueda: {antes} → {luego}')
+    # la lista abre encima (sin salir de la página), usa el puente de Android de la app y al volver el Monitor sigue igual
+    await pg.evaluate("window.__misma = 1"); toca = "h => [...document.querySelectorAll('.monr a.cov')].find(x => x.getAttribute('href') === h).click()"
+    for vez in ('botón', 'atrás'):
+        await pg.evaluate(toca, h)
+        try: await pg.frame_locator('#lemb iframe').locator('#carga').wait_for(state='hidden', timeout=6000)
+        except Exception: falla('monitor celular', f'el folio no abrió ({vez})'); break
+        if not await pg.evaluate("document.querySelector('#lemb iframe').contentWindow.Capacitor === window.Capacitor"): falla('monitor celular', 'la lista no usa el puente nativo de la app: el escáner y la cámara no contestarían')
+        if vez == 'botón': await pg.frame_locator('#lemb iframe').locator('#aback').click()
+        else: await pg.evaluate("history.back()")
+        await pg.wait_for_timeout(200); luego = await pg.evaluate(lugar, h)
+        if not await pg.evaluate("window.__misma === 1 && !document.getElementById('lemb')"): falla('monitor celular', f'al volver se cargó todo otra vez ({vez})')
+        if luego is None or abs(luego - antes) > 3 or await pg.input_value('#mfq') != 'TIENDA': falla('monitor celular', f'al volver del folio se perdió el lugar o la búsqueda ({vez}): {antes} → {luego}')
+        await pg.wait_for_timeout(1500)
+    # un aviso que lleva a otra pantalla quita la lista de encima
+    await pg.evaluate(toca, h); await pg.frame_locator('#lemb iframe').locator('#carga').wait_for(state='hidden', timeout=6000)
+    alto = await pg.frame_locator('#lemb iframe').locator('#aback').bounding_box()
+    if alto['y'] > 60: falla('monitor celular', f'el margen de la hora salió doble en la lista: {alto}')
+    await pg.evaluate("location.hash = '#chat'"); await pg.wait_for_timeout(500)
+    if await pg.locator('#lemb').count(): falla('monitor celular', 'la lista tapa la pantalla a la que llevó un aviso')
     if errs: falla('monitor celular', 'error JS: ' + errs[0])
     await ctx.close()
 

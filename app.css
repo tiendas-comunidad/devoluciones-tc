@@ -2218,8 +2218,9 @@ html.con-hoja,html.con-hoja body{overflow:hidden}
 .etq-pie{margin:10px 0 0;text-align:center}
 
 /* Lista abierta encima de la app (sin salir de ella) */
-.lemb{position:fixed;inset:0;z-index:450;background:var(--blk);padding-top:env(safe-area-inset-top)}
-.lemb iframe{display:block;border:0;width:100%;height:100%;background:var(--bg)}
+.lemb{position:fixed;inset:0;z-index:450;display:flex;flex-direction:column;background:var(--blk);padding-top:env(safe-area-inset-top)}.lemb.prep{visibility:hidden;z-index:-1;pointer-events:none}
+.lemb.conarea{padding-top:0}.lemb.conarea>i{display:none}.lemb>i{flex:none;height:env(safe-area-inset-bottom);background:var(--bg)}
+.lemb iframe{display:block;border:0;width:100%;flex:1;min-height:0;background:var(--bg)}
 html.con-lemb,html.con-lemb body{overflow:hidden}
 
 /* ---- Pendientes de recolección boutique (Monitor › Boutique › Pendientes) ---- */

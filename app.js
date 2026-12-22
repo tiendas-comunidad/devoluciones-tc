@@ -111,13 +111,24 @@ function hojaApp(html, alAbrir) {
 const falta = l => (faltan(l) > 0 ? `<span class="fal">Faltan <b>${nf(faltan(l))}</b> ${pl(faltan(l), 'pieza', 'piezas')}</span>` : `<span class="ok">${ic('ok', 18)}</span><span class="ok">Completa</span>`);
 const linkLista = id => `lista.html?id=${encodeURIComponent(id)}${dq}`;
 // La lista se abre ENCIMA de la app (sin salir de ella): al regresar no se vuelve a cargar todo ni sale el logo.
-// En el APK se abre como antes (su escáner nativo vive en la página principal).
+// Para que abra rápido, siempre hay una página de lista ya cargada y escondida, esperando cuál abrir (ver "espera" en lista.js).
+let PREP = null;
+function preparaLista() {
+  if (PREP || !ME || !(ME.jefe || ME.activo) || document.getElementById('lemb')) return;
+  const w = document.createElement('div'), p = { w, ok: false, abre: null }; w.className = 'lemb prep'; w.setAttribute('aria-hidden', 'true');
+  w.innerHTML = `<iframe src="lista.html?emb=1&espera=1${dq}" title="Lista" allow="camera; clipboard-write; fullscreen"></iframe><i></i>`;
+  const oye = e => { if (e.source !== w.firstChild.contentWindow || !e.data || e.data.t !== 'tc-lista-espera') return; p.ok = true; if (p.abre) p.abre(); };
+  p.fin = () => removeEventListener('message', oye); addEventListener('message', oye); document.body.appendChild(w); PREP = p;
+}
+const quitaPrep = () => { if (PREP) { PREP.fin(); PREP.w.remove(); } PREP = null; };
+// Enlace a otra pantalla de la app: solo cambia de pantalla, sin volver a cargar la página
+const irApp = u => { const h = new URL(u, location.href); if (h.origin === location.origin && /(\/|index\.html)$/.test(h.pathname)) location.hash = h.hash || '#'; else location.href = u; };
 function abrirListaEnApp(url) {
   if (document.getElementById('lemb')) return;
+  preparaLista(); const p = PREP; if (!p) { location.href = url; return; }
+  PREP = null;
   const u = new URL(url, location.href); u.searchParams.set('emb', '1');
-  const w = document.createElement('div'); w.id = 'lemb'; w.className = 'lemb';
-  w.innerHTML = `<iframe src="${esc(u.href)}" title="Lista" allow="camera; clipboard-write; fullscreen"></iframe>`;
-  document.body.appendChild(w); document.documentElement.classList.add('con-lemb');
+  const w = p.w; w.id = 'lemb'; w.className = 'lemb'; w.removeAttribute('aria-hidden'); document.documentElement.classList.add('con-lemb');
   let at = null, viva = false, tmr = 0;
   const fr = w.firstChild;
   // Si la lista no responde en 7 s (o marca error), avisa y ofrece abrirla directo
@@ -126,29 +137,24 @@ function abrirListaEnApp(url) {
     d.onclick = ev => { if (ev.target.closest('[data-d]')) { const q = new URL(u.href); q.searchParams.delete('emb'); cierra(); if (at) atrasQuitar(at, true); location.href = q.href; } else if (ev.target.closest('[data-x]')) { cierra(); if (at) atrasQuitar(at); } };
     w.appendChild(d); };
   tmr = setTimeout(falla, 7000); fr.addEventListener('error', falla);
-  const cierra = () => { clearTimeout(tmr); removeEventListener('message', msg); w.remove(); document.documentElement.classList.remove('con-lemb'); };
+  const abre = () => {
+    // Si el celular también le da a la lista el margen de la hora, la app no lo pone otra vez
+    try { const d = fr.contentDocument, s = d.createElement('i'); s.style.cssText = 'position:fixed;display:block;height:env(safe-area-inset-top)'; d.body.appendChild(s); w.classList.toggle('conarea', s.offsetHeight > 0); s.remove(); } catch (e) {}
+    fr.contentWindow.postMessage({ t: 'tc-lista-abre', u: u.href }, location.origin); };
+  const porHash = () => { cierra(); if (at) atrasQuitar(at, true); };   // un aviso llevó a otra pantalla: la lista se quita para que se vea
+  addEventListener('hashchange', porHash);
+  const cierra = () => { clearTimeout(tmr); p.fin(); removeEventListener('message', msg); removeEventListener('hashchange', porHash); w.remove(); document.documentElement.classList.remove('con-lemb'); avisoPend(); if (window.tcBarras) window.tcBarras(); setTimeout(preparaLista, 600); };
   const msg = e => { if (e.source !== fr.contentWindow || !e.data) return;
     if (e.data.t === 'tc-lista-viva') { viva = true; clearTimeout(tmr); }
     else if (e.data.t === 'tc-lista-falla') { viva = false; falla(); }
     else if (e.data.t === 'tc-lista-cerrar') { cierra(); if (at) atrasQuitar(at); }
-    else if (e.data.t === 'tc-lista-ir' && e.data.u) { cierra(); if (at) atrasQuitar(at, true); location.href = e.data.u; } };
-  addEventListener('message', msg);
+    else if (e.data.t === 'tc-lista-ir' && e.data.u) { cierra(); if (at) atrasQuitar(at, true); irApp(e.data.u); } };
+  addEventListener('message', msg); p.abre = abre; if (p.ok) abre();
+  if (window.tcBarras) window.tcBarras();
   at = atrasAbrir(() => cierra());   // atrás del celular (después de los pasos de la propia lista) la cierra
-}
-// En el APK abrir una lista sale de la página: se anota dónde iba (y los filtros del Monitor) para volver al mismo folio
-let POS = null; try { POS = JSON.parse(sessionStorage.getItem('tc:pos') || 'null'); sessionStorage.removeItem('tc:pos'); } catch (e) {}
-const guardaPos = a => { try { sessionStorage.setItem('tc:pos', JSON.stringify({ uid: ME.uid, h: location.hash, a: a.getAttribute('href'), top: a.getBoundingClientRect().top, y: scrollY, mf: vista === 'tablero' ? MF : null })); } catch (e) {} };
-function regresaPos(p) {
-  if (p.mf) { Object.assign(MF, p.mf); if (MF.est === 'can' || MF.est === 'todas') cargaArch(); if (MF.d0) cargaViejas(); }
-  // Los datos llegan por partes y recorren la lista: se acomoda durante un momento, o hasta que la persona toque la pantalla
-  const EV = ['touchstart', 'wheel', 'keydown'], fin = () => { clearInterval(iv); EV.forEach(k => removeEventListener(k, fin)); }, t0 = Date.now();
-  const iv = setInterval(() => { const a = [...main.querySelectorAll('a[href]')].find(x => x.getAttribute('href') === p.a), y = a ? scrollY + a.getBoundingClientRect().top - p.top : p.y;
-    if (Math.abs(y - scrollY) > 1) window.scrollTo(0, y); if (Date.now() - t0 > 2500) fin(); }, 80);
-  EV.forEach(k => addEventListener(k, fin, { passive: true }));
 }
 document.addEventListener('click', e => {
   const a = e.target.closest('a[href*="lista.html?"]'); if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
-  if (window.tcNativa) { if (ME && main.contains(a)) guardaPos(a); return; }
   e.preventDefault(); const d = $('dlg'), url = a.getAttribute('href');
   // La ventana se cierra primero (si no, taparía la lista); la lista se abre después para que Atrás siga en orden
   if (d && d.open) { d.close(); setTimeout(() => abrirListaEnApp(url), 0); } else abrirListaEnApp(url);
@@ -209,10 +215,8 @@ try { const tact = matchMedia('(pointer: coarse)').matches, orig = HTMLDialogEle
 // Copia de las listas del Monitor: al volver de una lista se pinta de una vez, sin pantalla de carga
 const guardaMon = () => { if (!ME || !ME.jefe || !LISTAS || !USU) return; try { sessionStorage.setItem('tc:mon', JSON.stringify({ uid: ME.uid, L: LISTAS, U: USU }, function (k, v) { const o = this[k]; return o && typeof o.toMillis === 'function' ? o.toMillis() : v; })); } catch (e) {} };
 const copiaMon = uid => { try { const c = JSON.parse(sessionStorage.getItem('tc:mon') || 'null'); return c && c.uid === uid ? c : null; } catch (e) { return null; } };
-// El código de la lista se va bajando en segundo plano para que abra más rápido
-const precargaLista = () => ['lista.js', 'solbod.js', 'escaner.js'].forEach(f => { if (document.querySelector(`link[href="./${f}"]`)) return; const l = document.createElement('link'); l.rel = 'modulepreload'; l.href = './' + f; document.head.appendChild(l); });
 api.onAuth(me => {
-  stop.forEach(f => f()); stop = []; CIRC.salir(); LISTAS = null; USU = null; TERM = null; MIST = null; ERR = ''; vista = ''; CONS = null;
+  stop.forEach(f => f()); stop = []; CIRC.salir(); quitaPrep(); LISTAS = null; USU = null; TERM = null; MIST = null; ERR = ''; vista = ''; CONS = null;
   ME = me;
   if (me) { aplicarTema(me.color); avisarVersion(); }
   if (me && api.procesarPendientes) setTimeout(() => api.procesarPendientes(), 2000);
@@ -221,7 +225,7 @@ api.onAuth(me => {
   if (me) {
     const sig = new URLSearchParams(location.search).get('next');
     if (sig && /^lista\.html\?id=[\w-]+/.test(sig)) { location.replace(sig + (DEMO && !/demo=/.test(sig) ? dq : '')); return; }
-    setTimeout(precargaLista, 1200);
+    setTimeout(preparaLista, 1200);
     if (me.jefe) {
       const c = copiaMon(me.uid); if (c) { LISTAS = c.L; USU = c.U; }
       stop.push(api.watchListas((v, e) => { if (v) { LISTAS = v; guardaMon(); } else ERR = e; pintar(); }));
@@ -282,7 +286,8 @@ document.addEventListener('click', e => { const a = e.target.closest('a.nit, [da
   addEventListener('hashchange', () => document.body.classList.remove('topoculto')); }
 // Lo que se guardó sin señal (fotos de defectos, avisos) se manda solo al volver la señal.
 addEventListener('online', () => { if (api.procesarPendientes) api.procesarPendientes(); });
-try { const m = sessionStorage.getItem('tc:aviso'); if (m) { sessionStorage.removeItem('tc:aviso'); setTimeout(() => toast(m), 600); } } catch (e) {}
+function avisoPend() { try { const m = sessionStorage.getItem('tc:aviso'); if (m) { sessionStorage.removeItem('tc:aviso'); setTimeout(() => toast(m), 600); } } catch (e) {} }
+avisoPend();
 // Pestañas: se pueden cambiar con las flechas del teclado.
 document.addEventListener('keydown', e => {
   const t = e.target.closest && e.target.closest('[role="tab"]'); if (!t || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
@@ -334,7 +339,6 @@ function ver(k, esqueleto, datos) {
   if (vista !== k) { const antes = vista; if (antes) SCR.set(antes, scrollY); if (vista.startsWith('conv:')) chat.alSalirConv(); if (vista === 'ropa') ROPA.salir(); if (vista === 'circuito') CIRC.salir(); vista = k; main.innerHTML = ''; esqueleto(); window.scrollTo(0, 0); entrada(antes, k);
     if (VOLVER && SCR.get(k)) { const y = SCR.get(k); setTimeout(() => window.scrollTo(0, y), 60); setTimeout(() => window.scrollTo(0, y), 400); } }
   VOLVER = false;
-  if (POS && ME) { const p = POS; POS = null; if (p.uid === ME.uid && p.h === location.hash) regresaPos(p); }
   if (datos) datos();
 }
 // Al cambiar de pantalla: el chat entra desde la derecha, al regresar la lista vuelve desde la izquierda, las pestañas suben suave.
@@ -404,7 +408,7 @@ let NATIVO_OK = false;
 function irA(u) {
   u = String(u || ''); if (!u) return;
   const i = u.indexOf('#');
-  if (u.includes('lista.html')) { location.href = u.startsWith('http') ? u : new URL(u, location.href).href; return; }
+  if (u.includes('lista.html')) { if (document.getElementById('lemb')) location.href = new URL(u, location.href).href; else abrirListaEnApp(u); return; }
   if (i >= 0) location.hash = u.slice(i);
 }
 async function nativoListo() {

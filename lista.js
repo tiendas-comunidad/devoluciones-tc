@@ -8,6 +8,18 @@ import { resumen, canon, limpio, trabajadas, esc, ms, tiempoDe, existenciaDe } f
 import { iniciarSalud, reportar } from './salud.js';
 
 const $ = id => document.getElementById(id);
+// Página preparada: la app la carga escondida desde antes (con Firebase ya encendido) y aquí espera a que le digan qué lista abrir
+if (new URLSearchParams(location.search).get('espera') === '1' && window.parent !== window) {
+  if (api.calentar) api.calentar();
+  const ajuste = e => { if (/^tc:(modo|tema|letra|vista|idioma)$/.test(e.key || '')) location.reload(); };   // cambió el color, la letra o el idioma: se prepara otra vez
+  addEventListener('storage', ajuste);
+  const u = await new Promise(ok => {
+    const oye = e => { if (e.source !== window.parent || e.origin !== location.origin || !e.data || e.data.t !== 'tc-lista-abre') return; removeEventListener('message', oye); ok(e.data.u); };
+    addEventListener('message', oye); window.parent.postMessage({ t: 'tc-lista-espera' }, location.origin);
+  });
+  removeEventListener('storage', ajuste); history.replaceState(null, '', u);
+  const c = $('carga'); c.hidden = true; void c.offsetWidth; c.hidden = false;   // el "Abriendo…" vuelve a empezar su espera
+}
 const lid = new URLSearchParams(location.search).get('id');
 const inicio = './index.html' + (DEMO ? '?demo=1' : '');
 $('aback').href = inicio;
@@ -618,7 +630,7 @@ api.onAuth(async me => {
   // ?f=U|B|N: abre la lista mostrando solo las piezas marcadas así (desde las cifras del panel)
   const fl = new URLSearchParams(location.search).get('f');
   if (fl && /^[UBN]$/.test(fl)) { const t = document.querySelector(`#chips [data-f="${fl}"]`); if (t && t.getAttribute('aria-pressed') !== 'true') t.click(); }
-  $('carga').hidden = true;
+  $('carga').hidden = true; if (window.tcBarras) window.tcBarras();
   estado(navigator.onLine === false ? 'off' : 'ok');
   botonTerminar(); setTimeout(guardaAncho, 50);
   // Las fotos llegan después, sin detener la lista.
