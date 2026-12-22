@@ -294,6 +294,16 @@ async def porcentajeSurtido(b):
             if '10%' not in tot: falla(quien, 'totales: lo que falta debe ser 10%: ' + ' '.join(tot.split()))
         await ctx.close()
 
+# App de Android: la hora y la señal van oscuras si el encabezado es claro, y claras si es oscuro
+async def barraEstado(b):
+    for modo, claro in (('claro', True), ('oscuro', False)):
+        ctx = await b.new_context(viewport={'width': 390, 'height': 860}, is_mobile=True, has_touch=True); pg = await ctx.new_page()
+        await entrar(pg, 'juan'); await pg.evaluate("m => localStorage.setItem('tc:modo', m)", modo); await pg.goto(DEMO + '#recoleccion'); await pg.reload(); await pg.wait_for_timeout(1500)
+        r = await pg.evaluate("""async () => { let r = null; window.tcNativa = window.tcNativa || {}; window.Capacitor = { Plugins: { Tc: { barras: async x => { r = x; } } } };
+          window.tcBarras(); await new Promise(o => setTimeout(o, 400)); return r; }""")
+        if not r or r['estClara'] != claro: falla('barra de estado ' + modo, 'la hora no se distingue del fondo: ' + str(r))
+        await ctx.close()
+
 # Circuito: al abrir solo sale lo pendiente; lo ya listo y las tiendas van en su pestaña, y la tarjeta recién marcada no brinca
 async def circuitoPendientes(b):
     ctx = await b.new_context(viewport={'width': 390, 'height': 860}, is_mobile=True, has_touch=True)
@@ -408,6 +418,7 @@ async def main():
                 print('·', u, ancho); await pantallas(b, u, ancho)
         print('· flujos'); await flujos(b)
         print('· circuito'); await circuito(b); await circuitoPendientes(b)
+        print('· barra de estado'); await barraEstado(b)
         print('· solicitudes'); await solicitudes(b); await avisosClics(b); await solicitudColaborador(b)
         print('· % surtido'); await porcentajeSurtido(b)
         print('· pasillos'); await pasillosJuntos(b)

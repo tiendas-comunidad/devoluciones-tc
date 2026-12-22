@@ -40,7 +40,8 @@
     barras();
   }
   // App de Android: las barras del sistema (arriba y abajo) toman el color de lo que hay en pantalla
-  function aHex(s) { var x = String(s).match(/\d+(\.\d+)?/g); if (!x || x.length < 3 || (x.length > 3 && +x[3] === 0)) return ''; return '#' + x.slice(0, 3).map(function (n) { return ('0' + Math.round(+n).toString(16)).slice(-2); }).join(''); }
+  // Con color-mix() el navegador responde "color(srgb 1 1 1 / 0.92)", de 0 a 1 en vez de 0 a 255: sin convertirlo, el blanco se leía como negro
+  function aHex(s) { s = String(s); var x = s.match(/\d+(\.\d+)?(e-?\d+)?/g); if (x && /^color\(srgb /.test(s)) x = x.map(function (n, i) { return i < 3 ? +n * 255 : n; }); if (!x || x.length < 3 || (x.length > 3 && +x[3] === 0)) return ''; return '#' + x.slice(0, 3).map(function (n) { return ('0' + Math.round(+n).toString(16)).slice(-2); }).join(''); }
   function fondoEn(y) {
     var el = document.elementFromPoint(innerWidth / 2, y);
     while (el) { var h = aHex(getComputedStyle(el).backgroundColor); if (h) return h; el = el.parentElement; }
