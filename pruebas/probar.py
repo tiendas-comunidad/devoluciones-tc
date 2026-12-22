@@ -304,6 +304,31 @@ async def barraEstado(b):
         if not r or r['estClara'] != claro: falla('barra de estado ' + modo, 'la hora no se distingue del fondo: ' + str(r))
         await ctx.close()
 
+# Monitor en el celular: con folios elegidos los botones no quedan bajo el menú, nada se encima con la hora y, en el APK, al volver de un folio se regresa al mismo lugar
+async def monitorCelular(b):
+    ctx = await b.new_context(viewport={'width': 407, 'height': 904}, is_mobile=True, has_touch=True)
+    await ctx.add_init_script("window.Capacitor = { isNativePlatform: () => true, Plugins: {} }")
+    pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+    cdp = await ctx.new_cdp_session(pg); await cdp.send('Emulation.setSafeAreaInsetsOverride', {'insets': {'top': 32, 'bottom': 24}})
+    await entrar(pg, 'encargado'); await pg.evaluate(INYECTA)
+    await pg.evaluate("""() => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)); for (let i = 0; i < 20; i++) d.listas['l_m' + i] = { ...d.listas.l_t2, tienda: 'TIENDA ' + i, folios: [String(9000 + i)] }; localStorage.setItem(K, JSON.stringify(d)); }""")
+    await pg.reload(); await pg.wait_for_timeout(1800); await pg.click('[data-gm=bou]'); await pg.wait_for_timeout(400)
+    if 'n exist.' in (await pg.inner_text('#grupos')).replace('Sin exist.', ''): falla('monitor celular', 'volvió a salir "En exist."')
+    await pg.click('.mxrad >> nth=1'); await pg.evaluate("scrollTo(0, 1200)"); await pg.wait_for_timeout(900)
+    r = await pg.evaluate("""() => { const caja = s => document.querySelector(s).getBoundingClientRect(), tapa = document.elementFromPoint(60, 16);
+      return { barra: caja('.mxfix').bottom, menu: caja('#nav').top, oculto: document.body.classList.contains('topoculto'), franja: tapa === document.body, libres: [...document.querySelectorAll('.mxfix .mxb')].every(x => { const q = x.getBoundingClientRect(); return x.contains(document.elementFromPoint(q.left + q.width / 2, q.bottom - 3)); }) }; }""")
+    if r['barra'] > r['menu'] or not r['libres']: falla('monitor celular', 'el menú tapa los botones de los folios elegidos: ' + str(r))
+    if not r['oculto'] or not r['franja']: falla('monitor celular', 'el contenido se encima con la hora: ' + str(r))
+    lugar = "h => { const a = [...document.querySelectorAll('.monr a.cov')].find(x => x.getAttribute('href') === h); return a ? a.getBoundingClientRect().top : null; }"
+    await pg.fill('#mfq', 'TIENDA'); await pg.wait_for_timeout(300); await pg.evaluate("scrollTo(0, 1200)"); await pg.wait_for_timeout(500)
+    h = await pg.evaluate("[...document.querySelectorAll('.monr a.cov')].find(x => x.getBoundingClientRect().top > 200).getAttribute('href')"); antes = await pg.evaluate(lugar, h)
+    await pg.evaluate("h => [...document.querySelectorAll('.monr a.cov')].find(x => x.getAttribute('href') === h).click()", h); await pg.wait_for_timeout(2000)
+    if 'lista.html' not in pg.url: falla('monitor celular', 'el folio no abrió')
+    await pg.click('#aback'); await pg.wait_for_timeout(3500); luego = await pg.evaluate(lugar, h)
+    if luego is None or abs(luego - antes) > 3 or await pg.input_value('#mfq') != 'TIENDA': falla('monitor celular', f'al volver del folio se perdió el lugar o la búsqueda: {antes} → {luego}')
+    if errs: falla('monitor celular', 'error JS: ' + errs[0])
+    await ctx.close()
+
 # Circuito: al abrir solo sale lo pendiente; lo ya listo y las tiendas van en su pestaña, y la tarjeta recién marcada no brinca
 async def circuitoPendientes(b):
     ctx = await b.new_context(viewport={'width': 390, 'height': 860}, is_mobile=True, has_touch=True)
@@ -479,6 +504,7 @@ async def main():
         print('· flujos'); await flujos(b)
         print('· circuito'); await circuito(b); await circuitoPendientes(b)
         print('· barra de estado'); await barraEstado(b)
+        print('· monitor en celular'); await monitorCelular(b)
         print('· solicitudes'); await solicitudes(b); await avisosClics(b); await solicitudColaborador(b)
         print('· % surtido'); await porcentajeSurtido(b)
         print('· historial con inactivos'); await historialInactivos(b)

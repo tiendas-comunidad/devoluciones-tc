@@ -135,8 +135,20 @@ function abrirListaEnApp(url) {
   addEventListener('message', msg);
   at = atrasAbrir(() => cierra());   // atrás del celular (después de los pasos de la propia lista) la cierra
 }
+// En el APK abrir una lista sale de la página: se anota dónde iba (y los filtros del Monitor) para volver al mismo folio
+let POS = null; try { POS = JSON.parse(sessionStorage.getItem('tc:pos') || 'null'); sessionStorage.removeItem('tc:pos'); } catch (e) {}
+const guardaPos = a => { try { sessionStorage.setItem('tc:pos', JSON.stringify({ uid: ME.uid, h: location.hash, a: a.getAttribute('href'), top: a.getBoundingClientRect().top, y: scrollY, mf: vista === 'tablero' ? MF : null })); } catch (e) {} };
+function regresaPos(p) {
+  if (p.mf) { Object.assign(MF, p.mf); if (MF.est === 'can' || MF.est === 'todas') cargaArch(); if (MF.d0) cargaViejas(); }
+  // Los datos llegan por partes y recorren la lista: se acomoda durante un momento, o hasta que la persona toque la pantalla
+  const EV = ['touchstart', 'wheel', 'keydown'], fin = () => { clearInterval(iv); EV.forEach(k => removeEventListener(k, fin)); }, t0 = Date.now();
+  const iv = setInterval(() => { const a = [...main.querySelectorAll('a[href]')].find(x => x.getAttribute('href') === p.a), y = a ? scrollY + a.getBoundingClientRect().top - p.top : p.y;
+    if (Math.abs(y - scrollY) > 1) window.scrollTo(0, y); if (Date.now() - t0 > 2500) fin(); }, 80);
+  EV.forEach(k => addEventListener(k, fin, { passive: true }));
+}
 document.addEventListener('click', e => {
-  const a = e.target.closest('a[href*="lista.html?"]'); if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button || window.tcNativa) return;
+  const a = e.target.closest('a[href*="lista.html?"]'); if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
+  if (window.tcNativa) { if (ME && main.contains(a)) guardaPos(a); return; }
   e.preventDefault(); const d = $('dlg'), url = a.getAttribute('href');
   // La ventana se cierra primero (si no, taparía la lista); la lista se abre después para que Atrás siga en orden
   if (d && d.open) { d.close(); setTimeout(() => abrirListaEnApp(url), 0); } else abrirListaEnApp(url);
@@ -322,6 +334,7 @@ function ver(k, esqueleto, datos) {
   if (vista !== k) { const antes = vista; if (antes) SCR.set(antes, scrollY); if (vista.startsWith('conv:')) chat.alSalirConv(); if (vista === 'ropa') ROPA.salir(); if (vista === 'circuito') CIRC.salir(); vista = k; main.innerHTML = ''; esqueleto(); window.scrollTo(0, 0); entrada(antes, k);
     if (VOLVER && SCR.get(k)) { const y = SCR.get(k); setTimeout(() => window.scrollTo(0, y), 60); setTimeout(() => window.scrollTo(0, y), 400); } }
   VOLVER = false;
+  if (POS && ME) { const p = POS; POS = null; if (p.uid === ME.uid && p.h === location.hash) regresaPos(p); }
   if (datos) datos();
 }
 // Al cambiar de pantalla: el chat entra desde la derecha, al regresar la lista vuelve desde la izquierda, las pestañas suben suave.
@@ -1222,14 +1235,14 @@ function monitorB(R, ped) {
   const T = R.map(cifras).reduce((a, c) => { ['ped', 'neg', 'real', 'sur', 'sin'].forEach(k => { a[k] += c[k]; }); return a; }, { ped: 0, neg: 0, real: 0, sur: 0, sin: 0 });
   const tt = (t, v) => `<div><small>${t}</small><b>${v}</b></div>`;
   const tot = `<div class="mtot" role="group" aria-label="Totales">${tt('Folios', nf(R.length))}${tt(ped ? 'Solicitados' : 'Total pedido', nf(T.ped))}${tt(ped ? 'Negadas' : 'Sin existencia', nf(T.neg))}${ped ? '' : tt('Total real', nf(T.real))}${tt('Surtido', `${nf(T.sur)} · ${pctPed(T.sur, T.ped)}%`)}${tt(ped ? 'Pendientes' : 'Sin surtir', `${nf(T.sin)} · ${pctPed(T.sin, T.ped)}%`)}</div>`;
-  const H = ped ? ['Folio', 'Fecha y hora', 'Recolector', 'Estatus', 'Solicit.', 'Negadas', 'Surtido', '% Surtido', 'Pend.'] : ['Folio', 'Fecha y hora', 'Tienda destino', 'Recolector', 'Estatus', 'Pedido', 'Sin exist.', 'Total real', 'Surtido', '% Surtido', 'Sin surtir', '% Sin surtir', 'Tipo artículo', 'Pzas. en exist.'];
+  const H = ped ? ['Folio', 'Fecha y hora', 'Recolector', 'Estatus', 'Solicit.', 'Negadas', 'Surtido', '% Surtido', 'Pend.'] : ['Folio', 'Fecha y hora', 'Tienda destino', 'Recolector', 'Estatus', 'Pedido', 'Sin exist.', 'Total real', 'Surtido', '% Surtido', 'Sin surtir', '% Sin surtir', 'Tipo artículo'];
   const fila = l => {
     const r = l.res || {}, c = cifras(l), u = ms(l.ult) || 0, nom = (USU || []).find(x => x.uid === l.asignado)?.nombre || l.asignadoNombre || 'Sin asignar', pu = (USU || []).find(x => x.uid === l.asignado) || { nombre: nom };
     const et = etMon(l), ce = l.estado !== 'activa', on = !ce && !!u && Date.now() - u < 10 * 60000, para = !ce && r.pend > 0 && !!u && Date.now() - u > minSinAvance() * 60000, sel = MSEL.has(l.id);
     const es = et ? `<i class="mon-${et.c}">${et.t}</i>` : `<i class="mon-pa">${c.sin ? 'Por surtir' : 'Surtido'}</i>`;
     const sub = r.B > 0 ? `<em class="pa">${nf(r.B)} en bodega</em>` : on ? '<em class="on">Procesando</em>' : para ? `<em class="pa">Sin avance ${dur(Date.now() - u)}</em>` : '';
     const F = folioMon(l), fol = F.length > 3 ? `${F.slice(0, 3).join(', ')} +${F.length - 3}` : F.join(', '), t = ms(l.creada), d = t ? new Date(t) : null, fe = d ? `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}` : '—', ho = d ? `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` : '', cat = l.cat || '—';
-    const D = [`<b>${esc(fol)}</b>`, `${fe}<br>${ho}`, ...(ped ? [] : [esc(l.tienda || '—')]), `<span class="mre">${avatar(pu, 30)}<b>${esc(nomCorto(nom))}</b></span>`, es + sub, nf(c.ped), nf(c.neg), ...(ped ? [] : [nf(c.real)]), `<b class="su">${nf(c.sur)}</b>`, c.p + '%', `<b class="${c.sin ? 'si' : ''}">${nf(c.sin)}</b>`, ...(ped ? [] : [c.ps + '%', esc(cat), '—'])];
+    const D = [`<b>${esc(fol)}</b>`, `${fe}<br>${ho}`, ...(ped ? [] : [esc(l.tienda || '—')]), `<span class="mre">${avatar(pu, 30)}<b>${esc(nomCorto(nom))}</b></span>`, es + sub, nf(c.ped), nf(c.neg), ...(ped ? [] : [nf(c.real)]), `<b class="su">${nf(c.sur)}</b>`, c.p + '%', `<b class="${c.sin ? 'si' : ''}">${nf(c.sin)}</b>`, ...(ped ? [] : [c.ps + '%', esc(cat)])];
     return `<div class="monr${para ? ' para' : ''}${et && et.c === 'rv' ? ' rev' : ''}${sel ? ' sel' : ''}" role="row"><a class="cov" href="${linkLista(l.id)}" aria-label="Abrir ${esc(titulo(l))} de ${esc(nom)}"></a><button type="button" class="mxrad${sel ? ' on' : ''}" data-sel="${esc(l.id)}" aria-label="Elegir ${esc(titulo(l))}" aria-pressed="${sel}"></button>${D.map((x, k) => `<span class="d${k === 0 ? ' fo' : ''}">${x}</span>`).join('')}${tarjMon({ pu, nom, fol, fe, ho, es, sub, c, ped, tienda: l.tienda, cat })}</div>`; };
   return `<div class="mxw"><div class="monw">${fyr()}${tot}<div class="monx"><div class="mon monn${ped ? ' mped' : ''}" role="table" aria-label="Monitor ${ped ? 'Pedidos' : 'Boutique'}"><div class="monh" role="row">${hdSel(R.map(l => l.id))}${H.map(x => `<span>${x}</span>`).join('')}</div>${barSel(R.map(l => l.id))}${R.map(fila).join('')}</div></div></div>${accMon()}</div>`;
 }
@@ -1238,7 +1251,7 @@ function tarjMon(x) {
   const { c, ped } = x;
   const L = [ped ? 'Solicit.' : 'Pedido', ped ? 'Negadas' : 'Sin exist.', ped ? 'Pend.' : 'Sin surtir'];
   const cab = `<div class="tc1">${avatar(x.pu, 28)}<b>${esc(nomCorto(x.nom))}</b><span class="tce">${x.sub}${x.es}</span></div><div class="tc2"><b>${esc(x.fol)}</b>${!ped && x.tienda ? `<b>${esc(x.tienda)}</b>` : ''}<span>${x.fe} ${x.ho}</span>${ped ? '' : `<span>${esc(x.cat)}</span>`}</div>`;
-  const cu = `<div class="tb"><i style="width:${c.p}%"></i><i class="ng" style="width:${pctPed(c.neg, c.ped)}%"></i></div><div class="tc4"><span class="su">Surtido <b>${nf(c.sur)}</b> · ${c.p}%</span><span class="si">${L[2]} <b>${nf(c.sin)}</b> · ${c.ps}%</span></div><div class="tc5"><span>${L[0]} <b>${nf(c.ped)}</b></span><span>${L[1]} <b>${nf(c.neg)}</b></span><span>Real <b>${nf(c.real)}</b></span>${ped ? '' : '<span>En exist. <b>—</b></span>'}</div>`;
+  const cu = `<div class="tb"><i style="width:${c.p}%"></i><i class="ng" style="width:${pctPed(c.neg, c.ped)}%"></i></div><div class="tc4"><span class="su">Surtido <b>${nf(c.sur)}</b> · ${c.p}%</span><span class="si">${L[2]} <b>${nf(c.sin)}</b> · ${c.ps}%</span></div><div class="tc5"><span>${L[0]} <b>${nf(c.ped)}</b></span><span>${L[1]} <b>${nf(c.neg)}</b></span><span>Real <b>${nf(c.real)}</b></span></div>`;
   return `<div class="tarj">${cab}${cu}</div>`;
 }
 // Monitor de Gestión (como el monitor de listas del sistema): un renglón por lista o sesión con su avance, y totales al final
