@@ -1,6 +1,6 @@
 // Modo de prueba: mismas funciones que api-firebase.js, con datos de ejemplo guardados en este navegador.
 // Las pestañas abiertas se avisan entre sí, así se puede probar "en vivo" (encargado en una, persona en otra).
-import { tiempoDe, resumen, canon, consolidar, nombreBodegas, diaClave, eqDeTxt, mezclaEq } from './comun.js';
+import { tiempoDe, resumen, canon, marcaCompleta, consolidar, nombreBodegas, diaClave, eqDeTxt, mezclaEq } from './comun.js';
 
 export const demo = true;
 const K = 'tcdemo:v2';
@@ -186,7 +186,7 @@ export function watchMarcas(id, cb) {
 export async function marcar(id, cambios, res, tm, pr) {
   await base();
   const l = DB.listas[id]; if (!l) throw new Error('Esta lista ya no existe.');
-  for (const [i, m] of Object.entries(cambios)) { const x = l.marcas[i] || {}; l.marcas[i] = { ...x, m, t: Date.now(), pn: ME.nombre, h: [...(x.h || []), { m, pn: ME.nombre, t: Date.now() }] }; }
+  for (const [i, m] of Object.entries(cambios)) { const x = l.marcas[i] || {}; l.marcas[i] = { ...x, m: marcaCompleta(m), t: Date.now(), pn: ME.nombre, h: [...(x.h || []), { m, pn: ME.nombre, t: Date.now() }] }; }
   if (pr && !ME.jefe) sumaProd(pr.pz || 0, pr.act || 0, pr.tipo || 'cal');
   if (res) Object.assign(l, { res, ult: Date.now(), ultPor: ME.nombre, ...(tm ? { t0: tm.t0, t1: tm.t1, act: tm.act } : {}) });
   guardar();

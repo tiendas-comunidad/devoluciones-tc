@@ -37,6 +37,8 @@ export const limpio = S => {
   for (const k in S || {}) { const m = {}; for (const t in S[k] || {}) if (S[k][t] > 0) m[t] = S[k][t]; if (Object.keys(m).length) o[k] = m; }
   return o;
 };
+// Marca de un renglón con sus tres estados, los que no tiene van en 0. Sin marca se guarda {} (el renglón vuelve a estar sin marcar).
+export const marcaCompleta = m => Object.keys(m || {}).length ? { U: 0, B: 0, N: 0, ...m } : {};
 
 // Datos de una lista HTML generada por Devoluciones TC (bloque <script id="d">)
 export function leerListaHTML(text) {
