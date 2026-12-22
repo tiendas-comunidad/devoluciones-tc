@@ -100,6 +100,7 @@ body.app #v1 main{padding-bottom:calc(100px + env(safe-area-inset-bottom))}
 @keyframes tcHoja{from{opacity:0;transform:translateY(28px)}}@keyframes tcHojaOut{to{opacity:0;transform:translateY(28px)}}
 .tcd,.exv{animation:tcFade .2s ease-out}.tcd>div,.exc{animation:tcHoja .28s cubic-bezier(.22,1,.36,1)}
 .tcd.sale,.exv.sale{animation:tcFade .16s reverse both;pointer-events:none}.tcd.sale>div,.exv.sale .exc{animation:tcHojaOut .16s ease-in both}
+.tcenv{align-items:center;justify-content:center}.tcenv p{margin-bottom:4px}
 @media(prefers-reduced-motion:reduce){.tcd,.exv,.tcd>div,.exc{animation:none!important}}
 .tcd h3{margin:0 0 4px;font-size:20px;text-align:center}.tcd p{margin:4px 0 12px;color:var(--mu);font-size:14px;text-align:center}
 .tcd input,.tcd textarea{width:100%;box-sizing:border-box;border:1.5px solid var(--bd);border-radius:10px;background:var(--bg);padding:10px 12px;font:inherit;font-size:16px;color:var(--tx)}
@@ -155,11 +156,17 @@ document.head.appendChild(st);
 // Cuadro de la app: html del contenido; botones [{t, cls, v}]. Regresa el valor del botón tocado (o null).
 // Salida suave de los diálogos: se desvanecen y se quitan; con movimiento reducido se quitan al instante.
 function salir(v) { if (matchMedia('(prefers-reduced-motion: reduce)').matches) { v.remove(); return; } v.classList.add('sale'); setTimeout(() => v.remove(), 170); }
+// Un toque doble (el dedo rebota) no debe caer en lo que queda debajo de una ventana que se acaba de abrir o cerrar.
+let sordoHasta = 0;
+const sordo = (t = 400) => { sordoHasta = Math.max(sordoHasta, Date.now() + t); };
+for (const ev of ['pointerdown', 'pointerup', 'touchstart', 'touchend', 'mousedown', 'mouseup', 'click'])
+  addEventListener(ev, e => { if (Date.now() < sordoHasta && e.isTrusted) { e.stopImmediatePropagation(); if (ev === 'click') e.preventDefault(); } }, { capture: true, passive: ev !== 'click' });
 function cuadro(html, botones, alAbrir) {
+  sordo(300);
   return new Promise(ok => {
     const v = document.createElement('div'); v.className = 'tcd'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-modal', 'true');
     v.innerHTML = `<div>${html}<div class="tcb">${botones.map((b, k) => `<button type="button" data-k="${k}" class="${b.cls || ''}">${esc(b.t)}</button>`).join('')}</div></div>`;
-    const fin = x => { if (v.dataset.s) return; v.dataset.s = '1'; salir(v); removeEventListener('hashchange', no); ok(x); }, no = () => fin(null);
+    const fin = x => { if (v.dataset.s) return; v.dataset.s = '1'; sordo(); salir(v); removeEventListener('hashchange', no); ok(x); }, no = () => fin(null);
     v.onclick = e => { if (e.target === v) return fin(null); const b = e.target.closest('[data-k]'); if (b && !b.disabled) fin(botones[+b.dataset.k].v === undefined ? true : botones[+b.dataset.k].v(v)); };
     addEventListener('hashchange', no); document.body.appendChild(v); if (alAbrir) alAbrir(v);
   });
@@ -172,6 +179,12 @@ window.tcConfirmar = async go => {
   if (r) go();
 };
 const fecha = t => { const d = new Date(t && t.toMillis ? t.toMillis() : t); return isNaN(d) ? '' : d.toLocaleString('es-MX', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); };
+// Mientras la lista se envía, esta pantalla tapa los botones: nada se puede marcar hasta saber si quedó enviada.
+function enviando() {
+  const v = document.createElement('div'); v.className = 'tcd tcenv'; v.setAttribute('role', 'status');
+  v.innerHTML = '<div><h3>Enviando la lista…</h3><p>No cierres esta pantalla.</p></div>';
+  document.body.appendChild(v); return v;
+}
 // Botón Terminar devolución (colaborador, lista activa): solo se puede cuando ya no faltan piezas.
 let term = null, confirmar = false;
 const txtTerminar = () => (META && META.tipo === 'ped') || (D && D.modo === 'rec') ? 'Finalizar recolección' : 'Terminar devolución';
@@ -541,13 +554,13 @@ api.onAuth(async me => {
     const terminarYa = async () => {
       const r = resumen(D, last); if (r.pend > 0) return;
       if (solPend() > 0) { aviso('Antes de terminar, cambia las piezas Solicitadas a Surtido (si te las entregaron) o a No encontrado.'); setTimeout(() => aviso(''), 6000); return; }
-      term.disabled = true; term.textContent = 'Terminando…'; estado0 = 'finalizada';
+      term.disabled = true; term.textContent = 'Terminando…'; estado0 = 'finalizada'; const velo = enviando();
       try { await api.terminarLista(lid, r, meta.tipo); if (api.finPush) api.finPush(lid);
         if (navigator.onLine === false) try { sessionStorage.setItem('tc:aviso', 'Lista terminada sin señal: se sube sola en cuanto vuelva la señal. No borres la app ni sus datos.'); } catch (x) {}
         // de regreso a donde ven sus listas pendientes (Recolección o Devolución), no a Finalizadas
         const dest = inicio + (meta.tipo === 'rec' || meta.tipo === 'ped' ? '#recoleccion' : '');
         if (!irApp(dest)) location.replace(dest); }
-      catch (e) { estado0 = 'activa'; confirmar = false; botonTerminar(); aviso('No se pudo terminar: ' + e.message); }
+      catch (e) { velo.remove(); estado0 = 'activa'; confirmar = false; botonTerminar(); aviso('No se pudo terminar: ' + e.message); }
     };
     term.onclick = async () => {
       if (resumen(D, last).pend > 0 || solPend() > 0) return;

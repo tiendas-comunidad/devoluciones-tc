@@ -304,6 +304,25 @@ async def compartirSol(b):
         if errs: falla('compartir ' + modo, 'error JS: ' + errs[0])
         await ctx.close()
 
+# Doble toque en «Terminar y enviar»: el segundo toque no debe caer en los botones de abajo ni cambiar la última marca
+async def dobleToque(b):
+    for ms in (60, 150, 260, 420):
+        ctx = await b.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True); pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+        await entrar(pg, 'juan')
+        n = await pg.evaluate("""() => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)), l = d.listas.l_martinez, q = l.D.c.findIndex(c => /^(PIEZAS|PZAS?|CANT)/i.test(c)); let U = 0; l.marcas = {};
+          l.D.r.forEach((r, i) => { const x = q < 0 ? 1 : +r[q] || 1; U += x; l.marcas[i] = { m: { U: x, B: 0, N: 0 }, t: Date.now(), por: 'u_juan' }; });
+          l.asignado = 'u_juan'; l.estado = 'activa'; l.res = { ...l.res, tot: U, U, B: 0, N: 0, pend: 0, idsPend: 0 }; localStorage.setItem(K, JSON.stringify(d)); return l.D.r.length; }""")
+        antes = await pg.evaluate("() => JSON.parse(localStorage.getItem('tcdemo:v2')).listas.l_martinez.marcas")
+        await pg.goto(BASE + f'lista.html?demo=1&id=l_martinez#{n - 1}'); await pg.wait_for_timeout(1500)
+        await pg.evaluate("() => { const t = [...document.querySelectorAll('button')].find(x => /Terminar devolución|Finalizar recolección/.test(x.textContent)); t.click(); }"); await pg.wait_for_timeout(700)
+        c = await pg.locator('.tcb .si').bounding_box(); x, y = c['x'] + c['width'] / 2, c['y'] + c['height'] / 2
+        await pg.touchscreen.tap(x, y); await pg.wait_for_timeout(ms); await pg.touchscreen.tap(x, y); await pg.wait_for_timeout(2200)
+        l = await pg.evaluate("() => JSON.parse(localStorage.getItem('tcdemo:v2')).listas.l_martinez")
+        if l['estado'] != 'finalizada' or l['res']['pend']: falla(f'doble toque {ms} ms', f"la lista quedó {l['estado']} con {l['res']['pend']} pendientes")
+        if {k: v['m'] for k, v in l['marcas'].items()} != {k: v['m'] for k, v in antes.items()}: falla(f'doble toque {ms} ms', 'el segundo toque cambió una marca')
+        if errs: falla(f'doble toque {ms} ms', 'error JS: ' + errs[0])
+        await ctx.close()
+
 # % surtido de Boutique y Pedidos: sobre todo lo pedido. Con 100 pedidas, 70 surtidas, 20 negadas y 10 solicitadas es 70% (no 88%), y falta 10%
 async def porcentajeSurtido(b):
     for ancho in (390, 1300):
@@ -550,6 +569,7 @@ async def main():
         print('· barra de estado'); await barraEstado(b)
         print('· monitor en celular'); await monitorCelular(b)
         print('· solicitudes'); await solicitudes(b); await avisosClics(b); await solicitudColaborador(b); await compartirSol(b)
+        print('· doble toque al terminar'); await dobleToque(b)
         print('· % surtido'); await porcentajeSurtido(b)
         print('· historial con inactivos'); await historialInactivos(b)
         print('· pasillos'); await pasillosJuntos(b)
