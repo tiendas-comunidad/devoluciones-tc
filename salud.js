@@ -20,70 +20,90 @@ export function reportar(msg, extra) {
 // Última vez que la persona tocó o escribió algo (para no recargar en medio de un proceso)
 let ULTACC = 0; ['pointerdown', 'keydown', 'input'].forEach(t => addEventListener(t, () => { ULTACC = Date.now(); }, { capture: true, passive: true }));
 const ocupado = () => { const a = document.activeElement; return !!document.querySelector('dialog[open]') || !!(a && /^(INPUT|TEXTAREA)$/.test(a.tagName) && a.value) || Date.now() - ULTACC < 45000; };
-let FZ = 0;
+const espera = ms => new Promise(r => setTimeout(r, ms));
+// Con datos móviles una petición puede quedarse colgada: se corta a los 12 s y se intenta 3 veces.
+async function pedir(u) {
+  for (let i = 0; i < 3; i++) {
+    const ac = new AbortController(), t = setTimeout(() => ac.abort(), 12000);
+    try { const r = await fetch(u + '?t=' + Date.now(), { cache: 'no-store', signal: ac.signal }); if (r.ok) return await r.text(); } catch (e) {} finally { clearTimeout(t); }
+    await espera(1500);
+  }
+  return '';
+}
+const subirPend = async ms => { try { if (api && api.sincronizado) await Promise.race([api.sincronizado(), espera(ms)]); } catch (e) {} };
+let MINV = APPV, BAJA = null, LISTA = false, avance = null;
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => {
+  const d = e.data; if (!d || d.tcBaja !== 'tc-v' + MINV || d.fin) return;
+  if (avance) avance(Math.round(d.n * 100 / d.de));
+});
+// Espera a que el service worker nuevo termine de bajar todo: true si quedó activo, false si la señal no alcanzó.
+const esperarSW = w => new Promise(ok => {
+  const ver = () => { if (w.state === 'activated') ok(true); else if (w.state === 'redundant') ok(false); };
+  w.addEventListener('statechange', ver); ver();
+});
+// Baja la versión nueva en segundo plano, sin borrar la que se está usando y sin tapar la pantalla. Si la señal se corta,
+// lo ya bajado se conserva y se vuelve a intentar. La dirección única evita que se entregue un sw.js viejo guardado.
+function bajarVersion() {
+  if (!('serviceWorker' in navigator)) return Promise.resolve(true);
+  return BAJA || (BAJA = (async () => {
+    for (let i = 0; i < 20; i++) {
+      try {
+        const r = await Promise.race([navigator.serviceWorker.register('./sw.js?v=' + MINV), espera(20000)]);
+        const w = r && (r.installing || r.waiting);
+        if (w ? await esperarSW(w) : r && r.active && r.active.scriptURL.endsWith('?v=' + MINV)) { LISTA = true; return true; }
+      } catch (e) {}
+      await espera(Math.min(60000, 5000 * (i + 1)));
+    }
+    return false;
+  })().finally(() => { BAJA = null; }));
+}
+let FZ = 0, FORZ = false;
 async function forzarActualizacion() {
-  if (ocupado() && FZ++ < 40) { setTimeout(forzarActualizacion, 15000); return; }   // espera hasta 10 min a que dejen de trabajar
-  try { if (api && api.sincronizado) await Promise.race([api.sincronizado(), new Promise(r => setTimeout(r, 10000))]); } catch (e) {}
-  try { if (+sessionStorage.getItem('tc:forz') >= 2) return; sessionStorage.setItem('tc:forz', String(+sessionStorage.getItem('tc:forz') + 1)); } catch (e) {}
-  const o = document.createElement('div'); o.className = 'forzar';
-  o.innerHTML = '<div><span class="spin"></span><b>Actualizando la app…</b><small>Hay una versión nueva obligatoria. Tarda unos segundos.</small></div>';
-  document.body.appendChild(o);
-  const limpiar = async () => {
-    await reinstalar();
-  };
-  if (!('serviceWorker' in navigator)) { location.reload(); return; }
-  navigator.serviceWorker.addEventListener('controllerchange', () => location.reload());
-  navigator.serviceWorker.getRegistration().then(r => r && r.update()).catch(() => {});
-  setTimeout(limpiar, 7000);
-}
-// Borra lo guardado y registra el service worker con una dirección única de esta versión: con datos móviles la red a veces
-// entrega un sw.js viejo guardado; con otra dirección no hay copia vieja y baja la versión nueva completa antes de recargar.
-let MINV = APPV;
-async function reinstalar() {
-  try { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); } catch (e) {}
-  try { for (const k of await caches.keys()) await caches.delete(k); } catch (e) {}
+  if (FORZ) return; FORZ = true;
   try {
-    const r = await navigator.serviceWorker.register('./sw.js?v=' + MINV);
-    await Promise.race([new Promise(ok => { const w = r.installing || r.waiting || r.active; if (!w || w.state === 'activated') return ok(); w.addEventListener('statechange', () => { if (w.state === 'activated') ok(); }); }), new Promise(ok => setTimeout(ok, 25000))]);
-  } catch (e) {}
-  location.reload();
+    if (!(await bajarVersion())) return;
+    while (ocupado() && FZ++ < 40) await espera(15000);   // espera hasta 10 min a que dejen de trabajar
+    // tope de recargas por si algo sale mal; se libera a los 10 minutos
+    const k = 'tc:forz'; let [n, t] = [0, 0];
+    try { [n, t] = (sessionStorage.getItem(k) || '0:0').split(':').map(Number); if (!(Date.now() - t < 6e5)) n = 0; if (n >= 2) return; sessionStorage.setItem(k, (n + 1) + ':' + Date.now()); } catch (e) {}
+    const o = document.createElement('div'); o.className = 'forzar';
+    o.innerHTML = '<div><span class="spin"></span><b>Actualizando la app…</b><small>Tarda unos segundos.</small></div>';
+    document.body.appendChild(o);
+    await subirPend(10000); location.reload();
+  } finally { FORZ = false; }
 }
-// Baja de GitHub una copia fresca de cada archivo (sin usar la copia guardada del navegador) antes de recargar.
-async function frescos() {
-  try {
-    const t = await (await fetch('./sw.js', { cache: 'reload' })).text();
-    const L = ['./', ...(t.match(/'\.\/[^']+'/g) || []).map(x => x.slice(1, -1))];
-    await Promise.race([Promise.allSettled(L.map(u => fetch(u, { cache: 'reload' }))), new Promise(r => setTimeout(r, 8000))]);
-  } catch (e) {}
-}
-// Botón siempre visible cuando hay versión nueva: no depende de esperar a que dejes de usar la app.
+// Botón visible cuando hay versión nueva: enseña cuánto lleva la descarga y no depende de que dejes de usar la app.
 function botonNueva() {
   if (document.querySelector('.nver')) return;
   const t = document.createElement('button'); t.type = 'button'; t.className = 'nver'; t.innerHTML = '<b>Hay una versión nueva</b><span>Actualizar</span>';
   t.onclick = async () => {
-    t.innerHTML = '<b>Actualizando…</b><span>un momento</span>'; t.disabled = true;
-    try { if (api && api.sincronizado) await Promise.race([api.sincronizado(), new Promise(r => setTimeout(r, 6000))]); } catch (e) {}
-    await reinstalar();
+    t.disabled = true; const pinta = x => { t.innerHTML = `<b>${x}</b><span>un momento</span>`; };
+    pinta('Actualizando…'); avance = p => pinta(`Descargando ${p}%`);
+    const ok = LISTA || await bajarVersion(); avance = null;
+    if (ok) { pinta('Actualizando…'); await subirPend(6000); location.reload(); return; }
+    t.disabled = false; t.innerHTML = '<b>La señal no alcanzó</b><span>Reintentar</span>';
   };
   document.body.appendChild(t);
 }
+let REV = false;
 async function revisarVersion() {
+  if (REV) return; REV = true;
   try {
-    const r = await fetch('./version.json?t=' + Date.now(), { cache: 'no-store' }); if (!r.ok) return;
-    const j = await r.json();
-    if (j && +j.min > APPV) { MINV = +j.min; botonNueva(); forzarActualizacion(); } else try { sessionStorage.removeItem('tc:forz'); } catch (e) {}
-  } catch (e) {}
+    const j = JSON.parse(await pedir('./version.json') || 'null');
+    if (!j) { setTimeout(revisarVersion, 60000); return; }   // sin respuesta: se vuelve a preguntar al minuto
+    if (+j.min > APPV) { MINV = Math.max(MINV, +j.min); botonNueva(); forzarActualizacion(); } else try { sessionStorage.removeItem('tc:forz'); } catch (e) {}
+  } catch (e) {} finally { REV = false; }
 }
 
 // Botón de Perfil: compara con la última publicada (aunque no sea obligatoria) y, si hay una nueva, la instala.
-export async function buscarActualizacion() {
-  let n = 0;
-  try { const r = await fetch('./sw.js?t=' + Date.now(), { cache: 'no-store' }); if (r.ok) n = +((await r.text()).match(/const V = 'tc-v(\d+)'/) || [])[1] || 0; } catch (e) {}
+export async function buscarActualizacion(alAvanzar) {
+  const n = +((await pedir('./sw.js')).match(/const V = 'tc-v(\d+)'/) || [])[1] || 0;
   if (!n) return 'sinred';
   if (n <= APPV) return 'igual';
-  MINV = n;
-  try { if (api && api.sincronizado) await Promise.race([api.sincronizado(), new Promise(r => setTimeout(r, 6000))]); } catch (e) {}
-  await reinstalar(); return 'nueva';
+  MINV = n; avance = alAvanzar || null;
+  const ok = await bajarVersion(); avance = null;
+  if (!ok) return 'sinred';
+  await subirPend(6000); location.reload(); return 'nueva';
 }
 
 // Sin señal: barrita arriba; al volver, "Subiendo cambios…" hasta que Firestore confirma, y luego "Todo guardado".
@@ -118,6 +138,7 @@ export function iniciarSalud(o) {
   addEventListener('unhandledrejection', e => { const r = e.reason; reportar((r && (r.message || r)) || 'Promesa rechazada'); });
   revisarVersion();
   addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') revisarVersion(); });
+  addEventListener('online', revisarVersion);
   setInterval(revisarVersion, 30 * 60e3);
   if (o.senal !== false) senal();
 }

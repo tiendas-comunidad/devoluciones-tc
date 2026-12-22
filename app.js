@@ -2432,7 +2432,7 @@ function vPerfil(sec) {
     if ($('pf')) $('pf').onclick = foto; if ($('pf2')) $('pf2').onclick = foto; if ($('psal')) $('psal').onclick = salir;
     if ($('pact')) $('pact').onclick = async () => {
       const b = $('pact'), m = $('pactr'); b.disabled = true; b.textContent = 'Buscando…'; m.hidden = true;
-      const r = await buscarActualizacion(); if (r === 'nueva') return;
+      const r = await buscarActualizacion(p => { b.textContent = `Descargando ${p}%`; }); if (r === 'nueva') return;
       b.disabled = false; b.textContent = 'Buscar actualización'; m.hidden = false; m.textContent = r === 'igual' ? 'Ya tienes la versión más nueva.' : 'Sin señal: intenta otra vez.';
     };
     if ($('finf')) {
@@ -2511,15 +2511,29 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
   let habia = !!navigator.serviceWorker.controller;
   let pendienteVer = false;
   addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && pendienteVer) location.reload(); });
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
+  navigator.serviceWorker.addEventListener('controllerchange', async () => {
     if (!habia) { habia = true; return; }
+    // si el que entró es de esta misma versión (solo cambió su dirección) no hay nada que recargar
+    const sw = navigator.serviceWorker, v = await new Promise(ok => {
+      const oye = e => { if (e.data && e.data.v) { sw.removeEventListener('message', oye); ok(e.data.v); } };
+      sw.addEventListener('message', oye); setTimeout(ok, 3000); if (sw.controller) sw.controller.postMessage('version');
+    });
+    if (v === 'tc-v' + APPV) return;
     // recién abierta y sin nada escrito: se actualiza sola; si ya la estás usando, solo avisa
     const tx = document.querySelector('textarea,input[type=text],input[type=search]');
     if (performance.now() < 20000 && !(tx && tx.value)) { location.reload(); return; }
     // si no la actualizan, se actualiza sola en cuanto salen de la app (al volver ya está la nueva)
     pendienteVer = true;
+    document.querySelectorAll('.nver').forEach(x => x.remove());
     const t = document.createElement('button'); t.type = 'button'; t.className = 'nver'; t.innerHTML = '<b>Hay una versión nueva</b><span>Actualizar</span>';
     t.onclick = () => location.reload(); document.body.appendChild(t);
   });
-  navigator.serviceWorker.register('./sw.js?v=' + APPV).then(r => { addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') r.update().catch(() => {}); }); setInterval(() => r.update().catch(() => {}), 20 * 60e3); }).catch(() => {});
+  // Si la descarga se corta (instalación fallida) se reintenta sola; lo ya bajado se conserva.
+  navigator.serviceWorker.register('./sw.js?v=' + APPV).then(r => {
+    let n = 0; const busca = () => r.update().catch(() => {});
+    const sigue = w => w && w.addEventListener('statechange', () => { if (w.state === 'redundant' && !r.installing && !r.waiting && n++ < 20) setTimeout(busca, Math.min(120000, 15000 * n)); });
+    sigue(r.installing); r.addEventListener('updatefound', () => sigue(r.installing));
+    addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') busca(); }); addEventListener('online', busca);
+    setInterval(busca, 20 * 60e3);
+  }).catch(() => {});
 }

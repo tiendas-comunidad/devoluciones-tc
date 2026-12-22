@@ -3,15 +3,44 @@ const V = 'tc-v169';
 const APP = ['./', './index.html', './lista.html', './app.js', './lista.js', './api.js', './api-firebase.js', './api-demo.js',
   './comun.js', './config.js', './avisos.js', './app.css', './modo.js', './i18n.js', './escaner.js', './chat.js', './llamadas.js', './grupal.js', './stickers.js', './ropa.js', './circuito.js', './solbod.js', './ocr.js', './selector.js', './salud.js', './version.js', './figuras.js', './generacion.js', './fuentes.css', './letras.css', './logo.svg', './icono.svg', './badge.svg', './manifest.webmanifest'];
 
-self.addEventListener('install', e => {
-  // Cada archivo por separado: si uno falta, los demás sí se guardan (antes fallaba todo).
-  e.waitUntil(caches.open(V).then(async c => {
-    const add = u => fetch(u + (u.includes('?') ? '&' : '?') + 'v=' + V, { cache: 'no-cache' }).then(r => { if (!r.ok) throw new Error(r.status); return c.put(u, r); });
-    const R = await Promise.allSettled(APP.map(add));
-    // Con mala señal algún archivo (por ejemplo la lista) puede quedar sin guardar: se reintenta una vez los que fallaron
-    await Promise.allSettled(APP.filter((u, i) => R[i].status === 'rejected').map(add));
-  }).then(() => self.skipWaiting()));
-});
+// Baja un archivo; si pasan 15 s sin recibir nada (datos móviles "a medias": ni falla ni contesta) se corta para reintentar.
+async function bajar(url) {
+  const ac = new AbortController(); let t = 0;
+  const vivo = () => { clearTimeout(t); t = setTimeout(() => ac.abort(), 15000); };
+  vivo();
+  try {
+    const r = await fetch(url, { cache: 'no-cache', signal: ac.signal });
+    if (!r.ok) throw new Error(r.status);
+    const P = [];
+    if (r.body) { const l = r.body.getReader(); for (;;) { const { done, value } = await l.read(); if (done) break; P.push(value); vivo(); } } else P.push(await r.arrayBuffer());
+    return new Response(new Blob(P), { status: 200, headers: { 'Content-Type': r.headers.get('Content-Type') || '' } });
+  } finally { clearTimeout(t); }
+}
+const contar = async (n, fin) => { for (const c of await self.clients.matchAll({ includeUncontrolled: true })) c.postMessage({ tcBaja: V, n, de: APP.length, fin: !!fin }); };
+// La versión nueva solo entra cuando están guardados TODOS sus archivos. Si la señal no alcanza, la instalación falla, la
+// versión anterior sigue completa y lo ya bajado se conserva: el siguiente intento sigue donde se quedó.
+async function instalar() {
+  const c = await caches.open(V), falta = [];
+  for (const u of APP) if (!(await c.match(u))) falta.push(u);
+  let n = APP.length - falta.length;
+  const uno = async u => {
+    for (let i = 0; ; i++) {
+      try {
+        const r = await bajar(u + '?v=' + V + (i ? '&i=' + Date.now() : ''));
+        if (u === './version.js' && !(await r.clone().text()).includes('APPV = ' + V.slice(4) + ';')) throw new Error('version vieja');
+        await c.put(u, r); contar(++n).catch(() => {}); return;
+      } catch (e) { if (i >= 3) throw e; await new Promise(r => setTimeout(r, 1000 * (i + 1))); }
+    }
+  };
+  // De 4 en 4: todos a la vez se quitan la señal entre ellos y ninguno termina
+  const cola = falta.slice(); let mal = 0;
+  await Promise.all([1, 2, 3, 4].map(async () => { while (cola.length) await uno(cola.shift()).catch(() => { mal++; }); }));
+  const g = await caches.open(V);
+  for (const u of APP) if (!(await g.match(u))) mal++;
+  if (mal) { await contar(n, true).catch(() => {}); throw new Error('Faltan archivos'); }
+  await self.skipWaiting();
+}
+self.addEventListener('install', e => e.waitUntil(instalar()));
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(async ks => {
     const nueva = await caches.open(V);
