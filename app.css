@@ -2777,3 +2777,13 @@ dialog{overscroll-behavior:contain}
 .tc4,.tc5{display:flex;justify-content:space-between;gap:8px;font-size:12.5px;white-space:nowrap}.tc5{color:var(--mu);font-size:12px;margin-top:2px}.tc5 b{color:var(--tx)}.tc4 b{font-size:14.5px}
 @media(min-width:901px){.wrap:has(#gmod){max-width:1640px}}
 @media(min-width:901px){.mon.msel:not(.monn) .monh,.mon.msel:not(.monn) .monr{grid-template-columns:28px minmax(0,1.9fr) minmax(0,1fr) minmax(0,1.2fr) 82px 48px 80px 60px 60px}.mon.msel:not(.monn) .mc i{flex:0 1 auto;max-width:100%;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:11px;padding:2px 7px}}
+/* Circuito: lo que falta, arriba y a la vista */
+.circ .cfal{margin:4px 0 0;font-size:24px;line-height:1.2;font-weight:800;color:var(--ink)}.circ .cfal:empty,.circ [hidden]{display:none}
+.cbar{height:8px;border-radius:8px;background:var(--bd2);overflow:hidden;margin:0 0 12px}.cbar i{display:block;height:100%;border-radius:8px;background:var(--S)}
+.ctab{display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:4px;padding:4px;margin:0 0 12px;border-radius:14px;background:var(--bd2)}
+.ctab button{min-height:44px;border:0;border-radius:11px;background:none;color:var(--tx);font:700 15px/1 var(--txt);display:flex;align-items:center;justify-content:center;gap:7px}
+.ctab [aria-pressed=true]{background:var(--blk);color:#fff}
+.ctab i,.crp i{font-style:normal;font-size:13px;line-height:1;border-radius:999px;padding:4px 7px;background:var(--N,#C42121);color:#fff}.ctab i:empty{display:none}
+.crp{gap:6px;min-height:44px}
+@media(max-width:899px){.cph{top:calc(6px + env(safe-area-inset-top));transition:top .3s}body:not(.topoculto) .cph{top:calc(58px + env(safe-area-inset-top))}
+.circ::before{content:'';position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top);background:var(--bg);z-index:3}}

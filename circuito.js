@@ -18,6 +18,8 @@ const ms = t => (t && t.toMillis ? t.toMillis() : +t || 0);
 export function crearCircuito({ api, $, toast, yo, listas, linkLista }) {
   const S = new Map();            // id de lista -> { meta, D, M (marcas), c (columnas), TM, un (cancelar escucha), listo }
   let host = null, psel = null, estado = 'ok', pendN = 0, qtxt = '';
+  let modo = 'pen';               // pestaña: 'pen' (pendientes), 'lis' (ya listo), 'tda' (tiendas)
+  const fijas = new Map();        // renglones recién tocados: se quedan en su sección hasta que salen de la vista, para que la lista no brinque bajo el dedo
 
   const misListas = () => (listas() || []).filter(l => l.tipo === 'rec' && (l.estado || 'activa') === 'activa');
   const colsDe = D => { const nm = n => (D.c || []).findIndex(c => norm(c) === n); return { id: nm('id'), ta: nm('talla'), q: nm('piezas'), pe: nm('pedido'), ma: nm('marca'), mo: nm('modelo'), co: nm('color'), pa: nm('pasillo'), ca: nm('cara'), tr: nm('tramo'), ni: nm('nivel') }; };
@@ -144,7 +146,7 @@ export function crearCircuito({ api, $, toast, yo, listas, linkLista }) {
 
   // ---- armar el circuito: pasillo -> ID+talla -> una fila por tienda ----
   function armar() {
-    const P = new Map(); let tiendas = new Set(), pendT = 0, filas = 0;
+    const P = new Map(); let tiendas = new Set(), pendT = 0, totT = 0;
     const naves = new Set(); for (const s of S.values()) if (s.D) s.D.r.forEach((_, i) => { const nv = loc(s, i)[4]; if (nv) naves.add(nvc(nv).toLowerCase()); });
     const varias = naves.size > 1;   // si hay más de una nave, el pasillo 07 de una nave no es el 07 de otra
     // una pieza sin nave en su ubicación va con la nave de ese mismo pasillo (si solo hay una): así el pasillo 10 no sale partido en dos
@@ -158,28 +160,31 @@ export function crearCircuito({ api, $, toast, yo, listas, linkLista }) {
         const m = s.M[i] || {}, u = +m.U || 0, b = +m.B || 0, n = +m.N || 0, pend = Math.max(0, rd(q - u - b - n));
         const L = loc(s, i), pk = varias ? naveDe(L) + '|' + L[0] : L[0], k = norm(cel(s, i, 'id')) + '|' + norm(cel(s, i, 'ta'));
         let g = P.get(pk); if (!g) P.set(pk, g = new Map());
-        let it = g.get(k); if (!it) g.set(k, it = { id: cel(s, i, 'id'), ta: cel(s, i, 'ta'), desc: [cel(s, i, 'ma'), cel(s, i, 'mo')].filter(Boolean).join(' ') + (cel(s, i, 'co') ? ', ' + cel(s, i, 'co') : ''), L, more: otras(s, i), rows: [] });
-        it.rows.push({ def: s.DEF[i] || null, sol: (s.SOL[i] || {}).b || '', lid, i, tienda: s.meta.tienda || '—', cat: s.meta.cat || '', pe: cel(s, i, 'pe'), q, u, b, n, pend }); pendT += pend; filas++;
+        let it = g.get(k); if (!it) g.set(k, it = { key: pk + '|' + k, pk, id: cel(s, i, 'id'), ta: cel(s, i, 'ta'), desc: [cel(s, i, 'ma'), cel(s, i, 'mo')].filter(Boolean).join(' ') + (cel(s, i, 'co') ? ', ' + cel(s, i, 'co') : ''), L, more: otras(s, i), rows: [] });
+        it.rows.push({ def: s.DEF[i] || null, sol: (s.SOL[i] || {}).b || '', lid, i, tienda: s.meta.tienda || '—', cat: s.meta.cat || '', pe: cel(s, i, 'pe'), q, u, b, n, pend }); pendT += pend; totT += q;
       });
     }
     const pas = [...P.keys()].sort((a, b) => (!a ? 1 : !b ? -1 : nat.compare(a, b))).map(pk => {
       const items = [...P.get(pk).values()].sort((x, y) => nat.compare(x.L[1], y.L[1]) || nat.compare(x.L[2], y.L[2]) || nat.compare(x.L[3], y.L[3]) || nat.compare(x.id, y.id) || nat.compare(x.ta, y.ta));
       return { pk, items, pend: items.reduce((a, it) => a + it.rows.reduce((z, r) => z + r.pend, 0), 0) };
     });
-    return { pas, tiendas: tiendas.size, pendT: rd(pendT), filas };
+    return { pas, tiendas: tiendas.size, pendT: rd(pendT), totT: rd(totT) };
   }
+  // Sección de cada tarjeta: 'pas' le falta algo, 'bod' solo espera a la bodega, 'lis' ya quedó
+  const natural = it => it.rows.some(r => r.pend > 0) ? 'pas' : it.rows.some(r => r.b > 0) ? 'bod' : 'lis';
+  const seccion = it => fijas.get(it.key) || natural(it);
 
   const fila = r => `<div class="crw${r.pend === 0 ? ' lis' : ''}"><a class="cn" href="${linkLista(r.lid)}#${r.i}"><b>${esc(r.tienda)}</b><small>${esc(r.cat)}${r.cat ? ' · ' : ''}${r.pe ? esc(r.pe) + ' · ' : ''}pide ${nf(r.q)}</small></a>
     <div class="csp"><button type="button" data-a="u-" data-l="${esc(r.lid)}" data-i="${r.i}" aria-label="Quitar una surtida de ${esc(r.tienda)}"${r.u < 1 ? ' disabled' : ''}>−</button><span class="cv"><b>${nf(r.u)}</b><small>${pl(r.u, 'surtida', 'surtidas')}</small></span><button type="button" data-a="u+" data-l="${esc(r.lid)}" data-i="${r.i}" aria-label="Surtir una a ${esc(r.tienda)}"${r.pend < 1 ? ' disabled' : ''}>+</button></div>
     ${r.b || r.n || r.pend > 0 || r.def ? `<div class="cex">${r.def ? `<span class="cnn">Defecto${r.def.nota ? ': ' + esc(r.def.nota) : ''} <button type="button" data-a="qdef" data-l="${esc(r.lid)}" data-i="${r.i}">Quitar</button></span>` : `<button type="button" class="cbb no" data-a="def" data-l="${esc(r.lid)}" data-i="${r.i}">Defecto</button>`}${r.b ? `<span class="cb">Solicitado a ${esc(r.sol || 'bodega')} ${nf(r.b)}</span><button type="button" class="cbb" data-a="b2u" data-l="${esc(r.lid)}" data-i="${r.i}">Ya llegó</button><button type="button" class="cbb no" data-a="b2n" data-l="${esc(r.lid)}" data-i="${r.i}">No lo tiene</button>` : ''}${r.n ? `<span class="cnn">Negado ${nf(r.n)} <button type="button" data-a="n0" data-l="${esc(r.lid)}" data-i="${r.i}">Quitar</button></span>` : ''}${r.pend > 0 ? `<button type="button" class="cnb" data-a="n+" data-l="${esc(r.lid)}" data-i="${r.i}">${r.u ? 'El resto' : 'Todas'}, negar${r.pend > 1 ? ' (' + nf(r.pend) + ')' : ''}</button>` : ''}</div>` : ''}</div>`;
-  const carta = it => { const tot = it.rows.reduce((a, r) => a + r.q, 0), pen = it.rows.reduce((a, r) => a + r.pend, 0), su = it.rows.reduce((a, r) => a + r.u, 0), [, ca, tr, ni, nv] = it.L;
-    const ub = [ca && 'Cara ' + ca, tr && 'Tramo ' + tr, ni && 'Nivel ' + ni, nv && (/^nave\b/i.test(nv) ? nv : 'Nave ' + nv)].filter(Boolean).join(' · ');
+  const carta = (it, conPas) => { const tot = it.rows.reduce((a, r) => a + r.q, 0), pen = it.rows.reduce((a, r) => a + r.pend, 0), su = it.rows.reduce((a, r) => a + r.u, 0), [, ca, tr, ni, nv] = it.L;
+    const ub = [conPas === true && plab(it.pk).split(' · ').pop(), ca && 'Cara ' + ca, tr && 'Tramo ' + tr, ni && 'Nivel ' + ni, nv && (/^nave\b/i.test(nv) ? nv : 'Nave ' + nv)].filter(Boolean).join(' · ');
     const r0 = it.rows.find(r => r.pend > 0) || it.rows[0];
-    return `<article class="cc${pen === 0 ? ' ok' : ''}"><a class="cdet" href="${linkLista(r0.lid)}#${r0.i}" aria-label="Ver la tarjeta completa del ID ${esc(it.id)}"><div class="cch"><b class="cid">${esc(it.id)}</b>${it.ta ? `<span class="ctl">T ${esc(tallaVer(it.ta))}</span>` : ''}<span class="cqt">${it.rows.length > 1 ? `${nf(tot)} pz en ${it.rows.length} tiendas` : `${nf(tot)} ${pl(tot, 'pz', 'pz')}`}${su ? ` · surtidas ${nf(su)}` : ''}</span></div>
+    return `<article class="cc${pen === 0 ? ' ok' : ''}" data-k="${esc(it.key)}"><a class="cdet" href="${linkLista(r0.lid)}#${r0.i}" aria-label="Ver la tarjeta completa del ID ${esc(it.id)}"><div class="cch"><b class="cid">${esc(it.id)}</b>${it.ta ? `<span class="ctl">T ${esc(tallaVer(it.ta))}</span>` : ''}<span class="cqt">${it.rows.length > 1 ? `${nf(tot)} pz en ${it.rows.length} tiendas` : `${nf(tot)} ${pl(tot, 'pz', 'pz')}`}${su ? ` · surtidas ${nf(su)}` : ''}</span></div>
       ${it.desc ? `<div class="cds">${esc(it.desc)}</div>` : ''}${ub ? `<div class="cub">${esc(ub)}</div>` : ''}${it.more ? `<div class="cub otra">También en: ${esc(it.more)}</div>` : ''}</a>${it.rows.map(fila).join('')}</article>`; };
 
   // Pie: cada tienda con lo que le falta; cuando ya no falta nada, entrar a su lista para finalizarla
-  const tiendasPie = () => { const T = [...S].filter(([, s]) => s.D).map(([lid, s]) => ({ lid, t: s.meta.tienda || '—', p: rd(pendientesDe2(lid)) })).sort((a, b) => nat.compare(a.t, b.t)); if (!T.length) return '';
+  const tiendasPie = () => { const T = [...S].filter(([, s]) => s.D).map(([lid, s]) => ({ lid, t: s.meta.tienda || '—', p: rd(pendientesDe2(lid)) })).sort((a, b) => !a.p - !b.p || nat.compare(a.t, b.t)); if (!T.length) return '';
     return `<section class="ctp"><b>Tus tiendas</b>${T.map(x => `<a href="${esc(linkLista(x.lid))}" class="${x.p ? '' : 'ok'}"><span>${esc(x.t)}</span><small>${x.p ? `faltan ${nf(x.p)} ${pl(x.p, 'pieza', 'piezas')}` : 'lista · Finalizar'} ›</small></a>`).join('')}</section>`; };
   const TXT = { ok: 'Guardado ✓', sync: 'Guardando…', off: 'Sin señal · guardado en el celular', err: 'No se guardó' };
   function pinta() {
@@ -187,34 +192,60 @@ export function crearCircuito({ api, $, toast, yo, listas, linkLista }) {
     sincroniza();
     const g = $('cgr'); if (!g) return;
     const cargando = [...S.values()].some(s => !s.listo), A = armar();
-    if (psel !== null && !A.pas.some(p => p.pk === psel)) psel = null;
-    const f = norm(qtxt);
-    if (f) { A.pas.forEach(p => { p.items = p.items.filter(it => norm(it.id).includes(f) || norm(it.ta) === f || it.rows.some(r => norm(r.tienda).includes(f) || norm(r.pe).includes(f))); }); }
-    $('cres').textContent = S.size ? `${A.tiendas} ${pl(A.tiendas, 'tienda', 'tiendas')} · ${nf(A.filas)} ${pl(A.filas, 'renglón', 'renglones')} · faltan ${nf(A.pendT)} ${pl(A.pendT, 'pieza', 'piezas')}` : '';
-    $('crt').innerHTML = A.pas.length > 1 ? `<button type="button" class="crp${psel === null ? ' cur' : ''}" data-p="">Todos</button>` + A.pas.map(p => `<button type="button" class="crp${p.pend === 0 ? ' ok' : ''}${psel === p.pk ? ' cur' : ''}" data-p="${esc(p.pk)}" aria-label="${esc(plab(p.pk))}">${esc(pcorto(p.pk))}</button>`).join('') : '';
+    const f = norm(qtxt), filtro = f ? null : modo === 'lis' ? 'lis' : 'pas';   // al buscar se muestra todo, pendiente o no
+    // Las tarjetas ya resueltas que quedaron arriba de la pantalla se retiran; la que se está viendo conserva su lugar
+    const cartas = [...g.querySelectorAll('.cc')], ancla = cartas.find(c => c.dataset.k === tocada && enVista(c)) || cartas.find(enVista);
+    const ak = ancla && ancla.dataset.k, ay = ancla && ancla.getBoundingClientRect().top;
+    cartas.forEach(c => { if (c.getBoundingClientRect().bottom < 0) fijas.delete(c.dataset.k); });
+    const bod = filtro === 'pas' ? A.pas.flatMap(p => p.items.filter(it => seccion(it) === 'bod')) : [];
+    A.pas.forEach(p => { p.items = p.items.filter(it => filtro ? seccion(it) === filtro : norm(it.id).includes(f) || norm(it.ta) === f || it.rows.some(r => norm(r.tienda).includes(f) || norm(r.pe).includes(f))); });
+    const conAlgo = A.pas.filter(p => p.items.length), pasF = A.pas.filter(p => p.pend > 0).length;
+    if (!cargando && psel !== null && !conAlgo.some(p => p.pk === psel) && !f) psel = null;
+    const T = [...S.keys()].filter(l => pendientesDe2(l) > 0).length, hay = A.pas.length > 0;
+    $('cfal').textContent = !hay ? '' : A.pendT ? `Faltan ${nf(A.pendT)} ${pl(A.pendT, 'pieza', 'piezas')}` : cargando ? '' : 'Ya no falta nada';
+    $('cres').textContent = !hay ? '' : (A.pendT ? `en ${pasF} ${pl(pasF, 'pasillo', 'pasillos')} · ${T} ${pl(T, 'tienda', 'tiendas')} · ` : '') + `ya van ${nf(rd(A.totT - A.pendT))} de ${nf(A.totT)}`;
+    $('cbar').hidden = !hay; $('cbar').firstElementChild.style.width = (A.totT ? Math.floor((A.totT - A.pendT) / A.totT * 100) : 0) + '%';
+    $('ctab').hidden = !hay || !!f;
+    $('ctab').querySelectorAll('[data-m]').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === modo));
+    $('ctn').textContent = A.pendT ? nf(A.pendT) : '';
+    $('crt').innerHTML = !f && modo !== 'tda' && conAlgo.length > 1 ? `<button type="button" class="crp${psel === null ? ' cur' : ''}" data-p="">Todos</button>` + conAlgo.map(p => `<button type="button" class="crp${p.pend === 0 ? ' ok' : ''}${psel === p.pk ? ' cur' : ''}" data-p="${esc(p.pk)}" aria-label="${esc(plab(p.pk))}${p.pend ? `, faltan ${nf(p.pend)}` : ''}">${esc(pcorto(p.pk))}${p.pend ? `<i>${nf(p.pend)}</i>` : ''}</button>`).join('') : '';
     $('csy').textContent = TXT[estado] || '';
     if (!S.size) { g.innerHTML = '<div class="vacio"><b>No tienes listas de Boutique por ahora.</b>Cuando el encargado te mande una, aparece aquí sola.</div>'; return; }
-    if (!A.pas.length) { g.innerHTML = cargando ? '<div class="vacio"><b>Cargando tus listas…</b></div>' : '<div class="vacio"><b>No hay piezas pendientes.</b>Ya terminaste lo de tus listas de Boutique.</div>'; return; }
-    const vis = A.pas.filter(p => (psel === null || p.pk === psel) && p.items.length);
+    if (!hay) { g.innerHTML = cargando ? '<div class="vacio"><b>Cargando tus listas…</b></div>' : '<div class="vacio"><b>No hay piezas pendientes.</b>Ya terminaste lo de tus listas de Boutique.</div>'; return; }
+    const mas = cargando ? '<p class="sub">Cargando más listas…</p>' : '';
+    if (!f && modo === 'tda') { g.innerHTML = tiendasPie() + mas; return; }
+    const vis = conAlgo.filter(p => f || psel === null || p.pk === psel);
     if (f && !vis.length) { g.innerHTML = '<div class="vacio"><b>Nada coincide.</b>Prueba con otro ID, tienda o folio.</div>'; return; }
-    g.innerHTML = vis.map(p => `<section class="cp"><div class="cph"><b>${esc(plab(p.pk))}</b><span class="${p.pend ? '' : 'ok'}">${p.pend ? `faltan ${nf(p.pend)}` : '✓ listo'}</span></div>${p.items.map(carta).join('')}</section>`).join('') + (cargando ? '<p class="sub">Cargando más listas…</p>' : '') + (f ? '' : tiendasPie());
+    const nada = vis.length || cargando ? '' : modo === 'lis' ? '<div class="vacio"><b>Todavía no hay piezas listas.</b>Aquí aparecen las que vayas completando.</div>' : `<div class="vacio"><b>Ya no te falta nada por recolectar.</b>${bod.length ? 'Solo faltan las piezas que esperan a bodega.' : 'Finaliza cada tienda aquí abajo.'}</div>`;
+    g.innerHTML = nada + vis.map(p => `<section class="cp" data-s="${filtro || ''}"><div class="cph"><b>${esc(plab(p.pk))}</b><span class="${p.pend ? '' : 'ok'}">${p.pend ? `faltan ${nf(p.pend)}` : '✓ listo'}</span></div>${p.items.map(carta).join('')}</section>`).join('')
+      + (bod.length && psel === null ? `<section class="cp" data-s="bod"><div class="cph"><b>Esperan a bodega</b><span>${nf(bod.length)}</span></div>${bod.map(it => carta(it, true)).join('')}</section>` : '')
+      + mas + (f || modo === 'lis' ? '' : tiendasPie());
+    const n = ak && [...g.querySelectorAll('.cc')].find(c => c.dataset.k === ak), dy = n ? n.getBoundingClientRect().top - ay : 0;
+    if (Math.abs(dy) > 1) { window.tcAjuste = true; scrollBy({ top: dy, behavior: 'instant' }); }
   }
+  let tocada = '';
+  const enVista = c => { const q = c.getBoundingClientRect(); return q.bottom > 0 && q.top < innerHeight; };
+  // Cambiar de pestaña o pasillo empieza limpio: solo lo que de verdad corresponde a esa vista
+  const cambia = () => { fijas.clear(); tocada = ''; scrollTo(0, 0); pinta(); };
 
   function montar(main) {
     host = main;
-    main.innerHTML = `<section class="wrap circ"><a class="lk" href="#recoleccion">‹ Recolección</a><h1>Circuito</h1><p class="sub" id="cres"></p>
+    main.innerHTML = `<section class="wrap circ"><a class="lk" href="#recoleccion">‹ Recolección</a><h1>Circuito</h1><p class="cfal" id="cfal"></p><p class="sub" id="cres"></p><div class="cbar" id="cbar" hidden><i></i></div>
       <div class="csr"><input id="cq" type="search" placeholder="Buscar ID, tienda o folio" aria-label="Buscar ID, tienda o folio" autocomplete="off" inputmode="search"><button type="button" class="cscan" id="cesc" aria-label="Escanear código de barras">${ICONO_ESCANER}</button></div>
+      <div class="ctab" id="ctab" role="group" aria-label="Qué mostrar" hidden><button type="button" data-m="pen"><span>Pendientes</span><i id="ctn"></i></button><button type="button" data-m="lis">Listo</button><button type="button" data-m="tda">Tiendas</button></div>
       <div class="cruta" id="crt" role="navigation" aria-label="Pasillos"></div><div id="cgr" class="cgr"></div><p class="mas" id="csy" role="status"></p></section>`;
     $('cq').oninput = () => { qtxt = $('cq').value; pinta(); };
     $('cesc').onclick = escaneo;
-    $('crt').onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; psel = b.dataset.p === '' ? null : b.dataset.p; pinta(); scrollTo(0, 0); };
+    $('crt').onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; psel = b.dataset.p === '' ? null : b.dataset.p; cambia(); };
+    $('ctab').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; modo = b.dataset.m; psel = null; cambia(); };
     $('cgr').onclick = e => { const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; const a = b.dataset.a;
+      const c = b.closest('.cc'), sec = b.closest('.cp').dataset.s; if (c && sec) { tocada = c.dataset.k; fijas.set(tocada, sec); }
       if (a === 'def') return defecto(b.dataset.l, +b.dataset.i);
       if (a === 'qdef') { if (api.extraMarca) api.extraMarca(b.dataset.l, +b.dataset.i, 'def', null).catch(() => {}); return; }
       if (a === 'n+') { const lid = b.dataset.l, i = +b.dataset.i; return ventanaNegar().then(m => { if (!m) return; MOT.set(lid + '|' + i, m); marca(lid, i, 'n+'); if (m === 'def') defecto(lid, i); }); }
       marca(b.dataset.l, +b.dataset.i, a); };
     pinta();
   }
-  function salir() { for (const s of S.values()) { s.gone = true; if (s.un) s.un(); } S.clear(); host = null; psel = null; estado = 'ok'; pendN = 0; qtxt = ''; }
+  function salir() { for (const s of S.values()) { s.gone = true; if (s.un) s.un(); } S.clear(); host = null; psel = null; estado = 'ok'; pendN = 0; qtxt = ''; modo = 'pen'; tocada = ''; fijas.clear(); }
   return { montar, pintar: pinta, salir };
 }

@@ -204,6 +204,34 @@ async def porcentajeSurtido(b):
             if '10%' not in tot: falla(quien, 'totales: lo que falta debe ser 10%: ' + ' '.join(tot.split()))
         await ctx.close()
 
+# Circuito: al abrir solo sale lo pendiente; lo ya listo y las tiendas van en su pestaña, y la tarjeta recién marcada no brinca
+async def circuitoPendientes(b):
+    ctx = await b.new_context(viewport={'width': 390, 'height': 860}, is_mobile=True, has_touch=True)
+    pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+    await entrar(pg, 'juan'); await pg.evaluate(INYECTA)
+    await pg.evaluate("""() => { const k = 'tcdemo:v2', D = JSON.parse(localStorage.getItem(k)), l = D.listas.l_t1, n = 24; l.D.r = []; l.D.l = [];
+      for (let i = 0; i < n; i++) { l.D.r.push([String(1300000 + i), '24', '1', 'MERIDA', '4417', 'MARCA', '2303', 'CAMEL']); l.D.l.push([[i < 8 ? '01' : '20', 'A', String(i), 'A', 'NAVE B']]); }
+      for (const c of ['f', 's', 'u', 'cv']) l.D[c] = l.D.r.map(() => c === 'f' ? 1 : c === 'cv' ? null : ''); l.marcas = {}; for (let i = 0; i < 8; i++) l.marcas[i] = { m: { U: 1 }, t: Date.now() }; l.marcas[9] = { m: { B: 1 }, t: Date.now() };
+      delete D.listas.l_t2; localStorage.setItem(k, JSON.stringify(D)); }""")
+    await pg.goto(DEMO + '#circuito'); await pg.reload(); await pg.wait_for_timeout(2500)
+    if await pg.inner_text('#cfal') != 'Faltan 15 piezas': falla('circuito', 'el total que falta está mal: ' + await pg.inner_text('#cfal'))
+    sec = await pg.evaluate("[...document.querySelectorAll('.cp')].map(x => x.dataset.s + x.querySelectorAll('.cc').length)")
+    if sec != ['pas15', 'bod1']: falla('circuito', 'Pendientes debe traer 15 por surtir y 1 que espera a bodega: ' + str(sec))
+    # surtir una arriba, bajar y surtir otra: la primera se retira y la segunda no se mueve de su lugar
+    await pg.locator('[data-a=u\\+]').first.click(); await pg.wait_for_timeout(400)
+    if await pg.locator('.cp[data-s=pas] .cc').count() != 15: falla('circuito', 'la tarjeta recién surtida desapareció bajo el dedo')
+    await pg.evaluate("scrollTo(0, 1100)"); await pg.wait_for_timeout(500)
+    m = await pg.evaluate("""async () => { const c = [...document.querySelectorAll('.cc')].find(x => x.getBoundingClientRect().top > 200), k = c.dataset.k, a = c.getBoundingClientRect().top;
+      c.querySelector('[data-a="u+"]').click(); await new Promise(r => setTimeout(r, 600));
+      return [a, [...document.querySelectorAll('.cc')].find(x => x.dataset.k === k).getBoundingClientRect().top, document.querySelectorAll('.cp[data-s=pas] .cc').length, document.body.classList.contains('topoculto')]; }""")
+    if abs(m[0] - m[1]) > 2 or m[2] != 14 or not m[3]: falla('circuito', 'la lista brincó al surtir: ' + str(m))
+    await pg.evaluate("scrollTo(0, 0)"); await pg.click('[data-m=lis]'); await pg.wait_for_timeout(300)
+    if await pg.locator('.cc').count() != 10: falla('circuito', 'Listo no trae las 10 piezas terminadas')
+    await pg.click('[data-m=tda]'); await pg.wait_for_timeout(300)
+    if 'faltan 13' not in await pg.inner_text('.ctp'): falla('circuito', 'Tiendas no dice lo que falta')
+    if errs: falla('circuito', 'error JS: ' + errs[0])
+    await ctx.close()
+
 # Circuito: el mismo pasillo no debe salir partido en dos (una pieza sin nave va con la nave de ese pasillo)
 async def pasillosJuntos(b):
     ctx = await b.new_context(viewport={'width': 390, 'height': 860}, is_mobile=True, has_touch=True)
@@ -276,7 +304,7 @@ async def main():
             for ancho in (390, 1300):
                 print('·', u, ancho); await pantallas(b, u, ancho)
         print('· flujos'); await flujos(b)
-        print('· circuito'); await circuito(b)
+        print('· circuito'); await circuito(b); await circuitoPendientes(b)
         print('· solicitudes'); await solicitudes(b)
         print('· % surtido'); await porcentajeSurtido(b)
         print('· pasillos'); await pasillosJuntos(b)
