@@ -2,7 +2,7 @@
 // Cada pieza dice de qué tienda y folio es. Si varias tiendas piden el mismo ID y talla, el colaborador reparte las que sí
 // encontró con el "+" de cada tienda. Las marcas se guardan en la lista de cada tienda con el mismo api.marcar de siempre,
 // así que la tarjeta por tienda y el Circuito siempre muestran lo mismo (también sin señal).
-import { resumen, limpio, esc, nf, pl, rd } from './comun.js';
+import { resumen, limpio, esc, nf, pl, rd, tallaVer } from './comun.js';
 import { escanear, sonido, ICONO_ESCANER } from './escaner.js';
 import { bodegasCon, ventanaBodega, solicitar, pedirDefecto, ventanaNegar, cuerpoAviso } from './solbod.js';
 
@@ -175,7 +175,7 @@ export function crearCircuito({ api, $, toast, yo, listas, linkLista }) {
   const carta = it => { const tot = it.rows.reduce((a, r) => a + r.q, 0), pen = it.rows.reduce((a, r) => a + r.pend, 0), su = it.rows.reduce((a, r) => a + r.u, 0), [, ca, tr, ni, nv] = it.L;
     const ub = [ca && 'Cara ' + ca, tr && 'Tramo ' + tr, ni && 'Nivel ' + ni, nv && (/^nave\b/i.test(nv) ? nv : 'Nave ' + nv)].filter(Boolean).join(' · ');
     const r0 = it.rows.find(r => r.pend > 0) || it.rows[0];
-    return `<article class="cc${pen === 0 ? ' ok' : ''}"><a class="cdet" href="${linkLista(r0.lid)}#${r0.i}" aria-label="Ver la tarjeta completa del ID ${esc(it.id)}"><div class="cch"><b class="cid">${esc(it.id)}</b>${it.ta ? `<span class="ctl">T ${esc(it.ta)}</span>` : ''}<span class="cqt">${it.rows.length > 1 ? `${nf(tot)} pz en ${it.rows.length} tiendas` : `${nf(tot)} ${pl(tot, 'pz', 'pz')}`}${su ? ` · surtidas ${nf(su)}` : ''}</span></div>
+    return `<article class="cc${pen === 0 ? ' ok' : ''}"><a class="cdet" href="${linkLista(r0.lid)}#${r0.i}" aria-label="Ver la tarjeta completa del ID ${esc(it.id)}"><div class="cch"><b class="cid">${esc(it.id)}</b>${it.ta ? `<span class="ctl">T ${esc(tallaVer(it.ta))}</span>` : ''}<span class="cqt">${it.rows.length > 1 ? `${nf(tot)} pz en ${it.rows.length} tiendas` : `${nf(tot)} ${pl(tot, 'pz', 'pz')}`}${su ? ` · surtidas ${nf(su)}` : ''}</span></div>
       ${it.desc ? `<div class="cds">${esc(it.desc)}</div>` : ''}${ub ? `<div class="cub">${esc(ub)}</div>` : ''}${it.more ? `<div class="cub otra">También en: ${esc(it.more)}</div>` : ''}</a>${it.rows.map(fila).join('')}</article>`; };
 
   // Pie: cada tienda con lo que le falta; cuando ya no falta nada, entrar a su lista para finalizarla

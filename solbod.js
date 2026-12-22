@@ -1,7 +1,7 @@
 // Solicitud a bodega al marcar "No encontrado" (Recolección Boutique): si el inventario dice que alguna bodega tiene el ID y la talla,
 // se le avisa al colaborador en una ventana, elige la bodega y el encargado recibe el aviso con ID, talla y bodega.
 // Lo usan la lista de cada tienda (lista.js) y el Circuito (circuito.js), para que hagan exactamente lo mismo.
-import { existenciaDe, esc } from './comun.js';
+import { existenciaDe, esc, tallaVer } from './comun.js';
 
 const ft = v => (/^\d+(\.\d+)?$/.test(String(v).trim()) ? String(parseFloat(v)) : String(v).trim().toUpperCase());
 
@@ -33,7 +33,7 @@ export function ventanaBodega({ id, talla, q, tienda, folio, bodegas, cancelar }
   return new Promise(ok => {
     if (!document.getElementById('sbv-css')) { const s = document.createElement('style'); s.id = 'sbv-css'; s.textContent = CSS; document.head.appendChild(s); }
     const v = document.createElement('div'); v.className = 'sbv'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-modal', 'true'); v.setAttribute('aria-label', 'Hay existencia en bodega');
-    const dato = [`ID ${esc(id)}`, talla ? `Talla ${esc(talla)}` : '', `${q} ${q === 1 ? 'pieza' : 'piezas'}`].filter(Boolean).join(' · ');
+    const dato = [`ID ${esc(id)}`, talla ? `Talla ${esc(tallaVer(talla))}` : '', `${q} ${q === 1 ? 'pieza' : 'piezas'}`].filter(Boolean).join(' · ');
     v.innerHTML = `<div><h3>Hay existencia en bodega</h3><p><span class="sbd">${dato}</span><br>${esc(tienda || '')}${folio ? ' · Folio ' + esc(folio) : ''}<br>Según el inventario, esta pieza sí está en:</p>
       <div class="sbo">${bodegas.map(([n, c]) => `<button type="button" data-b="${esc(n)}"><span>Solicitar a ${esc(n)}</span><small>${c} pz</small></button>`).join('')}</div>
       <button type="button" class="sbn" data-b="">${cancelar ? esc(cancelar) : 'No solicitar, dejar como no encontrado'}</button></div>`;
@@ -47,7 +47,7 @@ export function ventanaBodega({ id, talla, q, tienda, folio, bodegas, cancelar }
 // Guarda la solicitud en la pieza y avisa al encargado (ID, talla, bodega, tienda, folio y quién la pide).
 // Cuerpo común de los avisos (solicitud y defecto): mismas líneas y mismo orden; app.js las lee para armar la ficha.
 export function cuerpoAviso({ id, talla, q, marca, modelo, color, bodega, defecto, tienda, folio, ref, nombre, quien }) {
-  const L = [`ID ${id || '—'} · Talla ${talla || '—'}${q ? ' · ' + q + (Number(q) === 1 ? ' pieza' : ' piezas') : ''}`];
+  const L = [`ID ${id || '—'} · Talla ${tallaVer(talla) || '—'}${q ? ' · ' + q + (Number(q) === 1 ? ' pieza' : ' piezas') : ''}`];
   if (marca) L.push('Marca: ' + marca); if (modelo) L.push('Modelo: ' + modelo); if (color) L.push('Color: ' + color);
   if (bodega) L.push('Bodega: ' + bodega); if (defecto) L.push('Defecto: ' + defecto);
   const t = [tienda, folio ? (ref || 'Folio') + ' ' + folio : ''].filter(Boolean).join(' · '); if (t) L.push(t);
@@ -55,7 +55,7 @@ export function cuerpoAviso({ id, talla, q, marca, modelo, color, bodega, defect
 }
 export async function solicitar(api, { lid, i, b, q, id, talla, tienda, folio, pn, marca, modelo, color, ref }) {
   await api.extraMarca(lid, i, 'sol', { b, q, t: Date.now(), pn: pn || '' });
-  await api.avisoJefes({ tipo: 'sol', lid, i, titulo: `Solicitud a ${b}: ID ${id}${talla ? ' talla ' + talla : ''}`,
+  await api.avisoJefes({ tipo: 'sol', lid, i, titulo: `Solicitud a ${b}: ID ${id}${talla ? ' talla ' + tallaVer(talla) : ''}`,
     cuerpo: cuerpoAviso({ id, talla, q, marca, modelo, color, bodega: b, tienda, folio, ref, nombre: pn }) });
 }
 

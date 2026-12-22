@@ -3,6 +3,8 @@
 export const rd = x => Math.round(x * 100) / 100;
 export const pl = (n, a, b) => (n === 1 ? a : b);
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// En recolección la 48 es la talla genérica (bolsas, perfumes, accesorios): se muestra como PZA
+export const tallaVer = t => { const x = String(t ?? '').trim(); return x === '48' ? 'PZA' : x; };
 export const nf = n => Number(n || 0).toLocaleString('es-MX');
 
 // Piezas de cada renglón: igual que la lista (columna PIEZAS; si no hay, 1).

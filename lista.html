@@ -791,6 +791,7 @@ if((D.c||[]).some(c=>String(c).trim().toUpperCase()==='ORIGEN')){const co=new In
 // ---- curva por talla del portal (la lista la trae en D.cv: 'tallas~cantidades' por renglón) ----
 const CV=!REC&&Array.isArray(D.cv)&&D.cv.length===R.length?D.cv:[],CVF=D.cvf||'',OPENCV=new Set();
 const cvOf=i=>{const s=CV[i];if(!s)return null;const k=s.indexOf('~');if(k<0)return null;const t=s.slice(0,k).split(','),c=s.slice(k+1).split(',').map(x=>+x||0);return t.length===c.length?{t,c,tot:c.reduce((a,b)=>a+b,0)}:null};
+const tv=t=>REC&&ft(t)==='48'?'PZA':ft(t);   // recolección: la 48 es la talla genérica
 const cvMe=(i,v)=>{const my=ft(g(i,cTl));return my?v.t.findIndex(t=>ft(t)===my):-1};
 function cvTable(i,v){const me=cvMe(i,v),many=v.t.length>7;return `<div class="cvt${many?' many':''}" style="grid-template-columns:repeat(${v.t.length},minmax(${many?28:34}px,1fr)) minmax(${many?44:52}px,auto)">`+
   v.t.map((t,k)=>`<div class="cc${k===me?' me':''}"><small>${esc(ft(t))}</small><b${v.c[k]?'':' class="z"'}>${v.c[k]}</b></div>`).join('')+`<div class="cc tt"><small>Total</small><b>${v.tot}</b></div></div>`}
@@ -855,7 +856,7 @@ function card(i){
   const st=g(i,cSt)?` <span class="stt">${esc(g(i,cSt))}</span>`:'',sc=g(i,cSc)?`<span class="sc">${esc(g(i,cSc))}</span>`:'';
   const ex=[['Tienda',g(i,cTi)],[REC?'Folio':'Pedido',g(i,cPe)],...(REC?[['Piso de venta',g(i,ix('piso de venta'))],['Otras bodegas',g(i,ix('otras bodegas'))]]:[])].filter(x=>x[1]).map(x=>`<span><small>${x[0]}</small>${esc(x[1])}</span>`).join('');
   return `<div class="cd${a?' s'+dom(i):''}${F[i]?'':' nf'}" data-i="${i}">`+(L.length?strip(L[0],L.length-1):`<div class="st none">Sin ubicación${F[i]?' registrada':''}</div>`)+
-    `<div class="cm"><div class="r1"><span class="id">${esc(R[i][0])}</span>${g(i,cTl)?`<span class="tl">T ${esc(ft(g(i,cTl)))}</span>`:''}${sc}${nvl(P0(i)[4])}<span class="qy${q>1?' m':''}">${q}<small>${pl(q,'pieza','piezas')}</small></span></div>`+
+    `<div class="cm"><div class="r1"><span class="id">${esc(R[i][0])}</span>${g(i,cTl)?`<span class="tl">T ${esc(tv(g(i,cTl)))}</span>`:''}${sc}${nvl(P0(i)[4])}<span class="qy${q>1?' m':''}">${q}<small>${pl(q,'pieza','piezas')}</small></span></div>`+
     (ds||st?`<div class="r2">${ds}${st}</div>`:'')+(ex?`<div class="r3">${ex}</div>`:'')+
     (a&&r>0?`<div class="wr pf">Faltan ${r} de ${q} piezas</div>`:'')+warn(i)+avId(i)+cvCard(i)+
     `</div><div class="bt${REC?'':' bcal'}">${ORD.map(k=>{const n=cnt(i,k);return `<button type="button" data-k="${k}" style="--c:${SC[k]};--ci:${SI[k]}" aria-pressed="${n>0}">${ic(k,k==='N'?20:22)}${k==='B'?blLab(i,LB(i,k),n&&q>1?` ${n}`:''):`<span>${LB(i,k)}${n&&q>1?` ${n}`:''}</span>`}</button>`}).join('')}</div></div>`;
@@ -864,7 +865,7 @@ function card(i){
 // columnas de la tabla (solo las que traen datos)
 const COLS=[
   ['Sub_Cat',i=>g(i,cSc),'l'],['Pa',pas,'l w'],['Ca',ca],['Tr',tr],['Niv',ni],['Cant',i=>String(qty(i))],
-  ['Id_Art',i=>R[i][0],'idc'],['Tall',i=>ft(g(i,cTl))],['Color',color,'l w'],['Marca',marca,'l w'],['Modelo',modelo,'l'],['Stat',i=>g(i,cSt),'l w'],
+  ['Id_Art',i=>R[i][0],'idc'],['Tall',i=>tv(g(i,cTl))],['Color',color,'l w'],['Marca',marca,'l w'],['Modelo',modelo,'l'],['Stat',i=>g(i,cSt),'l w'],
   ['Tienda',i=>g(i,cTi),'l w'],[REC?'Folio':'Pedido',i=>g(i,cPe)],...EXTRA.map(c=>[C[c],i=>g(i,c),'l w'])
 ].filter(c=>ALL.some(i=>String(c[1](i)||'').trim()));
 const NC=COLS.length+ST.length;
@@ -1178,7 +1179,7 @@ function show(i){
   const hero=`<section class="hero${a?' s'+dom(i):''}">`+
     `<div class="htop"><small>ID</small>${g(i,cSt)?`<span class="pill stc">${esc(g(i,cSt))}</span>`:''}${sp}</div>`+
     `<div class="hmain"><div class="hid"><button type="button" class="idv" data-copy="${esc(R[i][0])}" aria-label="Copiar ID ${esc(R[i][0])}">${esc(R[i][0])}${ic('copy',20)}</button>${hs?`<div class="hsub">${hs}</div>`:''}</div>`+
-    `<div class="htl">${g(i,cTl)?`<div class="ht t"><small>Talla</small><b>${esc(ft(g(i,cTl)))}</b></div>`:''}<div class="ht q${q>1?' m':''}"><small>${pl(q,'Pieza','Piezas')}</small><b>${q}</b></div></div></div>`+
+    `<div class="htl">${g(i,cTl)?`<div class="ht t"><small>Talla</small><b>${esc(tv(g(i,cTl)))}</b></div>`:''}<div class="ht q${q>1?' m':''}"><small>${pl(q,'Pieza','Piezas')}</small><b>${q}</b></div></div></div>`+
     subsH+`<button type="button" class="imgb" data-img="${esc([own,sbase(own),...mains].filter((x,k,a)=>x&&a.indexOf(x)===k).join(','))}">${ic('img',20)}<span>Mostrar imagen</span></button><div class="imgw" hidden></div></section>`;
   // el resto de los datos de la base (Sub_Cat, Catálogo…): va justo después de la ubicación principal
   const mt=[['Tienda',g(i,cTi)],[REC?'Folio':'Pedido',g(i,cPe)],['Sub_Cat',g(i,cSc)],['Catálogo',g(i,cCat)],...EXTRA.map(c=>[C[c],g(i,c)])].filter(x=>x[1]);

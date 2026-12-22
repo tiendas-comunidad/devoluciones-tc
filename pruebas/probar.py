@@ -170,7 +170,7 @@ async def solicitudes(b):
     if 'Cerrar 2' not in (await pg.inner_text('#dlg h2')): falla('seleccion', 'cerrar varios no pide confirmar con el total')
     await pg.click('#acc-no'); await pg.click('.monh .mxall'); await pg.wait_for_timeout(300)
     if await pg.locator('.monr .mxrad.on').count(): falla('seleccion', 'volver a tocar Elegir todos no quita la selección')
-    pct = await pg.evaluate("[...document.querySelectorAll('.monb .monr')].find(r => r.textContent.includes('MERIDA')).querySelector('.ma b').textContent")
+    pct = await pg.evaluate("[...document.querySelectorAll('.monn .monr')].find(r => r.textContent.includes('MERIDA')).querySelectorAll('.d')[9].textContent")
     if pct.strip() != '33%': falla('porcentaje', 'la fila debe mostrar solo lo surtido (1 de 3 = 33%), muestra ' + pct)
     await pg.get_by_text('Resumen', exact=True).first.click(); await pg.wait_for_timeout(400)
     await pg.click('[data-vsol]'); await pg.wait_for_timeout(1500)
