@@ -168,7 +168,7 @@ export async function crearLista(D, persona, avance, extra) {
 export async function reasignar(id, persona, extra) { await base(); Object.assign(DB.listas[id], { asignado: persona.uid, asignadoNombre: persona.nombre, ...(extra || {}) }); bitD(id, 'Reasignó a ' + persona.nombre); guardar(); }
 export async function archivar(id) { await base(); await espera(); Object.assign(DB.listas[id], { estado: 'archivada', archivada: Date.now(), nf: 0, nfotos: 0, im: {} }); bitD(id, 'Archivó'); guardar(); }
 export async function reactivar(id) { await base(); DB.listas[id].estado = 'activa'; bitD(id, 'Reactivó'); guardar(); }
-export async function cerrarLista(id, tipo, res) { await base(); await espera(); Object.assign(DB.listas[id], { estado: 'finalizada', terminada: Date.now(), terminadaPor: ME.nombre, cerradaPorJefe: true, porConsolidar: tipo !== 'rec' && ((res && res.B) || 0) > 0, res: res || {} }); bitD(id, 'Cerró con ' + ((res && res.pend) || 0) + ' pz pendientes'); guardar(); }
+export async function cerrarLista(id, tipo, res) { await base(); await espera(); Object.assign(DB.listas[id], { estado: 'finalizada', terminada: Date.now(), terminadaPor: ME.nombre, cerradaPorJefe: true, porConsolidar: !['rec', 'ped'].includes(tipo) && ((res && res.B) || 0) > 0, res: res || {} }); bitD(id, 'Cerró con ' + ((res && res.pend) || 0) + ' pz pendientes'); guardar(); }
 export async function cerrarRevisada(id) { await base(); await espera(); Object.assign(DB.listas[id], { cerradaPorJefe: true, cerradaEl: Date.now() }); bitD(id, 'Cerró tras revisar'); guardar(); }
 export async function cancelarLista(id) { await base(); await espera(); Object.assign(DB.listas[id], { estado: 'archivada', cancelada: true, archivada: Date.now() }); bitD(id, 'Canceló'); guardar(); }
 export async function borrarLista(id) { await base(); await espera(); delete DB.listas[id]; guardar(); }
@@ -222,7 +222,7 @@ export function watchTerminadas(cb) { return watch(() => conEstado('finalizada')
 export async function terminarLista(id, res, tipo) {
   await base(); await espera(300);
   if (!res || res.pend > 0) throw new Error('Todavía faltan piezas por marcar.');
-  Object.assign(DB.listas[id], { estado: 'finalizada', terminada: Date.now(), terminadaPor: ME.nombre, porConsolidar: tipo !== 'rec' && (res.B || 0) > 0, res, ult: Date.now(), ultPor: ME.nombre });
+  Object.assign(DB.listas[id], { estado: 'finalizada', terminada: Date.now(), terminadaPor: ME.nombre, porConsolidar: !['rec', 'ped'].includes(tipo) && (res.B || 0) > 0, res, ult: Date.now(), ultPor: ME.nombre });
   guardar();
 }
 export async function regresarActiva(id) { await base(); Object.assign(DB.listas[id], { estado: 'activa', porConsolidar: false, cerradaPorJefe: false }); bitD(id, 'Regresó al colaborador para corregir'); guardar(); }

@@ -304,6 +304,40 @@ async def compartirSol(b):
         if errs: falla('compartir ' + modo, 'error JS: ' + errs[0])
         await ctx.close()
 
+# Mismos totales en Terminadas y Por colaborador, búsqueda sin acentos, palabras de cada proceso y Circuito cuando solo falta la bodega
+async def totalesYTextos(b):
+    ctx = await b.new_context(viewport={'width': 1300, 'height': 860}); pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); q = 'totales y textos'
+    await entrar(pg, 'encargado'); await pg.evaluate(INYECTA)
+    await pg.evaluate("""() => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)), t = Date.now();
+      for (const [k, tipo, cer] of [['l_t1', 'rec', false], ['l_t2', 'ped', true]]) { const l = d.listas[k], M = {}; let n = 0; l.D.r.forEach((r, i) => { M[i] = { m: { U: +r[2], B: 0, N: 0 }, t, h: [{ m: { U: +r[2] }, pn: 'Juan Pérez', t }] }; n += +r[2]; });
+        Object.assign(l, { tipo, marcas: M, estado: 'finalizada', terminada: t, t0: t - 6e5, t1: t, act: 6e5, cerradaPorJefe: cer, res: { ...l.res, U: n, pend: 0, idsPend: 0 } }); }
+      const c = Object.values(d.listas).find(l => !l.tipo && l.asignado === 'u_juan'); Object.assign(c, { estado: 'finalizada', terminada: t, cerradaPorJefe: true, porConsolidar: false, res: { tot: 9, U: 9, B: 0, N: 0, pend: 0 } });
+      d.ropa = { r1: { de: 'u_pedro', deNombre: 'Pedro Ruiz', estado: 'terminada', creada: t - 6e5, act: t, fin: t, n: 5, ok: 4 } };
+      localStorage.setItem(K, JSON.stringify(d)); }""")
+    async def piezas(ruta, pro):
+        await pg.goto(DEMO + ruta); await pg.wait_for_timeout(500); await pg.evaluate("p => localStorage.setItem('tc:hf', JSON.stringify({ pro: p, per: 'todo' }))", pro); await pg.reload(); await pg.wait_for_timeout(1500)
+        t = await pg.inner_text('.rsum .rsc.r1'); return [int(x.replace(',', '')) for x in re.findall(r'[\d,]+(?= piezas?)', t)] or t
+    for pro, n in (('bou', 3), ('ped', 1)):
+        f = await piezas('#finalizadas', pro)
+        if f != [n]: falla(q, f'Terminadas de {pro}: {f}, se esperaban {n} piezas')
+        if pro == 'bou' and 'Por revisar' not in await pg.inner_text('#tlist'): falla(q, 'la lista procesada no dice Por revisar')
+        if pro == 'ped' and 'Ubicado' in await pg.inner_text('#tlist'): falla(q, 'Pedidos usa palabras de devolución')
+    f, c = await piezas('#finalizadas', 'gen'), await pg.evaluate("document.querySelector('.rsum .rsc.r1 em')?.textContent || ''")
+    if f != [13] or c != 'Calzado 9 · Ropa 4': falla(q, f'el resumen de Calzado y ropa no suma la ropa: {f} {c}')
+    await pg.goto(DEMO + '#personas'); await pg.reload(); await pg.wait_for_timeout(1300)
+    for t in ('perez', 'PÉREZ'):
+        await pg.fill('#pq', t); await pg.wait_for_timeout(400)
+        if 'Juan' not in await pg.inner_text('main'): falla(q, f'buscar «{t}» no encuentra a Juan Pérez')
+    if errs: falla(q, 'error JS: ' + errs[0])
+    await ctx.close()
+    ctx = await b.new_context(viewport={'width': 390, 'height': 860}, is_mobile=True, has_touch=True); pg = await ctx.new_page()
+    await entrar(pg, 'juan'); await pg.evaluate(INYECTA)
+    await pg.evaluate("() => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)); for (const k of ['l_t1', 'l_t2']) d.listas[k].D.r.forEach((r, i) => { d.listas[k].marcas[i] = { m: { U: 0, B: +r[2], N: 0 }, t: Date.now() }; }); localStorage.setItem(K, JSON.stringify(d)); }")
+    await pg.goto(DEMO + '#circuito'); await pg.reload(); await pg.wait_for_timeout(2500)
+    t = await pg.inner_text('#cfal') + ' | ' + await pg.inner_text('#cres')
+    if not t.startswith('Ya recorriste todo | 4 piezas esperan a bodega'): falla(q, 'Circuito con todo solicitado dice: ' + t)
+    await ctx.close()
+
 # Doble toque en «Terminar y enviar»: el segundo toque no debe caer en los botones de abajo ni cambiar la última marca
 async def dobleToque(b):
     for ms in (60, 150, 260, 420):
@@ -613,6 +647,7 @@ async def main():
         print('· barra de estado'); await barraEstado(b)
         print('· monitor en celular'); await monitorCelular(b)
         print('· solicitudes'); await solicitudes(b); await avisosClics(b); await solicitudColaborador(b); await compartirSol(b)
+        print('· totales y textos'); await totalesYTextos(b)
         print('· doble toque al terminar'); await dobleToque(b)
         print('· lista encima de la app'); await listaEncima(b)
         print('· % surtido'); await porcentajeSurtido(b)

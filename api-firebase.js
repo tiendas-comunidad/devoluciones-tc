@@ -214,7 +214,7 @@ export async function archivar(id) {   // se quitan las fotos para ahorrar espac
   try { await updateDoc(lista(id), { estado: 'archivada', archivada: serverTimestamp(), nf: 0, nfotos: 0, bit: bit('Archivó') }); await borrarSub(id, 'fotos'); } catch (e) { falla(e); }
 }
 export async function cerrarLista(id, tipo, res) {   // el encargado la finaliza aunque falten piezas
-  try { await updateDoc(lista(id), { estado: 'finalizada', terminada: serverTimestamp(), terminadaPor: ME.nombre, cerradaPorJefe: true, porConsolidar: tipo !== 'rec' && (res?.B || 0) > 0, res: res || {}, bit: bit('Cerró con ' + (res?.pend || 0) + ' pz pendientes') }); } catch (e) { falla(e); }
+  try { await updateDoc(lista(id), { estado: 'finalizada', terminada: serverTimestamp(), terminadaPor: ME.nombre, cerradaPorJefe: true, porConsolidar: !['rec', 'ped'].includes(tipo) && (res?.B || 0) > 0, res: res || {}, bit: bit('Cerró con ' + (res?.pend || 0) + ' pz pendientes') }); } catch (e) { falla(e); }
 }
 export async function cerrarRevisada(id) {   // el encargado cierra una lista que el colaborador ya procesó (no cambia la hora en que terminó)
   try { await updateDoc(lista(id), { cerradaPorJefe: true, cerradaEl: serverTimestamp(), bit: bit('Cerró tras revisar') }); } catch (e) { falla(e); }
@@ -364,7 +364,7 @@ export function watchTerminadas(cb) {
 export async function terminarLista(id, res, tipo) {
   if (!res || res.pend > 0) throw new Error('Todavía faltan piezas por marcar.');
   try {
-    await rapido(updateDoc(lista(id), { estado: 'finalizada', terminada: serverTimestamp(), terminadaPor: ME.nombre, porConsolidar: tipo !== 'rec' && (res.B || 0) > 0, res, ult: serverTimestamp(), ultPor: ME.nombre }));
+    await rapido(updateDoc(lista(id), { estado: 'finalizada', terminada: serverTimestamp(), terminadaPor: ME.nombre, porConsolidar: !['rec', 'ped'].includes(tipo) && (res.B || 0) > 0, res, ult: serverTimestamp(), ultPor: ME.nombre }));
   } catch (e) { falla(e); }
 }
 export async function regresarActiva(id) {   // encargado: la regresa al celular para corregir (solo si sus bodegas no se han consolidado)
