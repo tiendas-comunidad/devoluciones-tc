@@ -254,7 +254,7 @@ window.__pedirB = async (i, q) => {
 window.__defecto = i => defectoFoto(api, { lid, i, id: celda(i, 'id'), ta: celda(i, 'talla') || String((D.ta || [])[i] ?? '').trim(), tienda: D.tienda || celda(i, 'tienda'), folio: celda(i, 'pedido'), pn: ME ? ME.nombre : '', marca: celda(i, 'marca'), modelo: celda(i, 'modelo'), color: celda(i, 'color'), ref: META && META.tipo === 'ped' ? 'Pedido' : 'Folio' }, t => window.__lista.toast(t));
 async function ofreceBodega(i, q) {
   { const mo = MOT[i]; delete MOT[i]; if (mo === 'ex0' || mo === 'def') return; }
-  if (SOLM[i] || SOLM[String(i)]) return;
+  { const s = SOLM[i] || SOLM[String(i)]; if (s && s.est !== 'ent' && s.est !== 'neg') return; }   // si el jefe ya la resolvió, se puede volver a pedir
   const id = celda(i, 'id'), ta = celda(i, 'talla') || String((D.ta || [])[i] ?? '').trim(), tienda = D.tienda || celda(i, 'tienda'), folio = celda(i, 'pedido');
   const con = await bodegasConT(api, id, String((D.ta || [])[i] ?? ''), ta);
   if (!con.length) { if (navigator.onLine === false) SIN_SENAL.push([i, q]); return; }   // sin señal: se vuelve a intentar cuando regrese
@@ -359,6 +359,7 @@ const datoPieza = i => { const id = celda(i, 'id'), q = celda(i, 'piezas');
   return { id, f, txt: `${tf}ID ${id || String((D.r[i] || [])[0] ?? '')} · ${[celda(i, 'marca'), celda(i, 'modelo'), celda(i, 'color')].filter(Boolean).join(' · ')}${celda(i, 'subcategoria') ? ' · ' + celda(i, 'subcategoria') : ''}\nTalla ${celda(i, 'talla')} · ${q} ${q === '1' ? 'pieza' : 'piezas'}` }; };
 const hora = t => t ? new Date(t).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' }) : '';
 let recOcup = -1, recErr = '';
+const MOTN = { inv: 'Error de inventario', nf: 'No encontrado', def: 'Defecto' };   // motivo con el que el jefe negó la solicitud
 // Si se pide algo a bodega pero el inventario no muestra existencia, no hay a qué bodega elegir: se avisa al encargado de todos modos (una vez por pieza)
 const AVSB = new Set();
 function avisaSinBodega(i) {
@@ -378,7 +379,9 @@ async function pintaRec() {
   const el = document.createElement('section'); el.className = 'recb';
   const sol = SOLM[i] || SOLM[String(i)], def = DEFM[i] || DEFM[String(i)], enB = Number((last[i] || last[String(i)] || {}).B) > 0;
   let html = '';
-  if (REC() && sol) html += `<div class="rsol">${fig('caja')} <b>Solicitado a ${esc(sol.b)}</b><small>${esc(sol.q || '')} pz · ${esc(sol.pn || '')} · ${hora(sol.t)} — Cuando te lo entreguen, cámbialo a Surtido. Si la bodega no lo tiene, cámbialo a No encontrado.</small>${soloVer ? '' : '<button type="button" data-r="cambiar">Cambiar</button>'}</div>`;
+  const res = sol && (sol.est === 'ent' || sol.est === 'neg') ? sol.est : '', mk = last[i] || last[String(i)] || {};
+  if (REC() && res && !enB) { if (+mk[res === 'ent' ? 'U' : 'N'] > 0) html += `<div class="rsol">${fig('caja')} <b>${res === 'ent' ? `Entregado por ${esc(sol.b || 'bodega')}` : `Negado por ${esc(sol.b || 'bodega')}`}</b><small>${esc(sol.q || '')} pz · ${esc(sol.jn || '')} · ${hora(sol.tj)}${MOTN[sol.mot] ? ' · ' + MOTN[sol.mot] : ''} — ${res === 'ent' ? 'Ya cuenta como surtida.' : 'Ya quedó como negada.'}</small></div>`; }
+  else if (REC() && sol && !res && enB) html += `<div class="rsol">${fig('caja')} <b>Solicitado a ${esc(sol.b)}</b><small>${esc(sol.q || '')} pz · ${esc(sol.pn || '')} · ${hora(sol.t)}${sol.est === 'sol' ? ' · Tu jefe ya la pidió' : ''} — Cuando te lo entreguen, cámbialo a Surtido. Si la bodega no lo tiene, cámbialo a No encontrado.</small>${soloVer ? '' : '<button type="button" data-r="cambiar">Cambiar</button>'}</div>`;
   else if (REC() && enB && !soloVer) {
     const con = await bodegasCon(i);
     html += con.length ? `<div class="rsel"><b>${fig('caja')} ${con.length === 1 ? 'Solicítalo a esta bodega' : '¿A qué bodega lo solicitas?'}</b><small>Solo salen las bodegas que tienen la talla, según el inventario.</small>
@@ -495,7 +498,7 @@ api.onAuth(async me => {
     if (info && (canon(info.sol || {}) !== canon(SOLM) || canon(info.def || {}) !== canon(DEFM) || canon(info.h || {}) !== canon(HM))) { SOLM = info.sol || {}; DEFM = info.def || {}; HM = info.h || {}; if (listo) pintaRec(); }
     if (!listo) { M0 = M2; T0 = (info && info.tiempos) || []; avisar(); return; }
     // cambios que vienen de otro teléfono o del tablero
-    if (canon(M2) !== canon(last)) { last = M2; if (SY.remoto) SY.remoto(clon(M2)); botonTerminar(); }
+    if (canon(M2) !== canon(last)) { last = M2; if (SY.remoto) SY.remoto(clon(M2)); botonTerminar(); pintaRec(); }
   }, err => { if (!listo) falla(err); else aviso(err); });
   try {
     const r = await api.cargarLista(lid);

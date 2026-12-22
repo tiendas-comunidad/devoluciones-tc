@@ -2572,6 +2572,7 @@ dialog{overscroll-behavior:contain}
 .avc .avtx{flex:1;min-width:0}
 .avc .avh small{display:block;font-size:10.5px;font-weight:800;letter-spacing:.04em;color:var(--ac2)}
 .avc .avh b{display:block;font-size:16px;line-height:1.2;color:var(--tx);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.avc .ave{text-transform:uppercase;text-decoration:underline;text-underline-offset:2px}
 .avc .avs{flex:none;font:800 13px/1 var(--lab);color:var(--ac2)}
 .avc .avfl{flex:none;color:var(--ac2);display:flex;transition:transform .15s}
 .avc.ab .avfl{transform:rotate(180deg)}

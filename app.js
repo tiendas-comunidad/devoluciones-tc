@@ -224,7 +224,7 @@ api.onAuth(me => {
         if (avb0) AVB.filter(a => !avb0.has(a.id)).forEach(a => { toast(sinEmoji(a.titulo) || 'Aviso'); notificar(sinEmoji(a.titulo) || 'Aviso', a.cuerpo || '', '#avisosbod', 'ab-' + a.id); });
         avb0 = new Set(AVB.map(a => a.id)); if (vista === 'tablero') dTablero(); if ($('dlg').open && $('avbl')) pintaAvb();
       }));
-      stop.push(api.watchAvisosVistos(v => { AVV = (v || []).sort((a, b) => ms(b.t) - ms(a.t)); if (vista === 'tablero') pintaAcc3(); if ($('dlg').open && $('avbl')) pintaAvb(); }));
+      stop.push(api.watchAvisosVistos(v => { AVV = (v || []).sort((a, b) => ms(b.t) - ms(a.t)); if (vista === 'tablero') dTablero(); if ($('dlg').open && $('avbl')) pintaAvb(); }));
     } else if (me.activo) {
       stop.push(api.watchMisListas((v, e) => { if (v) { LISTAS = v; revisarNuevas(); } else ERR = e; pintar(); }));
       stop.push(api.watchMisTerminadas((v, e) => { if (v) MIST = v; else ERR = e; pintar(); }));
@@ -474,11 +474,30 @@ function autorizarSol(x) {
 // ---------- Avisos de recolección (jefe y administradores) ----------
 const AVABR = new Map();
 const esRep = a => a.tipo === 'def' || /defecto/i.test(a.titulo || '');
+// Estado de cada aviso de solicitud: el guardado al gestionarla, 'rep' si el colaborador la volvió a pedir (solo manda la última) o 'res' si su lista ya no tiene nada solicitado.
+const listaAv = a => (a.lid && [...(LISTAS || []), ...(TERM || [])].find(l => l.id === a.lid)) || null;
+const claveAv = a => (a.tipo === 'sol' && a.lid && a.i != null ? a.lid + '|' + a.i : '');
+const ultimoAv = k => [...AVB, ...AVV].filter(x => claveAv(x) === k).sort((a, b) => ms(b.t) - ms(a.t))[0];
+function estAv(a) {
+  const k = claveAv(a); if (!k) return ''; if (a.est === 'ent' || a.est === 'neg') return a.est;
+  if (ultimoAv(k) !== a) return a.visto ? '' : 'rep';
+  const l = listaAv(a); return l && l.res && !solB(l) ? 'res' : a.est || '';
+}
+const EST_AV = { sol: 'Solicitada', ent: 'Entregada', neg: 'Negada', res: 'Resuelta', rep: 'Reemplazada' };
+const avNuevos = () => AVB.filter(a => !['ent', 'neg', 'res', 'rep'].includes(estAv(a)));
+const avVistos = () => { const N = new Set(avNuevos()); return [...AVB.filter(a => !N.has(a)), ...AVV].sort((a, b) => ms(b.t) - ms(a.t)); };
+// En Boutique y Pedidos cada quien cuenta los suyos; un aviso cuya lista no se conoce sale en los dos
+const avDe = (a, m) => { const l = listaAv(a); return !m || !l || modDe(l) === m; };
+// Al gestionar una solicitud, su aviso guarda cómo quedó y pasa a Vistos
+function avisoGestionado(lid, i, est) {
+  const k = lid + '|' + i, u = ultimoAv(k);
+  [...AVB, ...AVV].filter(a => claveAv(a) === k && (a === u || !a.visto)).forEach(a => api.vistoAvisoBod(a.id, a === u ? est : '').catch(() => {}));
+}
 // Acceso fijo en el Monitor (Boutique y Pedidos): solicitudes a bodega, avisos y reportes de defecto, aunque ya estén vistos
 function pintaAcc3() {
   const c = $('acc3'); if (!c) return; if (GT === 'dev') { c.hidden = true; c.innerHTML = ''; return; } c.hidden = false;
   const L = (LISTAS || []).filter(l => modDe(l) === GT), pz = L.reduce((a, l) => a + ((l.res && l.res.B) || 0), 0), nfol = L.filter(l => l.res && l.res.B > 0).length, cz = solCerr().reduce((a, l) => a + solB(l), 0);
-  const nA = AVB.filter(a => !esRep(a)).length, nR = AVB.filter(esRep).length, vA = AVV.filter(a => !esRep(a)).length, vR = AVV.filter(esRep).length;
+  const N = avNuevos().filter(a => avDe(a, GT)), V = avVistos().filter(a => avDe(a, GT)), nA = N.filter(a => !esRep(a)).length, nR = N.filter(esRep).length, vA = V.filter(a => !esRep(a)).length, vR = V.filter(esRep).length;
   const k = (id, cl, l, cs, v, s) => `<button type="button" class="acc3k ${cl}" data-acc="${id}"><small><span class="l">${l}</span><span class="c">${cs}</span></small><b>${v}</b><span>${s}</span></button>`;
   c.innerHTML = k('sol', pz ? 'am' : '', 'Solicitudes a bodega', 'Solicitudes', `${nf(pz)} pz`, pz ? `${nf(nfol)} ${pl(nfol, 'folio', 'folios')}` : cz ? `${nf(cz)} pz en cerrados` : 'Nada pendiente')
     + k('avi', nA ? 'am' : '', 'Avisos', 'Avisos', nf(nA), nA ? `${nf(nA)} ${pl(nA, 'nuevo', 'nuevos')}` : `${nf(vA)} ${pl(vA, 'visto', 'vistos')}`)
@@ -488,7 +507,7 @@ function pintaAvb() {
   const box = $('avbl'); if (!box) return;
   const SV = (d, w = 20) => `<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   const PLANE = '<path d="M10 14 21 3"/><path d="M21 3l-6.5 18a.55.55 0 0 1-1 0L10 14l-7-3.5a.55.55 0 0 1 0-1z"/>', ALERTA = '<path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4.5M12 17.4v.1"/>', TIENDA = '<path d="M3 9l1.5-5h15L21 9M3 9v1a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0V9M5 13v7h14v-7"/>', FLECHA = '<path d="m6 9 6 6 6-6"/>';
-  const fk = a => AVKIND === 'rep' ? esRep(a) : AVKIND === 'avi' ? !esRep(a) : true, nN = AVB.filter(fk).length, LA = (AVTAB === 'v' ? AVV : AVB).filter(fk), tabs = $('avtabs'), nsol = (LISTAS || []).reduce((s, l) => s + solB(l), 0), bs = $('avsolb');
+  const fk = a => AVKIND === 'todo' || (avDe(a, GT) && esRep(a) === (AVKIND === 'rep')), nN = avNuevos().filter(fk).length, LA = (AVTAB === 'v' ? avVistos() : avNuevos()).filter(fk), tabs = $('avtabs'), nsol = (LISTAS || []).reduce((s, l) => s + solB(l), 0), bs = $('avsolb');
   if (tabs) tabs.innerHTML = `<button type="button" data-avtab="n"${AVTAB === 'n' ? ' class="on"' : ''}>Nuevos${nN ? ' (' + nN + ')' : ''}</button><button type="button" data-avtab="v"${AVTAB === 'v' ? ' class="on"' : ''}>Vistos</button>`;
   if (bs) { bs.hidden = !nsol; bs.textContent = `Ver solicitudes pendientes · ${nf(nsol)} pz`; }
   box.innerHTML = LA.length ? LA.map((a, n) => {
@@ -507,7 +526,7 @@ function pintaAvb() {
     const cl = def ? 'rj' : 'am', abr = AVABR.has(a.id) ? AVABR.get(a.id) : n === 0, ident = [dato.Marca, dato.Modelo, dato.Color].filter(Boolean);
     const caja = (l, v, c) => `<span class="avx${c ? ' ' + c : ''}"><i>${l}</i><b>${esc(v)}</b></span>`;
     const ficha = id ? `<div class="avf"><div class="avxs">${caja('ID', id, 'pr')}${talla ? caja('Talla', tallaVer(talla)) : ''}${pz ? caja('Pzas', pz.replace(/\D+/g, '')) : ''}</div>${ident.length ? `<p class="avm">${dato.Marca ? `<b>${esc(dato.Marca)}</b>` : ''}${[dato.Modelo, dato.Color].filter(Boolean).map(x => ' · ' + esc(x)).join('')}</p>` : ''}${defe ? `<p class="avd">Defecto: ${esc(defe)}</p>` : ''}</div>` : '';
-    return `<div class="avc ${cl}${abr ? ' ab' : ''}"><button type="button" class="avh" data-avt="${esc(a.id)}" aria-expanded="${abr}"><span class="avi">${SV(def ? ALERTA : PLANE, 18)}</span><span class="avtx"><small>${tipo}${cuando ? ' · ' + esc(cuando) : ''}</small><b>${figPre(esc(prin))}</b></span>${id ? `<span class="avs">ID ${esc(id)}</span>` : ''}<span class="avfl">${SV(FLECHA, 18)}</span></button>
+    return `<div class="avc ${cl}${abr ? ' ab' : ''}"><button type="button" class="avh" data-avt="${esc(a.id)}" aria-expanded="${abr}"><span class="avi">${SV(def ? ALERTA : PLANE, 18)}</span><span class="avtx"><small>${tipo}${cuando ? ' · ' + esc(cuando) : ''}${EST_AV[estAv(a)] ? ` · <span class="ave">${EST_AV[estAv(a)]}</span>` : ''}</small><b>${figPre(esc(prin))}</b></span>${id ? `<span class="avs">ID ${esc(id)}</span>` : ''}<span class="avfl">${SV(FLECHA, 18)}</span></button>
       <div class="avcb">${ficha}${resto.length ? `<p class="avr">${figPre(esc(resto.join('\n')))}</p>` : ''}
         ${pie ? `<p class="avti">${SV(TIENDA, 16)}<span>${esc(pie)}</span></p>` : ''}
         ${a.foto ? `<a href="${esc(api.urlFoto(a.foto))}" target="_blank" rel="noopener"><img src="${esc(api.urlFoto(a.foto))}" alt="Foto del defecto"></a>` : ''}
@@ -916,7 +935,7 @@ function dTablero() {
   const nT = (TERM || []).filter(l => l.porConsolidar).length;
   $('tgen').innerHTML = (nT && GT === 'dev' && GS === 'cal' ? `<a class="avti" href="#finalizadas"><b>${nT}</b> ${pl(nT, 'lista finalizada tiene', 'listas finalizadas tienen')} bodegas por consolidar →</a>` : '')
     + (SOLS.length ? `<button type="button" class="avt am solb" id="solb">${fig('llave')} <b>${SOLS.length}</b> ${pl(SOLS.length, 'solicitud', 'solicitudes')} para restablecer contraseña · Ver</button>` : '')
-    + (AVB.length ? `<button type="button" class="avt am solb" id="avbb">${fig('tienda')} <b>${AVB.length}</b> ${pl(AVB.length, 'aviso', 'avisos')} e incidencias (bodega, defectos, piezas con problema) · Ver</button>` : '');
+    + (avNuevos().length ? `<button type="button" class="avt am solb" id="avbb">${fig('tienda')} <b>${avNuevos().length}</b> ${pl(avNuevos().length, 'aviso', 'avisos')} e incidencias (bodega, defectos, piezas con problema) · Ver</button>` : '');
   { const h = prodJefe(); if ($('prodg').dataset.h !== h) { $('prodg').innerHTML = h; $('prodg').dataset.h = h; } };
   pintaAcc3(); gTabs();
   const m = modAct();
@@ -1129,7 +1148,7 @@ const MOTN = { inv: 'Error de inventario', nf: 'No encontrado', def: 'Defecto' }
 // `una` = { lid, i }: solo esa solicitud (desde su aviso). Si ya se resolvió, dice cómo terminó.
 // `cer`: las que quedaron sin resolver en folios ya cerrados.
 const solCerr = todas => (TERM || []).filter(l => (todas || modDe(l) === modAct()) && solB(l) > 0);
-async function verSolicitadas(todas, una, cer) {
+async function verSolicitadas(todas, una, cer, sy) {
   const d = $('dlg'), LS = una ? [[...(LISTAS || []), ...(TERM || [])].find(l => l.id === una.lid) || { id: una.lid }] : cer ? solCerr(todas) : (LISTAS || []).filter(l => (todas || modDe(l) === modAct()) && solB(l) > 0);
   const nc = una || cer ? 0 : solCerr(todas).reduce((a, l) => a + solB(l), 0);
   d.innerHTML = `<div class="dh"><h2>Solicitado a bodega</h2><p class="sub">${una ? 'La solicitud de este aviso.' : cer ? 'Quedaron sin resolver en folios ya cerrados.' : 'Piezas que el colaborador pidió y siguen sin entregarse.'}</p></div><div class="db"><div id="svl" class="avbl"><p class="nota">Cargando…</p></div><div class="sep"></div>${una || cer ? '<button class="btn" type="button" id="svt" style="width:100%;margin-bottom:8px">Ver todas las pendientes</button>' : ''}${nc ? `<button class="btn" type="button" id="svc" style="width:100%;margin-bottom:8px">En folios cerrados · ${nf(nc)} pz</button>` : ''}<button class="btn" type="button" id="svx" style="width:100%">Cerrar</button></div>`;
@@ -1143,13 +1162,13 @@ async function verSolicitadas(todas, una, cer) {
       const mot = MOTN[x.mot] ? ` Motivo: ${MOTN[x.mot]}.` : '';
       if (e) fin = `<p class="nota"><b>ID ${esc(cel(una.i, 'id'))}${l.tienda ? ' · ' + esc(l.tienda) : ''}</b><br>${e === 'ent' ? 'Ya se resolvió: quedó como surtida.' : e === 'neg' ? 'Ya se resolvió: quedó como negada.' + mot : 'Esta pieza ya no está solicitada a bodega.'}</p>`; }
     Object.entries(M).filter(([i, m]) => +m.B > 0 && (!una || i === una.i)).forEach(([i, m]) => { const x = sol[i] || null, hz = SOLH.get(l.id + '|' + i), h = hz && !(x && x.t > hz.t) ? hz.a : ''; if (h === 'ent' || h === 'neg') return;
-      filas.push({ l, i, est: h || (x ? x.est || '' : ''), id: cel(i, 'id') || String((D.r[i] || [])[0] ?? ''), prod: [cel(i, 'marca'), cel(i, 'modelo'), cel(i, 'color')].filter(Boolean).join(' · '), talla: tallaVer(cel(i, 'talla') || (D.ta || [])[i]), q: +m.B, b: x ? x.b : '', quien: x ? x.pn : l.asignadoNombre, t: x ? x.t : 0 }); });
+      filas.push({ l, i, fo: cel(i, 'pedido'), est: h || (x ? x.est || '' : ''), id: cel(i, 'id') || String((D.r[i] || [])[0] ?? ''), prod: [cel(i, 'marca'), cel(i, 'modelo'), cel(i, 'color')].filter(Boolean).join(' · '), talla: tallaVer(cel(i, 'talla') || (D.ta || [])[i]), q: +m.B, b: x ? x.b : '', quien: x ? x.pn : l.asignadoNombre, t: x ? x.t : 0 }); });
   } catch (e) {} }));
   if ($('svl') !== caja || !d.open) return;   // mientras cargaba se cerró o se abrió otra ventana
   filas.sort((a, b) => (b.t || 0) - (a.t || 0));
   const PLN = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14 21 3"/><path d="M21 3l-6.5 18a.55.55 0 0 1-1 0L10 14l-7-3.5a.55.55 0 0 1 0-1z"/></svg>';
   const cj = (l, v, c) => `<span class="avx${c ? ' ' + c : ''}"><i>${l}</i><b>${esc(String(v))}</b></span>`;
-  $('svl').innerHTML = filas.length ? filas.map(f => { const k = `${esc(f.l.id)}|${f.i}`, fol = f.l.folios && f.l.folios.length ? `Folio ${f.l.folios.slice(0, 3).join(', ')}${f.l.folios.length > 3 ? ` +${f.l.folios.length - 3}` : ''}` : '';
+  $('svl').innerHTML = filas.length ? filas.map(f => { const k = `${esc(f.l.id)}|${f.i}`, fol = f.fo ? `${tipoL(f.l) === 'ped' ? 'Pedido' : 'Folio'} ${f.fo}` : f.l.folios && f.l.folios.length ? `Folio ${f.l.folios.slice(0, 3).join(', ')}${f.l.folios.length > 3 ? ` +${f.l.folios.length - 3}` : ''}` : '';
     return `<div class="avc am ab svc"><div class="avh"><span class="avi">${PLN}</span><span class="avtx"><small>PEDIDA A BODEGA${f.t ? ' · ' + esc(hace(f.t)) : ''}</small><b${f.b ? '' : ' class="avnb"'}>${esc(f.b || 'Sin bodega asignada')}</b></span><span class="avs">ID ${esc(f.id)}</span></div>
       <div class="avcb"><div class="avf"><div class="avxs">${cj('ID', f.id, 'pr')}${String(f.talla) ? cj('Talla', f.talla) : ''}${cj('Pzas', f.q)}</div>${f.prod ? `<p class="avm">${esc(f.prod)}</p>` : ''}</div>
         <p class="avti"><span>${esc([f.l.tienda, fol].filter(Boolean).join(' · ') || titulo(f.l))}</span></p>
@@ -1159,12 +1178,13 @@ async function verSolicitadas(todas, una, cer) {
         <div class="svmo" hidden><button type="button" data-svm="inv" data-k="${k}">Error de inventario</button><button type="button" data-svm="nf" data-k="${k}">No encontrado</button><button type="button" data-svm="def" data-k="${k}">Defecto</button></div>
         <a class="btn pri" href="${linkLista(f.l.id)}#${f.i}" style="margin-top:10px;width:100%;text-align:center">Abrir la lista</a></div></div>`; }).join('')
     : fin || (una ? '<p class="nota">No se pudo abrir esta solicitud. Puede que su lista ya no exista.</p>' : `<p class="nota">No encontré piezas solicitadas en las listas ${cer ? 'cerradas' : 'activas'}.</p>`);
+  if (sy) caja.scrollTop = sy;   // después de tocar un botón, se queda en el mismo lugar
   $('svl').onclick = async e => {
     const s = e.target.closest('[data-svs]'), mo = e.target.closest('[data-svm]'); if (!s && !mo) return;
     const b = s || mo, [lid, i] = b.dataset.k.split('|');
     if (s && s.dataset.svs === 'neg') { const p = s.closest('.svc').querySelector('.svmo'); p.hidden = !p.hidden; return; }
     const acc = s ? s.dataset.svs : 'neg'; b.disabled = true;
-    try { await api.resolverSolicitud(lid, i, acc, mo ? mo.dataset.svm : ''); SOLH.set(lid + '|' + i, { a: acc, t: Date.now() }); toast(acc === 'sol' ? 'Marcada como solicitada.' : acc === 'ent' ? 'Entregado: ya cuenta como surtido.' : 'Negado.'); if (d.open && $('svl') === caja) verSolicitadas(todas, una, cer); } catch (err) { toast(err.message); b.disabled = false; }
+    try { await api.resolverSolicitud(lid, i, acc, mo ? mo.dataset.svm : ''); SOLH.set(lid + '|' + i, { a: acc, t: Date.now() }); avisoGestionado(lid, i, acc); toast(acc === 'sol' ? 'Marcada como solicitada.' : acc === 'ent' ? 'Entregado: ya cuenta como surtido.' : 'Negado.'); if (d.open && $('svl') === caja) verSolicitadas(todas, una, cer, caja.scrollTop); } catch (err) { toast(err.message); b.disabled = false; }
   };
 }
 function confirmaReg(l) {

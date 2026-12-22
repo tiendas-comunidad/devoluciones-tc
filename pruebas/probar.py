@@ -208,13 +208,21 @@ async def avisosClics(b):
       d.avisosbod = { a1: av('l_t1', 0, '1226349', 1), a2: av('l_t1', 1, '1261749', 2), a3: av('l_t2', 0, '1226349', 3) }; localStorage.setItem(K, JSON.stringify(d)); }""")
     await pg.reload(); await pg.wait_for_timeout(1800)
     async def gestionar(a):
-        await pg.click('#avbb'); await pg.wait_for_timeout(300)
+        await pg.click('[data-acc=avi]'); await pg.wait_for_timeout(300)
+        if not await pg.locator(f'[data-avt={a}]').count(): await pg.click('[data-avtab=v]'); await pg.wait_for_timeout(200)
         if not await pg.is_visible(f'[data-avg={a}]'): await pg.click(f'[data-avt={a}]')
         await pg.click(f'[data-avg={a}]'); await pg.wait_for_timeout(1000); return await pg.inner_text('#svl')
+    await pg.click('[data-gm=bou]'); await pg.wait_for_timeout(400)
     x = await gestionar('a2')
+    if 'Folio 4420' not in x or '4417' in x: falla('avisos', 'debe decir solo el folio de la pieza')
     if await pg.locator('.svc').count() != 1 or '1261749' not in x: falla('avisos', 'Gestionar no abrió la solicitud de ese aviso: ' + ' '.join(x.split())[:120])
     await pg.evaluate("document.querySelector('[data-svs=sol]').click(); document.getElementById('svx').click()"); await pg.wait_for_timeout(1200)
     if await pg.evaluate("document.getElementById('dlg').open"): falla('avisos', 'la ventana cerrada se volvió a abrir sola')
+    if await pg.evaluate("(() => { const a = JSON.parse(localStorage.getItem('tcdemo:v2')).avisosbod.a2; return a.visto && a.est })()") != 'sol': falla('avisos', 'al gestionar, el aviso no guardó cómo quedó')
+    if '1 nuevo' not in await pg.inner_text('[data-acc=avi]'): falla('avisos', 'solo el aviso pendiente debe contar como nuevo: ' + ' '.join((await pg.inner_text('[data-acc=avi]')).split()))
+    await pg.click('[data-gm=ped]'); await pg.wait_for_timeout(400)
+    if '1 nuevo' in await pg.inner_text('[data-acc=avi]'): falla('avisos', 'un aviso de Boutique cuenta en Pedidos')
+    await pg.click('[data-gm=bou]'); await pg.wait_for_timeout(400)
     x = await gestionar('a3')
     if 'quedó como negada' not in x or 'No encontrado' not in x or await pg.locator('.svc').count(): falla('avisos', 'una solicitud resuelta debe decir cómo terminó: ' + ' '.join(x.split())[:120])
     await pg.click('#svt'); await pg.wait_for_timeout(1000)
@@ -242,6 +250,30 @@ async def avisosClics(b):
         r = await pg.evaluate("(() => { const r = JSON.parse(localStorage.getItem('tcdemo:v2')).listas.l_t1.res; return [r.U, r.B] })()")
         if r != [2, 1] or await pg.locator('.svc').count() != 1: falla('avisos', 'no se pudo resolver una solicitud de un folio cerrado: ' + str(r))
     if errs: falla('avisos', 'error JS: ' + errs[0])
+    await ctx.close()
+
+# Colaborador: ve si su solicitud se entregó o se negó, puede volver a pedir una negada y, si cambia de bodega, el jefe solo ve el último aviso
+async def solicitudColaborador(b):
+    async def abre(m, sol, quien='juan', url='lista.html?id=l_t1&demo=1#0'):
+        ctx = await b.new_context(viewport={'width': 390, 'height': 860}); pg = await ctx.new_page()
+        await entrar(pg, quien); await pg.evaluate(INYECTA)
+        await pg.evaluate("""([m, sol]) => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)), l = d.listas.l_t1; l.marcas['0'] = { m, sol: { b: 'Tapanco', q: 2, t: Date.now(), pn: 'Juan Pérez', ...sol } };
+          l.res = { ...l.res, U: m.U, B: m.B, N: m.N, pend: 3 - m.U - m.B - m.N }; localStorage.setItem(K, JSON.stringify(d)); }""", [m, sol])
+        await pg.goto(BASE + url); await pg.wait_for_timeout(1800); return ctx, pg
+    for m, sol, si, no in (({'U': 2, 'B': 0, 'N': 0}, {'est': 'ent'}, 'Entregado por Tapanco', 'Solicitado a'), ({'U': 0, 'B': 0, 'N': 2}, {'est': 'neg', 'mot': 'nf'}, 'Negado por Tapanco', 'Solicitado a'),
+                           ({'U': 0, 'B': 2, 'N': 0}, {'est': 'sol'}, 'Tu jefe ya la pidió', 'Negado por'), ({'U': 2, 'B': 0, 'N': 0}, {}, '', 'Solicitado a')):
+        ctx, pg = await abre(m, sol); x = ' '.join(await pg.locator('.recb').all_inner_texts())
+        if si not in x or no in x: falla('solicitud colaborador', f'{sol}: ' + ' '.join(x.split())[:140])
+        await ctx.close()
+    ctx, pg = await abre({'U': 0, 'B': 0, 'N': 0}, {'est': 'neg', 'mot': 'nf'})
+    await pg.locator('#v2 button:visible', has_text='Negar').first.click(); await pg.wait_for_timeout(500); await pg.click('.sbv [data-m=nf]'); await pg.wait_for_timeout(1000)
+    if not await pg.is_visible('.sbv .sbo'): falla('solicitud colaborador', 'tras una negada ya no ofrece pedirla a otra bodega')
+    await ctx.close()
+    ctx, pg = await abre({'U': 0, 'B': 2, 'N': 0}, {}, 'encargado', 'index.html?demo=1')
+    await pg.evaluate("""() => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)), av = (b, n) => ({ tipo: 'sol', lid: 'l_t1', i: 0, titulo: 'Solicitud a ' + b, cuerpo: 'ID 1226349 · Talla 22 · 2 piezas', t: Date.now() - n, visto: false });
+      d.avisosbod = { x1: av('Tapanco', 9000), x2: av('Recepción', 1000) }; localStorage.setItem(K, JSON.stringify(d)); }""")
+    await pg.reload(); await pg.wait_for_timeout(1800); await pg.click('[data-gm=bou]'); await pg.wait_for_timeout(300); await pg.click('[data-acc=avi]'); await pg.wait_for_timeout(300)
+    if await pg.locator('.avc').count() != 1 or not await pg.locator('[data-avt=x2]').count(): falla('avisos', 'si cambia de bodega, solo debe quedar el último aviso')
     await ctx.close()
 
 # % surtido de Boutique y Pedidos: sobre todo lo pedido. Con 100 pedidas, 70 surtidas, 20 negadas y 10 solicitadas es 70% (no 88%), y falta 10%
@@ -376,7 +408,7 @@ async def main():
                 print('·', u, ancho); await pantallas(b, u, ancho)
         print('· flujos'); await flujos(b)
         print('· circuito'); await circuito(b); await circuitoPendientes(b)
-        print('· solicitudes'); await solicitudes(b); await avisosClics(b)
+        print('· solicitudes'); await solicitudes(b); await avisosClics(b); await solicitudColaborador(b)
         print('· % surtido'); await porcentajeSurtido(b)
         print('· pasillos'); await pasillosJuntos(b)
         print('· guardado real'); await guardadoReal(b)
