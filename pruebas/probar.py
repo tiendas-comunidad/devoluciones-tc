@@ -291,8 +291,10 @@ async def compartirSol(b):
         await pg.click('[data-svp]'); await pg.wait_for_timeout(1500); r = await pg.evaluate('window.__c')
         from urllib.parse import unquote
         txt = unquote(r[-1].get('url', '')) if modo == 'computadora' and r else (r[0].get('text') or '' if r else '')
-        for x in ('a bodega Tapanco, por favor.', 'ID 1226349 · Talla 22 · 2 piezas', 'Merida · Folio 4417'):
+        for x in ('a bodega Tapanco, por favor.', 'ID 1226349 · Talla 22 · 2 piezas'):
             if x not in txt: falla('compartir ' + modo, f'al mensaje le falta "{x}": {txt!r}')
+        for x in ('Merida', 'Folio', 'Juan'):
+            if x.lower() in txt.lower(): falla('compartir ' + modo, f'el mensaje no debe llevar "{x}": {txt!r}')
         if modo == 'android' and (not r or r[0].get('archivo') != 'file:///cache/solicitud-1226349.png' or r[0].get('total') != 1): falla('compartir android', 'no manda una sola imagen: ' + str(r))
         if modo != 'android' and (not r or r[0].get('tipo') != 'image/png' or r[0].get('n', 0) < 5000): falla('compartir ' + modo, 'no manda la imagen: ' + str(r))
         if errs: falla('compartir ' + modo, 'error JS: ' + errs[0])
