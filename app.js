@@ -1175,8 +1175,6 @@ function kpisB(L, viv, con, k = 'bou') {
     + kp('Ritmo de hoy', ritmo ? `${nf(ritmo)} pz/h` : '—', ritmo ? 'promedio del equipo' : 'Se calcula con 10 min de trabajo')
     + kp('Tiempo por folio', tp ? durMin(tp) : '—', tp ? 'promedio de hoy' : 'Sin folios con avance');
 }
-// Tarjeta del celular: TARJ elige la forma (1 dos renglones de números, 2 una tira, 3 barra)
-const TARJ = () => +(DEMO && lsGes('tc:tarj')) || 1;
 function monitorB(R, ped) {
   [...MSEL].forEach(k => { if (!R.some(l => l.id === k)) MSEL.delete(k); });
   const T = R.map(cifras).reduce((a, c) => { ['ped', 'neg', 'real', 'sur', 'sin'].forEach(k => { a[k] += c[k]; }); return a; }, { ped: 0, neg: 0, real: 0, sur: 0, sin: 0 }), pt = T.real ? Math.round(T.sur / T.real * 100) : 0;
@@ -1193,14 +1191,12 @@ function monitorB(R, ped) {
     return `<div class="monr${para ? ' para' : ''}${et && et.c === 'rv' ? ' rev' : ''}${sel ? ' sel' : ''}" role="row"><a class="cov" href="${linkLista(l.id)}" aria-label="Abrir ${esc(titulo(l))} de ${esc(nom)}"></a><button type="button" class="mxrad${sel ? ' on' : ''}" data-sel="${esc(l.id)}" aria-label="Elegir ${esc(titulo(l))}" aria-pressed="${sel}"></button>${D.map((x, k) => `<span class="d${k === 0 ? ' fo' : ''}">${x}</span>`).join('')}${tarjMon({ pu, nom, fol, fe, ho, es, sub, c, ped, tienda: l.tienda, cat })}</div>`; };
   return `<div class="mxw"><div class="monw">${fyr()}${tot}<div class="monx"><div class="mon monn${ped ? ' mped' : ''}" role="table" aria-label="Monitor ${ped ? 'Pedidos' : 'Boutique'}"><div class="monh" role="row">${hdSel(R.map(l => l.id))}${H.map(x => `<span>${x}</span>`).join('')}</div>${barSel(R.map(l => l.id))}${R.map(fila).join('')}</div></div></div>${accMon()}</div>`;
 }
+// Tarjeta compacta del celular: barra con lo surtido y lo que falta, y abajo los demás datos
 function tarjMon(x) {
-  const { c, ped } = x, k = (t, v, cl = '') => `<span class="${cl}"><small>${t}</small><b>${v}</b></span>`, f = TARJ();
+  const { c, ped } = x;
   const L = [ped ? 'Solicit.' : 'Pedido', ped ? 'Negadas' : 'Sin exist.', ped ? 'Pend.' : 'Sin surtir'];
   const cab = `<div class="tc1">${avatar(x.pu, 28)}<b>${esc(nomCorto(x.nom))}</b><span class="tce">${x.sub}${x.es}</span></div><div class="tc2"><b>${esc(x.fol)}</b>${!ped && x.tienda ? `<b>${esc(x.tienda)}</b>` : ''}<span>${x.fe} ${x.ho}</span>${ped ? '' : `<span>${esc(x.cat)}</span>`}</div>`;
-  const ex = ped ? '' : k('En exist.', '—'), real = k(ped ? 'Real' : 'Total real', nf(c.real));
-  const cu = f === 1 ? `<div class="tc3 t1">${k(L[0], nf(c.ped))}${k(L[1], nf(c.neg))}${real}${ex}${k('Surtido', nf(c.sur), 'su')}${k('% Surtido', c.p + '%')}${k(L[2], nf(c.sin), 'si')}${k('% ' + L[2], c.ps + '%')}</div>`
-    : f === 2 ? `<div class="tc3 t2">${k(L[0], nf(c.ped))}${k(L[1], nf(c.neg))}${k('Real', nf(c.real))}${k('Surtido', `${nf(c.sur)}<i>${c.p}%</i>`, 'su')}${k(L[2], `${nf(c.sin)}<i>${c.ps}%</i>`, 'si')}${ex}</div>`
-    : `<div class="tb"><i style="width:${c.p}%"></i></div><div class="tc4"><span class="su">Surtido <b>${nf(c.sur)}</b> · ${c.p}%</span><span class="si">${L[2]} <b>${nf(c.sin)}</b> · ${c.ps}%</span></div><div class="tc5"><span>${L[0]} <b>${nf(c.ped)}</b></span><span>${L[1]} <b>${nf(c.neg)}</b></span><span>Real <b>${nf(c.real)}</b></span>${ped ? '' : '<span>En exist. <b>—</b></span>'}</div>`;
+  const cu = `<div class="tb"><i style="width:${c.p}%"></i></div><div class="tc4"><span class="su">Surtido <b>${nf(c.sur)}</b> · ${c.p}%</span><span class="si">${L[2]} <b>${nf(c.sin)}</b> · ${c.ps}%</span></div><div class="tc5"><span>${L[0]} <b>${nf(c.ped)}</b></span><span>${L[1]} <b>${nf(c.neg)}</b></span><span>Real <b>${nf(c.real)}</b></span>${ped ? '' : '<span>En exist. <b>—</b></span>'}</div>`;
   return `<div class="tarj">${cab}${cu}</div>`;
 }
 // Monitor de Gestión (como el monitor de listas del sistema): un renglón por lista o sesión con su avance, y totales al final
