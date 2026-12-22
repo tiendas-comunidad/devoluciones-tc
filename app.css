@@ -2755,7 +2755,7 @@ dialog{overscroll-behavior:contain}
 @media(min-width:901px){
   .monx{overflow-x:auto;border:1px solid var(--bd);border-radius:14px;background:var(--card)}
   .mon.monn{border:0;border-radius:0;box-shadow:none;min-width:1010px;overflow:visible}.mon.monn.mped{min-width:760px}.monn .tarj{display:none}
-  .mon.monn .monh,.mon.monn .monr{display:grid;grid-template-columns:26px 1.1fr 58px 1.1fr 1.9fr 1.35fr .8fr .7fr .7fr .8fr .85fr .75fr .8fr .85fr .75fr;gap:6px;align-items:center;padding:7px 10px;font-size:13px}
+  .mon.monn .monh,.mon.monn .monr{display:grid;grid-template-columns:26px 1.1fr 58px 1.1fr 1.9fr 1.35fr .8fr .7fr .7fr .8fr .85fr .75fr .8fr .85fr;gap:6px;align-items:center;padding:7px 10px;font-size:13px}
   .mon.monn.mped .monh,.mon.monn.mped .monr{grid-template-columns:26px 1.6fr 64px 2fr 1.5fr .8fr .8fr .8fr .9fr .8fr}
   .mon.monn .monh{font-size:11.5px;text-transform:none;letter-spacing:0;padding:9px 10px}.monn .monh>span,.monn .d{text-align:center;min-width:0}
   .monn .d{font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.monn .d em{display:inline-block;margin-top:3px}.monn .mre{display:flex;align-items:center;gap:7px;text-align:left;min-width:0}.monn .mre b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
