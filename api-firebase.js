@@ -376,7 +376,7 @@ async function leerMarcas(id, EV) {
 // Recolección: solicitud a una bodega (sol = {b, q, t, pn}) o defecto con foto (def = {id, t, pn, nota}); null lo quita.
 export async function extraMarca(lid, i, campo, v) {
   if (!['sol', 'def'].includes(campo)) return;
-  try { await rapido(setDoc(doc(db, 'listas', lid, 'marcas', String(i)), { [campo]: v || null, por: ME.uid }, { merge: true })); } catch (e) { falla(e); }
+  try { await rapido(setDoc(doc(db, 'listas', lid, 'marcas', String(i)), { [campo]: v || null, por: ME.uid }, { mergeFields: [campo, 'por'] })); } catch (e) { falla(e); }
 }
 // El jefe resuelve una solicitud a bodega: 'sol' = ya la pidió; 'ent' = ya se entregó (pasa de Solicitado a Surtido); 'neg' = no se surte (pasa a Negado, con motivo).
 // Solo mueve lo que sigue como Solicitado, así una pieza nunca se cuenta dos veces.

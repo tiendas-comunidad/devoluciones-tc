@@ -245,6 +245,10 @@ async def guardadoReal(b):
         if {k: v for k, v in r['m'].items() if v} != pasos[-1] or (not pasos[-1] and r['m']): falla('guardado', f'{nombre}: debía quedar {pasos[-1]} y quedó {r["m"]}')
         if r['bitacora'] != pasos: falla('guardado', f'{nombre}: la bitácora quedó {r["bitacora"]}')
         if not r['extras']: falla('guardado', f'{nombre}: se perdió la foto o el defecto del renglón')
+    # una solicitud nueva reemplaza a la anterior: no hereda que el jefe ya la había negado
+    s = await pg.evaluate("""async () => { const api = await import('/api-firebase.js'), k = 'listas/L/marcas/9'; globalThis.__docs[k] = { m: { U: 0, B: 2, N: 0 }, sol: { b: 'TAPANCO', q: 2, est: 'neg', mot: 'nf' } };
+      await api.extraMarca('L', 9, 'sol', { b: 'BODEGA 3', q: 2 }); return [globalThis.__docs[k].sol, globalThis.__docs[k].m.B]; }""")
+    if s != [{'b': 'BODEGA 3', 'q': 2}, 2]: falla('guardado', f'la solicitud nueva heredó datos de la anterior: {s}')
     await ctx.close()
 
 async def main():
