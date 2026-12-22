@@ -291,8 +291,9 @@ async def compartirSol(b):
         await pg.click('[data-svp]'); await pg.wait_for_timeout(1500); r = await pg.evaluate('window.__c')
         from urllib.parse import unquote
         txt = unquote(r[-1].get('url', '')) if modo == 'computadora' and r else (r[0].get('text') or '' if r else '')
+        if cel and not re.fullmatch(r'Buen[ao]s (días|tardes|noches), me apoyan con esta solicitud, por favor\.', txt): falla('compartir ' + modo, f'el mensaje debe ir corto: {txt!r}')
         for x in ('a bodega Tapanco, por favor.', 'ID 1226349 · Talla 22 · 2 piezas'):
-            if x not in txt: falla('compartir ' + modo, f'al mensaje le falta "{x}": {txt!r}')
+            if not cel and x not in txt: falla('compartir ' + modo, f'al mensaje le falta "{x}": {txt!r}')
         for x in ('Merida', 'Folio', 'Juan'):
             if x.lower() in txt.lower(): falla('compartir ' + modo, f'el mensaje no debe llevar "{x}": {txt!r}')
         if modo == 'android' and (not r or r[0].get('archivo') != 'file:///cache/solicitud-1226349.png' or r[0].get('total') != 1): falla('compartir android', 'no manda una sola imagen: ' + str(r))
