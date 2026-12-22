@@ -109,7 +109,9 @@ export function defectoFoto(api, { lid, i, id, ta, tienda, folio, pn, marca, mod
 // ---------- Compartir una solicitud (jefe): imagen con la bodega en grande + mensaje ya escrito ----------
 // f = { id, talla, q, prod, b (bodega) }. Sin tienda, folio ni colaborador: a la bodega no le hacen falta
 const saludo = h => (h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches');
-const tallaPzas = (f, sep) => [f.talla ? `Talla ${f.talla}` : '', `${f.q} ${f.q === 1 ? 'pieza' : 'piezas'}`].filter(Boolean).join(sep);
+// 23.0 se comparte como 23 (23.5 y las de letra quedan igual); la 48 y PZA son genéricas: solo va la cantidad de piezas
+export const tallaCompartir = t => { const x = String(t ?? '').trim().replace(/^(\d+)[.,]0+$/, '$1'); return x === '48' || /^(pza?s?|piezas?)\.?$/i.test(x) ? '' : x; };
+const tallaPzas = (f, sep) => [tallaCompartir(f.talla) ? `Talla ${tallaCompartir(f.talla)}` : '', `${f.q} ${f.q === 1 ? 'pieza' : 'piezas'}`].filter(Boolean).join(sep);
 const conBodega = (b, pre) => (!b ? pre : /^bodega\b/i.test(b) ? b : `${pre} ${b}`); // sin repetir «Bodega»
 // El mensaje va corto porque los datos están en la imagen; con datos = true los repite (computadora: la imagen se pega aparte)
 export function textoSolicitud(f, datos, hora = new Date().getHours()) {

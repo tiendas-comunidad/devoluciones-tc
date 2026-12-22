@@ -298,6 +298,9 @@ async def compartirSol(b):
             if x.lower() in txt.lower(): falla('compartir ' + modo, f'el mensaje no debe llevar "{x}": {txt!r}')
         if modo == 'android' and (not r or r[0].get('archivo') != 'file:///cache/solicitud-1226349.png' or r[0].get('total') != 1): falla('compartir android', 'no manda una sola imagen: ' + str(r))
         if modo != 'android' and (not r or r[0].get('tipo') != 'image/png' or r[0].get('n', 0) < 5000): falla('compartir ' + modo, 'no manda la imagen: ' + str(r))
+        tallas = {'23.0': '23', '23': '23', '23.5': '23.5', '100.0': '100', 'M': 'M', 'XL': 'XL', '48': '', '48.0': '', ' 48 ': '', 'PZA': '', 'pza.': '', 'Pzas': '', 'PZ': '', 'Pieza': '', '': ''}
+        ver = await pg.evaluate("async L => { const m = await import('./solbod.js'); return Object.fromEntries(L.map(t => [t, m.tallaCompartir(t)])); }", list(tallas))
+        if ver != tallas: falla('compartir ' + modo, 'tallas mal: ' + str({k: v for k, v in ver.items() if v != tallas[k]}))
         if errs: falla('compartir ' + modo, 'error JS: ' + errs[0])
         await ctx.close()
 
