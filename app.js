@@ -9,7 +9,7 @@ import { compartirSolicitud } from './solbod.js';
 import { iniciarSelector, abrirSelector } from './selector.js';
 import { fig, figPre, sinEmoji } from './figuras.js';
 import { iniciarSalud, avisarVersion, reportar, buscarActualizacion, APPV } from './salud.js';
-import { esc, nf, pl, hace, fechaCorta, ms, leerListaHTML, validarLista, TEMAS, aplicarTema, fotoChica, avatar, leerInventario, tallasDe, existenciaDe, tallaVer } from './comun.js';
+import { esc, nf, pl, hace, fechaCorta, ms, leerListaHTML, validarLista, TEMAS, aplicarTema, fotoChica, avatar, leerInventario, tallasDe, existenciaDe, tallaVer, buscable } from './comun.js';
 
 const $ = id => document.getElementById(id);
 const main = $('main');
@@ -236,7 +236,8 @@ api.onAuth(me => {
       stop.push(api.watchAdmins(v => { ADM = v || []; pintar(); }));
       revisarSols(); const isol = setInterval(revisarSols, 45000), vsol = () => { if (!document.hidden) revisarSols(); };
       document.addEventListener('visibilitychange', vsol); stop.push(() => { clearInterval(isol); document.removeEventListener('visibilitychange', vsol); });
-      stop.push(api.watchTerminadas((v, e) => { if (v) TERM = v; else ERR = e; pintar(); }));
+      stop.push(api.watchTerminadas((v, e) => { if (v) TERM = v.map(l => l.tipo === 'ped' && l.porConsolidar ? { ...l, porConsolidar: false } : l); else ERR = e;   // los Pedidos cerrados antes de la v178 no se consolidan
+         pintar(); }));
       let avb0 = null;
       stop.push(api.watchAvisosBod(v => {
         AVB = (v || []).sort((a, b) => ms(b.t) - ms(a.t));
@@ -686,11 +687,11 @@ function dMias() {
   const box = $('mias'); if (!box) return;
   if ($('miprod')) { const h = prodColab(); if ($('miprod').dataset.h !== h) { $('miprod').innerHTML = h; $('miprod').dataset.h = h; } }
   if (!LISTAS) { box.innerHTML = SKEL(); return; }
-  const q = ($('bq').value || '').trim().toLowerCase();
+  const q = buscable($('bq').value);
   const NV = new Set(nuevas().map(l => l.id));
   if (enLinea() && api.precargar) LISTAS.forEach(l => api.precargar(l.id));
   if (enLinea() && api.inventario && LISTAS.some(l => l.tipo === 'rec')) api.inventario().catch(() => {});   // el inventario queda guardado en el celular: la ventana de bodega funciona también sin señal
-  const L = LISTAS.filter(l => !q || [l.mov, l.titulo, l.key].some(x => String(x || '').toLowerCase().includes(q)))
+  const L = LISTAS.filter(l => !q || [l.mov, l.titulo, l.key].some(x => buscable(x).includes(q)))
     .sort((a, b) => (ms(b.creada) || 0) - (ms(a.creada) || 0));
   const carta = l => `<a class="li lcard est-${estadoL(l)}${NV.has(l.id) ? ' nueva' : ''}" href="${linkLista(l.id)}" data-lid="${esc(l.id)}">
       ${NV.has(l.id) ? '<span class="tg nv">Nueva</span>' : ''}<div class="lt"><b>${esc(titulo(l))}</b><span class="pct" style="--p:${pctL(l)}">${pctL(l)}<small>%</small></span></div>${tagApoyo(l)}
@@ -913,8 +914,8 @@ function listasMon(m) {
     if (MF.ta) R = R.filter(l => l.cat === MF.ta);
     if (MF.su) R = R.filter(l => { const c = cifras(l); return MF.su === 'nada' ? !c.sur : MF.su === 'todo' ? !c.sin : c.sur > 0 && c.sin > 0; });
   }
-  const q = MF.q.trim().toLowerCase(), d0 = MF.d0 ? new Date(MF.d0 + 'T00:00:00').getTime() : 0, d1 = MF.d1 ? new Date(MF.d1 + 'T23:59:59').getTime() : 0;
-  if (q) R = R.filter(l => [l.tienda, titulo(l), l.mov, l.asignadoNombre, ...(l.folios || [])].some(x => String(x || '').toLowerCase().includes(q)));
+  const q = buscable(MF.q), d0 = MF.d0 ? new Date(MF.d0 + 'T00:00:00').getTime() : 0, d1 = MF.d1 ? new Date(MF.d1 + 'T23:59:59').getTime() : 0;
+  if (q) R = R.filter(l => [l.tienda, titulo(l), l.mov, l.asignadoNombre, ...(l.folios || [])].some(x => buscable(x).includes(q)));
   if (d0) R = R.filter(l => fechaMon(l) >= d0);
   if (d1) R = R.filter(l => fechaMon(l) <= d1);
   if (MF.fs) R = R.filter(l => { const r = l.res || {}; return MF.fs === 'rev' ? porRev(l) : l.estado === 'activa' && (MF.fs === 'sin' ? r.pend >= r.tot : r.pend < r.tot); });
@@ -945,7 +946,7 @@ const ropaG = () => (RSES || []).filter(s => s.n > 0 && !ropaFin(s));
 const ropaStall = s => s.n - (s.ok || 0) > 0 && ms(s.act) && Date.now() - ms(s.act) > minSinAvance() * 60000;
 function ropaWatch() { if (!RW && api.watchRopa) RW = api.watchRopa(v => { if (v) { if (RSES && ME.jefe) v.forEach(s => { const a = RSES.find(x => x.id === s.id); if (a && a.estado === 'activa' && s.estado === 'terminada' && s.de !== ME.uid) { toast(`${String(s.deNombre || '').split(' ')[0]} terminó su devolución de ropa.`); notificar('Devolución de ropa terminada', `${s.deNombre || ''} · ${nf(s.n || 0)} pz`, '#', 'rf-' + s.id); } }); RSES = v; if (vista === 'tablero') dTablero(); else if (vista === 'mias') dMias(); else if (vista === 'reportes') pintaRep(); } }); }
 function gTabs() {
-  const L = LISTAS || [], cu = k => L.filter(l => modDe(l) === k).length;
+  const L = LISTAS || [], cu = k => L.filter(l => modDe(l) === k).length + (TERM || []).filter(l => porRev(l) && modDe(l) === k).length;   // igual que Activas: también las procesadas por revisar
   const RG = ropaG();
   // Un solo Monitor: Devolución (Calzado, Ropa) y Recolección (Boutique, Pedidos) en botones grandes
   const m = modAct(), bt = (k, at, ico, t, n) => `<button type="button" role="tab" ${at} aria-selected="${m === k}">${fig(ico)}<span>${t}</span><span class="mtn">${nf(n)}</span></button>`;
@@ -1100,11 +1101,11 @@ function exportaMon() {
   const f = t => { const d = new Date(ms(t)); return ms(t) ? `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` : ''; }, q = v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
   if (!MONV.length) { toast('No hay listas que exportar.'); return; }
   const nomU = l => (USU || []).find(x => x.uid === l.asignado)?.nombre || l.asignadoNombre || 'Sin asignar', rec = esRec(), bou = modAct() === 'bou';
-  const L = [['Lista', 'Recolector', 'Fecha de alta', 'Estatus', 'Solicitados', 'Surtidos', 'Pendientes', '% Surtido'].map(q).join(',')];
+  const L = [['Lista', 'Colaborador', 'Fecha de alta', 'Estatus', 'Piezas', 'Procesadas', 'Pendientes', '% Procesado'].map(q).join(',')];
   if (rec) { L[0] = ['Folio', 'Fecha y hora', ...(bou ? ['Tienda destino'] : []), 'Recolector', 'Estatus', ...(bou ? ['Pedido', 'Sin existencia', 'Total real'] : ['Solicitados', 'Negadas', 'Total real']), 'Surtido', '% Surtido', 'Sin surtir', '% Sin surtir', ...(bou ? ['Tipo de artículo'] : [])].map(q).join(',');
     MONV.forEach(l => { const c = cifras(l), e = etMon(l); L.push([folioMon(l).join(' '), f(l.creada), ...(bou ? [l.tienda || ''] : []), nomU(l), e ? e.t : 'Por surtir', c.ped, c.neg, c.real, c.sur, c.p + '%', c.sin, c.ps + '%', ...(bou ? [l.cat || ''] : [])].map(q).join(',')); }); }
   else MONV.forEach(l => { const r = l.res || {}, t = r.tot || 0, p = r.pend || 0, e = etMon(l); L.push([titulo(l), (USU || []).find(x => x.uid === l.asignado)?.nombre || l.asignadoNombre || 'Sin asignar', f(l.creada), e ? e.t : 'Activa', t, t - p, p, t ? Math.round((t - p) / t * 100) + '%' : '0%'].map(q).join(',')); });
-  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + L.join('\r\n')], { type: 'text/csv;charset=utf-8' })); a.download = `monitor-${new Date().toISOString().slice(0, 10)}.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + L.join('\r\n')], { type: 'text/csv;charset=utf-8' })); a.download = `monitor-${fISO(Date.now())}.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
 const limpiaMon = () => { Object.assign(MF, { est: 'act', q: '', d0: '', d1: '', fs: '', u: '', ...MF0() }); MSEL.clear(); dTablero(); };
 const mxTot = (n, tot, pend) => `<div class="mxtot" role="group" aria-label="Totales"><b class="mxtt">Totales</b><div><span>Total de listas</span><b>${nf(n)}</b></div><div><span>Piezas solicitadas</span><b>${nf(tot)}</b></div><div><span>Piezas surtidas</span><b>${nf(tot - pend)}</b></div><div><span>Piezas pendientes</span><b>${nf(pend)}</b></div><div><span>Porcentaje surtido</span><b>${tot ? Math.round((tot - pend) / tot * 100) : 0}%</b></div></div>`;
@@ -1403,8 +1404,8 @@ function dRopaG() {
   const LC = { act: S, cer: base.filter(x => ropaFin(x) && !x.cancelada).sort(porFin), can: base.filter(x => x.cancelada).sort(porFin) };
   const nn = { act: LC.act.length, cer: LC.cer.length, can: LC.can.length };
   let RR = MF.est === 'act' ? LC.act : MF.est === 'cer' ? LC.cer : MF.est === 'can' ? LC.can : [...LC.act, ...LC.cer, ...LC.can];
-  const nomR = x => (USU || []).find(u => u.uid === x.de)?.nombre || x.deNombre || '?', q = MF.q.trim().toLowerCase(), f0 = MF.d0 ? new Date(MF.d0 + 'T00:00:00').getTime() : 0, f1 = MF.d1 ? new Date(MF.d1 + 'T23:59:59').getTime() : 0;
-  if (q) RR = RR.filter(x => ['ropa', nomR(x), x.deNombre].some(v => String(v || '').toLowerCase().includes(q)));
+  const nomR = x => (USU || []).find(u => u.uid === x.de)?.nombre || x.deNombre || '?', q = buscable(MF.q), f0 = MF.d0 ? new Date(MF.d0 + 'T00:00:00').getTime() : 0, f1 = MF.d1 ? new Date(MF.d1 + 'T23:59:59').getTime() : 0;
+  if (q) RR = RR.filter(x => ['ropa', nomR(x), x.deNombre].some(v => buscable(v).includes(q)));
   if (f0) RR = RR.filter(x => ms(x.creada) >= f0);
   if (f1) RR = RR.filter(x => ms(x.creada) <= f1);
   if (MF.fs) RR = RR.filter(x => ropaEst(x) === 'act' && (MF.fs === 'sin' ? !(x.ok > 0) : x.ok > 0));
@@ -1455,6 +1456,8 @@ function detalleLista(id) {
     h.querySelector('[data-x="mas"]').onclick = () => { cierra(); setTimeout(() => menuLista(id), 200); };
   });
 }
+// Una marca en palabras, con los nombres del proceso de su lista
+const txtMarca = (m, l) => { const E = ETQ(tipoL(l || {})), q = [['U', E[0]], ['B', E[1]], ['N', E[2]]].filter(([k]) => +(m || {})[k] > 0).map(([k, n]) => `${m[k]} ${n}`); return q.length ? q.join(' · ') : 'Desmarcó'; };
 // Bitácora de una lista: quién marcó, deshizo, reportó o reasignó, y a qué hora
 async function verBitacora(l) {
   const d = $('dlg');
@@ -1462,9 +1465,9 @@ async function verBitacora(l) {
   if (!d.open) d.showModal(); $('bitx').onclick = () => d.close();
   try {
     const L = await api.bitacora(l.id), D = l.D || null;
-    const txt = m => { const q = Object.entries(m || {}).filter(([, v]) => +v > 0).map(([k, v]) => `${v} ${{ U: 'Ubicado', B: 'Bodega', N: 'No ubicado' }[k] || k}`); return q.length ? q.join(' · ') : 'Desmarcó'; };
+    const txt = txtMarca;
     const dia = t => new Date(t).toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
-    $('bitl').innerHTML = L.length ? L.slice(0, 300).map(x => `<div class="bitr"><small>${dia(x.t)}</small><b>${esc(x.pn || '—')}</b><span>${x.i != null ? `Renglón ${x.i + 1} · ` : ''}${esc(x.a || txt(x.m))}</span></div>`).join('') : '<p class="nota">Todavía no hay movimientos registrados (se guardan desde esta versión).</p>';
+    $('bitl').innerHTML = L.length ? L.slice(0, 300).map(x => `<div class="bitr"><small>${dia(x.t)}</small><b>${esc(x.pn || '—')}</b><span>${x.i != null ? `Renglón ${x.i + 1} · ` : ''}${esc(x.a || txt(x.m, l))}</span></div>`).join('') : '<p class="nota">Todavía no hay movimientos registrados (se guardan desde esta versión).</p>';
   } catch (e) { $('bitl').innerHTML = `<p class="nota">${esc(e.message)}</p>`; }
 }
 // Bitácora de varias listas o folios juntas: movimientos mezclados, lo más nuevo primero, con el nombre de la lista.
@@ -1473,11 +1476,11 @@ async function verBitacoraMulti(LS) {
   d.innerHTML = `<div class="dh"><h2>${fig('historial')} Bitácora</h2><p class="sub">${LS.length} ${palL(LS[0]) === 'folio' ? 'folios' : 'listas'} · lo más nuevo primero</p></div><div class="db"><div id="bitl" class="bitl">${SKEL(2)}</div><div class="sep"></div><button class="btn" type="button" id="bitx" style="width:100%">Cerrar</button></div>`;
   if (!d.open) d.showModal(); $('bitx').onclick = () => d.close();
   try {
-    const R = await Promise.all(LS.map(l => api.bitacora(l.id).then(L => (L || []).map(x => ({ ...x, lt: titulo(l) }))).catch(() => [])));
+    const R = await Promise.all(LS.map(l => api.bitacora(l.id).then(L => (L || []).map(x => ({ ...x, lt: titulo(l), l }))).catch(() => [])));
     const L = R.flat().sort((a, b) => ms(b.t) - ms(a.t));
-    const txt = m => { const q = Object.entries(m || {}).filter(([, v]) => +v > 0).map(([k, v]) => `${v} ${{ U: 'Ubicado', B: 'Bodega', N: 'No ubicado' }[k] || k}`); return q.length ? q.join(' · ') : 'Desmarcó'; };
+    const txt = txtMarca;
     const dia = t => new Date(ms(t)).toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
-    $('bitl').innerHTML = L.length ? L.slice(0, 300).map(x => `<div class="bitr"><small>${dia(x.t)}</small><b>${esc(x.pn || '—')} · ${esc(x.lt)}</b><span>${x.i != null ? `Renglón ${x.i + 1} · ` : ''}${esc(x.a || txt(x.m))}</span></div>`).join('') : '<p class="nota">Todavía no hay movimientos registrados.</p>';
+    $('bitl').innerHTML = L.length ? L.slice(0, 300).map(x => `<div class="bitr"><small>${dia(x.t)}</small><b>${esc(x.pn || '—')} · ${esc(x.lt)}</b><span>${x.i != null ? `Renglón ${x.i + 1} · ` : ''}${esc(x.a || txt(x.m, x.l))}</span></div>`).join('') : '<p class="nota">Todavía no hay movimientos registrados.</p>';
   } catch (e) { $('bitl').innerHTML = `<p class="nota">${esc(e.message)}</p>`; }
 }
 function menuLista(id, soloPersona) {
@@ -1534,10 +1537,10 @@ function vArchivadas() {
 // ---------- finalizadas (encargado) ----------
 // Cifras de una lista; con id, cada una abre la lista filtrada en ese estado (qué piezas se marcaron así).
 const cifrasDe = (r, id, tipo) => {
-  const rc = tipo === 'rec';
+  const E = ETQ(tipoL({ tipo }));
   const c = (k, cl, lb, v) => id ? `<a class="${cl}" href="${linkLista(id)}&f=${k}" title="Ver las piezas marcadas como ${lb}"><i></i>${lb} <b>${nf(v)}</b></a>`
     : `<span class="${cl}"><i></i>${lb} <b>${nf(v)}</b></span>`;
-  return `<div class="cifras${id ? ' lk3' : ''}">${c('U', 'u', rc ? 'Surtido' : 'Ubicado', r.U)}${c('B', 'b', rc ? 'Solicitado' : 'Bodega', r.B)}${c('N', 'n', rc ? 'Negado' : 'No ubicado', r.N)}</div>`;
+  return `<div class="cifras${id ? ' lk3' : ''}">${c('U', 'u', E[0], r.U)}${c('B', 'b', E[1], r.B)}${c('N', 'n', E[2], r.N)}</div>`;
 };
 let FTJ = 'dev', FTC = '';
 let FVIS = (() => { try { return localStorage.getItem('tc:fvis') || 't'; } catch (e) { return 't'; } })();
@@ -1628,7 +1631,7 @@ function dFinalizadas() {
   $('terr2').innerHTML = errBox();
   const box = $('tlist'), cb = $('cons'); if (!box) return;
   if (!TERM) { box.innerHTML = SKEL(); return; }
-  const T = TERM.filter(l => !porRev(l)).sort((a, b) => (ms(b.terminada) || 0) - (ms(a.terminada) || 0));
+  const TT = [...TERM].sort((a, b) => (ms(b.terminada) || 0) - (ms(a.terminada) || 0)), T = TT.filter(l => !porRev(l));   // las procesadas por revisar también se ven aquí, para que cuadre con Por colaborador
   const PC = T.filter(l => l.porConsolidar);
   if (api.quitarFotos) T.forEach(l => { if (l.nf && !l.porConsolidar && Date.now() - ms(l.terminada) > 3 * 86400e3 && !RELL.has('f' + l.id)) { RELL.add('f' + l.id); api.quitarFotos(l.id); } });
   if (CONS && CONS.sel) for (const id of [...CONS.sel]) if (!PC.some(l => l.id === id)) CONS.sel.delete(id);
@@ -1668,13 +1671,14 @@ function dFinalizadas() {
   }
   cb.hidden = !cb.innerHTML || !['cal', 'gen'].includes(HF.pro);   // consolidar bodegas: solo calzado
   const d0 = iniPer(HF.per), enPro = l => HF.pro === 'gen' ? tipoL(l) === 'dev' : ['bou', 'ped'].includes(HF.pro) ? tipoL(l) === HF.pro : tipoL(l) === 'dev' && modDe(l) === HF.pro;
-  const TV = HF.pro === 'ropa' ? [] : T.filter(l => enPro(l) && ((ms(l.terminada) >= d0 && enHF(ms(l.terminada), l.asignado)) || (l.porConsolidar && enHF(0, l.asignado))));
+  const TV = HF.pro === 'ropa' ? [] : TT.filter(l => enPro(l) && ((ms(l.terminada) >= d0 && enHF(ms(l.terminada), l.asignado)) || (l.porConsolidar && enHF(0, l.asignado))));
   const RT = ['ropa', 'gen'].includes(HF.pro) ? (HR || []).filter(s => s.n > 0 && ropaFin(s) && ms(s.fin || s.act || s.creada) >= d0 && enHF(ms(s.fin || s.act || s.creada), s.de)) : [];
   // resumen de los últimos 7 días (tarjetas que se deslizan)
-  { const sem = TV.filter(l => ms(l.terminada) >= d0), E = ETQ(FTJ), s = k => sem.reduce((x, l) => x + (l.res?.[k] || 0), 0), pz = s('tot');
-    const quien = new Map(); sem.forEach(l => { const k = l.asignadoNombre || '—', q = quien.get(k) || [0, 0]; quien.set(k, [q[0] + (l.res?.tot || 0), q[1] + 1]); });
-    const top = [...quien.entries()].sort((x, y) => y[1][0] - x[1][0])[0], pc = k => pz ? Math.round(s(k) / pz * 100) : 0;
-    const C = sem.length ? [`<article class="rsc r1"><small>${esc((PERS.find(p => p[0] === HF.per) || [, ''])[1])}</small><b>${nf(sem.length)}</b><span>${pl(sem.length, 'lista finalizada', 'listas finalizadas')} · ${nf(pz)} piezas</span></article>`,
+  { const sem = TV.filter(l => ms(l.terminada) >= d0), rv = sem.filter(porRev).length, rn = RT.reduce((x, s) => x + (s.ok || 0), 0), E = ETQ(FTJ), s = k => sem.reduce((x, l) => x + (l.res?.[k] || 0), 0), pz = s('tot');
+    const quien = new Map(); sem.forEach(l => { const k = (USU || []).find(u => u.uid === l.asignado)?.nombre || l.asignadoNombre || '—', q = quien.get(k) || [0, 0]; quien.set(k, [q[0] + (l.res?.tot || 0), q[1] + 1]); });
+    RT.forEach(s => { const k = (USU || []).find(u => u.uid === s.de)?.nombre || s.deNombre || '—', q = quien.get(k) || [0, 0]; quien.set(k, [q[0] + (s.ok || 0), q[1] + 1]); });
+    const top = [...quien.entries()].sort((x, y) => y[1][0] - x[1][0])[0], pc = k => pz ? Math.round(s(k) / pz * 100) : 0, nT = sem.length + RT.length, tx = rn && HF.pro === 'gen' ? `Calzado ${nf(pz)} · Ropa ${nf(rn)}` : rv ? `${nf(rv)} por revisar` : '';
+    const C = nT ? [`<article class="rsc r1"><small>${esc((PERS.find(p => p[0] === HF.per) || [, ''])[1])}</small><b>${nf(nT)}</b><span>${pl(nT, 'lista finalizada', 'listas finalizadas')} · ${nf(pz + rn)} ${pl(pz + rn, 'pieza', 'piezas')}</span>${tx ? `<em>${tx}</em>` : ''}</article>`,
       top ? `<article class="rsc r2"><small>Colaborador con más piezas</small><b>${esc(nomCorto(top[0]))}</b><span>${nf(top[1][0])} ${pl(top[1][0], 'pieza', 'piezas')} en ${nf(top[1][1])} ${pl(top[1][1], 'lista terminada', 'listas terminadas')}</span></article>` : '',
       pz ? `<article class="rsc r4"><small>Cómo quedaron las piezas</small><div class="rscd"><i style="--u:${pc('U')};--b:${pc('B')}"></i><ul><li class="u">${E[0]} <b>${pc('U')}%</b></li><li class="b">${E[1]} <b>${pc('B')}%</b></li><li class="n">${E[2]} <b>${pc('N')}%</b></li></ul></div></article>` : ''].filter(Boolean) : [];
     const fs = $('fsum'); const h = C.length ? `<div class="rsum" id="fsc">${C.join('')}</div><div class="rdots" id="fdots">${C.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : '';
@@ -1682,18 +1686,18 @@ function dFinalizadas() {
   box.classList.toggle('grid', FVIS !== 'l');
   const ropaCards = () => RT.map(s => { const pu = (USU || []).find(u => u.uid === s.de) || { nombre: s.deNombre || '?' };
     return `<article class="li lc2 lcard est-ok"><button type="button" class="cov" data-rses="${esc(s.id)}" aria-label="Ver devolución de ropa de ${esc(pu.nombre)}"></button>
-      <div class="lt">${avatar(pu, 30)}<b>Ropa · ${esc(String(pu.nombre).split(' ')[0])}</b><span class="fe">${fh(ms(s.creada))} – ${fh(ms(s.fin || s.act))}</span></div>
+      <div class="lt" style="flex-wrap:wrap">${avatar(pu, 30)}<b style="flex:1 1 55%">Ropa · ${esc(String(pu.nombre).split(' ')[0])}</b><span class="fe">${fh(ms(s.creada))} – ${fh(ms(s.fin || s.act))}</span></div>
       ${barra({ tot: s.n, pend: s.n - (s.ok || 0), U: s.ok || 0 })}<div class="ln2"><span class="fal"><b>${nf(s.n)}</b> ${pl(s.n, 'pieza', 'piezas')}</span><span class="fe">${nf(s.ok || 0)} procesadas</span></div></article>`; }).join('');
   if (!box.dataset.rr) { box.dataset.rr = '1'; box.addEventListener('click', e => { const r = e.target.closest('[data-rses]'); if (r) hojaRopa(r.dataset.rses); }); }
   if (HF.pro === 'ropa') { box.innerHTML = HR ? (RT.length ? ropaCards() : '<div class="vacio"><b>No hay devoluciones de ropa terminadas en este periodo.</b>Elige otro periodo arriba.</div>') : SKEL(); return; }
   if (FVIS === 'l' && TV.length && !sel) {
     const E = ETQ(FTJ);
     box.innerHTML = `<div class="rtw"><table class="rtb"><thead><tr><th><button type="button">Lista</button></th><th><button type="button">Colaborador</button></th><th><button type="button">Piezas</button></th><th><button type="button">${E[0]}</button></th><th><button type="button">${E[1]}</button></th><th><button type="button">${E[2]}</button></th><th><button type="button">Inicio</button></th><th><button type="button">Terminó</button></th><th><button type="button">Tiempo</button></th></tr></thead><tbody>
-      ${TV.map(l => { const r = l.res || {}; return `<tr data-href="${linkLista(l.id)}"><td><b>${esc(titulo(l))}</b>${l.porConsolidar ? ' <span class="tg pc">Bodegas</span>' : ''}</td><td>${esc(nomCorto(l.asignadoNombre || ''))}</td><td class="num">${nf(r.tot)}</td><td class="num u">${nf(r.U)}</td><td class="num b">${nf(r.B)}</td><td class="num n">${nf(r.N)}</td><td class="num" title="${esc(hace(ms(l.terminada)) || '')}">${fh(ms(l.t0))}</td><td class="num" title="${esc(hace(ms(l.terminada)) || '')}">${fh(ms(l.t1) || ms(l.terminada))}</td><td class="num">${ms(l.t0) ? dur((ms(l.t1) || ms(l.terminada)) - ms(l.t0)) : '—'}</td></tr>`; }).join('')}</tbody></table></div>`;
+      ${TV.map(l => { const r = l.res || {}; return `<tr data-href="${linkLista(l.id)}"><td><b>${esc(titulo(l))}</b>${l.porConsolidar ? ' <span class="tg pc">Bodegas</span>' : ''}${porRev(l) ? ' <span class="tg pc">Por revisar</span>' : ''}</td><td>${esc(nomCorto(l.asignadoNombre || ''))}</td><td class="num">${nf(r.tot)}</td><td class="num u">${nf(r.U)}</td><td class="num b">${nf(r.B)}</td><td class="num n">${nf(r.N)}</td><td class="num" title="${esc(hace(ms(l.terminada)) || '')}">${fh(ms(l.t0))}</td><td class="num" title="${esc(hace(ms(l.terminada)) || '')}">${fh(ms(l.t1) || ms(l.terminada))}</td><td class="num">${ms(l.t0) ? dur((ms(l.t1) || ms(l.terminada)) - ms(l.t0)) : '—'}</td></tr>`; }).join('')}</tbody></table></div>${RT.length ? `<div class="grid" style="margin-top:14px">${ropaCards()}</div>` : ''}`;
     box.querySelectorAll('tr[data-href]').forEach(t => t.onclick = () => { location.href = t.dataset.href; });
     return;
   }
-  const estadoB = l => tipoL(l) !== 'dev' ? '' : l.porConsolidar ? '<span class="tg pc">Bodegas por consolidar</span>'
+  const estadoB = l => tipoL(l) !== 'dev' ? (porRev(l) ? ' <span class="tg pc">Por revisar</span>' : '') : l.porConsolidar ? '<span class="tg pc">Bodegas por consolidar</span>'
     : l.consolidadaNombre ? `<span class="tg hc">Bodegas en ${esc(l.consolidadaNombre)}</span>` : '<span class="tg hc">Sin bodegas</span>';
   box.innerHTML = TV.length ? TV.map(l => { const r = l.res || {}, puede = sel && l.porConsolidar, on = puede && CONS.sel.has(l.id); return `<article class="li lc2 lcard est-${l.porConsolidar ? 'para' : 'ok'}${puede ? ' selc' : ''}${on ? ' on' : ''}">${puede ? '' : `<a class="cov" href="${linkLista(l.id)}" aria-label="Abrir ${esc(titulo(l))}"></a>`}
       ${puede ? `<label class="selk"><input type="checkbox" data-sel="${esc(l.id)}"${on ? ' checked' : ''}> Juntar sus ${nf(r.B)} ${pl(r.B, 'pieza', 'piezas')} de bodega</label>` : ''}
@@ -1760,8 +1764,8 @@ function dPersonas() {
   $('perr').innerHTML = errBox();
   if (!USU) { $('pl').innerHTML = SKEL(); return; }
   const n = uid => (LISTAS || []).filter(l => l.asignado === uid).length;
-  const q = (($('pq') && $('pq').value) || '').trim().toLowerCase();
-  const P = [...USU].filter(u => !q || [u.nombre, u.nomina, u.puesto, u.usuario].some(x => String(x || '').toLowerCase().includes(q))).sort((a, b) => a.nombre.localeCompare(b.nombre));
+  const q = buscable($('pq') && $('pq').value);
+  const P = [...USU].filter(u => !q || [u.nombre, u.nomina, u.puesto, u.usuario].some(x => buscable(x).includes(q))).sort((a, b) => a.nombre.localeCompare(b.nombre));
   const fila = u => { const k = n(u.uid); return `<a class="mrow prow${u.activo ? '' : ' off'}" href="#persona=${esc(u.uid)}">${avatar(u, 44)}<span class="mt"><b>${esc(u.nombre)}</b><small>${esc(u.puesto || 'Colaborador')}${u.nomina ? ' · ' + esc(u.nomina) : ''}</small>${ADM.includes(u.uid) ? '<span class="adm">Administrador</span>' : ''}</span>${u.activo ? (k ? `<span class="mval"><span class="cnt">${k}</span>${pl(k, 'lista', 'listas')}</span>` : '') : '<span class="mval">Desactivado</span>'}<span class="chev" aria-hidden="true">›</span></a>`; };
   const A = P.filter(u => u.activo), I = P.filter(u => !u.activo);
   // tarjeta de cada quien: foto grande (punto verde si está en línea), su avance de hoy y botón para escribirle
@@ -2125,7 +2129,7 @@ function vBuscar() {
 }
 function pintaBusqueda(q, R) {
   const est = l => l.estado === 'finalizada' ? '<span class="tg hc">Finalizada</span>' : l.estado === 'archivada' ? '<span class="tg hc">Archivada</span>' : '<span class="tg bod">Activa</span>';
-  const marca = (m, l) => { const E = l && l.tipo === 'rec' ? ['Surtido', 'Solicitado', 'Negado'] : ['Ubicado', 'Bodega', 'No ubicado']; const p = [['U', 'u', E[0]], ['B', 'b', E[1]], ['N', 'n', E[2]]].filter(([k]) => m[k] > 0).map(([k, c, n]) => `<span class="${c}"><i></i>${n} <b>${nf(m[k])}</b></span>`); return p.length ? p.join('') : '<span class="pd">Sin marcar</span>'; };
+  const marca = (m, l) => { const E = ETQ(tipoL(l || {})); const p = [['U', 'u', E[0]], ['B', 'b', E[1]], ['N', 'n', E[2]]].filter(([k]) => m[k] > 0).map(([k, c, n]) => `<span class="${c}"><i></i>${n} <b>${nf(m[k])}</b></span>`); return p.length ? p.join('') : '<span class="pd">Sin marcar</span>'; };
   $('br').innerHTML = R.length ? `<p class="nota">${R.length} ${pl(R.length, 'lista tiene', 'listas tienen')} el ID <b>${esc(q)}</b>.</p>` + R.map(({ l, filas }) => `<article class="li">
       <div class="lt"><b>${esc(titulo(l))}</b><span class="fe">${esc(fechaCorta(l.fecha))}</span></div>${est(l)}
       <div class="ln">${esc(l.asignadoNombre || '')}${l.terminada ? ' · terminó ' + hace(ms(l.terminada)) : ''}</div>

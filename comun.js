@@ -28,6 +28,9 @@ export function resumen(D, S) {
   return { tot: rd(tot), U: rd(U), B: rd(B), N: rd(N), pend: rd(pend), ids: (D.r || []).length, idsPend };
 }
 
+// Texto para buscar: sin acentos ni mayúsculas, así «perez» encuentra a Pérez.
+export const buscable = t => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
 // JSON con llaves ordenadas (para comparar marcas sin importar el orden)
 export function canon(o) {
   if (Array.isArray(o)) return '[' + o.map(canon).join(',') + ']';
