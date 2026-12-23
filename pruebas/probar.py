@@ -378,6 +378,38 @@ async def compartirTodas(b):
         if errs: falla(q, 'error JS: ' + errs[0])
         await ctx.close()
 
+# Solicitado a bodega: al tocar un botón cambia solo esa tarjeta; la ventana no pasa por «Cargando…», no vuelve a leer y no se mueve
+async def solicitadoSinRecargar(b):
+    for ancho in (390, 1300):
+        q = f'solicitado sin recargar {ancho}'; cel = ancho < 600
+        ctx = await b.new_context(viewport={'width': ancho, 'height': 760}, is_mobile=cel, has_touch=cel); pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+        await entrar(pg, 'encargado'); await pg.evaluate(INYECTA)
+        await pg.evaluate("""() => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)), A = d.listas.l_t1, B = d.listas.l_t2, t = Date.now(), s = (b, q) => ({ m: { U: 0, B: q, N: 0 }, sol: { b, q, t, pn: 'Juan Pérez' } });
+          const fila = A.D.r[0], n = 8; A.D.r = Array.from({ length: n }, (_, i) => { const r = [...fila]; r[0] = String(1300000 + i); return r; }); for (const k of ['f', 's', 'u', 'l', 'cv']) if (Array.isArray(A.D[k])) A.D[k] = Array.from({ length: n }, () => A.D[k][0]);
+          A.marcas = Object.fromEntries(A.D.r.map((r, i) => [i, s('Bodega ropa', 1)])); A.res = { ...A.res, tot: n, U: 0, B: n, N: 0, pend: 0, ids: n, idsPend: 0 };
+          B.marcas['0'] = s('Tapanco', 1); B.res = { ...B.res, B: 1, pend: 0 }; localStorage.setItem(K, JSON.stringify(d)); }""")
+        await pg.reload(); await pg.wait_for_timeout(1500); await pg.click('[data-gm=bou]'); await pg.wait_for_timeout(300); await pg.click('#mav' if cel else '[data-acc=sol]'); await pg.wait_for_timeout(1000)
+        # se marca cada tarjeta y la ventana: lo que se vuelva a dibujar pierde la marca
+        await pg.evaluate("""() => { const c = document.getElementById('svl'); c.__yo = 1; window.__car = 0; document.querySelectorAll('.svc').forEach(x => { x.__yo = 1; });
+          new MutationObserver(() => { if (document.getElementById('dlg').textContent.includes('Cargando')) window.__car++; }).observe(document.getElementById('dlg'), { childList: true, subtree: true }); c.scrollTop = 150; }""")
+        async def toca(k, sel, faltan, n, ok, tx):
+            await pg.evaluate("([k, s]) => [...document.querySelectorAll('.svc')].find(x => x.querySelector('.svid').textContent === k).querySelector(s).click()", [k, sel]); await pg.wait_for_timeout(600)
+            r = await pg.evaluate("() => { const c = document.getElementById('svl'), T = [...document.querySelectorAll('.svc')]; return [!!c.__yo, window.__car, c.scrollTop, T.filter(x => !x.__yo).length, T.length, document.querySelectorAll('.sves.on').length]; }")
+            if r != [True, 0, 150, faltan, n, ok]: falla(q, f'{sel} en {k}: ventana, Cargando, posición, tarjetas nuevas, tarjetas y solicitadas = {r}')
+            t = await pg.inner_text('#svta')
+            if tx not in t: falla(q, f'{sel}: el botón de arriba dice {t}')
+        await toca('1300002', '[data-svs=sol]', 1, 9, 1, 'Compartir todo · 8 piezas')
+        await toca('1300002', '[data-svs=pen]', 1, 9, 0, 'Compartir todo · 9 piezas')
+        await toca('1300003', '[data-svs=ent]', 1, 8, 0, 'Compartir todo · 8 piezas')
+        await toca('1300004', '[data-svm=nf]', 1, 7, 0, 'Compartir todo · 7 piezas')
+        if '6 piezas' not in await pg.locator('.svgp', has_text='Bodega ropa').locator('h3').inner_text(): falla(q, 'el encabezado de la bodega no baja su total')
+        await toca('1226349', '[data-svs=ent]', 1, 6, 0, 'Compartir todo · 6 piezas')
+        if await pg.locator('.svgp').count() != 1 or await pg.locator('[data-svb]').count(): falla(q, 'la bodega ya sin piezas sigue a la vista')
+        m = await pg.evaluate("() => { const l = JSON.parse(localStorage.getItem('tcdemo:v2')).listas.l_t1; return [l.marcas['2'].sol.est || '', l.marcas['3'].m.U, l.marcas['4'].m.N, l.res.B]; }")
+        if m[1:] != [1, 1, 6] or m[0] == 'sol': falla(q, f'no se guardó lo que se tocó: {m}')
+        if errs: falla(q, 'error JS: ' + errs[0])
+        await ctx.close()
+
 # Mismos totales en Terminadas y Por colaborador, búsqueda sin acentos, palabras de cada proceso y Circuito cuando solo falta la bodega
 async def totalesYTextos(b):
     ctx = await b.new_context(viewport={'width': 1300, 'height': 860}); pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); q = 'totales y textos'
@@ -638,8 +670,8 @@ async def monitorOrden(b):
         barra = await pg.evaluate("[...document.querySelectorAll('.monn .monr')].pop().querySelector('.d .tb').innerHTML")
         if 'width:33%' not in barra or 'width:17%' not in barra: falla('monitor orden', 'la barra de avance no lleva 20 surtidas y 10 negadas de 60: ' + barra)
         # 30 piezas procesadas y 20 surtidas en 30 min activos; sin tiempo activo cuenta el general (10 pz en 100 min)
-        if F[2][6] != '30 min de 1 h 00 min' or F[2][7] != '60 proc. 40 surtidas': falla('monitor ritmo', 'tiempo o piezas por hora mal: ' + str(F[2][6:]))
-        if not F[1][7].startswith('6 proc.'): falla('monitor ritmo', 'sin tiempo activo debe usar el general: ' + str(F[1][6:]))
+        if F[2][7] != '30 min de 1 h 00 min' or F[2][8] != '60 proc. 40 surtidas': falla('monitor ritmo', 'tiempo o piezas por hora mal: ' + str(F[2][7:]))
+        if not F[1][8].startswith('6 proc.'): falla('monitor ritmo', 'sin tiempo activo debe usar el general: ' + str(F[1][7:]))
     if await pg.evaluate("(() => { const m = document.querySelector('.monw'); return m.scrollWidth > m.clientWidth + 1; })()"): falla('monitor orden', 'la tabla se sale de la pantalla en la computadora')
     if await pg.is_visible('#mhoy') or await pg.is_visible('#mav') or await pg.is_visible('.mb3'): falla('monitor orden', 'los botones del celular salen en la computadora')
     # Ropa: mismos filtros y Exportar, solo con lo que se ve
@@ -675,6 +707,25 @@ async def monitorOrden(b):
     await pg.click('#eqx'); await pg.click('#mav'); await pg.wait_for_timeout(600)
     if not await pg.evaluate("document.getElementById('dlg').open"): falla('monitor celular', 'el renglón de pendientes no abre nada')
     if errs: falla('monitor celular', 'error JS: ' + errs[0])
+    await ctx.close()
+
+# Folios activos donde ya no queda nada por surtir: dicen cómo terminaron, cuántas no hubo y el tiempo se detiene en la última marca
+async def monitorTerminados(b):
+    ctx = await b.new_context(viewport={'width': 1300, 'height': 860}); pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+    await entrar(pg, 'encargado'); await pg.evaluate(INYECTA)
+    await pg.evaluate("""() => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)), t = Date.now(), mi = 6e4, base = d.listas.l_t1;
+      const mk = (fo, U, N, pend, h, f, act) => ({ ...base, folios: [fo], res: { tot: U + N + pend, U, B: 0, N, pend, ids: 1, idsPend: 0 }, creada: t - 400 * mi, creadaMin: undefined, ultMin: undefined, t0: t - h * mi, t1: t - (h - f) * mi, ult: t - (h - f) * mi, act: act * mi });
+      for (const k of Object.keys(d.listas)) if (d.listas[k].tipo === 'rec') delete d.listas[k];
+      Object.assign(d.listas, { l_a: mk('7001', 1, 0, 0, 328, 0, 0), l_b: mk('7002', 0, 1, 0, 302, 0, 0), l_c: mk('7003', 5, 5, 0, 325, 38, 14), l_d: mk('7004', 4, 1, 5, 60, 58, 20) }); localStorage.setItem(K, JSON.stringify(d)); }""")
+    await pg.reload(); await pg.wait_for_timeout(1500); await pg.click('[data-gm=bou]'); await pg.wait_for_timeout(500)
+    ver = lambda: pg.evaluate("Object.fromEntries([...document.querySelectorAll('.monn .monr')].map(r => [...r.querySelectorAll('.d')].map(x => x.innerText.replace(/\\s+/g, ' ').trim())).map(f => [f[0].slice(0, 4), [f[1], f[4], f[5], f[6], f[7]]]))")
+    F = await ver()
+    for fo, est, resto in (('7001', 'Surtido completo', ['1 100%', '0 0%', '0 0%', '< 1 min en total']), ('7002', 'Nada surtido', ['0 0%', '1 100%', '0 0%', '< 1 min en total']), ('7003', 'Surtido en parte', ['5 50%', '5 50%', '0 0%', '14 min de 38 min']), ('7004', 'Procesando', ['4 40%', '1 10%', '5 50%', '20 min de 1 h 00 min'])):
+        if est not in F[fo][0] or F[fo][1:] != resto: falla('monitor terminados', f'{fo}: {F[fo]}')
+    for v, esp in (('todo', ['7001']), ('parte', ['7003', '7004']), ('nada', ['7002'])):
+        await pg.evaluate("v => { const s = [...document.querySelectorAll('[data-mxs=su]')].find(x => x.offsetParent); s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); }", v); await pg.wait_for_timeout(400)
+        if sorted(await ver()) != esp: falla('monitor terminados', f'el filtro {v} deja {sorted(await ver())}')
+    if errs: falla('monitor terminados', 'error JS: ' + errs[0])
     await ctx.close()
 
 # Recolección: dos cifras (por buscar y esperan a bodega) y la ventana con cada pieza, de la más vieja a la más nueva, con respuesta y Deshacer
@@ -1612,8 +1663,8 @@ async def main():
         print('· circuito'); await circuito(b); await circuitoPendientes(b); await esperanBodega(b); await buscador(b)
         print('· fecha con teclado'); await fechaTeclado(b)
         print('· barra de estado'); await barraEstado(b)
-        print('· monitor en celular'); await monitorCelular(b); await monitorOrden(b)
-        print('· solicitudes'); await solicitudes(b); await solicitudesClave(b); await avisosClics(b); await solicitudColaborador(b); await compartirSol(b); await compartirTodas(b); await solicitarExistencia(b)
+        print('· monitor en celular'); await monitorCelular(b); await monitorOrden(b); await monitorTerminados(b)
+        print('· solicitudes'); await solicitudes(b); await solicitudesClave(b); await avisosClics(b); await solicitudColaborador(b); await compartirSol(b); await compartirTodas(b); await solicitadoSinRecargar(b); await solicitarExistencia(b)
         print('· totales y textos'); await totalesYTextos(b)
         print('· doble toque al terminar'); await dobleToque(b)
         print('· lista encima de la app'); await listaEncima(b)
