@@ -2842,3 +2842,50 @@ body.connav:not(.enconv)::before{content:'';position:fixed;top:0;left:0;right:0;
 .clv .acc{display:flex;gap:8px;margin-top:10px}.clv .acc .btn{flex:1;min-width:0}
 .clvr{display:flex;align-items:center;gap:10px;margin:0 0 12px;border-radius:12px;text-align:left}.clvr span{flex:1}
 #clav .avtabs{margin-top:14px}
+/* Generación en PC: tres columnas (subir y Bases, el trabajo, y a quién). En el celular y en ventanas angostas todo sigue en una columna */
+.gper,.gcta,.ghoy,.gfec,.rqhd,.rqti.sg,#gder{display:none}.rqi u{text-decoration:none}
+@media(min-width:1240px){
+  .wrap.gen3{max-width:1640px;display:grid;grid-template-columns:300px minmax(0,1fr);column-gap:16px;grid-template-rows:repeat(5,auto) 1fr auto;align-items:start;padding-bottom:20px}
+  .gen3 :is(.gpan,#gs-cal,#genA,#genR,#genP,#gnew,.gqs):not([hidden]){display:contents}
+  .gen3 :is(.gpan>.sub,#gs-cal>.sub,.gpasos,.gn,.giz .gh .sub,.gcen .gh .sub,.gacts,.rqh),.gen3 .gbx>summary small{display:none}
+  .gcab{grid-column:1/-1;display:flex;align-items:center;gap:28px;margin-bottom:16px}.gcab h1{margin:0}.gcab .gtabs{margin:0;flex:0 1 640px}
+  .gen3 :is(.giz,.gcen,.gder,.ghoy,.gbx){margin:0 0 16px;padding:16px;background:var(--card);border:1px solid var(--fi-bd)!important;border-radius:18px;box-shadow:var(--fi-sh);min-width:0;box-sizing:border-box}
+  .gen3 #gder{display:block}
+  .gen3 .giz{grid-column:1;grid-row:2}.gen3 .gmas{grid-column:1;grid-row:3;margin:-6px 0 12px;min-width:0}.gen3 .gder{grid-column:1;grid-row:4;display:block}.gen3 .gbx{grid-column:1;grid-row:5;padding:0 16px}
+  .gen3 .gcw{grid-column:2;grid-row:2/span 5;min-width:0}.gen3 .ghoy{grid-column:2/-1;grid-row:2/span 5;display:block}.gen3>#rl{grid-column:2/-1;grid-row:7}
+  .gen3 #rl .rc{margin:0 0 16px}.gen3 #gres{margin:0}
+  .gen3 .giz .gh{margin:0}.gen3 .giz .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}.gen3 .giz .drop{min-height:230px;margin-top:12px}.gen3:has(.gpan:not([hidden]) :is(#gres,.gqs):not([hidden])) .giz .drop{min-height:92px;padding:12px;gap:3px}.gen3:has(.gpan:not([hidden]) :is(#gres,.gqs):not([hidden])) .giz .drop svg{width:28px;height:28px}
+  .gen3:has(#gp-dev:not([hidden]) :is(#gres:not([hidden]),#rl:not(:empty))) .ghoy,.gen3:has(:is(#gp-bou,#gp-ped):not([hidden]) .gqs:not([hidden])) .ghoy{display:none}
+  .gtit{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:12px}.gtit h2{font-size:20px;margin:0}.gtit .sub{margin:2px 0 0;font-size:14px}.gen3 .gt .n{text-align:right}
+  .gen3 .ghoy .gtw{max-height:calc(100vh - 240px);min-height:120px;margin:0}.gen3 .ghoy .gt{font-size:14.5px}.gen3 .ghoy .gt td{height:28px}
+  .gen3 .gcen .gtw{max-height:calc(100vh - 330px);min-height:260px}.gen3 #gk{margin-bottom:12px}
+  /* a quién */
+  .gen3 .gder .q{margin:0 0 10px;font:700 18px var(--lab);color:var(--ink)}
+  .gen3 .gder .chips{display:flex;flex-direction:column;flex-wrap:nowrap;gap:6px;max-height:max(150px,calc(100vh - 560px));overflow:auto;margin:0 -6px;padding:2px 6px}
+  .gen3 .gder .chip{display:flex;align-items:center;gap:10px;flex:none;width:100%;min-height:44px;padding:6px 10px;border-radius:12px;text-align:left;font-size:15px}
+  .gen3 .gder .chip[aria-pressed="true"]{background:color-mix(in srgb,var(--ac) 12%,var(--card));color:var(--tx);border-color:var(--ac)}
+  .gen3 .gper{display:flex;flex:none;font-style:normal}
+  .gen3 .gcta{display:block;margin:14px 0 12px}.gcta b{display:block;font:800 26px/1.15 var(--lab);color:var(--ink)}.gcta small{color:var(--mu);font-size:14px}
+  .gen3 .gder .btn.big{width:100%;margin:0!important;white-space:normal;line-height:1.2;height:auto;min-height:50px;padding:8px 12px;font-size:16px}
+  .gbaj{display:flex;gap:8px;margin-top:10px}.gbaj .btn{flex:1;min-width:0;padding:0 6px}
+  /* Bases */
+  .gen3 .gfec{display:block;margin-top:8px;font-size:14px;font-weight:400}.gfec div{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--bd2)}.gfec b{font-weight:650}.gfec i{font-style:normal;color:var(--mu);text-align:right}.gfec .no{color:var(--N);font-weight:700}
+  /* folios en tabla */
+  .gen3 .gcen .gh{margin:0 0 10px}.gen3 .rqfl{padding:0;border:0;gap:8px}.gen3 .rqfr{flex-direction:row;align-items:center;gap:10px}.gen3 .rqfr>span{flex:0 0 78px;font-size:12px}.gen3 .rqfl .chips{margin:0;gap:6px}.gen3 .rqfl .chip{min-height:34px;padding:0 12px;font-size:14px}
+  .gord{display:flex;align-items:center;gap:12px;margin-bottom:10px}.gen3 .rqall{flex:1;margin:0;padding:0;border:0;background:none}.gen3 .rqall>div{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.gen3 .rord[data-orden]{margin:0 0 0 auto;flex:none}.gen3 .rordm{left:auto;right:0;width:260px}
+  .gen3 .gsc{border:1px solid var(--bd2);border-radius:12px;overflow:auto;max-height:calc(100vh - 390px);min-height:260px}.gen3 .gsc:not(:has(.rqi)){display:none}.gen3 .rqt{margin:0}
+  .gen3 .rqhd,.gen3 .rqi{display:grid;grid-template-columns:22px 78px minmax(96px,1fr) 38px 58px minmax(118px,1.3fr) 100px;column-gap:12px;align-items:center;padding:0 12px}
+  .gen3 .rqhd{position:sticky;top:0;z-index:2;background:var(--card);border-bottom:1px solid var(--bd);min-height:34px;font-size:11.5px;font-weight:700;color:var(--mu);text-transform:uppercase;letter-spacing:.03em}.rqhd .n{text-align:right}
+  .gen3 .rqi{margin:0;min-height:44px;border:0;border-bottom:1px solid var(--bd2);border-radius:0;box-shadow:none}.gen3 .gsc .rqt:last-child .rqi:last-child{border-bottom:0}
+  .gen3 .rqi:has(input:checked){border-color:var(--bd2);box-shadow:inset 3px 0 0 var(--blk);background:color-mix(in srgb,var(--ac) 9%,var(--card))}
+  .gen3 .rqi>label{grid-column:1/7;display:grid;grid-template-columns:subgrid;align-items:center;min-height:44px}
+  .gen3 .rqi>label>span,.gen3 .rqi b,.gen3 .rqd{display:contents}.gen3 .rqi u{display:none}.gen3 .rqi input{margin:0;grid-column:1;width:20px;height:20px}
+  .gen3 .rqfo{grid-column:2;grid-row:1;font-size:15px;font-weight:700}.gen3 .rqti,.gen3 .rqti.sg{grid-column:3;grid-row:1;display:block;font-size:14.5px;font-weight:500;color:var(--tx);overflow-wrap:anywhere}.gen3 small.rqti{font-size:13px;color:var(--mu);padding:5px 0}
+  .gen3 .rqn1,.gen3 .rqn2{grid-row:1;text-align:right;font-size:14.5px;font-variant-numeric:tabular-nums;color:var(--tx)}.gen3 .rqn1{grid-column:4}.gen3 .rqn2{grid-column:5;font-weight:700}.gen3 .rqca{grid-column:6;grid-row:1;font-size:13.5px;color:var(--mu)}
+  .gen3 .rqi em{grid-column:2/7;grid-row:2;margin:0}.gen3 .rqi:has(em)>label{padding:9px 0;row-gap:2px}.gen3 .rqi>.btn.sm{grid-column:7;min-height:32px;padding:0 8px;font-size:13.5px;width:100%;white-space:normal;line-height:1.1}
+}
+@media(min-width:1480px){
+  .wrap.gen3{grid-template-columns:300px minmax(0,1fr) 290px}
+  .gen3 .gder{grid-column:3;grid-row:2/span 5}.gen3 .gder .chips{max-height:max(200px,calc(100vh - 360px))}
+}
+@media(min-width:1760px){.wrap.gen3{grid-template-columns:330px minmax(0,1fr) 320px}.gen3 .rqhd,.gen3 .rqi{column-gap:18px}}

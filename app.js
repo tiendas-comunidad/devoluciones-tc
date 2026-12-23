@@ -174,7 +174,8 @@ const ESPB = crearCircuito({ api, $, toast, yo: () => ME, listas: () => LISTAS, 
 const GEN = crearGeneracion({ api, $, toast, ic: (k, z) => ic(k, z), agregar: (D, origen) => agregar(D, origen), paso: n => pasoGen(n),
   usuarios: () => (USU || []).filter(u => u.activo).sort((a, b) => a.nombre.localeCompare(b.nombre)),
   confirmar: (t, x, si, d) => confirmarApp(t, x, si, d), listas: () => [...(LISTAS || []), ...(TERM || [])],
-  asignar: (D, p) => mandaLista(D, p) });
+  asignar: (D, p) => mandaLista(D, p), avatar: u => avatar(u, 30), fechas: () => pintaFechas(),
+  mandar: async (D, origen, uid) => { const v = RECIB.findIndex(x => x.estado === 'error' && x.origen === origen); if (v >= 0) RECIB.splice(v, 1); agregar(D, origen); const it = RECIB[0]; it.para = uid; await enviar(it); if (it.estado === 'enviada') toast(`Devolución mandada a ${it.a}. Ya le aparece en su celular.`); else if (it.estado === 'error') toast(it.msg); } });
 // Manda una lista a una persona. El mismo envío (mismos renglones, misma persona) no se crea dos veces: si un intento anterior
 // sí llegó, se reconoce y no se repite. Regresa {id, ya: true si ya estaba mandada, fin: si además ya la terminó}.
 async function mandaLista(D, p, avance) {
@@ -2166,9 +2167,9 @@ function editarColab(u) {
 // ---------- recibir listas (encargado) ----------
 function vRecibir() {
   // Pestañas: Devolución (calzado), Recolección Boutique y Recolección Pedidos. Las Bases sirven para todas.
-  main.innerHTML = `<section class="wrap narrow"><h1>Generación</h1>
+  main.innerHTML = `<section class="wrap narrow gen3"><div class="gcab"><h1>Generación</h1>
     <div class="gtabs" role="tablist" aria-label="Tipo de lista">
-      <button type="button" role="tab" data-gt="dev">Devolución</button><button type="button" role="tab" data-gt="bou">Recolección Boutique</button><button type="button" role="tab" data-gt="ped">Recolección Pedidos</button></div>
+      <button type="button" role="tab" data-gt="dev">Devolución</button><button type="button" role="tab" data-gt="bou">Recolección Boutique</button><button type="button" role="tab" data-gt="ped">Recolección Pedidos</button></div></div>
     <div class="gpan" id="gp-dev" role="tabpanel">
       <div id="gs-cal">
         <p class="sub">Crea las listas de devolución de calzado y mándalas a tu equipo.</p>
@@ -2180,7 +2181,8 @@ function vRecibir() {
     <div class="gpan" id="gp-bou" role="tabpanel" hidden><p class="sub">Listas de surtido de Boutique: del folio se toma el ID, la talla y las piezas; lo demás sale del DOMMY, el portal y el inventario.</p><div id="genR"></div></div>
     <div class="gpan" id="gp-ped" role="tabpanel" hidden><p class="sub">Listas de recolección de Pedidos: del archivo se toma la tienda, el pedido, el ID, la talla y las piezas; lo demás sale del DOMMY, el portal y el inventario.</p><div id="genP"></div></div>
     <div id="rl"></div>
-    <details class="gbx" id="gbx"><summary><span>${fig('ajustes')} Bases</span><small>DOMMY, ubicaciones, curvas, fotos e inventario · sirven para todas las pestañas</small></summary>
+    <div class="ghoy" id="ghoy"></div>
+    <details class="gbx" id="gbx"><summary><span>${fig('ajustes')} Bases</span><small>DOMMY, ubicaciones, curvas, fotos e inventario · sirven para todas las pestañas</small><div class="gfec" id="gfec"></div></summary>
     <div id="genB"></div>
     <div class="invc gb"><div class="gbtit"><b>${fig('tienda')} Existencia en bodegas</b><span id="invf">Revisando…</span></div>
       <p class="nota" style="margin:6px 0 10px">Sube el archivo de inventario del sistema (.txt). En cada pieza de las listas sale el botón <b>Existencia en bodegas</b> con Piso de venta, Inventario en riesgo, Tapanco, Bodega ropa y Recepción.</p>
@@ -2190,7 +2192,7 @@ function vRecibir() {
       <button class="btn" type="button" id="codb" style="width:100%">Revisar y respaldar códigos</button><div id="codr"></div></div></details></section>`;
   const lsT = (k, v) => { try { if (v === undefined) return localStorage.getItem(k) || ''; localStorage.setItem(k, v); } catch (e) { return ''; } };
   const tab = (attr, pref, k) => { main.querySelectorAll(`[data-${attr}]`).forEach(b => { const on = b.dataset[attr === 'gt' ? 'gt' : 'gs'] === k; b.setAttribute('aria-selected', on); $(pref + b.dataset[attr === 'gt' ? 'gt' : 'gs']).hidden = !on; }); };
-  const ponT = k => { tab('gt', 'gp-', k); lsT('tc:gen:tab', k); };
+  const ponT = k => { GTAB = k; tab('gt', 'gp-', k); lsT('tc:gen:tab', k); lugarRl(); pintaHoy(); };
   main.querySelector('.gtabs:not(.sub2)').onclick = e => { const b = e.target.closest('[data-gt]'); if (b) ponT(b.dataset.gt); };
   ponT(['dev', 'bou', 'ped'].includes(lsT('tc:gen:tab')) ? lsT('tc:gen:tab') : 'dev');
   // Las bases se abren solas si todavía falta el DOMMY
@@ -2203,12 +2205,13 @@ function vRecibir() {
     try { const x = leerInventario(new TextDecoder('utf-8').decode(await file.arrayBuffer())); $('invf').textContent = `Guardando ${nf(x.n)} IDs…`;
       await api.guardarInventario(x); toast(`Inventario cargado: ${nf(x.n)} IDs con existencia (corte ${x.fecha}).`); }
     catch (e) { $('inve').textContent = e.message; }
-    pintaInv();
+    pintaInv(); pintaFechas();
   };
   $('codb').onclick = revisarCodigos;
   GEN.montar($('genA'), $('genB'));
   GEN.montarRec($('genR'));
   GEN.montarRec($('genP'), 'ped');
+  lugarRl(); pintaFechas();
   $('genB').appendChild(main.querySelector('.invc')); $('genB').appendChild($('codc'));
   soltarArchivos($('gbx'));
   const f = $('rf'), d = $('drop');
@@ -2224,6 +2227,26 @@ function vRecibir() {
   };
   escucharArtefacto();
   leerHash();
+}
+// En PC, Generación va en tres columnas: subir y Bases, el trabajo, y a quién se le manda. En el celular sigue en una sola.
+const PC3 = matchMedia('(min-width:1240px)'); let GTAB = 'dev';
+// Las listas por mandar se ven arriba de la revisión en Devolución; en las otras pestañas, abajo
+function lugarRl() { const r = $('rl'), c = $('gcwd'); if (!r || !c) return; if (PC3.matches && GTAB === 'dev') { if (c.firstChild !== r) c.prepend(r); } else if (r.nextElementSibling !== $('ghoy')) $('ghoy').before(r); }
+PC3.addEventListener('change', lugarRl);
+// Lo que ya se mandó hoy en esta pestaña (o el último día que se mandó algo): se ve en PC mientras no hay archivos cargados
+function pintaHoy() {
+  const o = $('ghoy'); if (!o) return;
+  const T = [...new Map([...(TERM || []), ...(LISTAS || [])].map(l => [l.id, l])).values()].filter(l => tipoL(l) === GTAB && !l.cancelada && ms(l.creada)).sort((a, b) => ms(b.creada) - ms(a.creada));
+  const dia = t => new Date(ms(t)).toDateString(), hoy = !T.length || hoyR(T[0].creada), L = T.filter(l => dia(l.creada) === dia(T[0].creada));
+  const pz = L.reduce((a, l) => a + (l.res?.tot || 0), 0), g = new Set(L.map(l => l.asignado)).size, ti = GTAB === 'bou', hr = t => new Date(ms(t)).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' });
+  const html = `<div class="gtit"><div><h2>${hoy ? 'Mandado hoy' : 'Mandado el ' + new Date(ms(T[0].creada)).toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' })}</h2><p class="sub">${hoy ? '' : 'Hoy todavía no se manda nada de aquí. Ese día: '}${L.length ? `${nf(L.length)} ${pl(L.length, 'lista', 'listas')} · ${nf(pz)} ${pl(pz, 'pieza', 'piezas')} · ${nf(g)} ${pl(g, 'persona', 'personas')}` : 'Todavía no se manda ninguna lista de aquí.'}</p></div>${L.length ? '<a class="btn sm" href="#">Ver en Monitor</a>' : ''}</div>
+    ${L.length ? `<div class="gtw"><table class="gt"><thead><tr><th>Hora</th><th>${ti ? 'Folio' : 'Lista'}</th>${ti ? '<th>Tienda</th><th>Categoría</th>' : ''}<th>A quién</th><th class="n">Piezas</th></tr></thead><tbody>${L.map(l => `<tr><td>${hr(l.creada)}</td><td><b>${esc(folioMon(l).join(', '))}</b></td>${ti ? `<td>${esc(l.tienda || '')}</td><td>${esc(l.cat || '')}</td>` : ''}<td>${esc((USU || []).find(u => u.uid === l.asignado)?.nombre || l.asignadoNombre || '')}</td><td class="n"><b>${nf(l.res?.tot || 0)}</b></td></tr>`).join('')}</tbody></table></div>` : ''}`;
+  if (o.dataset.h !== html) { o.innerHTML = html; o.dataset.h = html; }
+}
+// De qué fecha es cada base, sin tener que abrir Bases
+async function pintaFechas() {
+  const [F, inv] = await Promise.all([GEN.fechas(), api.infoInventario().catch(() => null)]), o = $('gfec'); if (!o) return;
+  o.innerHTML = [...F, ['Existencia en bodegas', inv && (inv.fecha || 'cargada')]].map(([t, v]) => `<div><b>${t}</b><i${v ? '' : ' class="no"'}>${esc(v || 'falta')}</i></div>`).join('');
 }
 async function leerArchivos(files) {
   for (const file of files) {
@@ -2246,6 +2269,7 @@ addEventListener('dragenter', e => { if (e.dataTransfer && [...(e.dataTransfer.t
 addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('arrastra'); });
 addEventListener('drop', () => document.body.classList.remove('arrastra')); addEventListener('dragend', () => document.body.classList.remove('arrastra'));
 function dRecibir() {
+  pintaHoy(); GEN.quien();
   if (RECIB.some(x => x.estado !== 'enviada')) pasoGen(3);
   const box = $('rl'); if (!box) return;
   const P = (USU || []).filter(u => u.activo).sort((a, b) => a.nombre.localeCompare(b.nombre));
