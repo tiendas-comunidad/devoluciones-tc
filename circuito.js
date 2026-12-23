@@ -4,7 +4,7 @@
 // así que la tarjeta por tienda y el Circuito siempre muestran lo mismo (también sin señal).
 import { resumen, limpio, trabajadas, esc, nf, pl, rd, tallaVer, ratoActivo, tallaEtiqueta, mismaTalla, guardado, hace } from './comun.js';
 import { escanear, sonido, ICONO_ESCANER } from './escaner.js';
-import { bodegasCon, ventanaBodega, solicitar, pedirDefecto, ventanaNegar, cuerpoAviso } from './solbod.js';
+import { bodegasCon, fechaInv, ventanaBodega, solicitar, pedirDefecto, ventanaNegar, cuerpoAviso } from './solbod.js';
 
 const nat = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
 const norm = s => String(s ?? '').trim().toLowerCase();
@@ -107,7 +107,7 @@ export function crearCircuito({ api, $, toast, yo, listas, linkLista, quiere = l
     const bod = await bodegasCon(api, id, String((s.D.ta || [])[i] ?? ''), ta);
     if (!bod.length) { if (navigator.onLine === false) SIN_SENAL.push([lid, i, q]); return; }   // sin señal no se puede consultar el inventario: se vuelve a intentar al regresar la señal
     { const m = (S.get(lid) || { M: {} }).M[i] || {}; if (!(+m.N > 0)) return; }
-    const b = await ventanaBodega({ id, talla: ta, q, tienda, folio, bodegas: bod }); if (!b) return;
+    const b = await ventanaBodega({ id, talla: ta, q, tienda, folio, bodegas: bod, fecha: await fechaInv(api) }); if (!b) return;
     marca(lid, i, 'n2b', q);
     pide(lid, i, b, q);
   }

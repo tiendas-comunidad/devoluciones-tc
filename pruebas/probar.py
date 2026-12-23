@@ -208,7 +208,8 @@ async def avisosClics(b):
       d.avisosbod = { a1: av('l_t1', 0, '1226349', 1), a2: av('l_t1', 1, '1261749', 2), a3: av('l_t2', 0, '1226349', 3) }; localStorage.setItem(K, JSON.stringify(d)); }""")
     await pg.reload(); await pg.wait_for_timeout(1800)
     async def gestionar(a):
-        await pg.click('[data-acc=avi]'); await pg.wait_for_timeout(300)
+        await pg.click('[data-acc=avi]'); await pg.wait_for_timeout(300); return await gestionar2(a)
+    async def gestionar2(a):
         if not await pg.locator(f'[data-avt={a}]').count(): await pg.click('[data-avtab=v]'); await pg.wait_for_timeout(200)
         if not await pg.is_visible(f'[data-avg={a}]'): await pg.click(f'[data-avt={a}]')
         await pg.click(f'[data-avg={a}]'); await pg.wait_for_timeout(1000); return await pg.inner_text('#svl')
@@ -223,11 +224,16 @@ async def avisosClics(b):
     await pg.click('[data-gm=ped]'); await pg.wait_for_timeout(400)
     if '1 nuevo' in await pg.inner_text('[data-acc=avi]'): falla('avisos', 'un aviso de Boutique cuenta en Pedidos')
     await pg.click('[data-gm=bou]'); await pg.wait_for_timeout(400)
-    x = await gestionar('a3')
+    # Una solicitud ya resuelta dice que está resuelta, sin Gestionar, y deja ver cómo quedó
+    await pg.click('[data-acc=avi]'); await pg.wait_for_timeout(300)
+    if not await pg.locator('[data-avt=a3]').count(): await pg.click('[data-avtab=v]'); await pg.wait_for_timeout(200)
+    x = await pg.locator('.avc', has=pg.locator('[data-avt=a3]')).inner_text()
+    if 'RESUELTA' not in x.upper() or 'Gestionar' in x: falla('avisos', 'un aviso resuelto no debe ofrecer Gestionar: ' + ' '.join(x.split())[:120])
+    x = await gestionar2('a3')
     if 'quedó como negada' not in x or 'No encontrado' not in x or await pg.locator('.svc').count(): falla('avisos', 'una solicitud resuelta debe decir cómo terminó: ' + ' '.join(x.split())[:120])
     await pg.click('#svt'); await pg.wait_for_timeout(1000)
     if await pg.locator('.svc', has_text='MERIDA').count() != 2: falla('avisos', 'Ver todas las pendientes no muestra las dos de MERIDA')
-    await pg.click('#svx'); await gestionar('a2'); await pg.click('.svc a.btn'); await pg.wait_for_timeout(2500)
+    await pg.click('#svx'); await gestionar('a2'); await pg.click('.svli a'); await pg.wait_for_timeout(2500)
     if await pg.evaluate("document.getElementById('dlg').open") or not await pg.is_visible('#lemb'): falla('avisos', 'Abrir la lista debe cerrar la ventana y mostrar la lista')
     elif '1261749' not in await pg.frame_locator('#lemb iframe').locator('#v2').inner_text(): falla('avisos', 'la lista no abrió en la pieza de la solicitud')
     for _ in range(3):
@@ -302,6 +308,53 @@ async def compartirSol(b):
         ver = await pg.evaluate("async L => { const m = await import('./solbod.js'); return Object.fromEntries(L.map(t => [t, m.tallaCompartir(t)])); }", list(tallas))
         if ver != tallas: falla('compartir ' + modo, 'tallas mal: ' + str({k: v for k, v in ver.items() if v != tallas[k]}))
         if errs: falla('compartir ' + modo, 'error JS: ' + errs[0])
+        await ctx.close()
+
+# Compartir todas las pendientes de una vez: quedan solicitadas solo si no se cancela, se puede deshacer y siguen así hasta Entregado
+async def compartirTodas(b):
+    for modo in ('celular', 'android', 'computadora'):
+        q = 'compartir todas ' + modo; cel = modo != 'computadora'
+        ctx = await b.new_context(viewport={'width': 390 if cel else 1300, 'height': 860}, is_mobile=cel, has_touch=cel); pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+        await pg.add_init_script("""window.__c = []; window.__no = false; navigator.canShare = () => true; navigator.share = async d => { if (window.__no) throw new DOMException('x', 'AbortError'); window.__c.push({ text: d.text, n: (d.files || []).length }); };
+          window.open = u => { window.__c.push({ url: decodeURIComponent(u) }); return null; }; navigator.clipboard.write = async L => { await L[0].getType('image/png'); window.__c.push({ n: 1 }); };""")
+        await entrar(pg, 'encargado'); await pg.evaluate(INYECTA)
+        # l_t1: 10 pendientes de Bodega ropa y una ya solicitada; l_t2: una de Tapanco, con la talla como número con .0
+        await pg.evaluate("""() => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)), A = d.listas.l_t1, B = d.listas.l_t2, t = Date.now(), s = (b, q, est) => ({ m: { U: 0, B: q, N: 0 }, sol: { b, q, t, pn: 'Juan Pérez', ...(est ? { est } : {}) } });
+          const fila = A.D.r[0], n = 11; A.D.r = Array.from({ length: n }, (_, i) => { const r = [...fila]; r[0] = String(1300000 + i); return r; }); for (const k of ['f', 's', 'u', 'l', 'cv']) if (Array.isArray(A.D[k])) A.D[k] = Array.from({ length: n }, () => A.D[k][0]);
+          A.marcas = Object.fromEntries(A.D.r.map((r, i) => [i, s('Bodega ropa', 1, i === 10 ? 'sol' : '')])); A.res = { ...A.res, tot: n, U: 0, B: n, N: 0, pend: 0, ids: n, idsPend: 0 };
+          B.marcas['0'] = s('Tapanco', 1); B.res = { ...B.res, B: 1, pend: 0 }; localStorage.setItem(K, JSON.stringify(d)); }""")
+        await pg.reload(); await pg.wait_for_timeout(1500)
+        if modo == 'android': await pg.evaluate("() => { window.tcNativa = true; window.Capacitor = { Plugins: { Filesystem: { writeFile: async o => ({ uri: 'file:///cache/' + o.path }) }, Share: { share: async o => { if (window.__no) throw new Error('Share canceled'); window.__c.push({ text: o.text, n: new Set(o.files || []).size }); } } } }; }")
+        est = lambda: pg.evaluate("() => { const L = JSON.parse(localStorage.getItem('tcdemo:v2')).listas; return [...Object.values(L.l_t1.marcas), L.l_t2.marcas['0']].filter(m => m.sol && m.sol.est === 'sol').length; }")
+        await pg.click('[data-gm=bou]'); await pg.wait_for_timeout(300); await pg.click('[data-acc=sol]'); await pg.wait_for_timeout(1000)
+        x = await pg.inner_text('#svl')
+        if await pg.locator('.svgp').count() != 2 or await pg.locator('.svc').count() != 12: falla(q, 'no salen las 12 solicitudes en dos bodegas')
+        if '.0' in x: falla(q, 'la talla sale con .0')
+        if '11 piezas' not in await pg.inner_text('#svta'): falla(q, 'el botón no cuenta solo las pendientes: ' + await pg.inner_text('#svta'))
+        if cel:
+            await pg.evaluate('window.__no = true'); await pg.click('#svta'); await pg.wait_for_timeout(1500)
+            if await est() != 1 or await pg.locator('#svun').count() or await pg.is_disabled('#svta'): falla(q, 'al cancelar no debe marcar nada')
+            await pg.evaluate('window.__no = false')
+        await pg.click('#svta'); await pg.wait_for_timeout(2500); r = await pg.evaluate('window.__c')
+        if await est() != 12: falla(q, f'no quedaron todas solicitadas: {await est()}')
+        if cel and (len(r) != 1 or r[0].get('n') != 3 or 'estas solicitudes' not in (r[0].get('text') or '')): falla(q, 'no manda todo en un solo envío: ' + str(r))
+        if not cel:
+            t = next((c['url'] for c in r if 'url' in c), '')
+            if not all(str(1300000 + i) in t for i in range(10)) or '1300010' in t or 'Tapanco' not in t: falla(q, 'el mensaje no lleva todas las pendientes: ' + t[:300])
+        if 'Volver a compartir' not in await pg.inner_text('#svta'): falla(q, 'sin pendientes debe ofrecer volver a compartir')
+        await pg.click('#svun'); await pg.wait_for_timeout(1500)
+        # Una sola bodega y solo texto: manda y marca nada más esa
+        await pg.click('[data-svf=txt]'); await pg.evaluate('window.__c = []'); await pg.locator('.svgp', has_text='Tapanco').locator('[data-svb]').click(); await pg.wait_for_timeout(1800); r = await pg.evaluate('window.__c')
+        t = r[0].get('text') or r[0].get('url') or '' if r else ''
+        if len(r) != 1 or r[0].get('n') or 'Tapanco' not in t or '1300000' in t or await est() != 2: falla(q, f'compartir una bodega en texto: {await est()} {r}')
+        await pg.click('#svun'); await pg.wait_for_timeout(1500); await pg.click('[data-svf=img]')
+        if await est() != 1 or '11 piezas' not in await pg.inner_text('#svta'): falla(q, f'Deshacer no regresa solo las recién marcadas: {await est()}')
+        await pg.click('#svta'); await pg.wait_for_timeout(2500); await pg.click('#svx'); await pg.reload(); await pg.wait_for_timeout(1500)
+        await pg.click('[data-gm=bou]'); await pg.wait_for_timeout(300); await pg.click('[data-acc=sol]'); await pg.wait_for_timeout(1000)
+        if await pg.locator('.sves.on').count() != 12: falla(q, 'al volver a abrir no siguen solicitadas')
+        await pg.click('[data-svs=ent] >> nth=0'); await pg.wait_for_timeout(1500)
+        if await pg.locator('.svc').count() != 11: falla(q, 'Entregado no la quita de la lista')
+        if errs: falla(q, 'error JS: ' + errs[0])
         await ctx.close()
 
 # Mismos totales en Terminadas y Por colaborador, búsqueda sin acentos, palabras de cada proceso y Circuito cuando solo falta la bodega
@@ -409,6 +462,68 @@ async def listaEncima(b):
     await pg.evaluate("document.getElementById('dlg').innerHTML = '<p>x</p>'; document.getElementById('dlg').showModal(); window.__irA('lista.html?id=l_martinez&demo=1')"); await abierta(pg)
     if await pg.evaluate("document.getElementById('dlg').open || document.elementFromPoint(195, 400).tagName !== 'IFRAME'"): falla('lista encima', 'la ventana abierta tapa la lista que abrió el aviso')
     if errs: falla('lista encima', 'error JS: ' + errs[0])
+    await ctx.close()
+
+# Recolección: Solicitar solo se habilita si otra bodega tiene la talla; sin inventario se distingue y se puede volver a consultar
+async def solicitarExistencia(b):
+    async def abre(inv, quien='juan', url='lista.html?id=l_t1&demo=1', ancho=390, extra=''):
+        ctx = await b.new_context(viewport={'width': ancho, 'height': 860}, is_mobile=ancho < 600, has_touch=ancho < 600); pg = await ctx.new_page(); pg.errs = []; pg.on('pageerror', lambda e: pg.errs.append(str(e)))
+        await entrar(pg, quien); await pg.evaluate(INYECTA)
+        await pg.evaluate("([inv, extra]) => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)); if (inv) d.inventario.txt = inv; else delete d.inventario; if (extra) Object.assign(d.listas.l_t1.marcas, JSON.parse(extra)); localStorage.setItem(K, JSON.stringify(d)); }", [inv, extra])
+        await pg.goto(BASE + url); await pg.wait_for_timeout(1800); return ctx, pg
+    bot = lambda i: f'.cd[data-i="{i}"] .bt [data-k=B]'
+    # 1226349 talla 22 en Tapanco; 1261749 talla 25 solo en piso de venta y otra talla en Bodega ropa
+    INV = '1226349|2:22=3\n1261749|0:25=4|3:26=2'
+    ctx, pg = await abre(INV)
+    if await pg.is_disabled(bot(0)) or 'Sin' in await pg.inner_text(bot(0)): falla('solicitar existencia', 'con existencia en otra bodega debe estar habilitado')
+    if not await pg.is_disabled(bot(1)) or 'Sin existencia' not in await pg.inner_text(bot(1)): falla('solicitar existencia', 'sin existencia en otra bodega debe salir gris y decir por qué: ' + await pg.inner_text(bot(1)))
+    if await pg.locator('.bt [data-k=U]:disabled, .bt [data-k=N]:disabled').count(): falla('solicitar existencia', 'Surtir y Negar no deben bloquearse')
+    await pg.click(bot(0)); await pg.wait_for_timeout(700)
+    if not await pg.is_visible('.sbv [data-b=Tapanco]'): falla('solicitar existencia', 'con existencia no abre la ventana de bodegas')
+    else:
+        await pg.click('.sbv [data-b=Tapanco]'); await pg.wait_for_timeout(900)
+        await pg.evaluate("() => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)); d.inventario.txt = '9|2:22=3'; localStorage.setItem(K, JSON.stringify(d)); }"); await pg.reload(); await pg.wait_for_timeout(1800)
+        if await pg.is_disabled(bot(0)) or 'Solicitado' not in await pg.inner_text(bot(0)): falla('solicitar existencia', 'lo ya solicitado debe poder quitarse aunque se acabe la existencia')
+    if pg.errs: falla('solicitar existencia', 'error JS: ' + pg.errs[0])
+    await ctx.close()
+    ctx, pg = await abre(INV, url='lista.html?id=l_t1&demo=1#1')
+    if not await pg.is_disabled('#dst .big[data-k=B]') or 'Sin existencia' not in await pg.inner_text('#dst .big[data-k=B]'): falla('solicitar existencia', 'en la pieza no se bloquea sin existencia')
+    await ctx.close()
+    ctx, pg = await abre(None)
+    if await pg.is_disabled(bot(1)) or 'Sin inventario' not in await pg.inner_text(bot(1)): falla('solicitar existencia', 'sin inventario debe decir Sin inventario y poder tocarse')
+    await pg.click(bot(1)); await pg.wait_for_timeout(700)
+    if 'No hay inventario' not in await pg.inner_text('#toast') or await pg.get_attribute(bot(1), 'aria-pressed') == 'true': falla('solicitar existencia', 'sin inventario no debe marcarla ni decir que no hay existencia')
+    await pg.evaluate("inv => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)); d.inventario = { fecha: '2026-12-16 08:00', n: 1, por: 'Encargado', txt: inv }; localStorage.setItem(K, JSON.stringify(d)); }", INV); await pg.reload(); await pg.wait_for_timeout(1800)
+    if not await pg.is_disabled(bot(1)): falla('solicitar existencia', 'al cargarse el inventario no se actualiza')
+    if pg.errs: falla('solicitar existencia', 'error JS: ' + pg.errs[0])
+    await ctx.close()
+    ctx, pg = await abre(INV, quien='encargado')   # el encargado queda como estaba
+    if await pg.is_disabled(bot(1)) or 'Sin' in await pg.inner_text(bot(1)): falla('solicitar existencia', 'el botón del encargado no debía cambiar')
+    # al encargado se le avisa que no hay existencia, pero puede solicitar
+    await pg.click(bot(1)); await pg.wait_for_timeout(700)
+    if 'Ninguna otra bodega' not in ((await pg.inner_text('.sbv')) if await pg.locator('.sbv').count() else ''): falla('solicitar existencia', 'no le avisa al encargado que no hay existencia')
+    else:
+        await pg.click('.sbv [data-k="0"]'); await pg.wait_for_timeout(500)
+        if await pg.get_attribute(bot(1), 'aria-pressed') == 'true': falla('solicitar existencia', 'el encargado canceló y de todos modos se marcó')
+        await pg.click(bot(1)); await pg.wait_for_timeout(700); await pg.click('.sbv [data-k="1"]'); await pg.wait_for_timeout(700)
+        if await pg.get_attribute(bot(1), 'aria-pressed') != 'true': falla('solicitar existencia', 'el encargado no pudo solicitar de todos modos')
+    await pg.click(bot(0)); await pg.wait_for_timeout(700)
+    if await pg.locator('.sbv').count() or await pg.get_attribute(bot(0), 'aria-pressed') != 'true': falla('solicitar existencia', 'con existencia, el encargado debe marcar como siempre')
+    if pg.errs: falla('solicitar existencia', 'error JS: ' + pg.errs[0])
+    await ctx.close()
+    # fecha del inventario al elegir la bodega: siempre se dice, y el aviso solo sale si no es de hoy
+    for dias, esp in ((0, ''), (1, 'Inventario de ayer'), (3, 'Inventario de hace 3 días')):
+        ctx, pg = await abre(INV)
+        await pg.evaluate("n => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)), h = new Date(); h.setDate(h.getDate() - n); d.inventario.fecha = `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, '0')}-${String(h.getDate()).padStart(2, '0')} 08:00`; localStorage.setItem(K, JSON.stringify(d)); }", dias)
+        await pg.reload(); await pg.wait_for_timeout(1800); await pg.click(bot(0)); await pg.wait_for_timeout(700); x = await pg.inner_text('.sbv')
+        if 'Según el inventario del ' not in x or (esp not in x if esp else 'pudo cambiar' in x): falla('solicitar existencia', f'fecha del inventario de hace {dias} días: ' + ' '.join(x.split()))
+        await ctx.close()
+    ctx, pg = await abre(INV)
+    ed = await pg.evaluate("async () => { const m = await import('./solbod.js'), h = new Date(2026, 11, 23, 15); return ['2026-12-23 08:00', '21/12/2026', '2026-12-31', '', 'xx', '2026-11-30'].map(f => { const e = m.edadInv(f, h); return e.del + '|' + e.dias; }); }")
+    if ed != [' del 23 dic|0', ' del 21 dic|2', ' del 31 dic|0', '|0', '|0', ' del 30 nov|23']: falla('solicitar existencia', 'edad del inventario: ' + str(ed))
+    await ctx.close()
+    ctx, pg = await abre(INV, ancho=1300)
+    if await pg.locator('tr[data-i="1"] td.bx [data-k=B]').count() and not await pg.is_disabled('tr[data-i="1"] td.bx [data-k=B]'): falla('solicitar existencia', 'en la tabla no se bloquea')
     await ctx.close()
 
 # % surtido de Boutique y Pedidos: sobre todo lo pedido. Con 100 pedidas, 70 surtidas, 20 negadas y 10 solicitadas es 70% (no 88%), y falta 10%
@@ -1099,7 +1214,7 @@ async def main():
         print('· circuito'); await circuito(b); await circuitoPendientes(b); await esperanBodega(b); await buscador(b)
         print('· barra de estado'); await barraEstado(b)
         print('· monitor en celular'); await monitorCelular(b); await monitorOrden(b)
-        print('· solicitudes'); await solicitudes(b); await avisosClics(b); await solicitudColaborador(b); await compartirSol(b)
+        print('· solicitudes'); await solicitudes(b); await avisosClics(b); await solicitudColaborador(b); await compartirSol(b); await compartirTodas(b); await solicitarExistencia(b)
         print('· totales y textos'); await totalesYTextos(b)
         print('· doble toque al terminar'); await dobleToque(b)
         print('· lista encima de la app'); await listaEncima(b)

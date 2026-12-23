@@ -3,7 +3,7 @@
 import { fig } from './figuras.js';
 import { api, DEMO } from './api.js';
 import { escanear, sonido, ICONO_ESCANER } from './escaner.js';
-import { ventanaBodega, solicitar, bodegasCon as bodegasConT, ventanaNegar, defectoFoto, cuerpoAviso } from './solbod.js';
+import { ventanaBodega, solicitar, bodegasCon as bodegasConT, bodegasEn, fechaInv, ventanaSinExistencia, ventanaNegar, defectoFoto, cuerpoAviso } from './solbod.js';
 import { resumen, canon, limpio, trabajadas, esc, ms, tiempoDe, existenciaDe } from './comun.js';
 import { iniciarSalud, reportar } from './salud.js';
 import { ratoActivo, PAUSA, tallaEtiqueta, mismaTalla, tallaVer, guardado } from './comun.js';
@@ -280,12 +280,30 @@ const MOT = {};   // motivo elegido al negar: existencia 0 y defecto no ofrecen 
 window.__negar = async i => { if (!(REC() && !soloVer && ME && !ME.jefe)) return 'nf'; const m = await ventanaNegar(); if (m) MOT[i] = m; return m; };
 // Solicitado a bodega: la bodega se elige al marcar (obligatoria). Sin bodega con la talla o sin elegir, no se marca.
 const BSEL = {};
+// Botón Solicitar del colaborador: 'si' = otra bodega tiene la talla, 'no' = ninguna la tiene, 'nd' = no hay inventario cargado o no se pudo leer. Mientras se consulta no se muestra nada.
+let EXB = null, EXBN = 0;
+const usaB = () => REC() && !soloVer && ME, pideB = () => usaB() && !ME.jefe;
+window.__hayB = i => (EXB && pideB() ? EXB[i] : '');
+async function revisaB() {
+  if (!usaB() || !api.inventario) return;
+  const n = ++EXBN; let inv = null; try { inv = await api.inventario(); } catch (e) {}
+  if (n !== EXBN) return;   // ya hay una consulta más nueva
+  const x = D.r.map((_, i) => !inv ? 'nd' : bodegasEn(inv.txt, celda(i, 'id'), String((D.ta || [])[i] ?? ''), celda(i, 'talla')).length ? 'si' : 'no');
+  if (canon(x) !== canon(EXB || [])) { EXB = x; if (window.__lista) window.__lista.repintaB(); }
+}
+addEventListener('online', () => { if (EXB && EXB.includes('nd')) revisaB(); });
 window.__pedirB = async (i, q) => {
-  if (!(REC() && !soloVer && ME && !ME.jefe)) return 'jefe';
+  if (!usaB()) return 'jefe';
+  await revisaB();
+  if (ME.jefe) {   // el encargado puede solicitar aunque no haya existencia, pero se le avisa antes
+    if (!EXB || EXB[i] !== 'no') return 'jefe';
+    return (await ventanaSinExistencia({ id: celda(i, 'id'), talla: celda(i, 'talla') || String((D.ta || [])[i] ?? '').trim(), q, tienda: D.tienda || celda(i, 'tienda'), folio: celda(i, 'pedido'), fecha: await fechaInv(api) })) ? 'jefe' : null;
+  }
+  if (window.__hayB(i) === 'nd') { window.__lista.toast(navigator.onLine === false ? 'Sin señal y sin inventario guardado: no se puede saber si otra bodega la tiene.' : 'No hay inventario para consultar. Pídele a tu jefe que lo cargue.'); return null; }
   const id = celda(i, 'id'), ta = celda(i, 'talla') || String((D.ta || [])[i] ?? '').trim();
   const con = await bodegasConT(api, id, String((D.ta || [])[i] ?? ''), ta);
   if (!con.length) { window.__lista.toast('Ninguna bodega tiene esta talla según el inventario. Usa No encontrado.'); return null; }
-  const b = await ventanaBodega({ id, talla: ta, q, tienda: D.tienda || celda(i, 'tienda'), folio: celda(i, 'pedido'), bodegas: con, cancelar: 'Cancelar' });
+  const b = await ventanaBodega({ id, talla: ta, q, tienda: D.tienda || celda(i, 'tienda'), folio: celda(i, 'pedido'), bodegas: con, cancelar: 'Cancelar', fecha: await fechaInv(api) });
   if (b) BSEL[i] = b; return b;
 };
 window.__defecto = i => defectoFoto(api, { lid, i, id: celda(i, 'id'), ta: celda(i, 'talla') || String((D.ta || [])[i] ?? '').trim(), tienda: D.tienda || celda(i, 'tienda'), folio: celda(i, 'pedido'), pn: ME ? ME.nombre : '', marca: celda(i, 'marca'), modelo: celda(i, 'modelo'), color: celda(i, 'color'), ref: META && META.tipo === 'ped' ? 'Pedido' : 'Folio' }, t => window.__lista.toast(t));
@@ -296,7 +314,7 @@ async function ofreceBodega(i, q) {
   const con = await bodegasConT(api, id, String((D.ta || [])[i] ?? ''), ta);
   if (!con.length) { if (navigator.onLine === false) SIN_SENAL.push([i, q]); return; }   // sin señal: se vuelve a intentar cuando regrese
   if (!(+(last[i] || {}).N > 0)) return;
-  const b = await ventanaBodega({ id, talla: ta, q, tienda, folio, bodegas: con }); if (!b) return;
+  const b = await ventanaBodega({ id, talla: ta, q, tienda, folio, bodegas: con, fecha: await fechaInv(api) }); if (!b) return;
   const nm = clon(last), m = { ...(nm[i] || {}) }, c = Math.min(q, +m.N || 0); if (c <= 0) return;
   m.N = Math.round((m.N - c) * 100) / 100; m.B = Math.round(((+m.B || 0) + c) * 100) / 100; nm[i] = m;
   if (SY && SY.remoto) SY.remoto(clon(nm)); guardar(nm);
@@ -468,7 +486,7 @@ async function pedirDefecto(rec) {
 }
 // ---------- Existencia en bodegas (del inventario que sube el jefe) ----------
 let INVP = null;
-if (api.watchBases) api.watchBases(d => { if (d) INVP = null; });   // el jefe subió inventario nuevo: la próxima consulta ya lo usa
+if (api.watchBases) api.watchBases(d => { if (d) { INVP = null; if (listo) revisaB(); } });   // el jefe subió inventario nuevo: la próxima consulta ya lo usa
 function pintaExi() {
   const box = $('blocks'); if (!box || !D || $('v2').hidden) return;
   const h = location.hash.slice(1), i = /^\d+$/.test(h) ? +h : -1; if (i < 0 || box.querySelector('.exb')) return;
@@ -548,6 +566,7 @@ api.onAuth(async me => {
   TM = meta.t0 ? { t0: ms(meta.t0), t1: ms(meta.t1) || ms(meta.t0), act: meta.act || 0 } : tiempoDe(T0);
   soloVer = estado0 !== 'activa';
   SY = { S: clon(M0), save: soloVer ? () => {} : guardar, remoto: null };
+  revisaB();
   if (soloVer) {
     document.body.classList.add('ro');
     const n = document.createElement('div'); n.className = 'ronote';

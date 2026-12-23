@@ -183,6 +183,7 @@ export async function cargarFotos(id) { await base(); return { ...((DB.listas[id
 export function watchMarcas(id, cb) {
   return watch(() => { const l = DB.listas[id], M = {}, EV = {}; const SOL = {}, DEF = {}, H = {}; if (l) for (const [i, x] of Object.entries(l.marcas)) { if (x.ev) EV[i] = x.ev; if (x.sol) SOL[i] = x.sol; if (x.def) DEF[i] = x.def; if (x.h) H[i] = x.h; if (x.m && Object.keys(x.m).length) M[i] = x.m; } return { M, EV, SOL, DEF, H }; }, ({ M, EV, SOL, DEF, H }) => { const l = DB.listas[id]; cb(M, { ev: EV, sol: SOL, def: DEF, h: H, tiempos: l ? Object.values(l.marcas).filter(x => x.m && Object.keys(x.m).length && x.t).map(x => x.t) : [] }); });
 }
+export async function marcasDe(id) { await base(); const l = DB.listas[id], M = {}, sol = {}; for (const [i, x] of Object.entries((l && l.marcas) || {})) { if (x.m) M[i] = x.m; if (x.sol) sol[i] = x.sol; } return { M, sol, fresca: true }; }
 export async function marcar(id, cambios, res, tm, pr) {
   await base();
   const l = DB.listas[id]; if (!l) throw new Error('Esta lista ya no existe.');
@@ -195,7 +196,7 @@ export const sincronizado = () => espera(250);
 export async function resolverSolicitud(lid, i, accion, motivo) {
   await base(); const l = DB.listas[lid], x = l && l.marcas[i]; if (!x) throw new Error('La pieza ya no existe.');
   const m = x.m || {}, sol = x.sol || {}, b = +m.B || 0, t = Date.now();
-  if (accion === 'sol') { if (sol.est === 'ent' || sol.est === 'neg') return; x.sol = { ...sol, est: 'sol', tj: t, jn: ME.nombre }; guardar(); return; }
+  if (accion === 'sol' || accion === 'pen') { if (b <= 0) return; x.sol = { ...sol, est: accion === 'sol' ? 'sol' : '', tj: t, jn: ME.nombre }; guardar(); return; }
   if (b <= 0) throw new Error('Esta solicitud ya se resolvió.');
   const k = accion === 'ent' ? 'U' : 'N'; x.m = { ...m, B: 0, [k]: (+m[k] || 0) + b }; x.sol = { ...sol, est: accion, tj: t, jn: ME.nombre, ...(accion === 'neg' ? { mot: motivo || '' } : {}) };
   x.t = t; x.pn = ME.nombre; x.h = [...(x.h || []), { m: x.m, pn: ME.nombre, t }];
