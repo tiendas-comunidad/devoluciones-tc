@@ -1359,6 +1359,11 @@ async def ordenListas(b):
         if k: await elige(pg, 'gen-bou', k)
         r = await pg.evaluate(fila)
         if r != esp: falla(quien, f'Generación con «{k or "lo de siempre"}» debía salir {esp} y salió {r}')
+    # con filtros que no coinciden no queda un grupo vacío
+    await pg.set_input_files('#rqf', csv('TOLUCA.2056400.csv', [enc, [1999999, 2056400, 1, 2, 'CH', 'CH']])); await pg.wait_for_timeout(1200)
+    await pg.click('#rql [data-ft=TOLUCA]'); await pg.click('#rql [data-fc=Ropa]'); await pg.wait_for_timeout(200)
+    if await pg.locator('#rql .rqh').count() or 'Ningún folio con esos filtros' not in await pg.inner_text('#rql'): falla(quien, 'con filtros sin coincidencias queda un grupo vacío')
+    await pg.click('#rql [data-ft=""]'); await pg.click('#rql [data-fc=""]'); await pg.wait_for_timeout(200)
     # marcar con las listas ordenadas marca la que se tocó, y la lista sale en la secuencia de surtido
     await pg.locator('#rql .rqi', has_text='2056251').locator('[data-k]').check(); await pg.click('#rqa [data-pa=u_juan]'); await pg.click('#rqgo'); await pg.wait_for_timeout(2600)
     r = await cambia(pg, "const l = Object.values(d.listas).find(l => l.folios && l.folios[0] === '2056251'); return l && l.D.l.map((x, i) => ((x[0] || [])[0] || '-') + (/JEANS P/.test((x[0] || [])[0]) ? ' ' + l.D.r[i][5] : ''))")
