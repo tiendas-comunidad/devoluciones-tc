@@ -489,7 +489,7 @@ export function crearChat(cx) {
     const r = $('crep'); if (!r) return;
     const yoMismo = RESP.de === yo().uid, ta = $('ctx'), foco = document.activeElement === ta;
     // la respuesta se pega arriba de la caja de texto (como WhatsApp); si ya había una, se cambia con un pequeño salto
-    r.innerHTML = `<div class="cq${yoMismo ? ' yo' : ''}"><b>${esc(yoMismo ? 'Tú' : RESP.deNombre)}</b><span>${RESP.texto ? esc(RESP.texto) : RESP.foto ? fig('foto') + ' Foto' : ''}</span></div>${RESP.foto ? `<img class="crimg" src="${esc(api.urlFoto(RESP.foto))}" alt="">` : m.sticker ? `<img class="crimg stk" src="${esc(m.sticker.src)}" alt="">` : ''}<button type="button" class="lk mo crx" id="crx" aria-label="Cancelar respuesta">✕</button>`;
+    r.innerHTML = `<div class="cq${yoMismo ? ' yo' : ''}"><b>${esc(yoMismo ? 'Tú' : RESP.deNombre)}</b><span>${RESP.texto ? esc(RESP.texto) : RESP.foto ? fig('foto') + ' Foto' : ''}</span></div>${RESP.foto ? `<img class="crimg" src="${esc(api.urlFoto(RESP.foto, cidAbierto))}" alt="">` : m.sticker ? `<img class="crimg stk" src="${esc(m.sticker.src)}" alt="">` : ''}<button type="button" class="lk mo crx" id="crx" aria-label="Cancelar respuesta">✕</button>`;
     if (!r.hidden) { r.classList.remove('cambia'); void r.offsetWidth; r.classList.add('cambia'); }
     r.hidden = false; $('crx').onclick = () => { RESP = null; r.hidden = true; };
     try { navigator.vibrate && navigator.vibrate(12); } catch (z) {}
@@ -758,7 +758,7 @@ export function crearChat(cx) {
   async function pedirTexto(id, cid, b) {
     if (TXQ.has(id)) return; TXQ.add(id); b.disabled = true; b.textContent = 'Escribiendo el texto…';
     try {
-      const r = await api.transcribir(id); const t = r && String(r.texto || '').trim();
+      const r = await api.transcribir(id, cid); const t = r && String(r.texto || '').trim();
       if (!t) throw new Error(r && r.error ? r.error : 'No se entendió el audio.');
       const M = txG(); M[id] = t; const K = Object.keys(M); if (K.length > 300) K.slice(0, K.length - 300).forEach(k => delete M[k]); try { localStorage.setItem(TXK, JSON.stringify(M)); } catch (e) {}
     } catch (e) { toast(/no existe|404|Failed/.test(e.message) ? 'El texto de las notas de voz todavía no está activado.' : e.message); }
@@ -817,11 +817,11 @@ export function crearChat(cx) {
         if (m.sticker) cuerpo += `<img class="cstk" src="${esc(m.sticker.src)}" alt="Sticker" draggable="false">`;
         if (m.unaVez) { const visto = propio ? Object.keys(m.vistos || {}).some(u => u !== me.uid) : !!(m.vistos || {})[me.uid];
           cuerpo += `<button type="button" class="c1v${visto ? ' visto' : ''}" ${!propio && !visto ? `data-uv="${esc(m.id)}"` : 'disabled'}><span class="c1i" aria-hidden="true">1</span><span><b>${m.video ? 'Video' : 'Foto'}</b><small>${visto ? 'Abierta' : propio ? 'Una sola vista' : 'Toca para ver una vez'}</small></span></button>`; }
-        else if (m.foto) cuerpo += `<button type="button" class="cfoto" data-foto="${esc(m.foto.id)}"><img src="${esc(api.urlFoto(m.foto.id))}" alt="Foto" loading="lazy"${m.foto.w ? ` width="${m.foto.w}" height="${m.foto.h}"` : ''}></button>`;
-        if (m.video && !m.unaVez) cuerpo += `<div class="cvid"><video src="${esc(api.urlFoto(m.video.id))}" controls playsinline preload="metadata"></video></div>`;
-        if (m.archivo) cuerpo += `<a class="carch" href="${esc(api.urlFoto(m.archivo.id))}" target="_blank" rel="noopener" download="${esc(m.archivo.nombre)}">${ICO.doc}<span><b>${esc(m.archivo.nombre)}</b><small>${mb(m.archivo.bytes || 0)} · Abrir</small></span></a>`;
+        else if (m.foto) cuerpo += `<button type="button" class="cfoto" data-foto="${esc(m.foto.id)}"><img src="${esc(api.urlFoto(m.foto.id, cid))}" alt="Foto" loading="lazy"${m.foto.w ? ` width="${m.foto.w}" height="${m.foto.h}"` : ''}></button>`;
+        if (m.video && !m.unaVez) cuerpo += `<div class="cvid"><video src="${esc(api.urlFoto(m.video.id, cid))}" controls playsinline preload="metadata"></video></div>`;
+        if (m.archivo) cuerpo += `<a class="carch" href="${esc(api.urlFoto(m.archivo.id, cid))}" target="_blank" rel="noopener" download="${esc(m.archivo.nombre)}">${ICO.doc}<span><b>${esc(m.archivo.nombre)}</b><small>${mb(m.archivo.bytes || 0)} · Abrir</small></span></a>`;
         if (m.audio) { const od = m.audio.onda || Array.from({ length: 40 }, (_, i) => (Math.abs(Math.sin((i + 1) * 1.7 + m.id.length)) * 7 + 2) | 0).join('');
-          cuerpo += `<div class="caud2" data-au="${esc(api.urlFoto(m.audio.id))}"><button type="button" class="cau-p" aria-label="Reproducir nota de voz"><i></i></button><span class="cau-o" aria-hidden="true">${[...od].map(v => `<i style="--h:${2 + (+v)}"></i>`).join('')}</span><small class="cau-t">${durTxt(m.audio.dur || 0)}</small><button type="button" class="cau-v" aria-label="Velocidad">1×</button></div>` + textoAudio(m.audio.id, cid); }
+          cuerpo += `<div class="caud2" data-au="${esc(api.urlFoto(m.audio.id, cid))}"><button type="button" class="cau-p" aria-label="Reproducir nota de voz"><i></i></button><span class="cau-o" aria-hidden="true">${[...od].map(v => `<i style="--h:${2 + (+v)}"></i>`).join('')}</span><small class="cau-t">${durTxt(m.audio.dur || 0)}</small><button type="button" class="cau-v" aria-label="Velocidad">1×</button></div>` + textoAudio(m.audio.id, cid); }
         if (m.ubic) cuerpo += `<a class="cubi" href="https://www.google.com/maps?q=${+m.ubic.lat},${+m.ubic.lng}" target="_blank" rel="noopener"><span class="cubm">${fig('ubicacion')}</span><span><b>Ubicación</b><small>${(+m.ubic.lat).toFixed(5)}, ${(+m.ubic.lng).toFixed(5)}${m.ubic.acc ? ' · ±' + Math.round(m.ubic.acc) + ' m' : ''}</small><small class="cubl">Abrir en el mapa</small></span></a>`;
         if (m.contacto) { const pc = persona(m.contacto.uid); cuerpo += `<div class="ccon">${avatar(pc.nombre !== '—' ? pc : { nombre: m.contacto.nombre }, 44)}<span><b>${esc(m.contacto.nombre)}</b><small>${esc(m.contacto.puesto || '')}</small></span>${m.contacto.uid !== me.uid ? `<button type="button" class="btn sm" data-dm="${esc(m.contacto.uid)}">Mensaje</button>` : ''}</div>`; }
         if (m.encuesta) cuerpo += encuestaHTML(m, me);
@@ -906,7 +906,7 @@ export function crearChat(cx) {
   function verUnaVez(cid, mid) {
     const m = (MSG || []).find(x => x.id === mid); if (!m || !(m.foto || m.video)) return;
     const v = document.createElement('div'); v.className = 'gal uv'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-label', 'Foto de una sola vista');
-    const src = api.urlFoto((m.foto || m.video).id);
+    const src = api.urlFoto((m.foto || m.video).id, cid);
     v.innerHTML = `<header class="gtop"><button type="button" class="gbt" data-g="x" aria-label="Cerrar">${SVGX}</button><div class="gti"><b>${esc(m.deNombre || persona(m.de).nombre)}</b><small>Una sola vista · al cerrarla ya no se puede abrir</small></div><span class="c1i grande" aria-hidden="true">1</span></header>
       <div class="gtr uvm">${m.foto ? `<img src="${esc(src)}" alt="" draggable="false">` : `<video src="${esc(src)}" autoplay playsinline controlslist="nodownload noplaybackrate" disablepictureinpicture></video>`}</div>`;
     v.oncontextmenu = e => e.preventDefault();
@@ -1040,7 +1040,7 @@ export function crearChat(cx) {
         ${esAdminG(c) ? fila('i11', 'msg', 'Solo administradores pueden escribir', c.soloAdmins ? 'Activado: los demás solo leen' : 'Desactivado: todos pueden escribir', sw(!!c.soloAdmins)) : ''}
         ${esAdminG(c) ? fila('i12', 'fondo', 'Cambiar foto del grupo', '') : ''}</div>` : `<div class="isec icard"><div class="icr"><b>${esc(o.puesto || (o.jefe ? 'Encargado' : 'Colaborador'))}</b><small>Puesto</small></div>${o.info ? `<div class="icr"><b class="iinfo">${figPre(esc(o.info))}</b><small>Info${o.infoT ? ' · ' + esc(fechaInfo(o.infoT)) : ''}</small></div>` : ''}</div>`}
       <div class="isec"><button type="button" class="imed" id="imed"><span>Fotos, videos y archivos</span><b>${med.length || ''}<i aria-hidden="true">›</i></b></button>
-        ${fotos.length ? `<div class="istrip">${fotos.map(m => `<button type="button" data-foto="${esc(m.foto.id)}"><img src="${esc(api.urlFoto(m.foto.id))}" alt="Foto" loading="lazy"></button>`).join('')}</div>` : ''}</div>
+        ${fotos.length ? `<div class="istrip">${fotos.map(m => `<button type="button" data-foto="${esc(m.foto.id)}"><img src="${esc(api.urlFoto(m.foto.id, cid))}" alt="Foto" loading="lazy"></button>`).join('')}</div>` : ''}</div>
       <div class="isec">
         ${fila('i1', 'star', 'Mensajes destacados', '', nfav ? `<span class="ival">${nfav}</span>` : '')}
         ${fila('i2', 'bell', 'Silenciar avisos', silTxt)}
@@ -1145,8 +1145,8 @@ export function crearChat(cx) {
     const c = chatDe(cid), L = visibles(c).filter(m => !m.borrado), d = $('dlg');
     const fotos = L.filter(m => (m.foto || m.video) && !m.unaVez), arch = L.filter(m => m.archivo || m.lista), links = L.filter(m => /https?:\/\//.test(m.texto || ''));
     d.innerHTML = `<div class="dh"><h2>Fotos, videos y archivos</h2><p class="sub">De los últimos mensajes de este chat.</p></div><div class="db">
-      ${fotos.length ? `<div class="q">Fotos y videos · ${fotos.length}</div><div class="mgr">${fotos.map(m => m.foto ? `<button type="button" data-foto="${esc(m.foto.id)}"><img src="${esc(api.urlFoto(m.foto.id))}" alt="" loading="lazy"></button>` : `<a href="${esc(api.urlFoto(m.video.id))}" target="_blank" rel="noopener" class="mvid">${fig('video')}</a>`).join('')}</div>` : ''}
-      ${arch.length ? `<div class="q">Archivos y listas · ${arch.length}</div>${arch.map(m => m.archivo ? `<a class="carch" href="${esc(api.urlFoto(m.archivo.id))}" target="_blank" rel="noopener">${ICO.doc}<span><b>${esc(m.archivo.nombre)}</b><small>${mb(m.archivo.bytes || 0)}</small></span></a>` : `<a class="clist" href="${cx.linkLista(m.lista.id)}">${ICO.lista}<span><b>${esc(m.lista.titulo)}</b><small>Abrir lista</small></span></a>`).join('')}` : ''}
+      ${fotos.length ? `<div class="q">Fotos y videos · ${fotos.length}</div><div class="mgr">${fotos.map(m => m.foto ? `<button type="button" data-foto="${esc(m.foto.id)}"><img src="${esc(api.urlFoto(m.foto.id, cid))}" alt="" loading="lazy"></button>` : `<a href="${esc(api.urlFoto(m.video.id, cid))}" target="_blank" rel="noopener" class="mvid">${fig('video')}</a>`).join('')}</div>` : ''}
+      ${arch.length ? `<div class="q">Archivos y listas · ${arch.length}</div>${arch.map(m => m.archivo ? `<a class="carch" href="${esc(api.urlFoto(m.archivo.id, cid))}" target="_blank" rel="noopener">${ICO.doc}<span><b>${esc(m.archivo.nombre)}</b><small>${mb(m.archivo.bytes || 0)}</small></span></a>` : `<a class="clist" href="${cx.linkLista(m.lista.id)}">${ICO.lista}<span><b>${esc(m.lista.titulo)}</b><small>Abrir lista</small></span></a>`).join('')}` : ''}
       ${links.length ? `<div class="q">Enlaces · ${links.length}</div>${links.map(m => `<div class="dsi">${textoHTML(m.texto)}</div>`).join('')}` : ''}
       ${!fotos.length && !arch.length && !links.length ? '<p class="nota">Todavía no hay fotos, archivos ni enlaces en este chat.</p>' : ''}
       <div class="sep"></div><button class="btn" type="button" id="mmx" style="width:100%">Cerrar</button></div>`;
@@ -1267,12 +1267,12 @@ export function crearChat(cx) {
     sig: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>',
   };
   const filtra = (c, L) => { const oc = new Set(mio(c, 'oc') || []), hasta = ms(mio(c, 'borrado')); return L.filter(m => !oc.has(m.id) && !(hasta && ms(m.t) && ms(m.t) <= hasta)); };
-  const aMedia = L => L.filter(m => !m.borrado && !m.unaVez && (m.foto || m.video)).map(m => ({ k: m.id, fid: (m.foto || m.video).id, src: api.urlFoto((m.foto || m.video).id), tipo: m.foto ? 'foto' : 'video', m }));
+  const aMedia = (L, cid) => L.filter(m => !m.borrado && !m.unaVez && (m.foto || m.video)).map(m => ({ k: m.id, fid: (m.foto || m.video).id, src: api.urlFoto((m.foto || m.video).id, cid), tipo: m.foto ? 'foto' : 'video', m }));
   function verFoto(id, mid) {
     const cid = cidAbierto, c = chatDe(cid);
-    let L = c ? aMedia(visibles(c)) : [];
+    let L = c ? aMedia(visibles(c), cid) : [];
     const x0 = L.find(x => x.k === mid) || L.find(x => x.fid === id);
-    if (!x0) L = [{ k: id, fid: id, src: api.urlFoto(id), tipo: 'foto', m: null }];
+    if (!x0) L = [{ k: id, fid: id, src: api.urlFoto(id, cid), tipo: 'foto', m: null }];
     const g = galeria(L, x0 ? x0.k : id, cid);
     // si el chat tiene mensajes más viejos, se traen para poder deslizar todas las fotos
     if (c && HAYMAS && api.msgsChat) api.msgsChat(cid, 2000).then(T => { const L2 = aMedia(filtra(c, T)); if (L2.length > L.length && GAL === g) g.cambia(L2); }).catch(() => {});
@@ -1389,6 +1389,7 @@ export function crearChat(cx) {
   let SEL = null, PEND = [];
   async function cargarPend(cid) { try { PEND = api.pendientesChat ? await api.pendientesChat(cid) : []; } catch (e) { PEND = []; } if (cidAbierto === cid) { $('cmsgs') && ($('cmsgs').dataset.h = ''); dConv(cid); } }
   addEventListener('online', () => setTimeout(() => { if (cidAbierto) cargarPend(cidAbierto); }, 6000));
+  addEventListener('tc:pase', () => { if (cidAbierto && $('cmsgs')) { $('cmsgs').dataset.h = ''; dConv(cidAbierto); } });   // primer pase del celular: se vuelven a pedir los archivos del chat abierto
   // seleccionar varios mensajes
   function togSel(cid, mid) {
     if (!SEL) SEL = new Set();

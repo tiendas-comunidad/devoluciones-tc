@@ -52,7 +52,7 @@ if (typeof document !== 'undefined') {
     catch (e) {} finally { vigilando = false; est.esp = false; avisa(); }
   };
   setInterval(vigilar, 20000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(vigilar, 1500); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { setTimeout(vigilar, 1500); setTimeout(renovarPase, 2000); } });
   addEventListener('online', () => setTimeout(vigilar, 3000));
   addEventListener('focus', () => setTimeout(vigilar, 1500));
   addEventListener('pageshow', () => setTimeout(vigilar, 1500));
@@ -74,7 +74,8 @@ export const yo = () => ME;
 // Sesión: avisa con el perfil {uid, usuario, nombre, jefe, activo} o null.
 export function onAuth(cb) {
   return onAuthStateChanged(auth, async u => {
-    if (!u) { ME = null; cb(null); return; }
+    if (!u) { ME = null; PA = null; localStorage.removeItem(PASE); cb(null); return; }
+    setTimeout(renovarPase, 0);
     const usuario = (u.email || '').split('@')[0];
     const k = 'tc:perfil:' + u.uid;
     let p = null;
@@ -818,11 +819,22 @@ export async function leerMsgs(cid, ids) {
 export function silenciarChat(cid, on) { return updateDoc(doc(db, 'chats', cid), { ['silencio.' + ME.uid]: on === true || typeof on === 'number' ? on : false }).catch(e => falla(e)); }
 export async function borrarMsg(cid, mid) { try { await deleteDoc(doc(db, 'chats', cid, 'msgs', mid)); } catch (e) { falla(e); } }
 // Fotos del chat en calidad original: se guardan en el servicio (Cloudflare) y el mensaje solo lleva su número.
-export const urlFoto = id => PUSH + '/f/' + encodeURIComponent(id);
+// Cada archivo se abre con el pase de quien entró (se renueva solo) y con el chat en que está, para los que son de un chat.
+const PASE = 'tc:pase'; let PA = null;
+const paseMio = () => { if (!PA) try { PA = JSON.parse(localStorage.getItem(PASE) || 'null'); } catch (e) {} return PA && PA.u === miUid() && PA.exp > Date.now() ? PA : null; };
+export function urlFoto(id, cid) {
+  const p = paseMio(), q = new URLSearchParams(); if (p) q.set('p', p.p); if (p && cid) q.set('c', cid);
+  return PUSH + '/f/' + encodeURIComponent(id) + (p ? '?' + q : '');
+}
+async function renovarPase() {
+  const p = paseMio(), u = miUid(); if (!u || !PUSH || sinSenal() || (p && p.exp - Date.now() > 864e5)) return;
+  try { const j = await llamar0('/pase', {}); if (!j || !j.p || miUid() !== u) return; PA = { u, p: j.p, exp: j.exp }; localStorage.setItem(PASE, JSON.stringify(PA)); if (!p) dispatchEvent(new Event('tc:pase')); } catch (e) {}
+}
+setInterval(renovarPase, 6 * 3600e3);
 export async function subirFoto(blob, op) {
   if (!PUSH || !auth.currentUser) throw new Error('No hay conexión con el servicio de fotos.');
   const t = await auth.currentUser.getIdToken(), q = new URLSearchParams();
-  if (op && op.dias) q.set('dias', op.dias); if (op && op.nombre) q.set('nombre', op.nombre);
+  if (op && op.dias) q.set('dias', op.dias); if (op && op.nombre) q.set('nombre', op.nombre); if (op && op.cid) q.set('cid', op.cid);
   const r = await fetch(PUSH + '/foto' + (q.toString() ? '?' + q : ''), { method: 'POST', headers: { Authorization: 'Bearer ' + t, 'Content-Type': blob.type || 'image/jpeg' }, body: blob });
   const j = await r.json().catch(() => ({}));
   if (!r.ok || !j.id) throw new Error(j.error === 'muy grande' ? 'La foto pesa demasiado (máximo 20 MB).' : 'No se pudo subir la foto.');
@@ -913,7 +925,7 @@ function msgCon(x, r, bytes) {
 const nombreDe = x => x.unaVez ? { dias: 14, ...(x.tipo === 'foto' ? {} : { nombre: 'video.mp4' }) } : x.tipo === 'foto' ? null : { nombre: x.nombre || (x.tipo === 'audio' ? 'nota-de-voz.webm' : x.tipo === 'video' ? 'video.mp4' : 'archivo') };
 export async function mandarArchivo(cid, blob, x) {
   if (!sinSenal()) {
-    try { const r = await subirFoto(blob, nombreDe(x)); await enviarMsg(cid, msgCon(x, r, blob.size)); return { ok: true }; }
+    try { const r = await subirFoto(blob, { ...nombreDe(x), cid }); await enviarMsg(cid, msgCon(x, r, blob.size)); return { ok: true }; }
     catch (e) { if (!/internet|conexi|fetch|network|subir/i.test(String(e && e.message))) throw e; }
   }
   const L = (await cacheGet('cola:chat')) || [];
@@ -924,7 +936,7 @@ export async function mandarArchivo(cid, blob, x) {
 export async function pendientesChat(cid) { return ((await cacheGet('cola:chat')) || []).filter(y => esMio(y) && (!cid || y.cid === cid)).map(y => ({ k: y.k, tipo: y.x.tipo, nombre: y.x.nombre || '', texto: y.x.texto || '' })); }
 async function procesarChat() {
   for (const y of ((await cacheGet('cola:chat')) || []).filter(esMio)) {
-    try { const r = await subirFoto(y.blob, nombreDe(y.x)); await enviarMsg(y.cid, msgCon(y.x, r, y.blob.size)); await quitaDe('cola:chat', y.k); } catch (e) { if (esRed(e)) break; }
+    try { const r = await subirFoto(y.blob, { ...nombreDe(y.x), cid: y.cid }); await enviarMsg(y.cid, msgCon(y.x, r, y.blob.size)); await quitaDe('cola:chat', y.k); } catch (e) { if (esRed(e)) break; }
   }
 }
 
@@ -1065,7 +1077,7 @@ export async function ropaReasignar(sid, u) { await rapido(updateDoc(doc(db, 'ro
 
 // ---- Vista previa de enlaces y texto de notas de voz (servicio de avisos) ----
 export async function previa(url) { const r = await llamar0('/previa', { url }); if (r && r.error) throw new Error(r.error); return r; }
-export async function transcribir(id) { const r = await llamar0('/transcribir', { id }); if (r && r.error) throw new Error(r.error); return r; }
+export async function transcribir(id, cid) { const r = await llamar0('/transcribir', { id, cid }); if (r && r.error) throw new Error(r.error); return r; }
 export async function ropaBorrar(sid) {   // solo sesiones vacías (lo hace el jefe)
   const e = await getDocs(query(collection(db, 'ropa', sid, 'esc'), limit(1))); if (!e.empty) return;
   await deleteDoc(doc(db, 'ropa', sid));

@@ -653,8 +653,13 @@ async def guardadoReal(b):
     async def servicio(ruta):
         r = ruta.request.url.split('/')[-1].split('?')[0]
         if ruta.request.method == 'POST': mandados.append((r, ruta.request.post_data_json.get('titulo') if r == 'aviso-jefes' else ''))
-        await ruta.fulfill(json={'id': 'f'}, headers={'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, content-type'})
+        await ruta.fulfill(json={'p': 'PASE', 'exp': 9e15} if r == 'pase' else {'id': 'f'}, headers={'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, content-type'})
     push = re.search(r"https://[^'\"]+", open(os.path.join(raiz, 'avisos.js'), encoding='utf-8').read())[0]; await pg.route(push + '/**', servicio)
+    # los archivos se abren con el pase de quien entró; el de otra persona guardado en el mismo celular no se usa
+    u = await pg.evaluate("""async () => { const api = await import('/api-firebase.js'), v = () => api.urlFoto('f1', 'c1').split('/f/')[1];
+      localStorage.setItem('tc:pase', JSON.stringify({ u: 'beto', p: 'DE-BETO', exp: 9e15 })); const a = v(); document.dispatchEvent(new Event('visibilitychange')); await new Promise(ok => { addEventListener('tc:pase', ok); setTimeout(ok, 4000); });
+      return [a, v(), api.urlFoto('f2').split('/f/')[1], JSON.parse(localStorage.getItem('tc:pase')).u]; }""")
+    if u != ['f1', 'f1?p=PASE&c=c1', 'f2?p=PASE', 'ana']: falla('guardado', f'el pase de los archivos quedó mal: {u}')
     c = await pg.evaluate("""async () => { const api = await import('/api-firebase.js'), { cachePut, cacheGet } = await import('/comun.js'), D = globalThis.__docs; for (const k in D) delete D[k];
       const av = (u, t) => ({ ruta: '/aviso-jefes', cuerpo: { titulo: t }, t: Date.now(), u, k: t }), df = (u, i) => ({ lid: 'L', i, blob: new Blob(['x']), info: { t: 1, pn: u, titulo: 'Defecto de ' + u, cuerpo: '' }, u, k: 'd' + i });
       localStorage.setItem('tc:cola', JSON.stringify([av('ana', 'de Ana'), av('beto', 'de Beto')])); await cachePut('cola:def', [df('beto', 1), df('ana', 2)]); await cachePut('cola:chat', []);
