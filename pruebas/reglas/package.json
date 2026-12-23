@@ -1,0 +1,13 @@
+{
+  "name": "pruebas-reglas",
+  "private": true,
+  "description": "Prueba firestore.rules con la app en el emulador de Firestore, con datos inventados",
+  "scripts": {
+    "test": "python3 preparar.py && firebase emulators:exec --only firestore --project demo-reglas \"node reglas.mjs\""
+  },
+  "dependencies": {
+    "@firebase/rules-unit-testing": "5.0.2",
+    "firebase": "12.19.0",
+    "firebase-tools": "13.35.1"
+  }
+}
