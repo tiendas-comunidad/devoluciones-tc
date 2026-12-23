@@ -4,6 +4,7 @@
 // «Actualizar con los archivos de la tarea diaria» (#gall) recibe de golpe base_ubp.json, base_curvas.json, el inventario .txt y los .dat.
 // Flujo: archivo de la devolución (IDs + piezas) → cruce por ID o sustituto → ubicación (portal o deducida) → lista.
 import { fig } from './figuras.js';
+import { lugarSurt, lugarMarca, menuOrden, tocaOrden, ordenDe, comparaListas } from './orden.js';
 import { esc, nf, pl, leePiezas, tallaVer, tallaEq, leerInventario, existenciaDe, BODEGAS_INV } from './comun.js';
 
 const norm = v => String(v ?? '').trim().toLowerCase();
@@ -561,7 +562,8 @@ export function crearGeneracion(cx) {
   const CATS = ['Calzado', 'Ropa', 'Joyería y accesorios'];
   const catDe = m => { const d = m && DB ? norm(m[DB.headers.find(x => norm(x) === 'division')] || '') : ''; return d === 'calzado' ? 'Calzado' : d === 'ropa' ? 'Ropa' : 'Joyería y accesorios'; };
   const coll = new Intl.Collator('es', { numeric: true, sensitivity: 'base' }), lkE = e => (e.__l && e.__l[0]) || ['', '', '', ''];
-  const ordenE = (a, b) => (b.__piso > 0) - (a.__piso > 0) || [0, 1, 2, 3].reduce((c, j) => c || coll.compare(String(lkE(a)[j] || ''), String(lkE(b)[j] || '')), 0) || coll.compare(a.ID, b.ID);
+  // Primero lo que hay en piso; luego la secuencia de surtido (mesas, ropa colgada, jeans, lencería…) y dentro de cada pasillo su cara, tramo y nivel. Lo que no tiene ubicación, al final
+  const ordenE = (a, b) => (b.__piso > 0) - (a.__piso > 0) || !lkE(a)[0] - !lkE(b)[0] || lugarSurt(lkE(a)[0]) - lugarSurt(lkE(b)[0]) || coll.compare(String(lkE(a)[0] || ''), String(lkE(b)[0] || '')) || lugarMarca(lkE(a)[0], a.__mk) - lugarMarca(lkE(b)[0], b.__mk) || [1, 2, 3].reduce((c, j) => c || coll.compare(String(lkE(a)[j] || ''), String(lkE(b)[j] || '')), 0) || coll.compare(a.ID, b.ID);
   // Datos de cada ID + talla: del DOMMY (marca, modelo, color, subcategoría, división), portal (ubicación) e inventario (existencias).
   async function enriquecedor() {
     await cargarBases();
@@ -581,7 +583,7 @@ export function crearGeneracion(cx) {
         SUBCATEGORIA: m ? ((hSc && String(m[hSc]).trim()) || '') : '',
         'PISO DE VENTA': inv || x.piso ? String(piso) + ' pz' : 'sin inventario',
         'OTRAS BODEGAS': otras.map(([n, q]) => `${n} ${q}`).join(' · ') || (inv ? 'ninguna' : ''),
-        __m: m, __l: m && MOTOR ? MOTOR.resolveLoc(m) : [], __piso: +piso || 0, __talla: x.talla, __cat: catDe(m) };
+        __m: m, __l: m && MOTOR ? MOTOR.resolveLoc(m) : [], __piso: +piso || 0, __mk: m ? [m[hMP], m[hMPr]].join(' ') : [p.as_marca, p.as_marca_prov].join(' '), __talla: x.talla, __cat: catDe(m) };
     };
   }
   // Listas para una persona: partes = [{e, folio, q}] de una misma tienda -> una lista por categoría.
@@ -634,7 +636,9 @@ export function crearGeneracion(cx) {
       $(R + 'qs').hidden = !FO.length; if (!FO.length) return;
       for (const c of [...FC]) if (!FO.some(x => catsDe(x).includes(c))) FC.delete(c);
       for (const t of [...FT]) if (!FO.some(x => x.tienda === t)) FT.delete(t);
-      const V = vis(), T = [...new Set(V.map(x => x.tienda))];
+      // Por piezas van todos seguidos, sin agrupar por tienda; por tienda, cada una con sus folios
+      const donde = 'gen-' + tipo, o = ordenDe(donde), plano = PED || o === 'mas' || o === 'menos', V = vis(); if (o !== 'sub') V.sort(comparaListas(o, x => x));
+      const T = [...new Set(V.map(x => x.tienda))];
       const catsAll = [...new Set(FO.flatMap(catsDe))].sort((a, b) => (CATS.indexOf(a) + 1 || 99) - (CATS.indexOf(b) + 1 || 99)), tiendasAll = [...new Set(FO.map(x => x.tienda))];
       const nCat = c => FO.filter(x => catsDe(x).includes(c)).length, nTi = t => FO.filter(x => x.tienda === t).length;
       const filtros = catsAll.length > 1 || tiendasAll.length > 1 ? `<div class="rqfl" role="group" aria-label="Filtrar folios">
@@ -642,10 +646,10 @@ export function crearGeneracion(cx) {
         ${tiendasAll.length > 1 ? `<div class="rqfr"><span>Tienda</span><div class="chips"><button type="button" class="chip" data-ft="" aria-pressed="${!FT.size}">Todas</button>${tiendasAll.map(t => `<button type="button" class="chip" data-ft="${esc(t)}" aria-pressed="${FT.has(t)}">${esc(t)} <small>${nTi(t)}</small></button>`).join('')}</div></div>` : ''}</div>` : '';
       const LB = V.filter(libre), SB = LB.filter(x => x.sel), pzB = SB.reduce((a, x) => a + x.pz, 0);
       const todo = LB.length > 1 ? `<div class="rqall"><div><b>${PED ? 'Todas las listas' : 'Todos los folios'}</b><small>${SB.length ? `${SB.length} de ${LB.length} ${PED ? 'marcadas' : 'marcados'} · ${nf(pzB)} ${pl(pzB, 'pieza', 'piezas')}` : `${LB.length} ${LS}${PED ? '' : ` de ${T.length} ${pl(T.length, 'tienda', 'tiendas')}`} · ${nf(LB.reduce((a, x) => a + x.pz, 0))} piezas`}</small></div><button type="button" class="btn sm" data-todos>${SB.length === LB.length ? (PED ? 'Quitar todas' : 'Quitar todos') : (PED ? 'Marcar todas las listas' : 'Marcar todos los folios')}</button></div>` : '';
-      $(R + 'ql').innerHTML = filtros + (V.length ? todo : `<p class="nota">${PED ? 'Ninguna lista' : 'Ningún folio'} con esos filtros.</p>`) + T.map(tienda => { const L = V.filter(x => x.tienda === tienda), libres = L.filter(libre);
-        return `<div class="rqt"><div class="rqh"><b>${fig(PED ? 'caja' : 'tienda')} ${PED ? 'Pedidos' : esc(tienda)}</b><small>${L.length} ${pl(L.length, L1, LS)}</small>${libres.length > 1 ? `<button type="button" class="lk" data-todas="${esc(tienda)}">${libres.every(x => x.sel) ? 'Quitar todos' : 'Marcar todos'}</button>` : ''}</div>` +
+      $(R + 'ql').innerHTML = filtros + (V.length ? todo : `<p class="nota">${PED ? 'Ninguna lista' : 'Ningún folio'} con esos filtros.</p>`) + (FO.length > 1 ? menuOrden(donde) : '') + (plano ? [''] : T).map(tienda => { const L = plano ? V : V.filter(x => x.tienda === tienda), libres = L.filter(libre);
+        return `<div class="rqt"><div class="rqh"><b>${fig(PED ? 'caja' : 'tienda')} ${PED ? 'Pedidos' : plano ? 'Todas las tiendas' : esc(tienda)}</b><small>${L.length} ${pl(L.length, L1, LS)}</small>${libres.length > 1 && (PED || !plano) ? `<button type="button" class="lk" data-todas="${esc(tienda)}">${libres.every(x => x.sel) ? 'Quitar todos' : 'Marcar todos'}</button>` : ''}</div>` +
           L.map(x => `<div class="rqi${x.estado === 'ok' ? ' ok' : ''}"><label><input type="checkbox" data-k="${x.k}"${x.sel ? ' checked' : ''}${libre(x) ? '' : ' disabled'}>
-            <span><b>${Uno} ${esc(x.folio)}</b><small>${nf(x.ids)} ${pl(x.ids, 'ID', 'IDs')} · ${nf(x.pz)} ${pl(x.pz, 'pieza', 'piezas')} · ${esc(resumenCats(x))}</small>${PED ? `<small>${esc(porTienda(x))}</small>` : ''}
+            <span><b>${plano && !PED ? esc(x.tienda) + ' · ' : ''}${Uno} ${esc(x.folio)}</b><small>${nf(x.ids)} ${pl(x.ids, 'ID', 'IDs')} · ${nf(x.pz)} ${pl(x.pz, 'pieza', 'piezas')} · ${esc(resumenCats(x))}</small>${PED ? `<small>${esc(porTienda(x))}</small>` : ''}
             ${x.estado === 'ok' ? `<em>✓ ${esc(x.a)}</em>` : x.estado === 'env' ? '<em>Mandando…</em>' : x.err ? `<em class="err">${esc(x.err)}</em>` : ''}</span></label>
             ${x.estado ? '' : `<button type="button" class="btn sm" data-div="${x.k}">${fig('tijeras')} ${x.div ? 'Mandar lo que falta' : 'Dividir'}</button>`}</div>`).join('') + '</div>'; }).join('');
       const S = V.filter(x => x.sel && !x.estado), gente = P();
@@ -701,6 +705,7 @@ export function crearGeneracion(cx) {
     qd.ondrop = e => { e.preventDefault(); qd.classList.remove('sobre'); if (e.dataTransfer.files.length) tomar([...e.dataTransfer.files]); };
     $(R + 'ql').onchange = e => { const c = e.target.closest('[data-k]'); if (!c) return; const x = FO.find(y => y.k === c.dataset.k); if (x) x.sel = c.checked; pintar(); };
     $(R + 'ql').onclick = e => {
+      if (tocaOrden(e, pintar)) return;
       const fc = e.target.closest('[data-fc]'); if (fc) { const c = fc.dataset.fc; if (!c) FC.clear(); else if (FC.has(c)) FC.delete(c); else FC.add(c); pintar(); return; }
       const ft = e.target.closest('[data-ft]'); if (ft) { const t = ft.dataset.ft; if (!t) FT.clear(); else if (FT.has(t)) FT.delete(t); else FT.add(t); pintar(); return; }
       const g = e.target.closest('[data-todos]'); if (g) { e.preventDefault(); const L = vis().filter(libre), v = !L.every(x => x.sel); L.forEach(x => { x.sel = v; }); pintar(); return; }
