@@ -1112,5 +1112,6 @@ export async function ropaDescartar(sid, eids) {   // nueva sesión sin guardar:
   for (let i = 0; i < eids.length; i += 400) { const b = writeBatch(db); eids.slice(i, i + 400).forEach(e => b.delete(doc(db, 'ropa', sid, 'esc', e))); if (i + 400 >= eids.length) b.update(doc(db, 'ropa', sid), { n: 0, ok: 0, estado: 'terminada', fin: serverTimestamp() }); await b.commit(); }
 }
 // Códigos de barras de las etiquetas de ropa que la app aprendió: codigos/<código> {id, ta, por, t}
-export async function codigo(c) { try { const d = await getDoc(doc(db, 'codigos', String(c))); return d.exists() ? d.data() : null; } catch (e) { return null; } }
-export async function guardarCodigo(c, x) { try { await setDoc(doc(db, 'codigos', String(c)), { id: String(x.id), ta: String(x.ta), por: ME.uid, t: serverTimestamp() }); } catch (e) { falla(e); } }
+export async function codigo(c) { const r = doc(db, 'codigos', String(c));   // con mala señal no se queda esperando: a los 4 s usa lo que haya en el celular
+  try { const d = await Promise.race([getDoc(r), new Promise((_, no) => setTimeout(no, 4000))]).catch(() => getDocFromCache(r)); return d.exists() ? d.data() : null; } catch (e) { return null; } }
+export async function guardarCodigo(c, x) { try { await rapido(setDoc(doc(db, 'codigos', String(c)), { id: String(x.id), ta: String(x.ta), por: ME.uid, t: serverTimestamp() })); } catch (e) { falla(e); } }

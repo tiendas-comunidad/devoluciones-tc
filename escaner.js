@@ -65,6 +65,8 @@ async function escanearNativo() {
   } catch (e) { return /cancel/i.test(String(e && e.message)) ? null : undefined; }
 }
 // op.seguido(): ¿escaneo seguido? (la cámara no se cierra: cada código va a op.onSeguido(código) → {tipo:'ok'|'ya'|'no', txt, fin}).
+// op.traduce(código, H): sin escaneo seguido, cambia el código antes de entregarlo; si regresa una promesa, la cámara sigue abierta hasta que termine.
+// op.alAbrir(H): en vez de leer códigos, usa la cámara para otra cosa (leer una etiqueta); lo que regrese su promesa es el resultado.
 // op.alternar(): cambia el modo desde la cámara. op.aviso(r): muestra el resultado cuando se usa el escáner de Google.
 // Atrás del celular en páginas sin window.tcAtras (lista de calzado / recolección): la cámara deja un paso en el historial
 const EH = { abierta: null, muerta: false, inst: false };
@@ -83,9 +85,9 @@ export async function escanear(titulo = 'Apunta al código de barras', op = {}) 
       const n = await escanearNativo();
       if (n === undefined) { if (primera) break; return null; }
       primera = false; if (n === null) return null;
-      const r = op.onSeguido(n) || {}; if (op.aviso) op.aviso(r); if (r.fin) return null;
+      const r = (await op.onSeguido(n)) || {}; if (op.aviso) op.aviso(r); if (r.fin) return null;
     }
-  } else { const n = await escanearNativo(); if (n !== undefined) return n; }
+  } else { const n = await escanearNativo(); if (n !== undefined) return n && op.traduce ? op.traduce(n) : n; }
   if (!document.getElementById('esc-css')) { const s = document.createElement('style'); s.id = 'esc-css'; s.textContent = css; document.head.appendChild(s); }
   const box = document.createElement('div'); box.className = 'esc'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Escanear código');
   box.innerHTML = `<video playsinline muted autoplay></video><div class="mira" aria-hidden="true"></div><div class="fb" role="status"></div><div class="tarj" hidden></div><div class="pie"><div class="msg">${titulo}</div>` +
@@ -109,7 +111,7 @@ export async function escanear(titulo = 'Apunta al código de barras', op = {}) 
   return new Promise(async resolve => {
     const hit = v => {
       if (fin) return; v = String(v).trim(); if (!v) return;
-      if (!seg()) { try { navigator.vibrate && navigator.vibrate(40); } catch (e) {} cerrar(); resolve(v); return; }
+      if (!seg()) { if (ocupado) return; try { navigator.vibrate && navigator.vibrate(40); } catch (e) {} const x = op.traduce ? op.traduce(v, H) : v; if (x && typeof x.then === 'function') return entrega(x); cerrar(); resolve(x); return; }
       const t = Date.now(); if (v === ult && t - ultT < 2200) { ultT = t; return; }   // el mismo código sigue enfrente
       ult = v; ultT = t;
       if (ocupado) return;
@@ -117,6 +119,7 @@ export async function escanear(titulo = 'Apunta al código de barras', op = {}) 
       if (r0 && typeof r0.then === 'function') { ocupado = true; r0.then(r => { ocupado = false; H.quitar(); ultT = Date.now(); muestra(r || {}); }, () => { ocupado = false; H.quitar(); }); return; }
       muestra(r0 || {});
     };
+    const entrega = p => { ocupado = true; const fuera = x => { if (!fin) { cerrar(); resolve(x); } }; p.then(fuera, () => fuera(null)); };
     const muestra = r => {
       if (fin) return; if (r.tipo === 'ok') nOk++; if (!r.txt && !r.tipo) return;
       fb.className = 'fb on ' + (r.tipo || ''); fb.textContent = r.txt || '';
@@ -132,6 +135,7 @@ export async function escanear(titulo = 'Apunta al código de barras', op = {}) 
       if ('BarcodeDetector' in window) {
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } }, audio: false });
         video.srcObject = stream; await video.play();
+        if (op.alAbrir) return entrega(op.alAbrir(H));
         const det = new window.BarcodeDetector({ formats: ['code_128', 'code_39', 'ean_13', 'ean_8', 'upc_a', 'upc_e', 'itf', 'qr_code', 'codabar', 'data_matrix'] });
         const tick = async () => {
           if (fin) return;
@@ -144,6 +148,7 @@ export async function escanear(titulo = 'Apunta al código de barras', op = {}) 
         const lector = await lectorZX(); if (fin) return;
         msg.textContent = titulo;
         ctl = await lector.decodeFromConstraints({ video: { facingMode: 'environment' } }, video, (res) => { if (res) hit(res.getText()); });
+        if (op.alAbrir) entrega(op.alAbrir(H));
       }
     } catch (e) {
       msg.textContent = e && e.name === 'NotAllowedError' ? 'La app no tiene permiso de usar la cámara. Actívalo en los permisos del navegador.' : 'No se pudo abrir la cámara.';

@@ -4,6 +4,7 @@
 // así que la tarjeta por tienda y el Circuito siempre muestran lo mismo (también sin señal).
 import { resumen, limpio, trabajadas, esc, nf, pl, rd, tallaVer, ratoActivo, tallaEtiqueta, mismaTalla, guardado, hace } from './comun.js';
 import { escanear, sonido, ICONO_ESCANER } from './escaner.js';
+import { codigosDeProveedor, leerCodigo } from './etiqueta.js';
 import { bodegasCon, fechaInv, ventanaBodega, solicitar, pedirDefecto, ventanaNegar, cuerpoAviso } from './solbod.js';
 
 const nat = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
@@ -143,8 +144,13 @@ export function crearCircuito({ api, $, toast, yo, listas, linkLista, quiere = l
   // Tallas que piden las listas de un ID; mal = ninguna es la de la etiqueta
   const malTalla = (id, te) => { if (!te) return ''; const T = new Set(); let bien = false; for (const s of S.values()) if (s.D) s.D.r.forEach((_, i) => { if (cel(s, i, 'id') !== id) return; const t = cel(s, i, 'ta'); T.add(t); bien = bien || mismaTalla(t, te, (s.D.ta || [])[i]); });
     return bien ? '' : `${id}: pide ${[...T].map(tallaVer).join(' o ')}, escaneaste ${tallaVer(te)}`; };
-  const enSeguido = c => {
-    const id = idDeCodigo(c); if (!id) { sonido('no'); return { tipo: 'no', txt: `${c} no está en tus listas` }; }
+  // Código de barras del proveedor (no trae el ID): se cambia por el de Price y sigue igual que los demás. El jefe solo consulta, no captura
+  const PROV = codigosDeProveedor({ api, toast, filas: () => [...S.values()].flatMap(s => s.D ? s.D.r.map((_, i) => ({ id: cel(s, i, 'id'), ta: (s.D.ta || [])[i], eq: cel(s, i, 'ta'), d: ['ma', 'mo', 'co'].map(k => cel(s, i, k)).filter(Boolean).join(' ') })) : []) });
+  const traduce = (c, H) => idDeCodigo(c) ? c : PROV.traduce(c, H, !!(yo() || {}).jefe);
+  const dice = c => (leerCodigo(c) || {}).id || c;
+  const enSeguido = (c, H) => { const x = traduce(c, H); return x && x.then ? x.then(y => y ? marcaSeg(y) : { tipo: 'ya', txt: 'Etiqueta omitida' }) : marcaSeg(x); };
+  const marcaSeg = c => {
+    const id = idDeCodigo(c); if (!id) { sonido('no'); return { tipo: 'no', txt: `${dice(c)} no está en tus listas` }; }
     const te = tallaEtiqueta(c.trim(), id), mal = malTalla(id, te); if (mal) { sonido('no'); return { tipo: 'no', txt: mal }; }
     const P = pendientesDe(id, te);
     if (!P.length) { sonido('ya'); return { tipo: 'ya', txt: `${id} ya estaba completo` }; }
@@ -156,9 +162,9 @@ export function crearCircuito({ api, $, toast, yo, listas, linkLista, quiere = l
   const pendientesDe2 = lid => { const s = S.get(lid); if (!s || !s.D) return 0; return s.D.r.reduce((a, _, i) => { const m = s.M[i] || {}; return a + Math.max(0, qty(s, i) - (+m.U || 0) - (+m.B || 0) - (+m.N || 0)); }, 0); };
   async function escaneo() {
     const jefe = (yo() || {}).jefe;
-    const c = await escanear('Apunta al código de barras de la pieza', jefe ? {} : { seguido: esSeg, onSeguido: enSeguido, alternar, segTxt: 'Cada pieza se marca como surtida', aviso: r => toast(r.txt) });
+    const c = await escanear('Apunta al código de barras de la pieza', jefe ? { traduce } : { traduce, seguido: esSeg, onSeguido: enSeguido, alternar, segTxt: 'Cada pieza se marca como surtida', aviso: r => toast(r.txt) });
     if (!c) return;
-    const id = idDeCodigo(c); if (!id) { sonido('no'); toast(`${c} no está en tus listas`); return; }
+    const id = idDeCodigo(c); if (!id) { sonido('no'); toast(`${dice(c)} no está en tus listas`); return; }
     const mal = malTalla(id, tallaEtiqueta(c.trim(), id)); sonido(mal ? 'no' : 'ok'); if (mal) toast(mal); filtraPor(id); scrollTo(0, 0);
   }
 

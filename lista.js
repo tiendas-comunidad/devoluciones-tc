@@ -3,6 +3,7 @@
 import { fig } from './figuras.js';
 import { api, DEMO } from './api.js';
 import { escanear, sonido, ICONO_ESCANER } from './escaner.js';
+import { codigosDeProveedor, leerCodigo } from './etiqueta.js';
 import { ventanaBodega, solicitar, bodegasCon as bodegasConT, bodegasEn, fechaInv, ventanaSinExistencia, ventanaNegar, defectoFoto, cuerpoAviso } from './solbod.js';
 import { resumen, canon, limpio, trabajadas, esc, ms, tiempoDe, existenciaDe } from './comun.js';
 import { iniciarSalud, reportar } from './salud.js';
@@ -633,10 +634,16 @@ api.onAuth(async me => {
     fab.classList.toggle('hd', det && !!dhr);
     if (det && dhr) { if (fab.parentNode !== dhr) dhr.appendChild(fab); } else if (fab.parentNode !== document.body) document.body.appendChild(fab); };
   addEventListener('hashchange', () => setTimeout(posFab, 30)); addEventListener('resize', posFab); setTimeout(posFab, 50);
-  const enSeguido = c => {
+  // Recolección: el código de barras del proveedor (no trae el ID) se cambia por el de Price y sigue igual que los demás. Si ya trae un ID de la lista, no se toca
+  const cel = (i, n) => { const q = (D.c || []).findIndex(x => String(x ?? '').trim().toLowerCase() === n); return q >= 0 ? String(D.r[i][q] ?? '').trim() : ''; };
+  const PROV = codigosDeProveedor({ api, toast: t => window.__lista.toast(t), filas: () => ids.map((id, i) => ({ id, ta: (D.ta || [])[i], eq: tallaDe(i), d: ['marca', 'modelo', 'color'].map(n => cel(i, n)).filter(Boolean).join(' ') })) });
+  const traduce = (c, H) => !REC() || ids.some(x => x.length >= 4 && c.includes(x)) ? c : PROV.traduce(c, H, soloVer);
+  const dice = c => (leerCodigo(c) || {}).id || c;
+  const enSeguido = (c, H) => { const x = traduce(c, H); return x && x.then ? x.then(y => y ? marcaSeg(y) : { tipo: 'ya', txt: 'Etiqueta omitida' }) : marcaSeg(x); };
+  const marcaSeg = c => {
     if (soloVer) { sonido('no'); return { tipo: 'no', txt: 'Tu jefe quitó esta lista: ya no se puede marcar', fin: true }; }
     const L = window.__lista, { ix, mal } = busca(c);
-    if (ix < 0) { sonido('no'); return { tipo: 'no', txt: `${c} no está en esta lista` }; }
+    if (ix < 0) { sonido('no'); return { tipo: 'no', txt: `${dice(c)} no está en esta lista` }; }
     if (mal) { sonido('no'); return { tipo: 'no', txt: `${ids[ix]}: ${mal}` }; }
     if (L.rem(ix) <= 0) { sonido('ya'); return { tipo: 'ya', txt: `${ids[ix]} ya estaba completo` }; }
     L.mark(ix, 'U', '+'); sonido('ok');
@@ -651,19 +658,19 @@ api.onAuth(async me => {
     // En el detalle de una pieza (sin escaneo seguido), escanear confirma ESA pieza, igual que "Ubicar una por una" de ropa
     const i0 = soloVer || esSeg() ? -1 : enDetalle();
     const tit = i0 >= 0 ? `Escanea ${ids[i0]}${tallaDe(i0) ? ' - ' + tallaDe(i0) : ''}` : 'Apunta al código de barras de la pieza';
-    const c = await escanear(tit, soloVer ? {} : { seguido: esSeg, onSeguido: enSeguido, alternar, segTxt: `Cada pieza se marca como ${window.__lista.lab('U')}`, aviso: r => window.__lista.toast(r.txt) });
+    const c = await escanear(tit, soloVer ? { traduce } : { traduce, seguido: esSeg, onSeguido: enSeguido, alternar, segTxt: `Cada pieza se marca como ${window.__lista.lab('U')}`, aviso: r => window.__lista.toast(r.txt) });
     if (!c) return;
     const { ix, q, te, mal } = busca(c);
     if (i0 >= 0 && enDetalle() === i0) {
       const L = window.__lista;
       if (ix >= 0 && ids[ix] === ids[i0] && te && !mismaTalla(tallaDe(i0), te, (D.ta || [])[i0])) { sonido('no'); L.toast(`${malTalla([i0], te)}. No se contó.`); return; }
       if (ix >= 0 && ids[ix] === ids[i0]) { if (L.rem(i0) <= 0) { sonido('ya'); L.toast(`${ids[i0]} ya estaba completo`); return; } L.mark(i0, 'U', '+'); sonido('ok'); return; }
-      sonido('no'); L.toast(ix >= 0 ? `No es esta pieza: escaneaste ${ids[ix]}. Busca la ${ids[i0]}.` : `El código ${c} no está en esta lista.`); return;
+      sonido('no'); L.toast(ix >= 0 ? `No es esta pieza: escaneaste ${ids[ix]}. Busca la ${ids[i0]}.` : `El código ${dice(c)} no está en esta lista.`); return;
     }
     sonido(!mal && (ix >= 0 || q) ? 'ok' : 'no');
     if (mal) window.__lista.toast(`${ids[ix]}: ${mal}`);
     if (ix >= 0 && !$('v2').hidden) { location.replace('#' + ix); aviso(''); }
-    else if (q) { if (!$('v2').hidden) history.back(); setTimeout(() => buscarEn(q), 60); aviso(''); } else aviso(`El código ${c} no está en esta lista.`);
+    else if (q) { if (!$('v2').hidden) history.back(); setTimeout(() => buscarEn(q), 60); aviso(''); } else aviso(`El código ${dice(c)} no está en esta lista.`);
   };
   // mantener presionado = activar o quitar el escaneo seguido
   let lpT = 0, lp = false;
