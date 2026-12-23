@@ -1281,9 +1281,9 @@ function confirmaMulti(LS, a) {
   d.innerHTML = `<div class="dh"><h2>${verbo} ${n} ${pw}</h2><p class="sub">${esc(E.map(titulo).join(' · '))}</p></div><div class="db"><p class="nota">${txt}${saltan ? ` ${saltan} ${pl(saltan, 'ya está cerrado y no se toca', 'ya están cerrados y no se tocan')}.` : ''}</p>${reg ? '' : avisoSolB(E)}
     <div class="sep"></div><button class="btn ${cer || reg ? 'pri' : 'dan pri'}" type="button" id="acc-si" style="width:100%">Sí, ${verbo.toLowerCase()} ${n} ${pw}</button><button class="btn sec" type="button" id="acc-no" style="width:100%;margin-top:8px">Volver</button></div>`;
   d.showModal(); $('acc-no').onclick = () => d.close();
-  $('acc-si').onclick = async () => { $('acc-si').disabled = true; d.close(); let hechos = 0, mal = 0;
-    for (const l of E) { try { if (reg) await api.regresarActiva(l.id); else if (cer && porRev(l)) await api.cerrarRevisada(l.id); else if (cer) await api.cerrarLista(l.id, l.tipo, l.res || {}); else await api.cancelarLista(l.id); hechos++; } catch (e) { mal++; } }
-    MSEL.clear(); toast(`${nf(hechos)} ${pl(hechos, w === 'folio' ? 'folio' : 'lista', w === 'folio' ? 'folios' : 'listas')} ${cer ? pl(hechos, 'cerrado', 'cerrados') : reg ? pl(hechos, 'regresado', 'regresados') : pl(hechos, 'cancelado', 'cancelados')}${mal ? ` · ${mal} con error` : ''}.`); if (vista === 'tablero') dTablero(); };
+  $('acc-si').onclick = async () => { $('acc-si').disabled = true; d.close(); let hechos = 0, mal = 0, cor = 0;
+    for (const l of E) { try { if (reg) await api.regresarActiva(l.id); else if (cer && porRev(l)) { if (await api.cerrarRevisada(l.id)) cor++; } else if (cer) await api.cerrarLista(l.id, l.tipo, l.res || {}); else await api.cancelarLista(l.id); hechos++; } catch (e) { mal++; } }
+    MSEL.clear(); toast(`${nf(hechos)} ${pl(hechos, w === 'folio' ? 'folio' : 'lista', w === 'folio' ? 'folios' : 'listas')} ${cer ? pl(hechos, 'cerrado', 'cerrados') : reg ? pl(hechos, 'regresado', 'regresados') : pl(hechos, 'cancelado', 'cancelados')}${mal ? ` · ${mal} con error` : ''}${cor ? ` · ${cor} con el total corregido según sus marcas` : ''}.`); if (vista === 'tablero') dTablero(); };
 }
 function accionMon(a) {
   if (modAct() === 'ropa') return accionRopa(a);
@@ -1316,7 +1316,7 @@ function confirmaAcc(l, a) {
       : `Se quita del celular de ${esc(nom)} y del Monitor. Queda en Listas archivadas por si la necesitas.`}</p>${avisoSolB([l])}
     <div class="sep"></div><button class="btn ${cer ? 'pri' : 'dan pri'}" type="button" id="acc-si" style="width:100%">${cer ? `Sí, cerrar ${w}${faltan(l) > 0 ? ' con pendientes' : ''}` : `Sí, cancelar ${w}`}</button><button class="btn sec" type="button" id="acc-no" style="width:100%;margin-top:8px">Volver</button></div>`;
   d.showModal(); $('acc-no').onclick = () => d.close();
-  $('acc-si').onclick = async () => { $('acc-si').disabled = true; d.close(); try { if (cer && porRev(l)) await api.cerrarRevisada(l.id); else if (cer) await api.cerrarLista(l.id, l.tipo, l.res || {}); else await api.cancelarLista(l.id); MSEL.clear(); toast(cer ? `${w === 'folio' ? 'Folio cerrado' : 'Lista cerrada'}.` : `${w === 'folio' ? 'Folio cancelado' : 'Lista cancelada'}.`); if (vista === 'tablero') dTablero(); } catch (e) { toast(e.message); } };
+  $('acc-si').onclick = async () => { $('acc-si').disabled = true; d.close(); try { let co = null; if (cer && porRev(l)) co = await api.cerrarRevisada(l.id); else if (cer) await api.cerrarLista(l.id, l.tipo, l.res || {}); else await api.cancelarLista(l.id); MSEL.clear(); toast(cer ? `${w === 'folio' ? 'Folio cerrado' : 'Lista cerrada'}.${co ? ` El total no coincidía con las marcas y se corrigió: ${nf(co.res.tot - co.res.pend)} de ${nf(co.res.tot)} pz.` : ''}` : `${w === 'folio' ? 'Folio cancelado' : 'Lista cancelada'}.`); if (vista === 'tablero') dTablero(); } catch (e) { toast(e.message); } };
 }
 // Qué piezas se pidieron a bodega, a cuál y quién las pidió (lo que está en "Solicitado a bodega" del Monitor)
 // La copia del aparato puede venir atrasada justo después de tocar un botón: lo recién hecho manda sobre lo leído.

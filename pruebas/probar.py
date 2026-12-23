@@ -852,6 +852,7 @@ const pon = (r, d, op = {}) => { const a = DOCS[r.ruta] || {};
 const cambia = (r, d) => { const o = { ...(DOCS[r.ruta] || {}) }; for (const [k, v] of Object.entries(d)) o[k] = valor(v, o[k]); DOCS[r.ruta] = o; };
 export const doc = (c, ...p) => ({ ruta: p.length ? p.join('/') : c.ruta + '/n' + (globalThis.__nd = (globalThis.__nd || 0) + 1) }), collection = doc, addDoc = async (c, d) => pon(doc(c), d), arrayUnion = (...v) => ({ __op: 'union', v }), increment = v => ({ __op: 'inc', v }), serverTimestamp = () => ({ __op: 'hora' });
 const foto = r => ({ id: r.ruta.split('/').pop(), exists: () => r.ruta in DOCS, data: () => DOCS[r.ruta] });
+export const getDoc = async r => foto(r);
 export const getDocs = async r => { const docs = Object.keys(DOCS).filter(k => k.startsWith(r.ruta + '/')).map(k => foto({ ruta: k })); return { docs, forEach: f => docs.forEach(f) }; }, getDocsFromServer = getDocs;
 export const runTransaction = async (_, f) => { const L = [], v = await f({ get: async r => foto(r), set: (...a) => L.push(() => pon(...a)), update: (...a) => L.push(() => cambia(...a)) }); L.forEach(x => x()); return v; };
 export const query = r => r;
@@ -938,6 +939,12 @@ async def guardadoReal(b):
       return [n, await api.pendientesLocales(), JSON.parse(localStorage.getItem('tc:cola')).map(x => x.u), (await cacheGet('cola:def')).map(x => x.u), Object.values(D).filter(x => x.tipo === 'def').map(x => x.titulo)]; }""")
     if c != [2, 0, ['beto'], ['beto'], ['Defecto de ana']] or any('Beto' in (t or '') for _, t in mandados) or ('aviso-jefes', 'de Ana') not in mandados: falla('guardado', f'lo que espera en el celular no respeta de quién es: {c} {mandados}')
     if p != [[['prod/juan', 2, 2]], [['prod/juan', 2, 2]], {'tot': 3, 'U': 2, 'B': 1, 'N': 0, 'pend': 0}]: falla('guardado', f'solicitud resuelta por el jefe: productividad mal sumada: {p}')
+    # al cerrar una lista revisada, el total se confirma con las marcas; las listas de antes (sin piezas por renglón) se cierran igual
+    c = await pg.evaluate("""async () => { const api = await import('/api-firebase.js'), D = globalThis.__docs; for (const k in D) delete D[k];
+      const l = (id, res, cant) => { D['listas/' + id] = { estado: 'finalizada', res, ...(cant ? { cant } : {}) }; D['listas/' + id + '/marcas/0'] = { m: { U: 2, B: 0, N: 0 } }; D['listas/' + id + '/marcas/1'] = { m: { U: 0, B: 0, N: 1 } }; };
+      l('BIEN', { tot: 3, U: 2, B: 0, N: 1, pend: 0 }, [2, 1]); l('MAL', { tot: 3, U: 3, B: 0, N: 0, pend: 0 }, [2, 1]); l('VIEJA', { tot: 3, U: 3, B: 0, N: 0, pend: 0 });
+      const R = []; for (const id of ['BIEN', 'MAL', 'VIEJA']) { const r = await api.cerrarRevisada(id), x = D['listas/' + id]; R.push([!!r, x.cerradaPorJefe, x.res.U, x.res.N]); } return R; }""")
+    if c != [[False, True, 2, 1], [True, True, 2, 1], [False, True, 3, 0]]: falla('guardado', f'cierre de lista revisada: {c}')
     await ctx.close()
 
 # Decisiones de la auditoría: escáner con talla, metas con límites, lista retirada, tiempo una sola vez, totales iguales en el Historial y Recalcular

@@ -10,7 +10,7 @@ import {
   addDoc, orderBy, limit, deleteField, arrayUnion, arrayRemove, increment, documentId, Timestamp, disableNetwork, enableNetwork, runTransaction } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { FIREBASE, DOMINIO } from './config.js';
 import { PUSH } from './avisos.js';
-import { tiempoDe, partir, gruposFotos, resumen, errTxt, marcaCompleta, sumaDia, consolidar, nombreBodegas, diaClave, gzB64, unGzB64, cacheGet, cachePut, eqDeTxt, mezclaEq } from './comun.js';
+import { cantidades, resumenDe, tiempoDe, partir, gruposFotos, resumen, errTxt, marcaCompleta, sumaDia, consolidar, nombreBodegas, diaClave, gzB64, unGzB64, cacheGet, cachePut, eqDeTxt, mezclaEq } from './comun.js';
 // Sin señal, Firestore guarda los cambios en el celular y los sube solo al volver. "rapido" no se queda esperando al servidor:
 // si contesta en 1.5 s se ven sus errores; si no (sin señal), el cambio ya quedó guardado y se sube después.
 const rapido = p => Promise.race([p, new Promise(r => setTimeout(r, 1500))]);
@@ -98,8 +98,10 @@ export function onAuth(cb) {
     if (p) { ME = { uid: u.uid, usuario, ...p }; cb(ME); }
     let q = null;
     try {
-      const j = await getDoc(doc(db, 'jefes', u.uid));
-      if (j.exists()) q = { jefe: true, delegado: !!j.data().delegado, nomina: j.data().nomina || '', nombres: j.data().nombres || '', apellidos: j.data().apellidos || '', nombre: j.data().nombre || usuario, puesto: j.data().puesto || '', activo: true, color: j.data().color || '', foto: j.data().foto || '', apodo: j.data().apodo || '' };
+      const j = await getDoc(doc(db, 'jefes', u.uid)).catch(e => { if (e && e.code === 'permission-denied') return { exists: () => false }; throw e; });
+      // El jefe principal no tiene ficha de colaborador; los demás administradores sí, y ahí dice si siguen activos.
+      const baja = j.exists() && j.data().delegado ? await getDoc(doc(db, 'usuarios', u.uid)).then(s => s.exists() && s.data().activo === false) : false;
+      if (j.exists() && !baja) q = { jefe: true, delegado: !!j.data().delegado, nomina: j.data().nomina || '', nombres: j.data().nombres || '', apellidos: j.data().apellidos || '', nombre: j.data().nombre || usuario, puesto: j.data().puesto || '', activo: true, color: j.data().color || '', foto: j.data().foto || '', apodo: j.data().apodo || '' };
       else {
         const s = await getDoc(doc(db, 'usuarios', u.uid));
         q = s.exists() ? { jefe: false, nomina: s.data().nomina || '', nombre: s.data().nombre || usuario, puesto: s.data().puesto || '', activo: s.data().activo !== false, color: s.data().color || '', foto: s.data().foto || '', apodo: s.data().apodo || '' } : { jefe: false, nombre: usuario, activo: false };
@@ -211,7 +213,7 @@ export async function crearLista(D, persona, avance, extra, idFijo) {
     for (let k = 0; k < partes.length; k++) { await setDoc(doc(ref, 'partes', String(k).padStart(3, '0')), { t: partes[k] }); paso(); }
     for (let k = 0; k < fotos.length; k++) { await setDoc(doc(ref, 'fotos', String(k).padStart(3, '0')), { f: fotos[k] }); paso(); }
     await setDoc(ref, {
-      titulo: D.t || 'DEVOLUCIÓN', mov: D.b || '', key: D.key || '', fecha: D.d || '', ids: resto.r.length, idx: resto.r.map(r => String(r[0] ?? '').trim()),
+      titulo: D.t || 'DEVOLUCIÓN', mov: D.b || '', key: D.key || '', fecha: D.d || '', ids: resto.r.length, idx: resto.r.map(r => String(r[0] ?? '').trim()), cant: cantidades(resto),
       res: resumen(resto, {}), nfotos: Object.keys(im || {}).length, np: partes.length, nf: fotos.length, ...(D.modo === 'rec' ? { tipo: D.tipo === 'ped' ? 'ped' : 'rec', tienda: D.tienda || '', cat: D.cat || '', folios: (D.folios || []).map(String).slice(0, 40) } : {}),
       asignado: persona.uid, asignadoNombre: persona.nombre, estado: 'activa',
       creada: serverTimestamp(), creadaPor: ME.nombre, ult: null, ultPor: '', ...(extra || {}),
@@ -235,8 +237,15 @@ export async function archivar(id) {   // se quitan las fotos para ahorrar espac
 export async function cerrarLista(id, tipo, res) {   // el encargado la finaliza aunque falten piezas
   try { await updateDoc(lista(id), { estado: 'finalizada', terminada: serverTimestamp(), terminadaPor: ME.nombre, cerradaPorJefe: true, porConsolidar: !['rec', 'ped'].includes(tipo) && (res?.B || 0) > 0, res: res || {}, bit: bit('Cerró con ' + (res?.pend || 0) + ' pz pendientes') }); } catch (e) { falla(e); }
 }
-export async function cerrarRevisada(id) {   // el encargado cierra una lista que el colaborador ya procesó (no cambia la hora en que terminó)
-  try { await updateDoc(lista(id), { cerradaPorJefe: true, cerradaEl: serverTimestamp(), bit: bit('Cerró tras revisar') }); } catch (e) { falla(e); }
+// El encargado cierra una lista que el colaborador ya procesó (no cambia la hora en que terminó). El total se confirma
+// con las marcas guardadas: si el resumen decía otra cosa, queda el de las marcas y se avisa ({antes, res}).
+export async function cerrarRevisada(id) {
+  try {
+    const l = (await getDoc(lista(id))).data() || {}, res = l.cant ? resumenDe(l.cant, await leerMarcas(id)) : null;
+    const dif = !!res && ['tot', 'U', 'B', 'N', 'pend'].some(k => Math.abs((+(l.res || {})[k] || 0) - res[k]) > 0.01);
+    await updateDoc(lista(id), { cerradaPorJefe: true, cerradaEl: serverTimestamp(), ...(dif ? { res } : {}), bit: bit(dif ? 'Cerró tras revisar; el total se corrigió con las marcas' : 'Cerró tras revisar') });
+    return dif ? { antes: l.res || {}, res } : null;
+  } catch (e) { falla(e); }
 }
 export async function cancelarLista(id) {   // queda en Listas archivadas, marcada como cancelada
   try { await updateDoc(lista(id), { estado: 'archivada', cancelada: true, archivada: serverTimestamp(), bit: bit('Canceló') }); } catch (e) { falla(e); }
@@ -304,7 +313,7 @@ export function marcar(id, cambios, res, tm, pr) {
   // h = bitácora del renglón (quién lo marcó, qué y cuándo), va en la misma escritura.
   // marcaCompleta manda los tres estados: con merge, Firestore conserva los que no vienen y las piezas quedaban en dos estados a la vez.
   // (No usar mergeFields: con arrayUnion borra la bitácora anterior.)
-  for (const [i, m] of Object.entries(cambios)) b.set(doc(db, 'listas', id, 'marcas', String(i)), { m: marcaCompleta(m), t: serverTimestamp(), por: ME.uid, pn: ME.nombre, h: arrayUnion({ m, pn: ME.nombre, t }) }, { merge: true });
+  for (const [i, m] of Object.entries(cambios)) b.set(doc(db, 'listas', id, 'marcas', String(i)), { m: marcaCompleta(m), t: serverTimestamp(), por: ME.uid, pn: ME.nombre, h: arrayUnion({ m, pn: ME.nombre, u: ME.uid, t }) }, { merge: true });
   const quita = pr && !ME.jefe && (pr.pz || pr.act) ? sumaProd(b, id, { pz: pr.pz || 0, act: pr.act || 0, [pr.tipo || 'cal']: pr.pz || 0 }) : null;
   if (res) b.update(lista(id), { res, ult: serverTimestamp(), ultPor: ME.nombre, ...(tm ? { t0: tm.t0, t1: tm.t1, act: tm.act } : {}) });
   return b.commit().then(huboAvance, e => { huboAvance(); if (quita) quita(); throw new Error(errTxt(e)); });
@@ -316,7 +325,7 @@ const APERTURA = Math.random().toString(36).slice(2, 10) + Date.now().toString(3
 function sumaProd(b, clave, mas) {   // regresa cómo deshacerlo si el servidor lo rechaza
   const d = diaHoy(), id = ME.uid + '_' + d, k = APERTURA + '_' + clave, x = PRODT[id + '/' + k] || (PRODT[id + '/' + k] = {});
   for (const c in mas) x[c] = (x[c] || 0) + mas[c];
-  b.set(doc(db, 'prod', id), { uid: ME.uid, n: ME.nombre, d, s: { [k]: { ...x } }, t: serverTimestamp() }, { merge: true });
+  b.set(doc(db, 'prod', id), { uid: ME.uid, n: ME.nombre, d, sk: k, s: { [k]: { ...x } }, t: serverTimestamp() }, { merge: true });   // sk: qué parte cambió
   return () => { for (const c in mas) x[c] -= mas[c]; };
 }
 const partesProd = x => { const T = {}; for (const p of Object.values(x.s || {})) for (const c in p) T[c] = (T[c] || 0) + (+p[c] || 0); return T; };
