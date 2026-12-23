@@ -4,6 +4,7 @@
 // «Actualizar con los archivos de la tarea diaria» (#gall) recibe de golpe base_ubp.json, base_curvas.json, el inventario .txt y los .dat.
 // Flujo: archivo de la devolución (IDs + piezas) → cruce por ID o sustituto → ubicación (portal o deducida) → lista.
 import { fig } from './figuras.js';
+import { comparaPasillo, comparaUbic, lugarNave, lugarSurt, lugarMarca, menuOrden, tocaOrden, ordenDe, comparaListas } from './orden.js';
 import { esc, nf, pl, leePiezas, tallaVer, tallaEq, leerInventario, existenciaDe, BODEGAS_INV } from './comun.js';
 
 const norm = v => String(v ?? '').trim().toLowerCase();
@@ -33,7 +34,8 @@ const lsp = v => String(v ?? '').split(',').map(x => x.trim()).filter(Boolean);
 const pad2 = v => { v = String(v ?? '').trim(); return /^\d$/.test(v) ? '0' + v : v.replace(/(\s)(\d)$/, '$10$2'); };
 const lgrp = p => /^\d+$/.test(p) ? '#' : (p.replace(/\s*\d+$/, '') || p);
 const LSEC = /^(PASILLO PRINCIPAL|OFERTA CALZADO|OUTLET)$/i;
-const lrank = p => /^\d+$/.test(p) ? 0 : (LSEC.test(p) ? 2 : 1);
+// Ubicación principal: primero un pasillo con número (en calzado, luego BEBES o IMP); Pasillo Principal, Oferta Calzado y Outlet solo si no hay otra
+const lrank = (p, cal) => /^\d+$/.test(p) ? 0 : LSEC.test(p) ? 3 : cal && lugarNave(p) < 4 ? 1 : 2;
 const ltok = v => { const m = String(v).toUpperCase().match(/^[A-ZÁÉÍÓÚÑ]{4,}/), t = m ? m[0] : ''; return /^(CARA|TRAMO|NIVEL)$/.test(t) ? '' : t; };
 const lco = (a, b) => { if (!a || !b) return 0; const x = ltok(a), y = ltok(b); return x && y ? ((x.startsWith(y) || y.startsWith(x)) ? 4 : -4) : 0; };
 function lsurj(n, m) {
@@ -48,7 +50,7 @@ const lnat = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
 
 export function crearMotor(DB, UBP, NAV) {
   const f = n => DB.headers.find(h => norm(h) === n);
-  const hP = f('pasillo'), hC = [f('cara'), f('tramo'), f('nivel')];
+  const hP = f('pasillo'), hC = [f('cara'), f('tramo'), f('nivel')], hD = f('division'), esCal = r => !!hD && norm(r[hD]) === 'calzado';
   const P = new Map(), inc = (m, v, w) => m.set(v, (m.get(v) || 0) + w);
   const get = k => { let e = P.get(k); if (!e) { e = { n: 0, c: [new Map(), new Map(), new Map()] }; P.set(k, e); } return e; };
   const seen = [new Set(), new Set(), new Set()], U = new Map(), T = new Map();
@@ -73,13 +75,13 @@ export function crearMotor(DB, UBP, NAV) {
     return x;
   }
   function inferLoc(r) {
-    const ps = lsp(r[L.hP]).map(pad2), V = L.hC.map(h => h ? lsp(r[h]) : []);
+    const cal = esCal(r), ps = lsp(r[L.hP]).map(pad2), V = L.hC.map(h => h ? lsp(r[h]) : []);
     const n = Math.max(ps.length, ...V.map(a => a.length));
     let out;
     if (!n) out = [];
     else if (!ps.length || n === 1 || n > 4) {
       const vals = V.map((a, j) => a.map(v => lclean(v, j)).sort(lnat.compare).join(' o '));
-      out = (ps.length ? ps : ['']).map(p => [p, ...vals]).sort((a, b) => lrank(a[0]) - lrank(b[0]));
+      out = (ps.length ? ps : ['']).map(p => [p, ...vals]).sort((a, b) => lrank(a[0], cal) - lrank(b[0], cal));
     } else {
       const PA = lsurj(n, ps.length).filter(f => f.every((x, i) => !i || f[i - 1] <= x)), CA = V.map(a => lsurj(n, a.length));
       let sols = [], best = -Infinity; const D = 6;
@@ -98,7 +100,7 @@ export function crearMotor(DB, UBP, NAV) {
             } } }
       }
       sols = sols.filter(x => x[0] >= best - D).sort((a, b) => b[0] - a[0]);
-      const B0 = sols[0][1].map((x, k) => [x, k]).sort((a, b) => lrank(a[0][0]) - lrank(b[0][0]) || lnat.compare(a[0][0], b[0][0]) || lnat.compare(a[0].join('|'), b[0].join('|'))).map(o => o[0]);
+      const B0 = sols[0][1].map((x, k) => [x, k]).sort((a, b) => lrank(a[0][0], cal) - lrank(b[0][0], cal) || lnat.compare(a[0][0], b[0][0]) || lnat.compare(a[0].join('|'), b[0].join('|'))).map(o => o[0]);
       const opt = B0.map(x => [new Set([x[1]]), new Set([x[2]]), new Set([x[3]])]);
       sols.forEach(([, S]) => B0.forEach((x, k) => {
         let y = null, m = -1; S.forEach(z => { if (z[0] !== x[0]) return; const c = (z[1] === x[1]) + (z[2] === x[2]) + (z[3] === x[3]); if (c > m) { m = c; y = z; } });
@@ -112,8 +114,8 @@ export function crearMotor(DB, UBP, NAV) {
   function portalLoc(r) {
     const Pp = UBP && UBP.get(String(r[DB.idCol] ?? '').trim()); if (!Pp || !Pp.length) return null;
     const fmt = x => [pad2(x[1]), lclean(x[2], 0), lclean(x[4], 1), lclean(x[3], 2), String(x[0] || '').trim()];
-    const sn = new Set();
-    return Pp.map((x, k) => [k, fmt(x)]).sort((a, b) => lrank(a[1][0]) - lrank(b[1][0]) || a[0] - b[0]).map(o => o[1])
+    const sn = new Set(), cal = esCal(r);
+    return Pp.map((x, k) => [k, fmt(x)]).sort((a, b) => lrank(a[1][0], cal) - lrank(b[1][0], cal) || a[0] - b[0]).map(o => o[1])
       .filter(x => { const k = x.join('|'); if (sn.has(k)) return false; sn.add(k); return true; });
   }
   // La ubicación que sale del DOMMY no trae nave. Se completa con la nave que guardó el portal (NAV: id → nave) y, si ese ID no está,
@@ -340,9 +342,8 @@ export function crearGeneracion(cx) {
       o.__p = o.__l ? (o.__l[0] ? o.__l[0][0] : '') : (m && pas ? String(m[pas] ?? '').split(/[,;]/)[0].trim() : '');
       if (m) ok++; if (sub) nsub++; return o;
     });
-    const coll = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
     const rank = r => !r.__f ? 2 : r.__p ? 0 : 1, lk = r => (r.__l && r.__l[0]) || [r.__p, '', '', ''];
-    OUT.sort((a, b) => rank(a) - rank(b) || (rank(a) === 0 ? [0, 1, 2, 3].reduce((c, j) => c || coll.compare(String(lk(a)[j] || ''), String(lk(b)[j] || '')), 0) : 0));
+    OUT.sort((a, b) => rank(a) - rank(b) || (rank(a) === 0 ? comparaUbic(lk(a), lk(b)) : 0));
     const pz = Math.round(OUT.reduce((a, r) => a + r.__q, 0) * 100) / 100;
     $('gres').hidden = false; pintaMal(MAL);
     $('gk').innerHTML = `<div class="gok"><b>${nf(ok - nsub)}</b><span>Encontrados</span></div><div class="gsu"><b>${nf(nsub)}</b><span>Por sustituto</span></div><div class="gnf"><b>${nf(OUT.length - ok)}</b><span>No encontrados</span></div><div><b>${nf(pz)}</b><span>Piezas · ${nf(OUT.length)} IDs</span></div>`;
@@ -561,7 +562,8 @@ export function crearGeneracion(cx) {
   const CATS = ['Calzado', 'Ropa', 'Joyería y accesorios'];
   const catDe = m => { const d = m && DB ? norm(m[DB.headers.find(x => norm(x) === 'division')] || '') : ''; return d === 'calzado' ? 'Calzado' : d === 'ropa' ? 'Ropa' : 'Joyería y accesorios'; };
   const coll = new Intl.Collator('es', { numeric: true, sensitivity: 'base' }), lkE = e => (e.__l && e.__l[0]) || ['', '', '', ''];
-  const ordenE = (a, b) => (b.__piso > 0) - (a.__piso > 0) || [0, 1, 2, 3].reduce((c, j) => c || coll.compare(String(lkE(a)[j] || ''), String(lkE(b)[j] || '')), 0) || coll.compare(a.ID, b.ID);
+  // Primero lo que hay en piso; luego la secuencia de surtido (mesas, ropa colgada, jeans, lencería…) y dentro de cada pasillo su cara, tramo y nivel. Lo que no tiene ubicación, al final
+  const ordenE = (a, b) => (b.__piso > 0) - (a.__piso > 0) || !lkE(a)[0] - !lkE(b)[0] || lugarSurt(lkE(a)[0]) - lugarSurt(lkE(b)[0]) || comparaPasillo(lkE(a)[0], lkE(b)[0]) || lugarMarca(lkE(a)[0], a.__mk) - lugarMarca(lkE(b)[0], b.__mk) || comparaUbic(lkE(a), lkE(b)) || coll.compare(a.ID, b.ID);
   // Datos de cada ID + talla: del DOMMY (marca, modelo, color, subcategoría, división), portal (ubicación) e inventario (existencias).
   async function enriquecedor() {
     await cargarBases();
@@ -581,7 +583,7 @@ export function crearGeneracion(cx) {
         SUBCATEGORIA: m ? ((hSc && String(m[hSc]).trim()) || '') : '',
         'PISO DE VENTA': inv || x.piso ? String(piso) + ' pz' : 'sin inventario',
         'OTRAS BODEGAS': otras.map(([n, q]) => `${n} ${q}`).join(' · ') || (inv ? 'ninguna' : ''),
-        __m: m, __l: m && MOTOR ? MOTOR.resolveLoc(m) : [], __piso: +piso || 0, __talla: x.talla, __cat: catDe(m) };
+        __m: m, __l: m && MOTOR ? MOTOR.resolveLoc(m) : [], __piso: +piso || 0, __mk: m ? [m[hMP], m[hMPr]].join(' ') : [p.as_marca, p.as_marca_prov].join(' '), __talla: x.talla, __cat: catDe(m) };
     };
   }
   // Listas para una persona: partes = [{e, folio, q}] de una misma tienda -> una lista por categoría.
@@ -634,7 +636,9 @@ export function crearGeneracion(cx) {
       $(R + 'qs').hidden = !FO.length; if (!FO.length) return;
       for (const c of [...FC]) if (!FO.some(x => catsDe(x).includes(c))) FC.delete(c);
       for (const t of [...FT]) if (!FO.some(x => x.tienda === t)) FT.delete(t);
-      const V = vis(), T = [...new Set(V.map(x => x.tienda))];
+      // Por piezas van todos seguidos, sin agrupar por tienda; por tienda, cada una con sus folios
+      const donde = 'gen-' + tipo, o = ordenDe(donde), plano = PED || o === 'mas' || o === 'menos', V = vis(); if (o !== 'sub') V.sort(comparaListas(o, x => x));
+      const T = [...new Set(V.map(x => x.tienda))];
       const catsAll = [...new Set(FO.flatMap(catsDe))].sort((a, b) => (CATS.indexOf(a) + 1 || 99) - (CATS.indexOf(b) + 1 || 99)), tiendasAll = [...new Set(FO.map(x => x.tienda))];
       const nCat = c => FO.filter(x => catsDe(x).includes(c)).length, nTi = t => FO.filter(x => x.tienda === t).length;
       const filtros = catsAll.length > 1 || tiendasAll.length > 1 ? `<div class="rqfl" role="group" aria-label="Filtrar folios">
@@ -642,10 +646,10 @@ export function crearGeneracion(cx) {
         ${tiendasAll.length > 1 ? `<div class="rqfr"><span>Tienda</span><div class="chips"><button type="button" class="chip" data-ft="" aria-pressed="${!FT.size}">Todas</button>${tiendasAll.map(t => `<button type="button" class="chip" data-ft="${esc(t)}" aria-pressed="${FT.has(t)}">${esc(t)} <small>${nTi(t)}</small></button>`).join('')}</div></div>` : ''}</div>` : '';
       const LB = V.filter(libre), SB = LB.filter(x => x.sel), pzB = SB.reduce((a, x) => a + x.pz, 0);
       const todo = LB.length > 1 ? `<div class="rqall"><div><b>${PED ? 'Todas las listas' : 'Todos los folios'}</b><small>${SB.length ? `${SB.length} de ${LB.length} ${PED ? 'marcadas' : 'marcados'} · ${nf(pzB)} ${pl(pzB, 'pieza', 'piezas')}` : `${LB.length} ${LS}${PED ? '' : ` de ${T.length} ${pl(T.length, 'tienda', 'tiendas')}`} · ${nf(LB.reduce((a, x) => a + x.pz, 0))} piezas`}</small></div><button type="button" class="btn sm" data-todos>${SB.length === LB.length ? (PED ? 'Quitar todas' : 'Quitar todos') : (PED ? 'Marcar todas las listas' : 'Marcar todos los folios')}</button></div>` : '';
-      $(R + 'ql').innerHTML = filtros + (V.length ? todo : `<p class="nota">${PED ? 'Ninguna lista' : 'Ningún folio'} con esos filtros.</p>`) + T.map(tienda => { const L = V.filter(x => x.tienda === tienda), libres = L.filter(libre);
-        return `<div class="rqt"><div class="rqh"><b>${fig(PED ? 'caja' : 'tienda')} ${PED ? 'Pedidos' : esc(tienda)}</b><small>${L.length} ${pl(L.length, L1, LS)}</small>${libres.length > 1 ? `<button type="button" class="lk" data-todas="${esc(tienda)}">${libres.every(x => x.sel) ? 'Quitar todos' : 'Marcar todos'}</button>` : ''}</div>` +
+      $(R + 'ql').innerHTML = filtros + (V.length ? todo : `<p class="nota">${PED ? 'Ninguna lista' : 'Ningún folio'} con esos filtros.</p>`) + (FO.length > 1 ? menuOrden(donde) : '') + (plano && V.length ? [''] : T).map(tienda => { const L = plano ? V : V.filter(x => x.tienda === tienda), libres = L.filter(libre);
+        return `<div class="rqt"><div class="rqh"><b>${fig(PED ? 'caja' : 'tienda')} ${PED ? 'Pedidos' : plano ? 'Todas las tiendas' : esc(tienda)}</b><small>${L.length} ${pl(L.length, L1, LS)}</small>${libres.length > 1 && (PED || !plano) ? `<button type="button" class="lk" data-todas="${esc(tienda)}">${libres.every(x => x.sel) ? 'Quitar todos' : 'Marcar todos'}</button>` : ''}</div>` +
           L.map(x => `<div class="rqi${x.estado === 'ok' ? ' ok' : ''}"><label><input type="checkbox" data-k="${x.k}"${x.sel ? ' checked' : ''}${libre(x) ? '' : ' disabled'}>
-            <span><b>${Uno} ${esc(x.folio)}</b><small>${nf(x.ids)} ${pl(x.ids, 'ID', 'IDs')} · ${nf(x.pz)} ${pl(x.pz, 'pieza', 'piezas')} · ${esc(resumenCats(x))}</small>${PED ? `<small>${esc(porTienda(x))}</small>` : ''}
+            <span><b>${plano && !PED ? esc(x.tienda) + ' · ' : ''}${Uno} ${esc(x.folio)}</b><small>${nf(x.ids)} ${pl(x.ids, 'ID', 'IDs')} · ${nf(x.pz)} ${pl(x.pz, 'pieza', 'piezas')} · ${esc(resumenCats(x))}</small>${PED ? `<small>${esc(porTienda(x))}</small>` : ''}
             ${x.estado === 'ok' ? `<em>✓ ${esc(x.a)}</em>` : x.estado === 'env' ? '<em>Mandando…</em>' : x.err ? `<em class="err">${esc(x.err)}</em>` : ''}</span></label>
             ${x.estado ? '' : `<button type="button" class="btn sm" data-div="${x.k}">${fig('tijeras')} ${x.div ? 'Mandar lo que falta' : 'Dividir'}</button>`}</div>`).join('') + '</div>'; }).join('');
       const S = V.filter(x => x.sel && !x.estado), gente = P();
@@ -701,6 +705,7 @@ export function crearGeneracion(cx) {
     qd.ondrop = e => { e.preventDefault(); qd.classList.remove('sobre'); if (e.dataTransfer.files.length) tomar([...e.dataTransfer.files]); };
     $(R + 'ql').onchange = e => { const c = e.target.closest('[data-k]'); if (!c) return; const x = FO.find(y => y.k === c.dataset.k); if (x) x.sel = c.checked; pintar(); };
     $(R + 'ql').onclick = e => {
+      if (tocaOrden(e, pintar)) return;
       const fc = e.target.closest('[data-fc]'); if (fc) { const c = fc.dataset.fc; if (!c) FC.clear(); else if (FC.has(c)) FC.delete(c); else FC.add(c); pintar(); return; }
       const ft = e.target.closest('[data-ft]'); if (ft) { const t = ft.dataset.ft; if (!t) FT.clear(); else if (FT.has(t)) FT.delete(t); else FT.add(t); pintar(); return; }
       const g = e.target.closest('[data-todos]'); if (g) { e.preventDefault(); const L = vis().filter(libre), v = !L.every(x => x.sel); L.forEach(x => { x.sel = v; }); pintar(); return; }

@@ -71,16 +71,20 @@ export function crearEtiqueta({ base, toast, dice, si, titulo = '¿Es esta prend
       const tar = html => { el = H.tarjeta(html); el.onclick = clic; el.onsubmit = enviar; };
       const datos = (id, t) => `<div class="etq-dat"><div><small>ID</small><b>${esc(id || '—')}</b></div><div><small>Talla (MEX)</small><b>${esc(t || '—')}</b></div></div>`;
       const omitir = '<p class="etq-pie"><button type="button" class="lk" data-a="no">Omitir esta prenda</button></p>';
-      async function leer() {
-        const n = ++turno; H.msg('Leyendo la etiqueta…');
-        tar(`<h3 class="etq-t">Leyendo la etiqueta…</h3><p class="etq-s">El código ${esc(cb)} no trae el ID. Mantén la etiqueta frente a la cámara.</p><div class="etq-acc"><button class="btn" type="button" data-a="man">Escribir a mano</button></div>`);
+      // Se lee una foto fija: la del momento en que se leyó el código, o la de cuando se tocó Leer. Así no se cruza con la prenda que pase después.
+      async function leer(foto) {
+        const n = ++turno, f = foto || H.frame(); H.msg('Leyendo la etiqueta…'); H.fija(f);
+        tar(`<h3 class="etq-t">Leyendo la etiqueta…</h3><p class="etq-s">El código ${esc(cb)} no trae el ID. Se está leyendo esta foto de la etiqueta.</p><div class="etq-acc"><button class="btn" type="button" data-a="man">Escribir a mano</button></div>`);
         st.err = ''; let r = null, err = '';
         try {
-          const B = await bases();
-          r = await leerEtiqueta(H.frame(), { cb, ids: () => idsConocidos(B), existe: id => existe(B, id), tallas: id => tallasDe(B.INV, id, B.EQ).length ? tallasDe(B.INV, id, conLis(B, id)) : [] });
+          const X = await H.codigos(f), num = c => String(c).replace(/\$$/, '').replace(/^0+/, ''), mio = X.find(x => num(x.v) === num(cb)), otro = !mio && X.find(x => ES_BARRAS(x.v) && !leerCodigo(x.v));
+          if (otro) throw new Error(`Esta etiqueta trae otro código (${otro.v}). Enfoca la del ${cb} y lee otra vez.`);
+          const B = await bases(); if (n !== turno) return;
+          r = await leerEtiqueta(f, { cb, ang: mio && mio.ang, sigue: () => n === turno, ids: () => idsConocidos(B), existe: id => existe(B, id), tallas: id => tallasDe(B.INV, id, B.EQ).length ? tallasDe(B.INV, id, conLis(B, id)) : [] });
         } catch (e) { err = e.message || 'No se pudo leer la etiqueta.'; }
         if (n !== turno) return;
-        if (r) { st.id = r.id; st.t = r.talla; } st.err = err; H.msg(''); mostrar(null, n);
+        if (r && r.varias) err = 'Se ven varias etiquetas. Deja solo una frente a la cámara y lee otra vez.';
+        st.id = (r && r.id) || ''; st.t = (r && r.talla) || ''; st.err = err; H.msg(''); if (!st.id) H.fija(null); mostrar(null, n);
       }
       async function mostrar(v, n) {
         const B = await bases(); v = v || (st.id && st.t ? await valida(st.id, st.t, B) : null); if (n !== turno) return;
@@ -103,7 +107,7 @@ export function crearEtiqueta({ base, toast, dice, si, titulo = '¿Es esta prend
           <div class="etq-acc"><button class="btn" type="button" data-a="man">Escribir a mano</button><button class="btn pri" type="button" data-a="otra">Leer otra vez</button></div>${omitir}`);
       }
       function manual(msg) {
-        turno++; H.msg('');
+        turno++; H.msg(''); H.fija(null);
         tar(`<form class="etq-f" autocomplete="off"><h3 class="etq-t">Escribe ID y talla</h3><p class="etq-s">Código ${esc(cb)} · talla de la columna MEX</p>
           ${msg ? `<p class="etq-err" role="alert">${esc(msg)}</p>` : ''}
           <div class="etq-in"><label>ID<input name="id" inputmode="numeric" value="${esc(st.id)}" placeholder="1183645"></label><label>Talla<input name="t" value="${esc(st.t)}" placeholder="7" maxlength="6"></label></div>
@@ -128,8 +132,8 @@ export function crearEtiqueta({ base, toast, dice, si, titulo = '¿Es esta prend
       }
       if (espera) tar(`<h3 class="etq-t">Código nuevo</h3><p class="etq-s">El código ${esc(cb)} no trae el ID. Enfoca la etiqueta, que se vean el ID y la talla MEX, y toca Leer. Solo se hace una vez.</p>
           <div class="etq-acc"><button class="btn" type="button" data-a="man">Escribir a mano</button><button class="btn pri" type="button" data-a="otra">Leer etiqueta</button></div>${omitir}`);
-      else leer();
-    });
+      else leer(H.foto());
+    }).finally(() => H.fija(null));
   }
   return { valida, camara };
 }

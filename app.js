@@ -5,6 +5,7 @@ import { crearChat } from './chat.js';
 import { crearGeneracion } from './generacion.js';
 import { crearRopa } from './ropa.js';
 import { crearCircuito } from './circuito.js';
+import { menuOrden, tocaOrden, ordenDe, guardaOrden, opcionesOrden, comparaListas, comparaPasillo } from './orden.js';
 import { compartirSolicitudes, porBodega } from './solbod.js';
 import { iniciarSelector, abrirSelector } from './selector.js';
 import { fig, figPre, sinEmoji } from './figuras.js';
@@ -690,7 +691,8 @@ function vMias(modo) {
   main.innerHTML = `<section class="wrap">${errBox()}<h1>${MMOD === 'dev' ? 'Devolución' : 'Recolección'}</h1><p class="sub sal" translate="no">${salFig(saludo(llamame()))}</p>
     <div class="gtabs mtabs" id="mtabs" role="tablist" aria-label="Tipo de lista"></div><div id="espb" class="espb" hidden></div><div class="nog" id="espm" role="alert" hidden></div><div id="miprod"></div>
     <div class="srch">${ic('buscar', 18)}<input id="bq" type="search" placeholder="Buscar por nombre o movimiento" aria-label="Buscar lista" autocomplete="off"></div>
-    <div id="mias"></div><div id="inst"></div></section>`;
+    <div id="mord"></div><div id="mias"></div><div id="inst"></div></section>`;
+  $('mord').onclick = e => tocaOrden(e, dMias);
   $('bq').oninput = dMias; $('espb').onclick = e => { if (e.target.closest('[data-esp]')) esperanDlg(); };
   $('espm').onclick = e => { if (e.target.closest('[data-otra]')) ESPB.otraVez(); };
   $('mtabs').onclick = e => { const b = e.target.closest('[data-mt]'); if (!b) return; if (b.dataset.mt === 'ropa') { location.hash = 'ropa'; return; } MT = b.dataset.mt; try { localStorage.setItem('tc:mias:tab', MT); } catch (x) {} dMias(); };
@@ -755,6 +757,8 @@ function dMias() {
   }
   ESPB.pintar();
   const LT = L.filter(l => tipoDe(l) === MT);
+  if (MT !== 'dev') LT.sort(comparaListas(ordenDe('mis-' + MT), datosOrden));
+  { const h = MT !== 'dev' && LT.length > 1 ? menuOrden('mis-' + MT) : ''; if ($('mord').dataset.h !== h) { $('mord').innerHTML = h; $('mord').dataset.h = h; } }
   const sub = (t, X) => X.length ? `<div class="mcat"><div class="q2">${esc(t)}</div><div class="grid">${X.map(carta).join('')}</div></div>` : '';
   const vacioT = { dev: 'No tienes listas de devolución por ahora.', bou: 'No tienes listas de recolección de Boutique por ahora.', ped: 'No tienes listas de recolección de pedidos por ahora.' }[MT];
   if (MT !== 'bou') {
@@ -772,7 +776,7 @@ function dMias() {
       ${NV.has(l.id) ? '<span class="tg nv">Nueva</span>' : ''}<div class="lt"><b>${esc(l.tienda || '—')}</b><span class="pct" style="--p:${pctL(l)}">${pctL(l)}<small>%</small></span></div>
       <div class="ln">${esc(l.cat || 'Otras')} · ${nf(l.ids)} ${pl(l.ids, 'ID', 'IDs')} · ${nf(l.res?.tot)} ${pl(l.res?.tot, 'pieza', 'piezas')}${l.nfotos ? ' · con fotos' : ''} · ${esc(fechaCorta(l.fecha))}</div>
       ${folios4(l)}${barra(l.res)}<div class="est">${falta(l)}</div></a>`;
-  const vis = rec.filter(l => !MTF || (l.tienda || '—') === MTF).sort((a, b) => (a.tienda || '—').localeCompare(b.tienda || '—') || (a.cat || '').localeCompare(b.cat || ''));
+  const vis = rec.filter(l => !MTF || (l.tienda || '—') === MTF);
   const chips = tiendas.length > 1 ? `<div class="mtf" role="group" aria-label="Filtrar por tienda">${['', ...tiendas].map(t => `<button type="button" class="chip${MTF === t ? ' on' : ''}" data-tf="${esc(t)}" aria-pressed="${MTF === t}">${t ? esc(t) : 'Todas'}</button>`).join('')}</div>` : '';
   const circB = `<a class="circb" href="#circuito"><span><b>Circuito</b><small>Todas tus tiendas juntas, en orden de pasillo</small></span><span class="circc" aria-hidden="true">›</span></a>`;
   if (MT === 'bou') box.innerHTML = rec.length ? circB + chips + `<div class="grid">${vis.map(cartaB).join('')}</div>`
@@ -981,6 +985,7 @@ function vTablero() {
     if (t.dataset.mxe) { MF.est = t.dataset.mxe; if (MF.est !== 'act' && MF.est !== 'todas') MF.fs = ''; if (MF.est === 'can' || MF.est === 'todas') cargaArch(); dTablero(); }
     else if (t.dataset.mxd) ponFecha(t.dataset.mxd, t.value);
     else if ('mxu' in t.dataset) { MF.u = t.value; dTablero(); }
+    else if (t.dataset.mxo) { guardaOrden(t.dataset.mxo, t.value); dTablero(); }
     else if (t.dataset.mxs) { MF[t.dataset.mxs] = t.value; dTablero(); }
     else if (t.dataset.mxn) { MF[t.dataset.mxn] = t.value.replace(/\D/g, ''); dTablero(); }
     else if ('mxk' in t.dataset) { const u = t.dataset.mxk; MF.us = t.checked ? [...MF.us, u] : MF.us.filter(x => x !== u); dTablero(); } });
@@ -1022,6 +1027,7 @@ const folioMon = l => l.folios && l.folios.length ? l.folios.map(String) : [titu
 // Pedido = lo solicitado; sin existencia = lo negado; total real = pedido menos sin existencia.
 // Los porcentajes van sobre todo lo pedido: negar piezas no debe subir el % surtido.
 const pctPed = (n, ped) => ped ? Math.round(n / ped * 100) : 0;
+const datosOrden = l => ({ pz: l.res?.tot || 0, tienda: l.tienda, folio: folioMon(l)[0] + ' ' + (l.cat || ''), t: ms(l.creada) || 0 });   // para ordenar listas
 const cifras = l => { const x = l.res || {}, ped = x.tot || 0, neg = x.N || 0, real = Math.max(0, ped - neg), sur = x.U || 0, sin = Math.max(0, real - sur); return { ped, neg, real, sur, sin, p: pctPed(sur, ped), ps: pctPed(sin, ped) }; };
 let ARCH = null, VIEJAS = [], VIEJAS_D = Infinity, MONX = [], MONV = [], MUS = [];
 async function cargaArch() { if (ARCH !== null || !api.listasArchivadas) return; ARCH = []; try { ARCH = (await api.listasArchivadas()) || []; } catch (e) { ARCH = []; } if (vista === 'tablero') dTablero(); }
@@ -1061,6 +1067,7 @@ function listasMon(m) {
   if (d0) R = R.filter(l => fechaMon(l) >= d0);
   if (d1) R = R.filter(l => fechaMon(l) <= d1);
   if (MF.fs) R = R.filter(l => { const r = l.res || {}; return MF.fs === 'rev' ? porRev(l) : l.estado === 'activa' && (MF.fs === 'sin' ? r.pend >= r.tot : r.pend < r.tot); });
+  if (m === 'bou' || m === 'ped') { const o = ordenDe('mon-' + m); if (o !== 'ava') R.sort(comparaListas(o, datosOrden)); }
   return { R, n };
 }
 const ESTM = { act: 'Activas', cer: 'Cerradas', can: 'Canceladas', todas: 'Todas' };
@@ -1157,7 +1164,7 @@ function pintaSinFecha(h, a) {
   v.querySelectorAll('[data-mxd]').forEach(i => { const f = MF[i.dataset.mxd]; if (i.value !== f && (i !== a || fechaOk(i.value))) i.value = f; });
   return true;
 }
-const fyr = () => { const c = nFyr(); return `<details class="fyr" id="fyr"${FYR ? ' open' : ''}><summary>Folio y recolectores${c ? ` · ${c}` : ''}</summary><div>${filRec()}<button type="button" class="mxb" data-mxx="fil">Limpiar</button></div></details>`; };
+const fyr = () => { const c = nFyr(); return `<details class="fyr" id="fyr"${FYR ? ' open' : ''}><summary>Orden, folio y recolectores${c ? ` · ${c}` : ''}</summary><div>${filRec()}<button type="button" class="mxb" data-mxx="fil">Limpiar</button></div></details>`; };
 // Indicadores iguales en calzado y ropa: procesado, procesado hoy, ritmo y lo más viejo sin procesar
 function kpisG(k, tot, pend, t0, t1, vj, okLoc, X = {}) {
   const ok = tot - pend, P = (PROD || []).filter(x => +x[k] > 0), sum = P.reduce((a, x) => a + (+x[k] || 0), 0), okH = sum || okLoc || 0;
@@ -1186,7 +1193,9 @@ const mxFil = () => {
 function filRec() {
   const op = (v, L) => L.map(([k, t]) => `<option value="${esc(k)}"${v === k ? ' selected' : ''}>${esc(t)}</option>`).join(''), con = (v, L) => v && !L.includes(v) ? [v, ...L] : L;
   const falt = MF.us.filter(u => !MUS.some(x => x[0] === u)).map(u => [u, (USU || []).find(x => x.uid === u)?.nombre || 'Sin asignar']);
-  return `<fieldset class="mxf"><legend>Rango de folio</legend><label class="mxd">De<input inputmode="numeric" autocomplete="off" data-mxn="f0" value="${esc(MF.f0)}"></label><label class="mxd">A<input inputmode="numeric" autocomplete="off" data-mxn="f1" value="${esc(MF.f1)}"></label></fieldset>`
+  const mo = 'mon-' + modAct();
+  return `<fieldset class="mxf"><legend>Orden</legend><select data-mxo="${mo}" aria-label="Orden de las listas">${op(ordenDe(mo), opcionesOrden(mo))}</select></fieldset>`
+    + `<fieldset class="mxf"><legend>Rango de folio</legend><label class="mxd">De<input inputmode="numeric" autocomplete="off" data-mxn="f0" value="${esc(MF.f0)}"></label><label class="mxd">A<input inputmode="numeric" autocomplete="off" data-mxn="f1" value="${esc(MF.f1)}"></label></fieldset>`
     + `<fieldset class="mxf"><legend>Surtido</legend><select data-mxs="su" aria-label="Surtido">${op(MF.su, [['', 'Todos'], ['nada', 'Sin surtir'], ['parte', 'Surtido en parte'], ['todo', 'Surtido completo']])}</select></fieldset>`
     + (modAct() === 'bou' ? `<fieldset class="mxf"><legend>Tienda destino</legend><select data-mxs="ti" aria-label="Tienda destino">${op(MF.ti, [['', 'Todas'], ...con(MF.ti, MOPC.ti).map(x => [x, x])])}</select></fieldset><fieldset class="mxf"><legend>Tipo de artículo</legend><select data-mxs="ta" aria-label="Tipo de artículo">${op(MF.ta, [['', 'Todos'], ...con(MF.ta, MOPC.ta).map(x => [x, x])])}</select></fieldset>` : '')
     + `<fieldset class="mxf"><legend>Recolectores</legend>${[...falt, ...MUS].map(([u, n]) => `<label class="mxr"><input type="checkbox" data-mxk="${esc(u)}"${MF.us.includes(u) ? ' checked' : ''}>${avatar((USU || []).find(x => x.uid === u) || { nombre: n }, 22)}<span>${esc(nomCorto(n))}</span></label>`).join('')}</fieldset>`;
@@ -2181,7 +2190,7 @@ function dRecibir() {
       <div class="bts"><a class="btn sm" href="#">Ver en Monitor</a><button class="btn sm" type="button" data-qu="${it.k}">Quitar de aquí</button></div></div>`;
     if (it.estado === 'enviando') return `<div class="rc">${cab}<div class="prg"><i style="width:${Math.round((it.av || 0) * 100)}%"></i></div><p class="nota">Mandando a ${esc(p?.nombre || '')}…</p></div>`;
     // vista previa: así le llega a la persona elegida (sus pasillos y su tarjeta)
-    const pi = D.c.findIndex(c => /^pasillo$/i.test(String(c).trim())), pas = pi >= 0 ? [...new Set(D.r.map(r => String(r[pi] ?? '').trim()).filter(Boolean))].sort((x, y) => x.localeCompare(y, 'es', { numeric: true })) : [];
+    const pi = D.c.findIndex(c => /^pasillo$/i.test(String(c).trim())), pas = pi >= 0 ? [...new Set(D.r.map(r => String(r[pi] ?? '').trim()).filter(Boolean))].sort(comparaPasillo) : [];
     const prev = p ? `<div class="rprev"><div class="rpq">Así le llega a ${esc(p.nombre.split(' ')[0])}</div><div class="rpm"><div class="rpmh">${avatar(p, 34)}<b>${esc(D.b || D.t || 'Lista')}</b><span class="pct">0<small>%</small></span></div>
       <div class="barra"><i style="width:0"></i></div><div class="ln2"><span class="fal">Faltan <b>${nf(tot(D))}</b> piezas</span><span class="fe">${nf(D.r.length)} IDs</span></div>
       ${pas.length ? `<div class="rpp">Recorre ${pas.length} ${pl(pas.length, 'pasillo', 'pasillos')}: ${pas.slice(0, 8).map(x => `<i>${esc(x)}</i>`).join('')}${pas.length > 8 ? '<i>…</i>' : ''}</div>` : ''}</div></div>` : '';

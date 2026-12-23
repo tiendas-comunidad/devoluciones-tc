@@ -4,6 +4,7 @@
 // así que la tarjeta por tienda y el Circuito siempre muestran lo mismo (también sin señal).
 import { resumen, limpio, trabajadas, esc, nf, pl, rd, tallaVer, ratoActivo, tallaEtiqueta, mismaTalla, guardado, hace } from './comun.js';
 import { escanear, sonido, ICONO_ESCANER } from './escaner.js';
+import { comparaUbic, lugarNave, lugarSurt, lugarMarca } from './orden.js';
 import { codigosDeProveedor, leerCodigo } from './etiqueta.js';
 import { bodegasCon, fechaInv, ventanaBodega, solicitar, pedirDefecto, ventanaNegar, cuerpoAviso } from './solbod.js';
 
@@ -188,8 +189,10 @@ export function crearCircuito({ api, $, toast, yo, listas, linkLista, quiere = l
         it.rows.push({ def: s.DEF[i] || null, sol: (s.SOL[i] || {}).b || '', st: ms((s.SOL[i] || {}).t), lid, i, tienda: s.meta.tienda || '—', cat: s.meta.cat || '', pe: cel(s, i, 'pe'), q, u, b, n, pend }); pendT += pend; totT += q;
       });
     }
-    const pas = [...P.keys()].sort((a, b) => (!a ? 1 : !b ? -1 : nat.compare(a, b))).map(pk => {
-      const items = [...P.get(pk).values()].sort((x, y) => nat.compare(x.L[1], y.L[1]) || nat.compare(x.L[2], y.L[2]) || nat.compare(x.L[3], y.L[3]) || nat.compare(x.id, y.id) || nat.compare(x.ta, y.ta));
+    // Primero la secuencia de surtido de ropa (mesas, ropa colgada, jeans, lencería…), luego los pasillos por nave (01 a 31, BEBES, 32 a 45, IMP), Pasillo Principal, barcos, islas y al final lo demás
+    const pasDe = pk => pk.includes('|') ? pk.split('|')[1] : pk;
+    const pas = [...P.keys()].sort((a, b) => (!a ? 1 : !b ? -1 : lugarSurt(pasDe(a)) - lugarSurt(pasDe(b)) || lugarNave(pasDe(a)) - lugarNave(pasDe(b)) || (lugarNave(pasDe(a)) < 4 ? nat.compare(pasDe(a), pasDe(b)) : 0) || nat.compare(a, b))).map(pk => {
+      const items = [...P.get(pk).values()].sort((x, y) => lugarMarca(x.L[0], x.desc) - lugarMarca(y.L[0], y.desc) || comparaUbic(x.L, y.L) || nat.compare(x.id, y.id) || nat.compare(x.ta, y.ta));
       return { pk, items, pend: items.reduce((a, it) => a + it.rows.reduce((z, r) => z + r.pend, 0), 0) };
     });
     return { pas, tiendas: tiendas.size, pendT: rd(pendT), totT: rd(totT) };

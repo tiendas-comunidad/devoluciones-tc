@@ -1043,6 +1043,46 @@ async def codigoNuevoAPKyRopa(b):
     if errs: falla(quien, 'error JS en Ropa: ' + errs[0])
     await ctx.close()
 
+# QR de publicidad: se ignora y se sigue buscando. Etiqueta nueva: se lee la foto de esa misma prenda, no la que pase después, y aunque esté girada
+async def etiquetaCorrecta(b):
+    quien = 'etiqueta correcta'; QR = 'https://qrco.de/accedeatusensualidad'
+    async def ocr(ruta): await ruta.fulfill(body="export const prepararLector = async () => {}; export const leerEtiqueta = async (f, op) => { (window.__lee = window.__lee || []).push([f.width, op.ang]); return window.__varias ? { id: '', talla: '', varias: true } : { id: '1312580', talla: 'M' }; };", content_type='text/javascript')
+    # la cámara lee __cod; una foto fija trae __foto
+    CAM = CAMARA.replace("detect(){", "detect(x){if(x instanceof HTMLCanvasElement)return Promise.resolve(window.__foto||[]);")
+    LIS = """const l = d.listas.l_martinez; Object.assign(l, { tipo: 'rec', estado: 'activa', marcas: {}, asignado: 'u_juan', titulo: 'CELAYA', tienda: 'CELAYA' }); Object.keys(d.listas).forEach(k => { if (k !== 'l_martinez') delete d.listas[k]; }); d.codigos = {}; d.inventario = null;
+      l.D = { ...l.D, modo: 'rec', c: ['ID', 'TALLA', 'PIEZAS'], r: [['1312580', 'M', '5']], l: [[]], ta: ['3'], ex: {}, ev: {} }; l.res = { tot: 5, U: 0, B: 0, N: 0, pend: 5, idsPend: 1 };"""
+    for donde, ir, boton, seg in (('lista', LISTA('l_martinez'), '#sesc', 1), ('lista de uno en uno', LISTA('l_martinez'), '#sesc', 0), ('Circuito', DEMO + '#circuito', '#cesc', 1)):
+        ctx, pg, errs = await abre(b, 'juan', init=CAM + (";try{localStorage.setItem('tc:escseg','1')}catch(e){}" if seg else '')); q = quien + ', ' + donde
+        await ctx.route(re.compile(r'/ocr\.js'), ocr); await cambia(pg, LIS); await pg.goto(ir); await pg.reload(); await pg.wait_for_timeout(1500)
+        tarj = lambda: pg.evaluate("(document.querySelector('.esc .tarj:not([hidden])') || {}).innerText || ''"); cods = lambda: pg.evaluate("JSON.stringify(JSON.parse(localStorage.getItem('tcdemo:v2')).codigos || {})")
+        await pg.click(boton); await pg.wait_for_timeout(500)
+        for x in (QR, 'www.price.mx', 'qrco.de/abc'):
+            await pg.evaluate("v => { window.__cod = v; }", x); await pg.wait_for_timeout(400)
+        t = await pg.evaluate("document.body.innerText + [...document.querySelectorAll('.fb, #toast, .toast')].map(x => x.textContent).join(' ')")
+        if not await pg.locator('.esc').count() or 'qrco.de' in t or await tarj() or await cods() != '{}': falla(q, 'el QR de publicidad se tomó como código de la prenda')
+        # el código es uno y la foto enseña otro: no se lee ni se guarda con los datos de la otra prenda
+        await pg.evaluate("window.__foto = [{ rawValue: '7500273336347' }]; window.__cod = '7500273336217'"); await pg.wait_for_timeout(900); t = await tarj()
+        if 'trae otro código (7500273336347)' not in t or await pg.evaluate("(window.__lee || []).length") or await pg.locator('.tarj [data-a=ok]').count(): falla(q, f'leyó la etiqueta de otra prenda: {t}')
+        # varias etiquetas a la vez: tampoco adivina
+        await pg.evaluate("window.__varias = 1; window.__foto = [{ rawValue: '7500273336217' }]"); await pg.click('.tarj [data-a=otra]'); await pg.wait_for_timeout(400); t = await tarj()
+        if 'varias etiquetas' not in t: falla(q, f'con varias etiquetas a la vista debía pedir una sola: {t}')
+        # ya enfrente la correcta, girada un cuarto de vuelta: se avisa el giro al lector y se enseña la foto que se leyó
+        await pg.evaluate("window.__varias = 0; window.__foto = [{ rawValue: '7500273336347' }, { rawValue: '7500273336217', cornerPoints: [{ x: 50, y: 0 }, { x: 50, y: 40 }, { x: 30, y: 40 }, { x: 30, y: 0 }] }]"); await pg.click('.tarj [data-a=otra]'); await pg.wait_for_timeout(400)
+        r = await pg.evaluate("[window.__lee.at(-1)[1], document.querySelectorAll('.esc .foto').length]")
+        if r != [90, 1] or not await pg.locator('.tarj [data-a=ok]').count(): falla(q, f'no leyó la etiqueta girada o no enseña su foto: {r}')
+        else:
+            await pg.click('.tarj [data-a=ok]'); await pg.wait_for_timeout(900)
+            if await cods() != '{"7500273336217":{"id":"1312580","ta":"03"}}' or await pg.locator('.esc .foto').count(): falla(q, f'no guardó el código correcto o se quedó la foto: {await cods()}')
+        if errs: falla(q, 'error JS: ' + errs[0])
+        await ctx.close()
+    # app instalada: el escáner de Google entrega el QR primero; se vuelve a pedir sin QR
+    ctx, pg, errs = await abre(b, 'juan', init=CAM + ";window.Capacitor={isNativePlatform:()=>true,Plugins:{BarcodeScanner:{isGoogleBarcodeScannerModuleAvailable:async()=>({available:true}),scan:async o=>{(window.__pide=window.__pide||[]).push(o.formats.length);return{barcodes:[{rawValue:o.formats.length?'131258006$':'" + QR + "'}]}}}}}")
+    await cambia(pg, LIS); await pg.goto(LISTA('l_martinez')); await pg.wait_for_timeout(1500); await pg.click('#sesc'); await pg.wait_for_timeout(900)
+    r = await pg.evaluate("[window.__pide.length, document.querySelector('#q').value]")
+    if r != [2, '1312580']: falla(quien, f'en la app instalada el QR no se ignoró: {r}')
+    if errs: falla(quien, 'error JS: ' + errs[0])
+    await ctx.close()
+
 # Lo que podía salir mal con un código de proveedor: cerrar la cámara a media consulta, no tener inventario y no tener señal
 async def codigosProveedorFallas(b):
     lector = {'v': "({ id: '1312580', talla: '5' })"}; api = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'api-demo.js'), encoding='utf-8').read(); m = 'export async function codigo(c) { await base();'
@@ -1302,6 +1342,132 @@ async def generacionSegura(b):
     await ctx.close()
 
 # Recolección Pedidos: cada fila del archivo es una pieza; ex_cant_n es la existencia en piso, no las piezas
+# Ordenar listas de Boutique y Pedidos (celular, Generación y Monitor) y secuencia de pasillos al surtir ropa
+async def ordenListas(b):
+    quien = 'orden de listas'; import tempfile
+    dir_ = tempfile.mkdtemp()
+    def csv(n, filas):
+        r = os.path.join(dir_, n); open(r, 'w', encoding='utf-8-sig').write('\n'.join(','.join(map(str, f)) for f in filas)); return r
+    async def elige(pg, donde, k):
+        await pg.click(f'[data-orden={donde}] [data-ordab]'); await pg.click(f'[data-orden={donde}] [data-ordk={k}]'); await pg.wait_for_timeout(250)
+    DATOS = r"""() => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)), t = Date.now(), base = d.listas.l_t1;
+      for (const k of Object.keys(d.listas)) if (['rec', 'ped'].includes(d.listas[k].tipo)) delete d.listas[k];
+      const mk = (tipo, tienda, fo, tot, min) => ({ ...base, tipo, tienda, mov: tipo === 'ped' ? 'Lista ' + fo : '', folios: [fo], res: { ...base.res, tot, pend: tot, U: 0, B: 0, N: 0 }, creada: t - min * 6e4, creadaMin: undefined });
+      Object.assign(d.listas, { l_a: mk('rec', 'MERIDA', '7001', 30, 50), l_b: mk('rec', 'CELAYA', '7002', 12, 40), l_c: mk('rec', 'TOLUCA', '7003', 90, 30), l_p: mk('ped', '', '900010', 5, 20), l_q: mk('ped', '', '900009', 40, 90) });
+      localStorage.setItem(K, JSON.stringify(d)); }"""
+    # celular del colaborador
+    ctx = await b.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True); pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+    await entrar(pg, 'juan'); await pg.evaluate(INYECTA); await pg.evaluate(DATOS); await pg.goto(DEMO + '#recoleccion'); await pg.reload(); await pg.wait_for_timeout(1500)
+    tarj = "[...document.querySelectorAll('#mias .lcard')].map(x => x.dataset.lid).join(' ')"
+    await pg.click('[data-mt=bou]'); await pg.wait_for_timeout(300)
+    for k, esp in ((None, 'l_b l_a l_c'), ('mas', 'l_c l_a l_b'), ('menos', 'l_b l_a l_c'), ('tza', 'l_c l_a l_b'), ('nue', 'l_c l_b l_a'), ('mas', 'l_c l_a l_b')):
+        if k: await elige(pg, 'mis-bou', k)
+        r = await pg.evaluate(tarj)
+        if r != esp: falla(quien, f'Boutique con «{k or "lo de siempre"}» debía salir {esp} y salió {r}')
+    # tocar la que ya está elegida también cierra el menú
+    await elige(pg, 'mis-bou', 'mas')
+    if await pg.is_visible('#mord .rordm'): falla(quien, 'el menú no se cierra al tocar la opción que ya estaba')
+    # el menú abierto no se cierra solo si llega un cambio, se cierra al tocar fuera y no se sale de la pantalla
+    await pg.click('[data-ordab]'); await cambia(pg, "d.listas.l_a.res.U = 1; d.listas.l_a.res.pend = 29"); await pg.evaluate("new BroadcastChannel('tcdemo').postMessage(1)"); await pg.wait_for_timeout(500)
+    if not await pg.is_visible('#mord .rordm'): falla(quien, 'el menú se cerró solo al llegar un avance')
+    if await pg.evaluate("document.documentElement.scrollWidth > innerWidth"): falla(quien, 'el menú se sale de la pantalla del celular')
+    await pg.click('h1'); await pg.wait_for_timeout(150)
+    if await pg.is_visible('#mord .rordm'): falla(quien, 'el menú no se cierra al tocar fuera')
+    await pg.reload(); await pg.wait_for_timeout(1500); r = await pg.evaluate(tarj)
+    if r != 'l_c l_a l_b': falla(quien, f'no recordó el orden al volver a abrir: {r}')
+    await pg.click('[data-mt=ped]'); await pg.wait_for_timeout(300)
+    for k, esp in ((None, 'l_p l_q'), ('mas', 'l_q l_p'), ('menos', 'l_p l_q'), ('num', 'l_q l_p')):
+        if k: await elige(pg, 'mis-ped', k)
+        r = await pg.evaluate(tarj)
+        if r != esp: falla(quien, f'Pedidos con «{k or "lo de siempre"}» debía salir {esp} y salió {r}')
+    if errs: falla(quien, 'error JS: ' + errs[0])
+    await ctx.close()
+    # Monitor y Generación en la computadora
+    ctx = await b.new_context(viewport={'width': 1300, 'height': 900}); pg = await ctx.new_page(); pg.on('pageerror', lambda e: errs.append(str(e)))
+    await entrar(pg, 'encargado'); await pg.evaluate(INYECTA); await pg.evaluate(DATOS); await pg.reload(); await pg.wait_for_timeout(1500); await pg.click('[data-gm=bou]'); await pg.wait_for_timeout(500)
+    folios = "[...document.querySelectorAll('.monn .monr .d.fo b')].map(x => x.textContent).join(' ')"
+    for k, esp in (('mas', '7003 7001 7002'), ('menos', '7002 7001 7003'), ('taz', '7002 7001 7003'), ('tza', '7003 7001 7002')):
+        await pg.select_option('.mxp [data-mxo]', k); await pg.wait_for_timeout(300); r = await pg.evaluate(folios)
+        if r != esp: falla(quien, f'Monitor con «{k}» debía salir {esp} y salió {r}')
+    await pg.goto(DEMO + '#recibir'); await pg.wait_for_timeout(1200)
+    PAS = ['29', 'OFERTAS 05', 'LENCERÍA 02', 'JEANS PARED 01', 'JEANS PARED 01', 'JEANS PARED 01', 'SEPTIMOS R. COLGADA 03', 'R. COLGADA 02', 'MESA EXH 01', 'MESA 10', 'MESA 02', 'LEVI´S 01', '', 'PASILLO PRINCIPAL', 'ACRILICO ACC 02']
+    MAR = {3: 'NAVY STAR', 4: 'FERGINO', 5: 'SEVEN JEANS'}
+    await pg.set_input_files('#gdf', csv('dommy.csv', [['id_art', 'Marca Price', 'Modelo', 'Color', 'Pasillo', 'Cara', 'Tramo', 'Nivel', 'Division']] + [[1000000 + i, MAR.get(i, 'M'), i, 'NEGRO', p, 'A' if p else '', 1 if p else '', 'B' if p else '', 'ROPA'] for i, p in enumerate(PAS)]))
+    await pg.wait_for_function(f"/{len(PAS)} registros.*cargado/.test(document.querySelector('#gdi').textContent)", timeout=15000)
+    enc = ['id_art', 'an_pedido', 'an_bodega', 'an_di1', 'adec_ta1', 'equiv_ta1']
+    await pg.click('[data-gt=bou]')
+    await pg.set_input_files('#rqf', [csv('MERIDA.2056251.csv', [enc] + [[1000000 + i, 2056251, 1, 1, 'CH', 'CH'] for i in range(len(PAS))]), csv('CELAYA.2056300.csv', [enc, [1000001, 2056300, 1, 90, 'CH', 'CH']]), csv('CELAYA.2056299.csv', [enc, [1000001, 2056299, 1, 3, 'CH', 'CH']])]); await pg.wait_for_timeout(1500)
+    fila = "[...document.querySelectorAll('#rql .rqi b')].map(x => x.textContent.trim()).join(' | ')"
+    for k, esp in ((None, 'Folio 2056251 | Folio 2056300 | Folio 2056299'), ('taz', 'Folio 2056299 | Folio 2056300 | Folio 2056251'), ('mas', 'CELAYA · Folio 2056300 | MERIDA · Folio 2056251 | CELAYA · Folio 2056299'), ('menos', 'CELAYA · Folio 2056299 | MERIDA · Folio 2056251 | CELAYA · Folio 2056300')):
+        if k: await elige(pg, 'gen-bou', k)
+        r = await pg.evaluate(fila)
+        if r != esp: falla(quien, f'Generación con «{k or "lo de siempre"}» debía salir {esp} y salió {r}')
+    # con filtros que no coinciden no queda un grupo vacío
+    await pg.set_input_files('#rqf', csv('TOLUCA.2056400.csv', [enc, [1999999, 2056400, 1, 2, 'CH', 'CH']])); await pg.wait_for_timeout(1200)
+    await pg.click('#rql [data-ft=TOLUCA]'); await pg.click('#rql [data-fc=Ropa]'); await pg.wait_for_timeout(200)
+    if await pg.locator('#rql .rqh').count() or 'Ningún folio con esos filtros' not in await pg.inner_text('#rql'): falla(quien, 'con filtros sin coincidencias queda un grupo vacío')
+    await pg.click('#rql [data-ft=""]'); await pg.click('#rql [data-fc=""]'); await pg.wait_for_timeout(200)
+    # marcar con las listas ordenadas marca la que se tocó, y la lista sale en la secuencia de surtido
+    await pg.locator('#rql .rqi', has_text='2056251').locator('[data-k]').check(); await pg.click('#rqa [data-pa=u_juan]'); await pg.click('#rqgo'); await pg.wait_for_timeout(2600)
+    r = await cambia(pg, "const l = Object.values(d.listas).find(l => l.folios && l.folios[0] === '2056251'); return l && l.D.l.map((x, i) => ((x[0] || [])[0] || '-') + (/JEANS P/.test((x[0] || [])[0]) ? ' ' + l.D.r[i][5] : ''))")
+    sec = ['MESA 02', 'MESA 10', 'MESA EXH 01', 'R. COLGADA 02', 'SEPTIMOS R. COLGADA 03', 'JEANS PARED 01 SEVEN JEANS', 'JEANS PARED 01 FERGINO', 'JEANS PARED 01 NAVY STAR', 'LENCERÍA 02', 'LEVI´S 01', 'OFERTAS 05', '29', 'PASILLO PRINCIPAL', 'ACRILICO ACC 02', '-']
+    if r != sec: falla(quien, f'la lista de ropa no siguió la secuencia de surtido: {r}')
+    if errs: falla(quien, 'error JS: ' + errs[0])
+    await ctx.close()
+    # el Circuito recorre igual
+    ctx = await b.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True); pg = await ctx.new_page(); pg.on('pageerror', lambda e: errs.append(str(e)))
+    await entrar(pg, 'juan'); await pg.evaluate(INYECTA)
+    await pg.evaluate(r"""() => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)); for (const k of Object.keys(d.listas)) if (d.listas[k].tipo === 'rec' && !['l_t1', 'l_t2'].includes(k)) delete d.listas[k];
+      const p = (k, L) => { d.listas[k].D.l = L.map(x => [x]); }; p('l_t1', [['07', 'A', '4', 'C', 'NAVE B'], ['R. COLGADA 01', 'A', '1', 'A', '']]); p('l_t2', [['MESA 05', 'A', '1', 'A', 'NAVE A']]); localStorage.setItem(K, JSON.stringify(d)); }""")
+    await pg.goto(DEMO + '#circuito'); await pg.reload(); await pg.wait_for_timeout(2000); r = await pg.evaluate("[...document.querySelectorAll('.cp .cph b')].map(x => x.textContent)")
+    if [x.split(' · ')[-1] for x in r] != ['MESA 05', 'R. COLGADA 01', 'Pasillo 07']: falla(quien, f'el Circuito no siguió la secuencia de surtido: {r}')
+    if errs: falla(quien, 'error JS: ' + errs[0])
+    await ctx.close()
+
+# Recorrido de calzado por naves: 01 a 31, BEBES, 32 a 45, IMP, Pasillo Principal, barcos, islas y luego lo demás. Principal = pasillo fijo si lo hay
+async def secuenciaNaves(b):
+    quien = 'secuencia por naves'; import tempfile
+    dir_ = tempfile.mkdtemp()
+    def csv(n, filas):
+        r = os.path.join(dir_, n); open(r, 'w', encoding='utf-8-sig').write('\n'.join(','.join('"%s"' % x for x in f) for f in filas)); return r
+    SEC = [('7', 'A'), ('31', 'A'), ('BEBES 01', 'A'), ('BEBES 09', 'A'), ('32', 'A'), ('45', 'A'), ('IMP 01', 'A'), ('IMP 08', 'A'), ('PASILLO PRINCIPAL', 'CABECERA'), ('PASILLO PRINCIPAL', 'BARCO'), ('PASILLO PRINCIPAL', 'ISLA'), ('BARCO IMP 01', 'A'), ('ISLA OUTLET 01', 'A'), ('BOTADERO OFERTA', 'A'), ('OFERTA CALZADO', 'A'), ('OUTLET', 'A'), ('VENTA FLASH', 'A')]
+    esp = [(p if len(p) > 1 else '0' + p) + ' ' + c for p, c in SEC]; rev = list(range(len(SEC)))[::-1]; rev = rev[1::2] + rev[::2]
+    ctx = await b.new_context(viewport={'width': 1300, 'height': 900}); pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); await entrar(pg, 'encargado')
+    await pg.goto(DEMO + '#recibir'); await pg.wait_for_timeout(1200)
+    # tres IDs con dos ubicaciones: manda el pasillo con número, luego BEBES o IMP, y Pasillo Principal solo si no hay otra
+    DOS = ['PASILLO PRINCIPAL, 1', 'TOONS, BEBES 03', 'OUTLET, VENTA FLASH']
+    await pg.set_input_files('#gdf', csv('dommy.csv', [['id_art', 'Marca Price', 'Modelo', 'Color', 'Pasillo', 'Cara', 'Tramo', 'Nivel', 'Division']] + [[1000000 + i, 'M', i, 'NEGRO', p, c, 1, 'B', 'CALZADO'] for i, (p, c) in enumerate(SEC)] + [[1000100 + i, 'M', i, 'NEGRO', p, 'A', 1, 'B', 'CALZADO'] for i, p in enumerate(DOS)]))
+    await pg.wait_for_function(f"/{len(SEC) + len(DOS)} registros.*cargado/.test(document.querySelector('#gdi').textContent)", timeout=15000)
+    async def devol(ids, nom):
+        await pg.set_input_files('#gqf', csv(nom, [['ID', 'Piezas']] + [[i, 1] for i in ids])); await pg.wait_for_timeout(900)
+        return await pg.evaluate("[...document.querySelectorAll('#gt tbody tr')].map(r => (r.innerText.match(/10000\\d\\d|10001\\d\\d/) || [''])[0])")
+    r = await devol([1000000 + i for i in rev], 'dev.csv')
+    if r != [str(1000000 + i) for i in range(len(SEC))]: falla(quien, f'Devolución de Calzado no siguió las naves: {[esp[int(x) - 1000000] for x in r if x]}')
+    r = await devol([1000102, 1000101, 1000100], 'dos.csv'); t = await pg.inner_text('#gt tbody')
+    if r != ['1000100', '1000101', '1000102']: falla(quien, f'la ubicación principal no fue el pasillo fijo: {r} {t[:300]}')
+    # en ropa no cambia: entre una mesa y BEBES se queda la primera que trae la base
+    r = await pg.evaluate("async () => { const { crearMotor } = await import('./generacion.js'), R = d => ({ id_art: '1', Pasillo: 'MESA 05, BEBES 01', Cara: 'A', Tramo: '1', Nivel: 'B', Division: d }), DB = { headers: Object.keys(R('')), rows: [R('ROPA'), R('CALZADO')], idCol: 'id_art' }, ub = new Map([['1', [['NAVE A', 'MESA 05', 'CARA A', 'B', 'TRAMO 1'], ['NAVE B', 'BEBES 01', 'CARA A', 'B', 'TRAMO 1']]]]), m = crearMotor(DB, ub, new Map()); return DB.rows.map(x => m.resolveLoc(x)[0][0]); }")
+    if r != ['MESA 05', 'BEBES 01']: falla(quien, f'la ubicación principal de ropa cambió: {r}')
+    if errs: falla(quien, 'error JS: ' + errs[0])
+    await ctx.close()
+    # Bodegas pendientes y Circuito: el mismo recorrido
+    L = [[esp[i].rsplit(' ', 1)[0], esp[i].rsplit(' ', 1)[1], '1', 'B', ''] for i in rev]
+    ctx = await b.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True); pg = await ctx.new_page(); pg.on('pageerror', lambda e: errs.append(str(e)))
+    await entrar(pg, 'juan'); await pg.evaluate(INYECTA)
+    pon = f"""const L = {json.dumps(L)}, l = d.listas.l_t1; for (const k of Object.keys(d.listas)) if (d.listas[k].tipo === 'rec' && k !== 'l_t1') delete d.listas[k];
+      l.D.r = L.map((x, i) => [String(1000000 + i), '25', '1', 'MERIDA', '4417', 'M', '1', 'NEGRO']); l.D.l = L.map(x => [x]); for (const k of ['f', 's', 'u', 'cv']) l.D[k] = L.map(() => k === 'f' ? 1 : k === 'cv' ? null : ''); l.ids = L.length; l.res = {{ ...l.res, tot: L.length, pend: L.length, ids: L.length, idsPend: L.length }};"""
+    await cambia(pg, pon); await pg.goto(DEMO + '#circuito'); await pg.reload(); await pg.wait_for_timeout(1800)
+    r = await pg.evaluate("[...document.querySelectorAll('.cp .cph b')].map(x => x.textContent.replace('Pasillo ', ''))"); e = list(dict.fromkeys(x.rsplit(' ', 1)[0] for x in esp))
+    if r != e: falla(quien, f'el Circuito no siguió las naves: {r}')
+    r = await pg.evaluate(f"""async () => {{ const {{ comparaUbic }} = await import('./orden.js'), L = {json.dumps(L)}; return L.map(x => x).sort(comparaUbic).map(x => x[0] + ' ' + x[1]); }}""")
+    if r != esp: falla(quien, f'comparaUbic no da el recorrido: {r}')
+    await cambia(pg, "const l = d.listas.l_t1; Object.assign(l, { tipo: undefined, titulo: 'BODEGAS PENDIENTES', mov: 'BODEGAS' }); delete l.D.modo; l.D.t = 'BODEGAS PENDIENTES'; l.D.c = l.D.c.map(c => c === 'TIENDA' ? 'ORIGEN' : c)")
+    await pg.goto(LISTA('l_t1')); await pg.wait_for_timeout(1800)
+    r = await pg.evaluate("""() => { const t = document.body.innerText, R = [...document.querySelectorAll('[data-i]')].map(x => +x.dataset.i).filter(i => i >= 0); return [...new Set(R)]; }"""); r = [L[i][0] + ' ' + L[i][1] for i in r if i < len(L)]
+    if r != esp: falla(quien, f'Bodegas pendientes no siguió las naves: {r}')
+    if errs: falla(quien, 'error JS: ' + errs[0])
+    await ctx.close()
+
 async def generacionPedidos(b):
     quien = 'generación pedidos'; import tempfile
     dir_ = tempfile.mkdtemp()
@@ -1400,8 +1566,8 @@ async def main():
         print('· lista encima de la app'); await listaEncima(b)
         print('· % surtido'); await porcentajeSurtido(b)
         print('· historial con inactivos'); await historialInactivos(b)
-        print('· escáner, metas, lista retirada, tiempo, historial y recalcular'); await escanerTalla(b); await codigosProveedor(b); await codigosProveedorFallas(b); await codigoNuevoAPKyRopa(b); await metasLimites(b); await listaRetirada(b); await tiempoUnaVez(b); await historialIgual(b); await recalcular(b)
-        print('· generación'); await generacionSegura(b); await generacionPedidos(b)
+        print('· escáner, metas, lista retirada, tiempo, historial y recalcular'); await escanerTalla(b); await codigosProveedor(b); await codigosProveedorFallas(b); await codigoNuevoAPKyRopa(b); await etiquetaCorrecta(b); await metasLimites(b); await listaRetirada(b); await tiempoUnaVez(b); await historialIgual(b); await recalcular(b)
+        print('· generación'); await generacionSegura(b); await generacionPedidos(b); await ordenListas(b); await secuenciaNaves(b)
         print('· pasillos'); await pasillosJuntos(b)
         print('· actualización'); await actualizacionCompleta(b)
         print('· guardado real'); await guardadoReal(b); await guardadoHonesto(b)

@@ -17,7 +17,7 @@
 
   // ---- frases completas ----
   var D = {
-    'Tiendas Comunidad': 'Tiendas Comunidad', 'Iniciar sesión': 'Sign in', 'Créala en': 'Create it in', 'desde el artefacto': 'from the artifact', 'Devoluciones TC': 'TC Returns', 'Devoluciones': 'Returns', 'Lista': 'List', 'Cargando…': 'Loading…', 'Cargando listas…': 'Loading lists…', 'Cargando tus listas…': 'Loading your lists…',
+    'Orden': 'Order', 'Tienda A a Z': 'Store A to Z', 'Tienda Z a A': 'Store Z to A', 'Más piezas primero': 'Most pieces first', 'Menos piezas primero': 'Fewest pieces first', 'Más reciente primero': 'Newest first', 'Número de lista': 'List number', 'Como se subieron': 'As uploaded', 'Primero quien no avanza': 'Stalled first', 'Todas las tiendas': 'All stores', 'Orden de las listas': 'List order', 'Tiendas Comunidad': 'Tiendas Comunidad', 'Iniciar sesión': 'Sign in', 'Créala en': 'Create it in', 'desde el artefacto': 'from the artifact', 'Devoluciones TC': 'TC Returns', 'Devoluciones': 'Returns', 'Lista': 'List', 'Cargando…': 'Loading…', 'Cargando listas…': 'Loading lists…', 'Cargando tus listas…': 'Loading your lists…',
     'Sin señal. Lo que marques se guarda en el celular y se sube solo al volver la señal.': 'No signal. What you mark is saved on the phone and uploads by itself when the signal is back.',
     'Modo de prueba: datos de ejemplo guardados solo en este navegador.': 'Test mode: sample data saved only in this browser.',
     'Modo de prueba. Usuarios:': 'Test mode. Users:', 'y': 'and', '; contraseña': '; password',
