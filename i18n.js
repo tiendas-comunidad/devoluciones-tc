@@ -72,7 +72,7 @@
     'Llena nombre, usuario y contraseña.': 'Fill in name, username and password.', 'El usuario solo lleva letras sin acento, números o punto, sin espacios.': 'The username can only have plain letters, numbers or dots, no spaces.',
     'La contraseña debe tener al menos 6 caracteres.': 'The password must have at least 6 characters.', 'La contraseña debe tener al menos 8 caracteres.': 'The password must have at least 8 characters.', 'Ese usuario ya existe. Elige otro nombre de usuario.': 'That user already exists. Choose another username.',
     'Ese nombre de usuario no es válido. Usa letras, números o punto, sin espacios.': 'That username is not valid. Use letters, numbers or dots, no spaces.',
-    'Todavía no hay colaboradores.': 'No team members yet.', 'Agrega a quienes van a llenar listas.': 'Add the people who will fill lists.', 'desactivado': 'deactivated',
+    'Todavía no hay colaboradores.': 'No team members yet.', 'Agrega a quienes van a llenar listas.': 'Add the people who will fill lists.', 'desactivado': 'deactivated', 'Inactivo': 'Inactive',
     // perfil
     'Agregar foto': 'Add photo', 'Cambiar foto': 'Change photo', 'Cambiar mi foto': 'Change my photo', 'Foto de perfil': 'Profile photo', 'Elegir foto': 'Choose photo', 'Quitar foto': 'Remove photo',
     'Foto guardada.': 'Photo saved.', 'Foto quitada.': 'Photo removed.', 'Guardando…': 'Saving…', 'Sin internet: conéctate para guardar la foto.': 'No internet: connect to save the photo.',

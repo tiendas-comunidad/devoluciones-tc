@@ -654,8 +654,9 @@ body.app #wa{display:none}
 body.app .share{grid-template-columns:1fr 1fr}
 body.app:not(.jefe) #rs{display:none}
 .carga{position:fixed;inset:0;z-index:100;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center;color:var(--mu);font-size:16px}
-.carga .sp{width:28px;height:28px;border-radius:50%;border:3px solid var(--bd);border-top-color:var(--ink);animation:gg .8s linear infinite}
-@keyframes gg{to{transform:rotate(360deg)}}
+.carga .sp{width:28px;height:28px;border-radius:50%;border:3px solid var(--bd);border-top-color:var(--ink);animation:gg .8s linear infinite,cap .2s .35s backwards}
+#cmsg{animation:cap .2s .35s backwards}   /* si la lista abre enseguida, el aviso de carga ni se ve */
+@keyframes gg{to{transform:rotate(360deg)}}@keyframes cap{from{opacity:0}}
 .carga a{display:inline-flex;align-items:center;min-height:46px;padding:0 18px;border-radius:12px;background:var(--blk);color:#fff;text-decoration:none;font-weight:700}
 .aviso{position:sticky;top:0;z-index:40;background:var(--N);color:#fff;padding:10px 14px;font-weight:600;text-align:center}
 @media print{.abar,.sync,.aviso{display:none!important}}

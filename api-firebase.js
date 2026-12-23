@@ -43,7 +43,7 @@ if (typeof document !== 'undefined') {
   const est = window.__vigEst = { n: 0, ok: 0, rec: 0, esp: false };
   const avisa = () => { try { dispatchEvent(new Event('tc:vig')); } catch (e) {} };
   const vigilar = async () => {
-    if (vigilando || document.hidden || sinSenal()) return; vigilando = true;
+    if (vigilando || document.hidden || sinSenal() || /[?&]espera=1/.test(location.search)) return; vigilando = true;
     try {
       est.n++; est.esp = true; avisa();
       const ok = await Promise.race([waitForPendingWrites(db).then(() => true), new Promise(r => setTimeout(() => r(false), 4000))]);
@@ -64,6 +64,9 @@ const lista = id => doc(db, 'listas', id);
 const sub = (id, n) => collection(db, 'listas', id, n);
 const docsDe = s => s.docs.map(d => ({ id: d.id, ...d.data() }));
 const falla = e => { throw new Error(errTxt(e)); };
+
+// Abre la base guardada en el teléfono sin pedir nada al servidor (la lista preparada la deja lista antes de usarse)
+export const calentar = () => getDocFromCache(doc(db, 'jefes', 'x')).catch(() => {});
 
 let ME = null;
 export const yo = () => ME;

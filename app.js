@@ -5,6 +5,7 @@ import { crearChat } from './chat.js';
 import { crearGeneracion } from './generacion.js';
 import { crearRopa } from './ropa.js';
 import { crearCircuito } from './circuito.js';
+import { compartirSolicitud } from './solbod.js';
 import { iniciarSelector, abrirSelector } from './selector.js';
 import { fig, figPre, sinEmoji } from './figuras.js';
 import { iniciarSalud, avisarVersion, reportar, buscarActualizacion, APPV } from './salud.js';
@@ -111,13 +112,26 @@ function hojaApp(html, alAbrir) {
 const falta = l => (faltan(l) > 0 ? `<span class="fal">Faltan <b>${nf(faltan(l))}</b> ${pl(faltan(l), 'pieza', 'piezas')}</span>` : `<span class="ok">${ic('ok', 18)}</span><span class="ok">Completa</span>`);
 const linkLista = id => `lista.html?id=${encodeURIComponent(id)}${dq}`;
 // La lista se abre ENCIMA de la app (sin salir de ella): al regresar no se vuelve a cargar todo ni sale el logo.
-// En el APK se abre como antes (su escáner nativo vive en la página principal).
+// Para que abra rápido, siempre hay una página de lista ya cargada y escondida, esperando cuál abrir (ver "espera" en lista.js).
+let PREP = null;
+function preparaLista() {
+  if (PREP || !ME || !(ME.jefe || ME.activo) || document.getElementById('lemb')) return;
+  const w = document.createElement('div'), p = { w, ok: false, abre: null }; w.className = 'lemb prep'; w.setAttribute('aria-hidden', 'true');
+  w.innerHTML = `<iframe src="lista.html?emb=1&espera=1${dq}" title="Lista" allow="camera; clipboard-write; fullscreen"></iframe><i></i>`;
+  const oye = e => { if (e.source !== w.firstChild.contentWindow || !e.data || e.data.t !== 'tc-lista-espera') return; p.ok = true; if (p.abre) p.abre(); };
+  p.fin = () => removeEventListener('message', oye); addEventListener('message', oye); document.body.appendChild(w); PREP = p;
+}
+const quitaPrep = () => { if (PREP) { PREP.fin(); PREP.w.remove(); } PREP = null; };
+// Enlace a otra pantalla de la app: solo cambia de pantalla, sin volver a cargar la página
+const irApp = u => { const h = new URL(u, location.href); if (h.origin === location.origin && /(\/|index\.html)$/.test(h.pathname)) location.hash = h.hash || '#'; else location.href = u; };
+// Al cerrarse la lista, un segundo toque (el dedo rebota) no debe caer en la pantalla de abajo
+function escudo() { const x = document.createElement('div'); x.style.cssText = 'position:fixed;inset:0;z-index:451'; document.body.appendChild(x); setTimeout(() => x.remove(), 400); }
 function abrirListaEnApp(url) {
   if (document.getElementById('lemb')) return;
+  preparaLista(); const p = PREP; if (!p) { location.href = url; return; }
+  PREP = null;
   const u = new URL(url, location.href); u.searchParams.set('emb', '1');
-  const w = document.createElement('div'); w.id = 'lemb'; w.className = 'lemb';
-  w.innerHTML = `<iframe src="${esc(u.href)}" title="Lista" allow="camera; clipboard-write; fullscreen"></iframe>`;
-  document.body.appendChild(w); document.documentElement.classList.add('con-lemb');
+  const w = p.w; w.id = 'lemb'; w.className = 'lemb'; w.removeAttribute('aria-hidden'); document.documentElement.classList.add('con-lemb');
   let at = null, viva = false, tmr = 0;
   const fr = w.firstChild;
   // Si la lista no responde en 7 s (o marca error), avisa y ofrece abrirla directo
@@ -126,17 +140,24 @@ function abrirListaEnApp(url) {
     d.onclick = ev => { if (ev.target.closest('[data-d]')) { const q = new URL(u.href); q.searchParams.delete('emb'); cierra(); if (at) atrasQuitar(at, true); location.href = q.href; } else if (ev.target.closest('[data-x]')) { cierra(); if (at) atrasQuitar(at); } };
     w.appendChild(d); };
   tmr = setTimeout(falla, 7000); fr.addEventListener('error', falla);
-  const cierra = () => { clearTimeout(tmr); removeEventListener('message', msg); w.remove(); document.documentElement.classList.remove('con-lemb'); };
+  const abre = () => {
+    // Si el celular también le da a la lista el margen de la hora, la app no lo pone otra vez
+    try { const d = fr.contentDocument, s = d.createElement('i'); s.style.cssText = 'position:fixed;display:block;height:env(safe-area-inset-top)'; d.body.appendChild(s); w.classList.toggle('conarea', s.offsetHeight > 0); s.remove(); } catch (e) {}
+    fr.contentWindow.postMessage({ t: 'tc-lista-abre', u: u.href }, location.origin); };
+  const porHash = () => { cierra(); if (at) atrasQuitar(at, true); };   // un aviso llevó a otra pantalla: la lista se quita para que se vea
+  addEventListener('hashchange', porHash);
+  const cierra = () => { clearTimeout(tmr); p.fin(); removeEventListener('message', msg); removeEventListener('hashchange', porHash); w.remove(); document.documentElement.classList.remove('con-lemb'); avisoPend(); if (window.tcBarras) window.tcBarras(); setTimeout(preparaLista, 600); };
   const msg = e => { if (e.source !== fr.contentWindow || !e.data) return;
     if (e.data.t === 'tc-lista-viva') { viva = true; clearTimeout(tmr); }
     else if (e.data.t === 'tc-lista-falla') { viva = false; falla(); }
-    else if (e.data.t === 'tc-lista-cerrar') { cierra(); if (at) atrasQuitar(at); }
-    else if (e.data.t === 'tc-lista-ir' && e.data.u) { cierra(); if (at) atrasQuitar(at, true); location.href = e.data.u; } };
-  addEventListener('message', msg);
+    else if (e.data.t === 'tc-lista-cerrar') { cierra(); escudo(); if (at) atrasQuitar(at); }
+    else if (e.data.t === 'tc-lista-ir' && e.data.u) { cierra(); escudo(); if (at) atrasQuitar(at, true); irApp(e.data.u); } };
+  addEventListener('message', msg); p.abre = abre; if (p.ok) abre();
+  if (window.tcBarras) window.tcBarras();
   at = atrasAbrir(() => cierra());   // atrás del celular (después de los pasos de la propia lista) la cierra
 }
 document.addEventListener('click', e => {
-  const a = e.target.closest('a[href*="lista.html?"]'); if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button || window.tcNativa) return;
+  const a = e.target.closest('a[href*="lista.html?"]'); if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
   e.preventDefault(); const d = $('dlg'), url = a.getAttribute('href');
   // La ventana se cierra primero (si no, taparía la lista); la lista se abre después para que Atrás siga en orden
   if (d && d.open) { d.close(); setTimeout(() => abrirListaEnApp(url), 0); } else abrirListaEnApp(url);
@@ -197,10 +218,8 @@ try { const tact = matchMedia('(pointer: coarse)').matches, orig = HTMLDialogEle
 // Copia de las listas del Monitor: al volver de una lista se pinta de una vez, sin pantalla de carga
 const guardaMon = () => { if (!ME || !ME.jefe || !LISTAS || !USU) return; try { sessionStorage.setItem('tc:mon', JSON.stringify({ uid: ME.uid, L: LISTAS, U: USU }, function (k, v) { const o = this[k]; return o && typeof o.toMillis === 'function' ? o.toMillis() : v; })); } catch (e) {} };
 const copiaMon = uid => { try { const c = JSON.parse(sessionStorage.getItem('tc:mon') || 'null'); return c && c.uid === uid ? c : null; } catch (e) { return null; } };
-// El código de la lista se va bajando en segundo plano para que abra más rápido
-const precargaLista = () => ['lista.js', 'solbod.js', 'escaner.js'].forEach(f => { if (document.querySelector(`link[href="./${f}"]`)) return; const l = document.createElement('link'); l.rel = 'modulepreload'; l.href = './' + f; document.head.appendChild(l); });
 api.onAuth(me => {
-  stop.forEach(f => f()); stop = []; CIRC.salir(); LISTAS = null; USU = null; TERM = null; MIST = null; ERR = ''; vista = ''; CONS = null;
+  stop.forEach(f => f()); stop = []; CIRC.salir(); quitaPrep(); LISTAS = null; USU = null; TERM = null; MIST = null; ERR = ''; vista = ''; CONS = null;
   ME = me;
   if (me) { aplicarTema(me.color); avisarVersion(); }
   if (me && api.procesarPendientes) setTimeout(() => api.procesarPendientes(), 2000);
@@ -209,7 +228,7 @@ api.onAuth(me => {
   if (me) {
     const sig = new URLSearchParams(location.search).get('next');
     if (sig && /^lista\.html\?id=[\w-]+/.test(sig)) { location.replace(sig + (DEMO && !/demo=/.test(sig) ? dq : '')); return; }
-    setTimeout(precargaLista, 1200);
+    setTimeout(preparaLista, 1200);
     if (me.jefe) {
       const c = copiaMon(me.uid); if (c) { LISTAS = c.L; USU = c.U; }
       stop.push(api.watchListas((v, e) => { if (v) { LISTAS = v; guardaMon(); } else ERR = e; pintar(); }));
@@ -270,7 +289,8 @@ document.addEventListener('click', e => { const a = e.target.closest('a.nit, [da
   addEventListener('hashchange', () => document.body.classList.remove('topoculto')); }
 // Lo que se guardó sin señal (fotos de defectos, avisos) se manda solo al volver la señal.
 addEventListener('online', () => { if (api.procesarPendientes) api.procesarPendientes(); });
-try { const m = sessionStorage.getItem('tc:aviso'); if (m) { sessionStorage.removeItem('tc:aviso'); setTimeout(() => toast(m), 600); } } catch (e) {}
+function avisoPend() { try { const m = sessionStorage.getItem('tc:aviso'); if (m) { sessionStorage.removeItem('tc:aviso'); setTimeout(() => toast(m), 600); } } catch (e) {} }
+avisoPend();
 // Pestañas: se pueden cambiar con las flechas del teclado.
 document.addEventListener('keydown', e => {
   const t = e.target.closest && e.target.closest('[role="tab"]'); if (!t || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
@@ -391,7 +411,8 @@ let NATIVO_OK = false;
 function irA(u) {
   u = String(u || ''); if (!u) return;
   const i = u.indexOf('#');
-  if (u.includes('lista.html')) { location.href = u.startsWith('http') ? u : new URL(u, location.href).href; return; }
+  if (u.includes('lista.html')) { if (document.getElementById('lemb')) { location.href = new URL(u, location.href).href; return; }
+    const d = $('dlg'); if (d && d.open) { d.close(); setTimeout(() => abrirListaEnApp(u), 0); } else abrirListaEnApp(u); return; }   // con una ventana abierta, la lista quedaría tapada
   if (i >= 0) location.hash = u.slice(i);
 }
 async function nativoListo() {
@@ -744,6 +765,9 @@ const cargaOpt = u => { const L = (LISTAS || []).filter(l => l.asignado === u.ui
   const par = ult && Date.now() - ult > minSinAvance() * 60000;
   return ` data-sub="${esc(par ? `Sin avance hace ${hace(ult).replace(/^hace\s+/i, '')}` : `${nf(L.length)} ${pl(L.length, 'lista activa', 'listas activas')} · ${nf(pz)} pz`)}" data-est="${par ? 'mal' : 'am'}"`; };
 const soloColabs = () => (USU || []).filter(u => u.activo !== false && !u.jefe && !ADM.includes(u.uid) && !(ME && u.uid === ME.uid));
+// Historial: también quienes ya están inactivos, para que sus piezas de días pasados no desaparezcan (para asignar trabajo se usa soloColabs)
+const colabsHist = () => (USU || []).filter(u => !u.jefe && !ADM.includes(u.uid) && !(ME && u.uid === ME.uid));
+const tagIna = u => u && u.activo === false ? ' <span class="tg ina">Inactivo</span>' : '';
 const NPROC = { cal: 'Calzado', ropa: 'Ropa', bou: 'Boutique', ped: 'Pedidos' };
 // Productividad general: todo lo que hace una persona en el día (de cualquier proceso) suma a su meta diaria
 function prodJefe() {
@@ -1148,6 +1172,7 @@ const MOTN = { inv: 'Error de inventario', nf: 'No encontrado', def: 'Defecto' }
 // `una` = { lid, i }: solo esa solicitud (desde su aviso). Si ya se resolvió, dice cómo terminó.
 // `cer`: las que quedaron sin resolver en folios ya cerrados.
 const solCerr = todas => (TERM || []).filter(l => (todas || modDe(l) === modAct()) && solB(l) > 0);
+const ICO_COMP = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.5 6.8-4M8.6 13.5l6.8 4"/></svg>';
 async function verSolicitadas(todas, una, cer, sy) {
   const d = $('dlg'), LS = una ? [[...(LISTAS || []), ...(TERM || [])].find(l => l.id === una.lid) || { id: una.lid }] : cer ? solCerr(todas) : (LISTAS || []).filter(l => (todas || modDe(l) === modAct()) && solB(l) > 0);
   const nc = una || cer ? 0 : solCerr(todas).reduce((a, l) => a + solB(l), 0);
@@ -1176,10 +1201,17 @@ async function verSolicitadas(todas, una, cer, sy) {
         <div class="svst"><span${f.est === 'sol' ? '' : ' class="on"'}>Pendiente</span><span${f.est === 'sol' ? ' class="on"' : ''}>Solicitada</span></div>
         <div class="svac"><button type="button" data-svs="sol" data-k="${k}"${f.est === 'sol' ? ' disabled' : ''}>Solicitada</button><button type="button" class="svok" data-svs="ent" data-k="${k}">Entregado</button><button type="button" class="svno" data-svs="neg" data-k="${k}">Negado</button></div>
         <div class="svmo" hidden><button type="button" data-svm="inv" data-k="${k}">Error de inventario</button><button type="button" data-svm="nf" data-k="${k}">No encontrado</button><button type="button" data-svm="def" data-k="${k}">Defecto</button></div>
+        <button type="button" class="btn svsh" data-svp="${k}">${ICO_COMP}Compartir</button>
         <a class="btn pri" href="${linkLista(f.l.id)}#${f.i}" style="margin-top:10px;width:100%;text-align:center">Abrir la lista</a></div></div>`; }).join('')
     : fin || (una ? '<p class="nota">No se pudo abrir esta solicitud. Puede que su lista ya no exista.</p>' : `<p class="nota">No encontré piezas solicitadas en las listas ${cer ? 'cerradas' : 'activas'}.</p>`);
   if (sy) caja.scrollTop = sy;   // después de tocar un botón, se queda en el mismo lugar
   $('svl').onclick = async e => {
+    const cp = e.target.closest('[data-svp]');
+    if (cp) { const f = filas.find(x => x.l.id + '|' + x.i === cp.dataset.svp); if (!f) return; cp.disabled = true;
+      try { const r = await compartirSolicitud({ id: f.id, talla: String(f.talla || ''), q: f.q, prod: f.prod, b: f.b });
+        if (r === 'copiada') toast('Imagen copiada: pégala en el chat de WhatsApp.'); else if (r === 'descargada') toast('Imagen descargada: adjúntala en el chat de WhatsApp.'); }
+      catch (err) { toast('No se pudo compartir: ' + err.message); }
+      cp.disabled = false; return; }
     const s = e.target.closest('[data-svs]'), mo = e.target.closest('[data-svm]'); if (!s && !mo) return;
     const b = s || mo, [lid, i] = b.dataset.k.split('|');
     if (s && s.dataset.svs === 'neg') { const p = s.closest('.svc').querySelector('.svmo'); p.hidden = !p.hidden; return; }
@@ -1219,14 +1251,14 @@ function monitorB(R, ped) {
   const T = R.map(cifras).reduce((a, c) => { ['ped', 'neg', 'real', 'sur', 'sin'].forEach(k => { a[k] += c[k]; }); return a; }, { ped: 0, neg: 0, real: 0, sur: 0, sin: 0 });
   const tt = (t, v) => `<div><small>${t}</small><b>${v}</b></div>`;
   const tot = `<div class="mtot" role="group" aria-label="Totales">${tt('Folios', nf(R.length))}${tt(ped ? 'Solicitados' : 'Total pedido', nf(T.ped))}${tt(ped ? 'Negadas' : 'Sin existencia', nf(T.neg))}${ped ? '' : tt('Total real', nf(T.real))}${tt('Surtido', `${nf(T.sur)} · ${pctPed(T.sur, T.ped)}%`)}${tt(ped ? 'Pendientes' : 'Sin surtir', `${nf(T.sin)} · ${pctPed(T.sin, T.ped)}%`)}</div>`;
-  const H = ped ? ['Folio', 'Fecha y hora', 'Recolector', 'Estatus', 'Solicit.', 'Negadas', 'Surtido', '% Surtido', 'Pend.'] : ['Folio', 'Fecha y hora', 'Tienda destino', 'Recolector', 'Estatus', 'Pedido', 'Sin exist.', 'Total real', 'Surtido', '% Surtido', 'Sin surtir', '% Sin surtir', 'Tipo artículo', 'Pzas. en exist.'];
+  const H = ped ? ['Folio', 'Fecha y hora', 'Recolector', 'Estatus', 'Solicit.', 'Negadas', 'Surtido', '% Surtido', 'Pend.'] : ['Folio', 'Fecha y hora', 'Tienda destino', 'Recolector', 'Estatus', 'Pedido', 'Sin exist.', 'Total real', 'Surtido', '% Surtido', 'Sin surtir', '% Sin surtir', 'Tipo artículo'];
   const fila = l => {
     const r = l.res || {}, c = cifras(l), u = ms(l.ult) || 0, nom = (USU || []).find(x => x.uid === l.asignado)?.nombre || l.asignadoNombre || 'Sin asignar', pu = (USU || []).find(x => x.uid === l.asignado) || { nombre: nom };
     const et = etMon(l), ce = l.estado !== 'activa', on = !ce && !!u && Date.now() - u < 10 * 60000, para = !ce && r.pend > 0 && !!u && Date.now() - u > minSinAvance() * 60000, sel = MSEL.has(l.id);
     const es = et ? `<i class="mon-${et.c}">${et.t}</i>` : `<i class="mon-pa">${c.sin ? 'Por surtir' : 'Surtido'}</i>`;
     const sub = r.B > 0 ? `<em class="pa">${nf(r.B)} en bodega</em>` : on ? '<em class="on">Procesando</em>' : para ? `<em class="pa">Sin avance ${dur(Date.now() - u)}</em>` : '';
     const F = folioMon(l), fol = F.length > 3 ? `${F.slice(0, 3).join(', ')} +${F.length - 3}` : F.join(', '), t = ms(l.creada), d = t ? new Date(t) : null, fe = d ? `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}` : '—', ho = d ? `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` : '', cat = l.cat || '—';
-    const D = [`<b>${esc(fol)}</b>`, `${fe}<br>${ho}`, ...(ped ? [] : [esc(l.tienda || '—')]), `<span class="mre">${avatar(pu, 30)}<b>${esc(nomCorto(nom))}</b></span>`, es + sub, nf(c.ped), nf(c.neg), ...(ped ? [] : [nf(c.real)]), `<b class="su">${nf(c.sur)}</b>`, c.p + '%', `<b class="${c.sin ? 'si' : ''}">${nf(c.sin)}</b>`, ...(ped ? [] : [c.ps + '%', esc(cat), '—'])];
+    const D = [`<b>${esc(fol)}</b>`, `${fe}<br>${ho}`, ...(ped ? [] : [esc(l.tienda || '—')]), `<span class="mre">${avatar(pu, 30)}<b>${esc(nomCorto(nom))}</b></span>`, es + sub, nf(c.ped), nf(c.neg), ...(ped ? [] : [nf(c.real)]), `<b class="su">${nf(c.sur)}</b>`, c.p + '%', `<b class="${c.sin ? 'si' : ''}">${nf(c.sin)}</b>`, ...(ped ? [] : [c.ps + '%', esc(cat)])];
     return `<div class="monr${para ? ' para' : ''}${et && et.c === 'rv' ? ' rev' : ''}${sel ? ' sel' : ''}" role="row"><a class="cov" href="${linkLista(l.id)}" aria-label="Abrir ${esc(titulo(l))} de ${esc(nom)}"></a><button type="button" class="mxrad${sel ? ' on' : ''}" data-sel="${esc(l.id)}" aria-label="Elegir ${esc(titulo(l))}" aria-pressed="${sel}"></button>${D.map((x, k) => `<span class="d${k === 0 ? ' fo' : ''}">${x}</span>`).join('')}${tarjMon({ pu, nom, fol, fe, ho, es, sub, c, ped, tienda: l.tienda, cat })}</div>`; };
   return `<div class="mxw"><div class="monw">${fyr()}${tot}<div class="monx"><div class="mon monn${ped ? ' mped' : ''}" role="table" aria-label="Monitor ${ped ? 'Pedidos' : 'Boutique'}"><div class="monh" role="row">${hdSel(R.map(l => l.id))}${H.map(x => `<span>${x}</span>`).join('')}</div>${barSel(R.map(l => l.id))}${R.map(fila).join('')}</div></div></div>${accMon()}</div>`;
 }
@@ -1235,7 +1267,7 @@ function tarjMon(x) {
   const { c, ped } = x;
   const L = [ped ? 'Solicit.' : 'Pedido', ped ? 'Negadas' : 'Sin exist.', ped ? 'Pend.' : 'Sin surtir'];
   const cab = `<div class="tc1">${avatar(x.pu, 28)}<b>${esc(nomCorto(x.nom))}</b><span class="tce">${x.sub}${x.es}</span></div><div class="tc2"><b>${esc(x.fol)}</b>${!ped && x.tienda ? `<b>${esc(x.tienda)}</b>` : ''}<span>${x.fe} ${x.ho}</span>${ped ? '' : `<span>${esc(x.cat)}</span>`}</div>`;
-  const cu = `<div class="tb"><i style="width:${c.p}%"></i><i class="ng" style="width:${pctPed(c.neg, c.ped)}%"></i></div><div class="tc4"><span class="su">Surtido <b>${nf(c.sur)}</b> · ${c.p}%</span><span class="si">${L[2]} <b>${nf(c.sin)}</b> · ${c.ps}%</span></div><div class="tc5"><span>${L[0]} <b>${nf(c.ped)}</b></span><span>${L[1]} <b>${nf(c.neg)}</b></span><span>Real <b>${nf(c.real)}</b></span>${ped ? '' : '<span>En exist. <b>—</b></span>'}</div>`;
+  const cu = `<div class="tb"><i style="width:${c.p}%"></i><i class="ng" style="width:${pctPed(c.neg, c.ped)}%"></i></div><div class="tc4"><span class="su">Surtido <b>${nf(c.sur)}</b> · ${c.p}%</span><span class="si">${L[2]} <b>${nf(c.sin)}</b> · ${c.ps}%</span></div><div class="tc5"><span>${L[0]} <b>${nf(c.ped)}</b></span><span>${L[1]} <b>${nf(c.neg)}</b></span><span>Real <b>${nf(c.real)}</b></span></div>`;
   return `<div class="tarj">${cab}${cu}</div>`;
 }
 // Monitor de Gestión (como el monitor de listas del sistema): un renglón por lista o sesión con su avance, y totales al final
@@ -1522,7 +1554,7 @@ const histHead = (k, extra = '') => { const d0 = HF.per === 'rango' ? HF.d0 : in
   const opt = (v, t, on) => `<option value="${esc(v)}"${on ? ' selected' : ''}>${esc(t)}</option>`, cv = ic('abajo', 14);
   const fc = t => new Date(t).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }).replace('.', '');
   const perT = HF.per !== 'rango' ? (PERS.find(p => p[0] === HF.per) || [, ''])[1] : `${fc(HF.d0)} – ${fc(HF.d1 || Date.now())} ${new Date(HF.d1 || Date.now()).getFullYear()}`;
-  const col = soloColabs().sort((a, b) => String(a.nombre).localeCompare(String(b.nombre))), colN = HF.col ? ((col.find(u => u.uid === HF.col) || {}).nombre || 'Uno').split(' ')[0] : 'Todos';
+  const ina = u => u.activo === false, col = colabsHist().sort((a, b) => ina(a) - ina(b) || String(a.nombre).localeCompare(String(b.nombre))), colN = HF.col ? ((col.find(u => u.uid === HF.col) || {}).nombre || 'Uno').split(' ')[0] : 'Todos';
   // Píldoras: cada filtro muestra su valor; el select va encima (transparente) para que se abra al tocar
   const pil = (lab, val, sel) => `<label class="hpil"><span>${lab}</span><b>${esc(val)}</b>${cv}${sel}</label>`;
   return `<div class="thead"><div><h1>Historial</h1></div></div>
@@ -1532,7 +1564,7 @@ const histHead = (k, extra = '') => { const d0 = HF.per === 'rango' ? HF.d0 : in
     <details class="hpop"><summary class="hpil">${ic('cal', 15)}<b>${esc(perT)}</b>${cv}</summary><div class="hpopc">
       <div class="hper">${PERS.map(([x, t]) => `<button type="button" class="chip" data-hper="${x}" aria-pressed="${HF.per === x}">${t}</button>`).join('')}</div>
       <div class="hfec"><label><span>Desde</span><input type="date" data-hf="d0" value="${fISO(d0)}" max="${fISO(Date.now())}"></label><label><span>Hasta</span><input type="date" data-hf="d1" value="${fISO(d1)}" max="${fISO(Date.now())}"></label></div></div></details>
-    ${pil('Colaborador', colN, `<select data-hf="col" aria-label="Colaborador">${opt('', 'Todos', !HF.col)}${col.map(u => opt(u.uid, u.nombre, HF.col === u.uid)).join('')}</select>`)}
+    ${pil('Colaborador', colN, `<select data-hf="col" aria-label="Colaborador">${opt('', 'Todos', !HF.col)}${col.map(u => opt(u.uid, u.nombre + (ina(u) ? ' · Inactivo' : ''), HF.col === u.uid)).join('')}</select>`)}
   </div><div class="hacc">${extra}<button class="btn" type="button" data-hprint title="Imprimir" aria-label="Imprimir">${ic('imprimir', 18)}</button></div></div>`; };
 document.addEventListener('click', e => { document.querySelectorAll('.hpop[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; }); });   // el panel del periodo se cierra al tocar fuera
 document.addEventListener('click', e => { const s = e.target.closest('[data-son]'); if (s) { sonido(s.dataset.son); return; }
@@ -2118,7 +2150,7 @@ function vProductividad() {
 function pintaPrd() {
   const box = $('pbody'); if (!box || !PRD.D) return;
   if (!USU) { box.innerHTML = SKEL(); return; }
-  const col = soloColabs(), U = new Map(col.map(u => [u.uid, u])), P = new Map();
+  const U = new Map(colabsHist().map(u => [u.uid, u])), P = new Map();
   const fd = finPer() === Infinity ? '99999999' : claveDia(finPer() - 1);
   PRD.D.filter(x => U.has(x.uid) && x.d <= fd && (!HF.col || x.uid === HF.col)).forEach(x => { const a = P.get(x.d) || []; a.push(x); P.set(x.d, a); });
   const dias = [...P.keys()].sort().reverse();
@@ -2127,7 +2159,7 @@ function pintaPrd() {
     const tot = F.reduce((a, f) => a + f.pz, 0), metaT = F.reduce((a, f) => a + f.meta, 0), ok = F.filter(f => f.meta && f.pz >= f.meta).length, nm = F.filter(f => f.meta).length;
     const f0 = new Date(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8)), tt0 = f0.toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'short' }), tt = tt0.charAt(0).toUpperCase() + tt0.slice(1);
     return `<details class="prom" data-dia="${d}"${PRD.ab.has(d) ? ' open' : ''}><summary><span class="prmt"><b>${esc(tt)}</b><small>${nm ? `${ok} de ${nm} ${pl(nm, 'cumplió su meta', 'cumplieron su meta')}` : 'Sin meta ese día'}</small></span><span class="prmv">${nf(tot)}<small>${metaT ? 'de ' + nf(metaT) : 'pz'}</small></span><span class="chev" aria-hidden="true">›</span></summary>
-      <div class="prl">${F.map(({ u, pz, meta, h }) => `<div class="prr"><span class="pra">${avatar(u, 30)}</span><span class="prn"><b>${esc(String(u.nombre).split(' ')[0])}</b>${barraMeta(pz, meta)}${h ? `<small class="prh">Inicio ${fh(h.i)} · Fin ${fh(h.f)}</small>` : ''}</span><span class="prv"><b>${nf(pz)}</b><small>${meta ? Math.round(pz / meta * 100) + '% de ' + nf(meta) : 'pz'}</small></span></div>`).join('')}</div></details>`; }).join('')
+      <div class="prl">${F.map(({ u, pz, meta, h }) => `<div class="prr"><span class="pra">${avatar(u, 30)}</span><span class="prn"><b>${esc(String(u.nombre).split(' ')[0])}${tagIna(u)}</b>${barraMeta(pz, meta)}${h ? `<small class="prh">Inicio ${fh(h.i)} · Fin ${fh(h.f)}</small>` : ''}</span><span class="prv"><b>${nf(pz)}</b><small>${meta ? Math.round(pz / meta * 100) + '% de ' + nf(meta) : 'pz'}</small></span></div>`).join('')}</div></details>`; }).join('')
     : `<div class="vacio"><b>No hay productividad registrada en este periodo.</b>Elige otro periodo arriba.</div>`;
 }
 // ---------- Reportes (encargado) ----------
@@ -2184,7 +2216,7 @@ function pintaGenRep(box) {
   box.innerHTML = tot ? `<div class="rsum"><article class="rsc r1"><small>Resumen del periodo</small><b>${nf(tot)}</b><span>piezas procesadas de devolución</span><em>Calzado ${nf(cal)} · Ropa ${nf(ropa)}</em></article>
     ${mejor ? `<article class="rsc r2"><small>Quién procesó más</small><div class="rscp">${avatar(usu(mejor.uid) || { nombre: mejor.nombre }, 54)}<div><b>${esc(String(mejor.nombre).split(' ')[0])}</b><span>${nf(mejor.tot)} piezas</span></div></div><em>Calzado ${nf(mejor.cal)} · Ropa ${nf(mejor.ropa)}</em></article>` : ''}</div>
     <h2 class="h2s" style="margin-top:22px">Por colaborador</h2><div class="rtab">${per.map((p, i) => `<article class="rcol" style="--d:${i * 60}ms">
-      <header>${avatar(usu(p.uid) || { nombre: p.nombre }, 40)}<div><b>${esc(p.nombre)}</b><small>${nf(p.tot)} piezas procesadas</small></div></header>
+      <header>${avatar(usu(p.uid) || { nombre: p.nombre }, 40)}<div><b>${esc(p.nombre)}${tagIna(usu(p.uid))}</b><small>${nf(p.tot)} piezas procesadas</small></div></header>
       <div class="rbar"><i style="width:${Math.round(p.tot / mx * 100)}%"></i></div>
       <dl><div><dt>Calzado</dt><dd>${nf(p.cal)}</dd></div><div><dt>Ropa</dt><dd>${nf(p.ropa)}</dd></div><div><dt>Total</dt><dd class="u">${nf(p.tot)}</dd></div></dl></article>`).join('')}</div>`
     : `<div class="vacio"><b>No hay piezas procesadas en este periodo.</b>Elige otro periodo arriba.</div>`;
@@ -2201,7 +2233,7 @@ function pintaRopaRep(box) {
   const { S, per, n, ok } = datosRopaRep(), usu = uid => (USU || []).find(u => u.uid === uid), mx = Math.max(1, ...per.map(p => p.n)), pc = n ? Math.round(ok / n * 100) : 0;
   box.innerHTML = S.length ? `<div class="rsum"><article class="rsc r1"><small>Resumen del periodo</small><b>${nf(n)}</b><span>piezas escaneadas en ${nf(S.length)} ${pl(S.length, 'sesión', 'sesiones')}</span><em>${nf(ok)} procesadas · ${pc}%</em></article></div>
     <h2 class="h2s" style="margin-top:22px">Por colaborador</h2><div class="rtab">${per.map((p, i) => `<article class="rcol" style="--d:${i * 60}ms">
-      <header>${avatar(usu(p.uid) || { nombre: p.nombre }, 40)}<div><b>${esc(p.nombre)}</b><small>${nf(p.ses)} ${pl(p.ses, 'sesión', 'sesiones')} · ${nf(p.n)} piezas</small></div></header>
+      <header>${avatar(usu(p.uid) || { nombre: p.nombre }, 40)}<div><b>${esc(p.nombre)}${tagIna(usu(p.uid))}</b><small>${nf(p.ses)} ${pl(p.ses, 'sesión', 'sesiones')} · ${nf(p.n)} piezas</small></div></header>
       <div class="rbar"><i style="width:${Math.round(p.n / mx * 100)}%"></i></div>
       <dl><div><dt>Escaneadas</dt><dd>${nf(p.n)}</dd></div><div><dt>Procesadas</dt><dd class="u">${nf(p.ok)}</dd></div><div><dt>Por procesar</dt><dd class="b">${nf(p.n - p.ok)}</dd></div></dl></article>`).join('')}</div>
     <h2 class="h2s" style="margin-top:22px">Sesiones del periodo</h2><div class="rtw"><table class="rtb"><thead><tr><th>Colaborador</th><th>Piezas</th><th>Procesadas</th><th>Estado</th><th>Inicio</th><th>Fin</th></tr></thead><tbody>
@@ -2250,7 +2282,7 @@ function pintaRep() {
     + graf
     + `<h2 class="h2s" style="margin-top:22px">Por colaborador</h2>`
     + (per.length ? `<div class="rtab">${per.map((p, i) => `<article class="rcol" style="--d:${i * 60}ms">
-      <header>${avatar(usu(p.uid) || { nombre: p.nombre }, 40)}<div><b>${esc(p.nombre)}</b><small>${nf(p.n)} ${pl(p.n, 'lista', 'listas')} · ${nf(p.pz)} piezas</small></div></header>
+      <header>${avatar(usu(p.uid) || { nombre: p.nombre }, 40)}<div><b>${esc(p.nombre)}${tagIna(usu(p.uid))}</b><small>${nf(p.n)} ${pl(p.n, 'lista', 'listas')} · ${nf(p.pz)} piezas</small></div></header>
       <div class="rbar"><i style="width:${Math.round(p.pz / mx * 100)}%"></i></div>
       <dl><div><dt>Piezas/hora</dt><dd>${n1(p.pzh)}</dd></div><div><dt>Promedio por lista</dt><dd>${p.prom ? dur(p.prom) : '—'}</dd></div><div><dt>Tiempo activo</dt><dd>${p.act ? dur(p.act) : '—'}</dd></div>
       <div><dt>Inicio</dt><dd class="hf">${fh(p.ini)}</dd></div><div><dt>Fin</dt><dd class="hf">${fh(p.fin)}</dd></div><div></div>
@@ -2595,7 +2627,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
   // segundo plano y aquí se avisa para recargar cuando conviene.
   let habia = !!navigator.serviceWorker.controller;
   let pendienteVer = false;
-  addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && pendienteVer) location.reload(); });
+  addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && pendienteVer && !document.getElementById('lemb')) location.reload(); });   // con una lista abierta no: el escáner y la cámara de Android también ocultan la app
   navigator.serviceWorker.addEventListener('controllerchange', async () => {
     if (!habia) { habia = true; return; }
     // si el que entró es de esta misma versión (solo cambió su dirección) no hay nada que recargar
@@ -2606,7 +2638,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
     if (v === 'tc-v' + APPV) return;
     // recién abierta y sin nada escrito: se actualiza sola; si ya la estás usando, solo avisa
     const tx = document.querySelector('textarea,input[type=text],input[type=search]');
-    if (performance.now() < 20000 && !(tx && tx.value)) { location.reload(); return; }
+    if (performance.now() < 20000 && !(tx && tx.value) && !document.getElementById('lemb')) { location.reload(); return; }
     // si no la actualizan, se actualiza sola en cuanto salen de la app (al volver ya está la nueva)
     pendienteVer = true;
     document.querySelectorAll('.nver').forEach(x => x.remove());

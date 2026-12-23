@@ -4,6 +4,8 @@
 // - Color de la app: nombre de la paleta o un color libre (#rrggbb). Se calculan tonos con buen contraste.
 // - Tamaño de letra (normal / g / mg) y vista compacta de las listas.
 (function () {
+  // Una lista abierta encima de la app usa el puente nativo de la app: Android solo atiende a la página principal
+  var EN_APP = false; try { EN_APP = window.parent !== window && window.parent.location.origin === location.origin; if (EN_APP && window.parent.Capacitor) window.Capacitor = window.parent.Capacitor; } catch (e) {}
   var orig = new WeakMap(), de = document.documentElement;
   var ls = function (k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
   var ss = function (k, v) { try { if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch (e) {} };
@@ -44,12 +46,14 @@
   function aHex(s) { s = String(s); var x = s.match(/\d+(\.\d+)?(e-?\d+)?/g); if (x && /^color\(srgb /.test(s)) x = x.map(function (n, i) { return i < 3 ? +n * 255 : n; }); if (!x || x.length < 3 || (x.length > 3 && +x[3] === 0)) return ''; return '#' + x.slice(0, 3).map(function (n) { return ('0' + Math.round(+n).toString(16)).slice(-2); }).join(''); }
   function fondoEn(y) {
     var el = document.elementFromPoint(innerWidth / 2, y);
+    if (el && el.tagName === 'IFRAME') try { el = el.contentDocument.elementFromPoint(innerWidth / 2, y - el.getBoundingClientRect().top) || el; } catch (e) {}
     while (el) { var h = aHex(getComputedStyle(el).backgroundColor); if (h) return h; el = el.parentElement; }
     return aHex(getComputedStyle(document.body).backgroundColor) || '#ffffff';
   }
   var esClaro = function (h) { var n = parseInt(h.slice(1), 16); return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 > 150; };
   var tB = 0;
   function barras() {
+    if (EN_APP) { try { if (window.parent.tcBarras) window.parent.tcBarras(); } catch (e) {} return; }   // la lista abierta encima: la app de abajo ve toda la pantalla
     clearTimeout(tB); tB = setTimeout(function () {
       var P = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Tc; if (!window.tcNativa || !P || !P.barras || !document.body) return;
       var abajo = fondoEn(innerHeight - 2), arriba = fondoEn(2);
@@ -117,21 +121,24 @@
 // Guardar un archivo (Excel, lista, foto). En el navegador se descarga normal; dentro de la app de Android
 // (donde las descargas del navegador no funcionan) se guarda y se abre el menú para mandarlo o guardarlo.
 window.tcNativa = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
-window.tcGuardar = async function (blob, nombre) {
+window.tcGuardar = async function (blob, nombre, texto) {
   const P = window.Capacitor && window.Capacitor.Plugins;
   if (window.tcNativa && P && P.Filesystem && P.Share) {
     try {
       const b64 = await new Promise((ok, mal) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = mal; r.readAsDataURL(blob); });
       const limpio = String(nombre || 'archivo').replace(/[\\/:*?"<>|]+/g, '-');
       const w = await P.Filesystem.writeFile({ path: limpio, data: b64, directory: 'CACHE' });
-      await P.Share.share({ title: limpio, files: [w.uri], dialogTitle: 'Guardar o mandar' });
+      await P.Share.share({ title: limpio, files: [w.uri], ...(texto ? { text: texto } : {}), dialogTitle: texto ? 'Compartir' : 'Guardar o mandar' });
       return true;
-    } catch (e) { if (!/cancel/i.test(String(e && e.message))) console.warn('tcGuardar', e); return false; }
+    } catch (e) { if (!/cancel/i.test(String(e && e.message))) { console.warn('tcGuardar', e); if (texto) throw e; } return false; }
   }
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre; document.body.appendChild(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 30000);
   return true;
 };
+
+// Compartir una imagen con su mensaje (app de Android): el mismo menú, con el texto ya escrito.
+window.tcCompartir = (blob, nombre, texto) => window.tcGuardar(blob, nombre, texto);
 
 // Cámara para fotos de evidencia: en la app de Android usa la cámara del celular directo (la foto no se guarda en la galería).
 window.tcAbrirCamara = async function (inp) {

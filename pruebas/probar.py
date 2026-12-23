@@ -60,7 +60,7 @@ async def flujos(b):
     # la lista se abre encima de la app (iframe): se prueba que abra y luego se entra directo a su página
     await pg.click('text=WILLIAMS'); await pg.wait_for_timeout(2300)
     if not await pg.is_visible('#lemb'): falla('lista', 'no se abrió encima de la app')
-    href = await pg.evaluate("document.querySelector('#lemb iframe').src.replace('&emb=1','')")
+    href = await pg.evaluate("document.querySelector('#lemb iframe').contentWindow.location.href.replace('&emb=1','')")
     await pg.goto(href); await pg.wait_for_timeout(2300)
     await pg.evaluate("location.hash='#5'"); await pg.wait_for_timeout(800)
     await pg.locator('#v2 button:visible', has_text='Ubicado').first.click(); await pg.wait_for_timeout(1000)
@@ -276,6 +276,97 @@ async def solicitudColaborador(b):
     if await pg.locator('.avc').count() != 1 or not await pg.locator('[data-avt=x2]').count(): falla('avisos', 'si cambia de bodega, solo debe quedar el último aviso')
     await ctx.close()
 
+# Compartir una solicitud a bodega: imagen + mensaje con la bodega, en el celular, en la app de Android y en la computadora
+async def compartirSol(b):
+    for modo in ('celular', 'android', 'computadora'):
+        cel = modo != 'computadora'
+        ctx = await b.new_context(viewport={'width': 390 if cel else 1300, 'height': 860}, is_mobile=cel, has_touch=cel); pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+        await pg.add_init_script("""window.__c = []; navigator.canShare = () => true; navigator.share = async d => { window.__c.push({ text: d.text, tipo: d.files[0].type, n: d.files[0].size }); };
+          window.open = u => { window.__c.push({ url: u }); return null; }; navigator.clipboard.write = async L => { const x = await L[0].getType('image/png'); window.__c.push({ tipo: x.type, n: x.size }); };""")
+        await entrar(pg, 'encargado'); await pg.evaluate(INYECTA)
+        await pg.evaluate("() => { const K='tcdemo:v2', d=JSON.parse(localStorage.getItem(K)), l=d.listas.l_t1; l.marcas['0']={m:{U:0,B:2,N:0},sol:{b:'Tapanco',q:2,t:Date.now(),pn:'Juan Pérez'}}; l.res={...l.res,B:2,pend:1}; localStorage.setItem(K,JSON.stringify(d)); }")
+        await pg.reload(); await pg.wait_for_timeout(1500)
+        if modo == 'android': await pg.evaluate("() => { window.tcNativa = true; window.Capacitor = { Plugins: { Filesystem: { writeFile: async o => ({ uri: 'file:///cache/' + o.path }) }, Share: { share: async o => { window.__c.push({ text: o.text, archivo: o.files[0], total: o.files.length }); } } } }; }")
+        await pg.click('[data-gm=bou]'); await pg.wait_for_timeout(300); await pg.click('[data-acc=sol]'); await pg.wait_for_timeout(1000)
+        await pg.click('[data-svp]'); await pg.wait_for_timeout(1500); r = await pg.evaluate('window.__c')
+        from urllib.parse import unquote
+        txt = unquote(r[-1].get('url', '')) if modo == 'computadora' and r else (r[0].get('text') or '' if r else '')
+        if cel and not re.fullmatch(r'Buen[ao]s (días|tardes|noches), me apoyan con esta solicitud, por favor\.', txt): falla('compartir ' + modo, f'el mensaje debe ir corto: {txt!r}')
+        for x in ('a bodega Tapanco, por favor.', 'ID 1226349 · Talla 22 · 2 piezas'):
+            if not cel and x not in txt: falla('compartir ' + modo, f'al mensaje le falta "{x}": {txt!r}')
+        for x in ('Merida', 'Folio', 'Juan'):
+            if x.lower() in txt.lower(): falla('compartir ' + modo, f'el mensaje no debe llevar "{x}": {txt!r}')
+        if modo == 'android' and (not r or r[0].get('archivo') != 'file:///cache/solicitud-1226349.png' or r[0].get('total') != 1): falla('compartir android', 'no manda una sola imagen: ' + str(r))
+        if modo != 'android' and (not r or r[0].get('tipo') != 'image/png' or r[0].get('n', 0) < 5000): falla('compartir ' + modo, 'no manda la imagen: ' + str(r))
+        tallas = {'23.0': '23', '23': '23', '23.5': '23.5', '100.0': '100', 'M': 'M', 'XL': 'XL', '48': '', '48.0': '', ' 48 ': '', 'PZA': '', 'pza.': '', 'Pzas': '', 'PZ': '', 'Pieza': '', '': ''}
+        ver = await pg.evaluate("async L => { const m = await import('./solbod.js'); return Object.fromEntries(L.map(t => [t, m.tallaCompartir(t)])); }", list(tallas))
+        if ver != tallas: falla('compartir ' + modo, 'tallas mal: ' + str({k: v for k, v in ver.items() if v != tallas[k]}))
+        if errs: falla('compartir ' + modo, 'error JS: ' + errs[0])
+        await ctx.close()
+
+# Doble toque en «Terminar y enviar»: el segundo toque no debe caer en los botones de abajo ni cambiar la última marca
+async def dobleToque(b):
+    for ms in (60, 150, 260, 420):
+        ctx = await b.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True); pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+        await entrar(pg, 'juan')
+        n = await pg.evaluate("""() => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)), l = d.listas.l_martinez, q = l.D.c.findIndex(c => /^(PIEZAS|PZAS?|CANT)/i.test(c)); let U = 0; l.marcas = {};
+          l.D.r.forEach((r, i) => { const x = q < 0 ? 1 : +r[q] || 1; U += x; l.marcas[i] = { m: { U: x, B: 0, N: 0 }, t: Date.now(), por: 'u_juan' }; });
+          l.asignado = 'u_juan'; l.estado = 'activa'; l.res = { ...l.res, tot: U, U, B: 0, N: 0, pend: 0, idsPend: 0 }; localStorage.setItem(K, JSON.stringify(d)); return l.D.r.length; }""")
+        antes = await pg.evaluate("() => JSON.parse(localStorage.getItem('tcdemo:v2')).listas.l_martinez.marcas")
+        await pg.goto(BASE + f'lista.html?demo=1&id=l_martinez#{n - 1}'); await pg.wait_for_timeout(1500)
+        await pg.evaluate("() => { const t = [...document.querySelectorAll('button')].find(x => /Terminar devolución|Finalizar recolección/.test(x.textContent)); t.click(); }"); await pg.wait_for_timeout(700)
+        c = await pg.locator('.tcb .si').bounding_box(); x, y = c['x'] + c['width'] / 2, c['y'] + c['height'] / 2
+        await pg.touchscreen.tap(x, y); await pg.wait_for_timeout(ms); await pg.touchscreen.tap(x, y); await pg.wait_for_timeout(2200)
+        l = await pg.evaluate("() => JSON.parse(localStorage.getItem('tcdemo:v2')).listas.l_martinez")
+        if l['estado'] != 'finalizada' or l['res']['pend']: falla(f'doble toque {ms} ms', f"la lista quedó {l['estado']} con {l['res']['pend']} pendientes")
+        if {k: v['m'] for k, v in l['marcas'].items()} != {k: v['m'] for k, v in antes.items()}: falla(f'doble toque {ms} ms', 'el segundo toque cambió una marca')
+        if errs: falla(f'doble toque {ms} ms', 'error JS: ' + errs[0])
+        await ctx.close()
+
+# Lista encima de la app: lo de la lista no se cruza con lo de abajo (doble toque al terminar, versión nueva mientras se escanea, llamadas y avisos)
+async def listaEncima(b):
+    raiz = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); app = open(os.path.join(raiz, 'app.js'), encoding='utf-8').read()
+    fuente = app.replace("location.protocol === 'https:'", 'true') + '\nwindow.__irA = irA;\n'
+    async def conPuerta(ruta): await ruta.fulfill(body=fuente, content_type='text/javascript')
+    async def nuevo(u):
+        ctx = await b.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True, has_touch=True); await ctx.route(re.compile(r'/app\.js'), conPuerta)
+        await ctx.add_init_script("""const sw = new EventTarget(); sw.controller = { postMessage: () => sw.dispatchEvent(Object.assign(new Event('message'), { data: { v: 'tc-v9999' } })) }; sw.getRegistration = async () => null; sw.register = async () => Object.assign(new EventTarget(), { update: async () => {} });
+          Object.defineProperty(navigator, 'serviceWorker', { value: sw }); window.Capacitor = { isNativePlatform: () => true, Plugins: { BarcodeScanner: { isGoogleBarcodeScannerModuleAvailable: async () => ({ available: true }), scan: async () => { window.__scan = 1; return { barcodes: [{ rawValue: '0' }] }; } } } };""")
+        pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); await entrar(pg, u); return ctx, pg, errs
+    async def abierta(pg):
+        await pg.frame_locator('#lemb iframe').locator('#carga').wait_for(state='hidden', timeout=7000); await pg.wait_for_timeout(300); return pg.frame_locator('#lemb iframe')
+    # doble toque en Terminar: el segundo no debe caer en la app de abajo cuando la lista ya se cerró
+    ctx, pg, errs = await nuevo('juan')
+    await pg.evaluate("""() => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)), l = d.listas.l_martinez, q = l.D.c.findIndex(c => /^(PIEZAS|PZAS?|CANT)/i.test(c)); let U = 0; l.marcas = {};
+      l.D.r.forEach((r, i) => { const x = q < 0 ? 1 : +r[q] || 1; U += x; l.marcas[i] = { m: { U: x, B: 0, N: 0 }, t: Date.now(), por: 'u_juan' }; });
+      l.asignado = 'u_juan'; l.estado = 'activa'; l.res = { ...l.res, tot: U, U, B: 0, N: 0, pend: 0, idsPend: 0 }; localStorage.setItem(K, JSON.stringify(d)); }""")
+    await pg.reload(); await pg.wait_for_function("document.querySelector('.lemb.prep iframe')"); await pg.evaluate("window.__cl = []; addEventListener('click', e => { if (e.isTrusted && e.target.closest('a,button')) window.__cl.push(e.target.closest('a,button').outerHTML.slice(0, 80)); }, true)")
+    await pg.evaluate("document.querySelector('main a[href*=l_martinez]').click()"); f = await abierta(pg)
+    await f.locator('#term').evaluate('x => x.click()'); await pg.wait_for_timeout(700); c = await f.locator('.tcb .si').bounding_box(); x, y = c['x'] + c['width'] / 2, c['y'] + c['height'] / 2
+    await pg.touchscreen.tap(x, y); await pg.wait_for_function("!document.getElementById('lemb')", timeout=5000); await pg.wait_for_timeout(40); await pg.touchscreen.tap(x, y); await pg.wait_for_timeout(700)
+    if await pg.evaluate('window.__cl.length'): falla('lista encima', 'el segundo toque de Terminar cayó en la app de abajo: ' + str(await pg.evaluate('window.__cl')))
+    await ctx.close()
+    # versión nueva lista mientras se trabaja en una lista: el escáner oculta la app un momento y no debe recargarse; al salir de la lista sí
+    ctx, pg, e2 = await nuevo('juan'); errs += e2; await pg.wait_for_function("document.querySelector('.lemb.prep iframe')")
+    await pg.evaluate("window.__misma = 1; document.querySelector('main a[href*=\"lista.html\"]').click()"); f = await abierta(pg)
+    oculta = "() => { Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange', { bubbles: true })); }"
+    await pg.evaluate("navigator.serviceWorker.dispatchEvent(new Event('controllerchange'))"); await pg.wait_for_timeout(500)
+    if await pg.locator('#lemb').count(): await f.locator('.escfab').click(); await pg.evaluate(oculta); await pg.wait_for_timeout(1200)
+    if not await pg.evaluate("window.__misma === 1 && window.__scan === 1 && !!document.getElementById('lemb')"): falla('lista encima', 'al escanear con una versión nueva pendiente se recargó la app y se perdió la lista')
+    # una llamada que entra se ve encima de la lista
+    z = await pg.evaluate("() => { const v = document.createElement('div'); v.className = 'llv on'; document.body.appendChild(v); const r = document.elementFromPoint(195, 400) === v; v.remove(); return r; }")
+    if not z: falla('lista encima', 'la lista tapa la llamada que entra')
+    if await pg.locator('#lemb').count(): await pg.evaluate("history.back()")
+    await pg.wait_for_timeout(500); await pg.evaluate(oculta); await pg.wait_for_timeout(1500)
+    if await pg.evaluate("window.__misma === 1"): falla('lista encima', 'ya sin lista, la versión nueva no se aplicó al salir de la app')
+    await ctx.close()
+    # un aviso abre una lista aunque haya una ventana abierta: la lista queda encima y no tapada
+    ctx, pg, e3 = await nuevo('encargado'); errs += e3; await pg.wait_for_function("document.querySelector('.lemb.prep iframe')")
+    await pg.evaluate("document.getElementById('dlg').innerHTML = '<p>x</p>'; document.getElementById('dlg').showModal(); window.__irA('lista.html?id=l_martinez&demo=1')"); await abierta(pg)
+    if await pg.evaluate("document.getElementById('dlg').open || document.elementFromPoint(195, 400).tagName !== 'IFRAME'"): falla('lista encima', 'la ventana abierta tapa la lista que abrió el aviso')
+    if errs: falla('lista encima', 'error JS: ' + errs[0])
+    await ctx.close()
+
 # % surtido de Boutique y Pedidos: sobre todo lo pedido. Con 100 pedidas, 70 surtidas, 20 negadas y 10 solicitadas es 70% (no 88%), y falta 10%
 async def porcentajeSurtido(b):
     for ancho in (390, 1300):
@@ -304,6 +395,47 @@ async def barraEstado(b):
         if not r or r['estClara'] != claro: falla('barra de estado ' + modo, 'la hora no se distingue del fondo: ' + str(r))
         await ctx.close()
 
+# Monitor en el celular: con folios elegidos los botones no quedan bajo el menú, nada se encima con la hora y, en el APK, el folio abre encima y al volver el Monitor sigue en el mismo lugar
+async def monitorCelular(b):
+    ctx = await b.new_context(viewport={'width': 407, 'height': 904}, is_mobile=True, has_touch=True)
+    await ctx.add_init_script("window.Capacitor = { isNativePlatform: () => true, Plugins: {} }")
+    pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+    cdp = await ctx.new_cdp_session(pg); await cdp.send('Emulation.setSafeAreaInsetsOverride', {'insets': {'top': 32, 'bottom': 24}})
+    await entrar(pg, 'encargado'); await pg.evaluate(INYECTA)
+    await pg.evaluate("""() => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)); for (let i = 0; i < 20; i++) d.listas['l_m' + i] = { ...d.listas.l_t2, tienda: 'TIENDA ' + i, folios: [String(9000 + i)] }; localStorage.setItem(K, JSON.stringify(d)); }""")
+    await pg.reload(); await pg.wait_for_timeout(1800); await pg.click('[data-gm=bou]'); await pg.wait_for_timeout(400)
+    if 'n exist.' in (await pg.inner_text('#grupos')).replace('Sin exist.', ''): falla('monitor celular', 'volvió a salir "En exist."')
+    await pg.click('.mxrad >> nth=1'); await pg.evaluate("scrollTo(0, 1200)"); await pg.wait_for_timeout(900)
+    r = await pg.evaluate("""() => { const caja = s => document.querySelector(s).getBoundingClientRect(), tapa = document.elementFromPoint(60, 16);
+      return { barra: caja('.mxfix').bottom, menu: caja('#nav').top, oculto: document.body.classList.contains('topoculto'), franja: tapa === document.body, libres: [...document.querySelectorAll('.mxfix .mxb')].every(x => { const q = x.getBoundingClientRect(); return x.contains(document.elementFromPoint(q.left + q.width / 2, q.bottom - 3)); }) }; }""")
+    if r['barra'] > r['menu'] or not r['libres']: falla('monitor celular', 'el menú tapa los botones de los folios elegidos: ' + str(r))
+    if not r['oculto'] or not r['franja']: falla('monitor celular', 'el contenido se encima con la hora: ' + str(r))
+    lugar = "h => { const a = [...document.querySelectorAll('.monr a.cov')].find(x => x.getAttribute('href') === h); return a ? a.getBoundingClientRect().top : null; }"
+    await pg.fill('#mfq', 'TIENDA'); await pg.wait_for_timeout(300); await pg.evaluate("scrollTo(0, 1200)"); await pg.wait_for_timeout(500)
+    await pg.wait_for_function("document.querySelector('.lemb.prep iframe')")
+    h = await pg.evaluate("[...document.querySelectorAll('.monr a.cov')].find(x => x.getBoundingClientRect().top > 200).getAttribute('href')"); antes = await pg.evaluate(lugar, h)
+    # la lista abre encima (sin salir de la página), usa el puente de Android de la app y al volver el Monitor sigue igual
+    await pg.evaluate("window.__misma = 1"); toca = "h => [...document.querySelectorAll('.monr a.cov')].find(x => x.getAttribute('href') === h).click()"
+    for vez in ('botón', 'atrás'):
+        await pg.evaluate(toca, h)
+        try: await pg.frame_locator('#lemb iframe').locator('#carga').wait_for(state='hidden', timeout=6000)
+        except Exception: falla('monitor celular', f'el folio no abrió ({vez})'); break
+        if not await pg.evaluate("document.querySelector('#lemb iframe').contentWindow.Capacitor === window.Capacitor"): falla('monitor celular', 'la lista no usa el puente nativo de la app: el escáner y la cámara no contestarían')
+        if vez == 'botón': await pg.frame_locator('#lemb iframe').locator('#aback').click()
+        else: await pg.evaluate("history.back()")
+        await pg.wait_for_timeout(200); luego = await pg.evaluate(lugar, h)
+        if not await pg.evaluate("window.__misma === 1 && !document.getElementById('lemb')"): falla('monitor celular', f'al volver se cargó todo otra vez ({vez})')
+        if luego is None or abs(luego - antes) > 3 or await pg.input_value('#mfq') != 'TIENDA': falla('monitor celular', f'al volver del folio se perdió el lugar o la búsqueda ({vez}): {antes} → {luego}')
+        await pg.wait_for_timeout(1500)
+    # un aviso que lleva a otra pantalla quita la lista de encima
+    await pg.evaluate(toca, h); await pg.frame_locator('#lemb iframe').locator('#carga').wait_for(state='hidden', timeout=6000)
+    alto = await pg.frame_locator('#lemb iframe').locator('#aback').bounding_box()
+    if alto['y'] > 60: falla('monitor celular', f'el margen de la hora salió doble en la lista: {alto}')
+    await pg.evaluate("location.hash = '#chat'"); await pg.wait_for_timeout(500)
+    if await pg.locator('#lemb').count(): falla('monitor celular', 'la lista tapa la pantalla a la que llevó un aviso')
+    if errs: falla('monitor celular', 'error JS: ' + errs[0])
+    await ctx.close()
+
 # Circuito: al abrir solo sale lo pendiente; lo ya listo y las tiendas van en su pestaña, y la tarjeta recién marcada no brinca
 async def circuitoPendientes(b):
     ctx = await b.new_context(viewport={'width': 390, 'height': 860}, is_mobile=True, has_touch=True)
@@ -331,6 +463,66 @@ async def circuitoPendientes(b):
     if 'faltan 13' not in await pg.inner_text('.ctp'): falla('circuito', 'Tiendas no dice lo que falta')
     if errs: falla('circuito', 'error JS: ' + errs[0])
     await ctx.close()
+
+# Historial: desactivar a alguien no cambia los días pasados (piezas, metas y porcentajes); sale con la etiqueta Inactivo y ya no se le puede asignar trabajo
+async def historialInactivos(b):
+    # metas por fecha: el modo de prueba solo guarda la vigente, así que aquí se le agregan las de días anteriores (como config/metas_AAAAMMDD)
+    fuente = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'api-demo.js'), encoding='utf-8').read()
+    vieja = 'return { metas: DB.metas || {} };'
+    if fuente.count(vieja) != 1: falla('historial inactivos', 'cambió metasHistorial en api-demo.js: hay que ajustar esta prueba'); return
+    async def conMetas(ruta): await ruta.fulfill(body=fuente.replace(vieja, 'return { metas: DB.metas || {}, ...(DB.metasDia || {}) };'), content_type='text/javascript')
+    for ancho in (390, 1300):
+        ctx = await b.new_context(viewport={'width': ancho, 'height': 860}, is_mobile=ancho < 600, has_touch=ancho < 600)
+        await ctx.route(re.compile(r'/api-demo\.js'), conMetas)
+        pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); quien = f'historial inactivos {ancho}px'
+        await entrar(pg, 'encargado')
+        # Hace 4 días regía la meta general 100 y Juan tenía 150; hace 3 cambió a 90 y Juan 60; ayer y hoy hay otras que no deben afectar lo pasado
+        juan, ana = await pg.evaluate("""() => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)), id = n => Object.keys(d.usuarios).find(k => d.usuarios[k].usuario === n), j = id('juan'), a = id('ana');
+          const hace = n => { const t = new Date(); t.setHours(12, 0, 0, 0); t.setDate(t.getDate() - n); return t; }, dia = n => { const t = hace(n); return t.getFullYear() + String(t.getMonth() + 1).padStart(2, '0') + String(t.getDate()).padStart(2, '0'); };
+          d.prod = {}; for (const [n, pj, pa] of [[4, 120, 80], [2, 90, 45]]) { d.prod[j + '_' + dia(n)] = { uid: j, n: 'Juan', d: dia(n), pz: pj }; d.prod[a + '_' + dia(n)] = { uid: a, n: 'Ana', d: dia(n), pz: pa }; }
+          d.metasDia = { ['metas_' + dia(5)]: { general: 100, por: { [j]: 150 } }, ['metas_' + dia(3)]: { general: 90, por: { [j]: 60 } }, ['metas_' + dia(1)]: { general: 500, por: { [j]: 700 } } }; d.metas = { general: 800, por: { [j]: 900 } };
+          const L = Object.values(d.listas).filter(l => l.asignado === j && !l.tipo), t = +hace(2); Object.assign(L[0], { estado: 'finalizada', terminada: t, t0: t - 36e5, t1: t, act: 36e5, porConsolidar: true, res: { tot: 90, U: 80, B: 10, N: 0, pend: 0 } });
+          localStorage.setItem(K, JSON.stringify(d)); localStorage.setItem('tc:hf', JSON.stringify({ pro: 'cal', per: 'semana' })); return [j, a]; }""")
+        async def ver(ruta):
+            await pg.goto(DEMO + ruta); await pg.reload(); await pg.wait_for_timeout(1500)
+        # cada día: [piezas y meta del día, cuántos cumplieron, [persona, piezas, % y meta]…]
+        async def dias():
+            await ver('#productividad')
+            return await pg.evaluate("""() => { const x = e => e.textContent.replace(/\\s+/g, ' ').trim(); return [...document.querySelectorAll('.prom')].map(d => [x(d.querySelector('.prmv')), x(d.querySelector('.prmt small')),
+              ...[...d.querySelectorAll('.prr')].map(r => [r.querySelector('.prn b').firstChild.textContent.trim(), x(r.querySelector('.prv b')), x(r.querySelector('.prv small'))])]); }""")
+        # abre el selector de verdad (Historial > Terminadas > Consolidar bodegas > Elegir persona) y lee sus opciones
+        async def opciones():
+            await ver('#finalizadas'); await pg.click('#cbtn'); await pg.wait_for_timeout(300); await pg.click('#cons [data-pick]'); await pg.wait_for_timeout(500)
+            return await pg.evaluate("[...document.querySelectorAll('.sp-w .sp-i .sp-t > span')].map(x => x.textContent.trim())")
+        nj, na = await pg.evaluate("u => { const d = JSON.parse(localStorage.getItem('tcdemo:v2')); return u.map(k => d.usuarios[k].nombre); }", [juan, ana])
+        espera = [['135de 150', '1 de 2 cumplieron su meta', ['Juan', '90', '150% de 60'], ['Ana', '45', '50% de 90']],
+                  ['200de 250', '0 de 2 cumplieron su meta', ['Juan', '120', '80% de 150'], ['Ana', '80', '80% de 100']]]
+        antes = await dias()
+        for a, e in zip(antes, espera):
+            if a != e: falla(quien, f'metas de días pasados mal calculadas: {a}, se esperaba {e}')
+        if len(antes) != 2: falla(quien, f'deben salir 2 días: {antes}')
+        if await pg.locator('.tg.ina').count(): falla(quien, 'etiqueta Inactivo en alguien activo')
+        ops = await opciones()
+        if nj not in ops or na not in ops: falla(quien, f'el selector para asignar debe ofrecer a los activos: {ops}')
+        await pg.evaluate("u => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)); d.usuarios[u].activo = false; localStorage.setItem(K, JSON.stringify(d)); }", juan)
+        desp = await dias()
+        if desp != antes: falla(quien, f'al desactivar cambiaron piezas, metas o porcentajes de días pasados: {antes} -> {desp}')
+        if await pg.locator('.prr .tg.ina').count() != 2: falla(quien, 'Por día no marca a la persona inactiva en sus dos días')
+        if await pg.locator(f'select[data-hf=col] option[value="{juan}"]').count() != 1: falla(quien, 'el filtro Colaborador no ofrece a la persona inactiva')
+        else:
+            await pg.evaluate("u => { const s = document.querySelector('select[data-hf=col]'); s.value = u; s.dispatchEvent(new Event('change', { bubbles: true })); }", juan); await pg.wait_for_timeout(900)
+            r = await pg.evaluate("[...document.querySelectorAll('.prom .prmv')].map(x => x.textContent.replace(/\\s+/g, ' ').trim())")
+            if r != ['90de 60', '120de 150']: falla(quien, f'el filtro por la persona inactiva no muestra sus piezas y metas: {r}')
+            await pg.evaluate("localStorage.setItem('tc:hf', JSON.stringify({ pro: 'cal', per: 'semana' }))")
+        await ver('#reportes')
+        if await pg.locator('.rcol .tg.ina').count() != 1: falla(quien, 'Por colaborador no marca a la persona inactiva')
+        enc = await pg.evaluate(ENCIMADOS)
+        if enc: falla(quien, 'texto encimado: ' + ', '.join(enc))
+        ops = await opciones()
+        if nj in ops: falla(quien, f'el selector para asignar ofrece a la persona inactiva: {ops}')
+        if na not in ops: falla(quien, f'el selector para asignar perdió a quien sigue activa: {ops}')
+        if errs: falla(quien, 'error JS: ' + errs[0])
+        await ctx.close()
 
 # Circuito: el mismo pasillo no debe salir partido en dos (una pieza sin nave va con la nave de ese pasillo)
 async def pasillosJuntos(b):
@@ -419,8 +611,12 @@ async def main():
         print('· flujos'); await flujos(b)
         print('· circuito'); await circuito(b); await circuitoPendientes(b)
         print('· barra de estado'); await barraEstado(b)
-        print('· solicitudes'); await solicitudes(b); await avisosClics(b); await solicitudColaborador(b)
+        print('· monitor en celular'); await monitorCelular(b)
+        print('· solicitudes'); await solicitudes(b); await avisosClics(b); await solicitudColaborador(b); await compartirSol(b)
+        print('· doble toque al terminar'); await dobleToque(b)
+        print('· lista encima de la app'); await listaEncima(b)
         print('· % surtido'); await porcentajeSurtido(b)
+        print('· historial con inactivos'); await historialInactivos(b)
         print('· pasillos'); await pasillosJuntos(b)
         print('· guardado real'); await guardadoReal(b)
         await b.close()

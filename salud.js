@@ -19,7 +19,7 @@ export function reportar(msg, extra) {
 
 // Última vez que la persona tocó o escribió algo (para no recargar en medio de un proceso)
 let ULTACC = 0; ['pointerdown', 'keydown', 'input'].forEach(t => addEventListener(t, () => { ULTACC = Date.now(); }, { capture: true, passive: true }));
-const ocupado = () => { const a = document.activeElement; return !!document.querySelector('dialog[open]') || !!(a && /^(INPUT|TEXTAREA)$/.test(a.tagName) && a.value) || Date.now() - ULTACC < 45000; };
+const ocupado = () => { const a = document.activeElement; return !!document.querySelector('dialog[open],#lemb') || !!(a && /^(INPUT|TEXTAREA)$/.test(a.tagName) && a.value) || Date.now() - ULTACC < 45000; };
 const espera = ms => new Promise(r => setTimeout(r, ms));
 // Con datos móviles una petición puede quedarse colgada: se corta a los 12 s y se intenta 3 veces.
 async function pedir(u) {
