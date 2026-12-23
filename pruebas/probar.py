@@ -177,7 +177,7 @@ async def solicitudes(b):
     if 'Cerrar 2' not in (await pg.inner_text('#dlg h2')): falla('seleccion', 'cerrar varios no pide confirmar con el total')
     await pg.click('#acc-no'); await pg.click('.monh .mxall'); await pg.wait_for_timeout(300)
     if await pg.locator('.monr .mxrad.on').count(): falla('seleccion', 'volver a tocar Elegir todos no quita la selección')
-    pct = await pg.evaluate("[...document.querySelectorAll('.monn .monr')].find(r => r.textContent.includes('MERIDA')).querySelectorAll('.d')[9].textContent")
+    pct = await pg.evaluate("[...document.querySelectorAll('.monn .monr')].find(r => r.textContent.includes('MERIDA')).querySelectorAll('.d')[3].querySelector('small').textContent")
     if pct.strip() != '33%': falla('porcentaje', 'la fila debe mostrar solo lo surtido (1 de 3 = 33%), muestra ' + pct)
     await pg.get_by_text('Resumen', exact=True).first.click(); await pg.wait_for_timeout(400)
     kpi = await pg.inner_text('#kpis .kpi >> nth=0')
@@ -272,7 +272,7 @@ async def solicitudColaborador(b):
     ctx, pg = await abre({'U': 0, 'B': 2, 'N': 0}, {}, 'encargado', 'index.html?demo=1')
     await pg.evaluate("""() => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)), av = (b, n) => ({ tipo: 'sol', lid: 'l_t1', i: 0, titulo: 'Solicitud a ' + b, cuerpo: 'ID 1226349 · Talla 22 · 2 piezas', t: Date.now() - n, visto: false });
       d.avisosbod = { x1: av('Tapanco', 9000), x2: av('Recepción', 1000) }; localStorage.setItem(K, JSON.stringify(d)); }""")
-    await pg.reload(); await pg.wait_for_timeout(1800); await pg.click('[data-gm=bou]'); await pg.wait_for_timeout(300); await pg.click('[data-acc=avi]'); await pg.wait_for_timeout(300)
+    await pg.reload(); await pg.wait_for_timeout(1800); await pg.click('#mav'); await pg.wait_for_timeout(200); await pg.click('[data-at=avi]'); await pg.wait_for_timeout(300)
     if await pg.locator('.avc').count() != 1 or not await pg.locator('[data-avt=x2]').count(): falla('avisos', 'si cambia de bodega, solo debe quedar el último aviso')
     await ctx.close()
 
@@ -287,7 +287,7 @@ async def compartirSol(b):
         await pg.evaluate("() => { const K='tcdemo:v2', d=JSON.parse(localStorage.getItem(K)), l=d.listas.l_t1; l.marcas['0']={m:{U:0,B:2,N:0},sol:{b:'Tapanco',q:2,t:Date.now(),pn:'Juan Pérez'}}; l.res={...l.res,B:2,pend:1}; localStorage.setItem(K,JSON.stringify(d)); }")
         await pg.reload(); await pg.wait_for_timeout(1500)
         if modo == 'android': await pg.evaluate("() => { window.tcNativa = true; window.Capacitor = { Plugins: { Filesystem: { writeFile: async o => ({ uri: 'file:///cache/' + o.path }) }, Share: { share: async o => { window.__c.push({ text: o.text, archivo: o.files[0], total: o.files.length }); } } } }; }")
-        await pg.click('[data-gm=bou]'); await pg.wait_for_timeout(300); await pg.click('[data-acc=sol]'); await pg.wait_for_timeout(1000)
+        await pg.click('[data-gm=bou]'); await pg.wait_for_timeout(300); await pg.click('#mav' if cel else '[data-acc=sol]'); await pg.wait_for_timeout(1000)
         await pg.click('[data-svp]'); await pg.wait_for_timeout(1500); r = await pg.evaluate('window.__c')
         from urllib.parse import unquote
         txt = unquote(r[-1].get('url', '')) if modo == 'computadora' and r else (r[0].get('text') or '' if r else '')
@@ -449,13 +449,13 @@ async def monitorCelular(b):
     await pg.evaluate("""() => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)); for (let i = 0; i < 20; i++) d.listas['l_m' + i] = { ...d.listas.l_t2, tienda: 'TIENDA ' + i, folios: [String(9000 + i)] }; localStorage.setItem(K, JSON.stringify(d)); }""")
     await pg.reload(); await pg.wait_for_timeout(1800); await pg.click('[data-gm=bou]'); await pg.wait_for_timeout(400)
     if 'n exist.' in (await pg.inner_text('#grupos')).replace('Sin exist.', ''): falla('monitor celular', 'volvió a salir "En exist."')
-    await pg.click('.mxrad >> nth=1'); await pg.evaluate("scrollTo(0, 1200)"); await pg.wait_for_timeout(900)
+    await pg.click('.monr .mxrad >> nth=1'); await pg.evaluate("scrollTo(0, 1200)"); await pg.wait_for_timeout(900)
     r = await pg.evaluate("""() => { const caja = s => document.querySelector(s).getBoundingClientRect(), tapa = document.elementFromPoint(60, 16);
       return { barra: caja('.mxfix').bottom, menu: caja('#nav').top, oculto: document.body.classList.contains('topoculto'), franja: tapa === document.body, libres: [...document.querySelectorAll('.mxfix .mxb')].every(x => { const q = x.getBoundingClientRect(); return x.contains(document.elementFromPoint(q.left + q.width / 2, q.bottom - 3)); }) }; }""")
     if r['barra'] > r['menu'] or not r['libres']: falla('monitor celular', 'el menú tapa los botones de los folios elegidos: ' + str(r))
     if not r['oculto'] or not r['franja']: falla('monitor celular', 'el contenido se encima con la hora: ' + str(r))
     lugar = "h => { const a = [...document.querySelectorAll('.monr a.cov')].find(x => x.getAttribute('href') === h); return a ? a.getBoundingClientRect().top : null; }"
-    await pg.fill('#mfq', 'TIENDA'); await pg.wait_for_timeout(300); await pg.evaluate("scrollTo(0, 1200)"); await pg.wait_for_timeout(500)
+    await pg.evaluate("document.querySelector('#mbq').click()"); await pg.fill('#mfq', 'TIENDA'); await pg.wait_for_timeout(300); await pg.evaluate("scrollTo(0, 1200)"); await pg.wait_for_timeout(500)
     await pg.wait_for_function("document.querySelector('.lemb.prep iframe')")
     h = await pg.evaluate("[...document.querySelectorAll('.monr a.cov')].find(x => x.getBoundingClientRect().top > 200).getAttribute('href')"); antes = await pg.evaluate(lugar, h)
     # la lista abre encima (sin salir de la página), usa el puente de Android de la app y al volver el Monitor sigue igual
@@ -477,6 +477,63 @@ async def monitorCelular(b):
     if alto['y'] > 60: falla('monitor celular', f'el margen de la hora salió doble en la lista: {alto}')
     await pg.evaluate("location.hash = '#chat'"); await pg.wait_for_timeout(500)
     if await pg.locator('#lemb').count(): falla('monitor celular', 'la lista tapa la pantalla a la que llevó un aviso')
+    if errs: falla('monitor celular', 'error JS: ' + errs[0])
+    await ctx.close()
+
+# Monitor: primero quien no avanza, tiempo y ritmo por folio, Ropa con filtros y Exportar, y en el celular tres renglones antes de la gente
+async def monitorOrden(b):
+    DATOS = r"""() => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)), t = Date.now(), mi = 6e4, base = d.listas.l_t1, P = { u_juan: 'Juan Pérez', u_ana: 'Ana López' };
+      const mk = (tienda, fo, u, res, ult, t0, act) => ({ ...base, tienda, folios: [fo], asignado: u, asignadoNombre: P[u], res: { tot: 60, ids: 30, idsPend: 0, ...res }, creada: t - 200 * mi, creadaMin: undefined, ult: ult == null ? null : t - ult * mi, ultMin: undefined, t0: t0 == null ? null : t - t0 * mi, act: act * mi });
+      for (const k of Object.keys(d.listas)) if (d.listas[k].tipo === 'rec') delete d.listas[k];
+      d.listas.l_a = mk('CELAYA', '7001', 'u_juan', { U: 20, N: 10, B: 0, pend: 30 }, 2, 60, 30);
+      d.listas.l_b = mk('MERIDA', '7002', 'u_ana', { U: 10, N: 0, B: 5, pend: 45 }, 40, 100, 0);
+      d.listas.l_c = mk('TOLUCA', '7003', 'u_ana', { U: 10, N: 0, B: 0, pend: 50 }, 90, 120, 20);
+      d.ropa = { r1: { de: 'u_juan', deNombre: 'Juan Pérez', creada: t - 60 * mi, act: t - mi, estado: 'activa', tanda: 1, n: 64, ok: 38, tact: 30 * mi, esc: {} }, r2: { de: 'u_ana', deNombre: 'Ana López', creada: t - 130 * mi, act: t - 47 * mi, estado: 'activa', tanda: 1, n: 41, ok: 12, tact: 33 * mi, esc: {} } };
+      localStorage.setItem(K, JSON.stringify(d)); }"""
+    async def pon(ancho):
+        ctx = await b.new_context(viewport={'width': ancho, 'height': 860}, is_mobile=ancho < 600, has_touch=ancho < 600, accept_downloads=True); pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+        await entrar(pg, 'encargado'); await pg.evaluate(INYECTA); await pg.evaluate(DATOS); await pg.reload(); await pg.wait_for_timeout(1500); await pg.click('[data-gm=bou]'); await pg.wait_for_timeout(500)
+        return ctx, pg, errs
+    ctx, pg, errs = await pon(1300)
+    F = await pg.evaluate("[...document.querySelectorAll('.monn .monr')].map(r => [...r.querySelectorAll('.d')].map(x => x.innerText.replace(/\\s+/g, ' ').trim()))")
+    if [f[0][:4] for f in F] != ['7003', '7002', '7001']: falla('monitor orden', 'primero debe salir quien lleva más rato sin avanzar: ' + str([f[0] for f in F]))
+    else:
+        if 'Sin avance 1 h 30 min' not in F[0][1] or 'Procesando' not in F[2][1] or '5 en bodega' not in F[1][1]: falla('monitor orden', 'el estatus de cada folio está mal: ' + str([f[1] for f in F]))
+        # 30 piezas procesadas y 20 surtidas en 30 min activos; sin tiempo activo cuenta el general (10 pz en 100 min)
+        if F[2][5] != '30 min de 1 h 00 min' or F[2][6] != '60 proc. 40 surtidas': falla('monitor ritmo', 'tiempo o piezas por hora mal: ' + str(F[2][5:]))
+        if not F[1][6].startswith('6 proc.'): falla('monitor ritmo', 'sin tiempo activo debe usar el general: ' + str(F[1][5:]))
+    if await pg.evaluate("(() => { const m = document.querySelector('.monw'); return m.scrollWidth > m.clientWidth + 1; })()"): falla('monitor orden', 'la tabla se sale de la pantalla en la computadora')
+    if await pg.is_visible('#mhoy') or await pg.is_visible('#mav') or await pg.is_visible('.mb3'): falla('monitor orden', 'los botones del celular salen en la computadora')
+    # Ropa: mismos filtros y Exportar, solo con lo que se ve
+    await pg.click('[data-gsb=ropa]'); await pg.wait_for_timeout(500)
+    if await pg.locator('.mxp [data-mxx=exp]').count() != 1 or await pg.locator('.mxp [data-mxx=imp]').count() != 1: falla('monitor ropa', 'faltan Exportar o Imprimir')
+    else:
+        if 'Ana' not in await pg.inner_text('.mon .monr >> nth=0'): falla('monitor ropa', 'primero debe salir quien no avanza')
+        await pg.evaluate("(() => { const s = [...document.querySelectorAll('.mxp select')].find(x => [...x.options].some(o => o.value === 'u_juan')); s.value = 'u_juan'; s.dispatchEvent(new Event('change', { bubbles: true })); })()"); await pg.wait_for_timeout(500)
+        async with pg.expect_download() as d: await pg.click('.mxp [data-mxx=exp]')
+        txt = open(await (await d.value).path(), encoding='utf-8-sig').read()
+        if 'Juan Pérez' not in txt or 'Ana' in txt or '"64","38","26","59%"' not in txt: falla('monitor ropa', 'Exportar no respeta el filtro o las cuentas: ' + txt)
+    if errs: falla('monitor orden', 'error JS: ' + errs[0])
+    await ctx.close()
+    ctx, pg, errs = await pon(390)
+    top = await pg.evaluate("document.querySelector('.monr').getBoundingClientRect().top - document.querySelector('.thead h1').getBoundingClientRect().top")
+    if top > 250: falla('monitor celular', f'la primera persona sale muy abajo ({round(top)} px)')
+    if await pg.is_visible('#mfq') or await pg.is_visible('#mfp') or await pg.is_visible('.fyr'): falla('monitor celular', 'buscar o filtros salen abiertos solos')
+    if '5 pz por resolver' not in await pg.inner_text('#mav'): falla('monitor celular', 'el renglón de pendientes no dice lo que falta: ' + await pg.inner_text('#mav'))
+    if await pg.inner_text('#mbe') != 'Activas 3': falla('monitor celular', 'el botón de estatus dice ' + await pg.inner_text('#mbe'))
+    await pg.click('#mbe'); await pg.wait_for_timeout(300); await pg.get_by_role('option', name='Cerradas').click(); await pg.wait_for_timeout(500)
+    if not (await pg.inner_text('#mbe')).startswith('Cerradas'): falla('monitor celular', 'no cambia a Cerradas')
+    await pg.click('#mbe'); await pg.wait_for_timeout(300); await pg.get_by_role('option', name='Activas').click(); await pg.wait_for_timeout(500)
+    await pg.click('#mbq'); await pg.fill('#mfq', 'MERIDA'); await pg.wait_for_timeout(500)
+    if await pg.locator('.monr:visible').count() != 1: falla('monitor celular', 'Buscar no filtra')
+    await pg.click('#mbq'); await pg.wait_for_timeout(400)
+    if await pg.locator('.monr:visible').count() != 3 or await pg.is_visible('#mfq'): falla('monitor celular', 'cerrar Buscar debe quitar la búsqueda')
+    await pg.click('#mbf'); await pg.wait_for_timeout(400)
+    if not await pg.is_visible('#mfp') or not await pg.is_visible('.fyr'): falla('monitor celular', 'Filtros no abre fechas, folio y recolectores juntos')
+    await pg.click('#mbf'); await pg.click('#mhoy'); await pg.wait_for_timeout(300)
+    if not await pg.is_visible('#eqh .prr') or not await pg.is_visible('#eqm'): falla('monitor celular', 'las piezas de hoy no abren el equipo y las metas')
+    await pg.click('#eqx'); await pg.click('#mav'); await pg.wait_for_timeout(600)
+    if not await pg.evaluate("document.getElementById('dlg').open"): falla('monitor celular', 'el renglón de pendientes no abre nada')
     if errs: falla('monitor celular', 'error JS: ' + errs[0])
     await ctx.close()
 
@@ -821,7 +878,7 @@ async def recalcular(b):
     d3 = await cambia(pg, """const x = new Date(); x.setHours(10, 0, 0, 0); x.setDate(x.getDate() - 3); const t = +x, l = d.listas.x1 = JSON.parse(JSON.stringify(d.listas.l_martinez)), dia = x.toLocaleDateString('en-CA');
       Object.assign(l, { asignado: 'u_juan', estado: 'finalizada', t0: t, t1: t + 4e5, terminada: t + 5e5 }); l.marcas = { 0: { m: { U: 2 }, h: [{ m: { U: 1 }, pn: d.usuarios.u_juan.nombre, t }, { m: { U: 2 }, pn: d.usuarios.u_juan.nombre, t: t + 3e5 }] }, 1: { m: { N: 1 }, h: [{ m: { N: 1 }, pn: d.usuarios.u_ana.nombre, t: t + 1e5 }] } };
       const k = dia.replace(/-/g, ''); d.prod = { ['u_juan_' + k]: { uid: 'u_juan', n: 'Juan', d: k, pz: 40, cal: 40, act: 9e6 }, ['u_ana_' + k]: { uid: 'u_ana', n: 'Ana', d: k, pz: 1, cal: 1, act: 0 } }; return dia;""")
-    await pg.goto(DEMO + '#'); await pg.reload(); await pg.wait_for_timeout(1200); await pg.evaluate("document.querySelector('#prcalc').click()"); await pg.wait_for_timeout(300)
+    await pg.goto(DEMO + '#'); await pg.reload(); await pg.wait_for_timeout(1200); await pg.evaluate("document.querySelector('[data-rcd]').click()"); await pg.wait_for_timeout(300)
     await pg.fill('#rcd', d3); await pg.evaluate("document.querySelector('#rcd').dispatchEvent(new Event('change'))"); await pg.click('#rcok'); await pg.wait_for_timeout(900)
     x = await pg.evaluate("[document.querySelectorAll('.rcp').length, document.querySelectorAll('[data-rc]').length, document.querySelector('#rcr').innerText.replace(/\\s+/g, ' ')]")
     if x[:2] != [2, 1] or '40 pz' not in x[2] or '2 pz' not in x[2]: falla(quien, f'debía ofrecer solo el cambio de Juan (40 a 2): {x}')
@@ -976,7 +1033,7 @@ async def main():
         print('· flujos'); await flujos(b)
         print('· circuito'); await circuito(b); await circuitoPendientes(b)
         print('· barra de estado'); await barraEstado(b)
-        print('· monitor en celular'); await monitorCelular(b)
+        print('· monitor en celular'); await monitorCelular(b); await monitorOrden(b)
         print('· solicitudes'); await solicitudes(b); await avisosClics(b); await solicitudColaborador(b); await compartirSol(b)
         print('· totales y textos'); await totalesYTextos(b)
         print('· doble toque al terminar'); await dobleToque(b)
