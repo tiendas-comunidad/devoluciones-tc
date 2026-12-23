@@ -1043,6 +1043,46 @@ async def codigoNuevoAPKyRopa(b):
     if errs: falla(quien, 'error JS en Ropa: ' + errs[0])
     await ctx.close()
 
+# QR de publicidad: se ignora y se sigue buscando. Etiqueta nueva: se lee la foto de esa misma prenda, no la que pase después, y aunque esté girada
+async def etiquetaCorrecta(b):
+    quien = 'etiqueta correcta'; QR = 'https://qrco.de/accedeatusensualidad'
+    async def ocr(ruta): await ruta.fulfill(body="export const prepararLector = async () => {}; export const leerEtiqueta = async (f, op) => { (window.__lee = window.__lee || []).push([f.width, op.ang]); return window.__varias ? { id: '', talla: '', varias: true } : { id: '1312580', talla: 'M' }; };", content_type='text/javascript')
+    # la cámara lee __cod; una foto fija trae __foto
+    CAM = CAMARA.replace("detect(){", "detect(x){if(x instanceof HTMLCanvasElement)return Promise.resolve(window.__foto||[]);")
+    LIS = """const l = d.listas.l_martinez; Object.assign(l, { tipo: 'rec', estado: 'activa', marcas: {}, asignado: 'u_juan', titulo: 'CELAYA', tienda: 'CELAYA' }); Object.keys(d.listas).forEach(k => { if (k !== 'l_martinez') delete d.listas[k]; }); d.codigos = {}; d.inventario = null;
+      l.D = { ...l.D, modo: 'rec', c: ['ID', 'TALLA', 'PIEZAS'], r: [['1312580', 'M', '5']], l: [[]], ta: ['3'], ex: {}, ev: {} }; l.res = { tot: 5, U: 0, B: 0, N: 0, pend: 5, idsPend: 1 };"""
+    for donde, ir, boton, seg in (('lista', LISTA('l_martinez'), '#sesc', 1), ('lista de uno en uno', LISTA('l_martinez'), '#sesc', 0), ('Circuito', DEMO + '#circuito', '#cesc', 1)):
+        ctx, pg, errs = await abre(b, 'juan', init=CAM + (";try{localStorage.setItem('tc:escseg','1')}catch(e){}" if seg else '')); q = quien + ', ' + donde
+        await ctx.route(re.compile(r'/ocr\.js'), ocr); await cambia(pg, LIS); await pg.goto(ir); await pg.reload(); await pg.wait_for_timeout(1500)
+        tarj = lambda: pg.evaluate("(document.querySelector('.esc .tarj:not([hidden])') || {}).innerText || ''"); cods = lambda: pg.evaluate("JSON.stringify(JSON.parse(localStorage.getItem('tcdemo:v2')).codigos || {})")
+        await pg.click(boton); await pg.wait_for_timeout(500)
+        for x in (QR, 'www.price.mx', 'qrco.de/abc'):
+            await pg.evaluate("v => { window.__cod = v; }", x); await pg.wait_for_timeout(400)
+        t = await pg.evaluate("document.body.innerText + [...document.querySelectorAll('.fb, #toast, .toast')].map(x => x.textContent).join(' ')")
+        if not await pg.locator('.esc').count() or 'qrco.de' in t or await tarj() or await cods() != '{}': falla(q, 'el QR de publicidad se tomó como código de la prenda')
+        # el código es uno y la foto enseña otro: no se lee ni se guarda con los datos de la otra prenda
+        await pg.evaluate("window.__foto = [{ rawValue: '7500273336347' }]; window.__cod = '7500273336217'"); await pg.wait_for_timeout(900); t = await tarj()
+        if 'trae otro código (7500273336347)' not in t or await pg.evaluate("(window.__lee || []).length") or await pg.locator('.tarj [data-a=ok]').count(): falla(q, f'leyó la etiqueta de otra prenda: {t}')
+        # varias etiquetas a la vez: tampoco adivina
+        await pg.evaluate("window.__varias = 1; window.__foto = [{ rawValue: '7500273336217' }]"); await pg.click('.tarj [data-a=otra]'); await pg.wait_for_timeout(400); t = await tarj()
+        if 'varias etiquetas' not in t: falla(q, f'con varias etiquetas a la vista debía pedir una sola: {t}')
+        # ya enfrente la correcta, girada un cuarto de vuelta: se avisa el giro al lector y se enseña la foto que se leyó
+        await pg.evaluate("window.__varias = 0; window.__foto = [{ rawValue: '7500273336347' }, { rawValue: '7500273336217', cornerPoints: [{ x: 50, y: 0 }, { x: 50, y: 40 }, { x: 30, y: 40 }, { x: 30, y: 0 }] }]"); await pg.click('.tarj [data-a=otra]'); await pg.wait_for_timeout(400)
+        r = await pg.evaluate("[window.__lee.at(-1)[1], document.querySelectorAll('.esc .foto').length]")
+        if r != [90, 1] or not await pg.locator('.tarj [data-a=ok]').count(): falla(q, f'no leyó la etiqueta girada o no enseña su foto: {r}')
+        else:
+            await pg.click('.tarj [data-a=ok]'); await pg.wait_for_timeout(900)
+            if await cods() != '{"7500273336217":{"id":"1312580","ta":"03"}}' or await pg.locator('.esc .foto').count(): falla(q, f'no guardó el código correcto o se quedó la foto: {await cods()}')
+        if errs: falla(q, 'error JS: ' + errs[0])
+        await ctx.close()
+    # app instalada: el escáner de Google entrega el QR primero; se vuelve a pedir sin QR
+    ctx, pg, errs = await abre(b, 'juan', init=CAM + ";window.Capacitor={isNativePlatform:()=>true,Plugins:{BarcodeScanner:{isGoogleBarcodeScannerModuleAvailable:async()=>({available:true}),scan:async o=>{(window.__pide=window.__pide||[]).push(o.formats.length);return{barcodes:[{rawValue:o.formats.length?'131258006$':'" + QR + "'}]}}}}}")
+    await cambia(pg, LIS); await pg.goto(LISTA('l_martinez')); await pg.wait_for_timeout(1500); await pg.click('#sesc'); await pg.wait_for_timeout(900)
+    r = await pg.evaluate("[window.__pide.length, document.querySelector('#q').value]")
+    if r != [2, '1312580']: falla(quien, f'en la app instalada el QR no se ignoró: {r}')
+    if errs: falla(quien, 'error JS: ' + errs[0])
+    await ctx.close()
+
 # Lo que podía salir mal con un código de proveedor: cerrar la cámara a media consulta, no tener inventario y no tener señal
 async def codigosProveedorFallas(b):
     lector = {'v': "({ id: '1312580', talla: '5' })"}; api = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'api-demo.js'), encoding='utf-8').read(); m = 'export async function codigo(c) { await base();'
@@ -1560,7 +1600,7 @@ async def main():
         print('· lista encima de la app'); await listaEncima(b)
         print('· % surtido'); await porcentajeSurtido(b)
         print('· historial con inactivos'); await historialInactivos(b)
-        print('· escáner, metas, lista retirada, tiempo, historial y recalcular'); await escanerTalla(b); await codigosProveedor(b); await codigosProveedorFallas(b); await codigoNuevoAPKyRopa(b); await metasLimites(b); await listaRetirada(b); await tiempoUnaVez(b); await historialIgual(b); await recalcular(b)
+        print('· escáner, metas, lista retirada, tiempo, historial y recalcular'); await escanerTalla(b); await codigosProveedor(b); await codigosProveedorFallas(b); await codigoNuevoAPKyRopa(b); await etiquetaCorrecta(b); await metasLimites(b); await listaRetirada(b); await tiempoUnaVez(b); await historialIgual(b); await recalcular(b)
         print('· generación'); await generacionSegura(b); await generacionPedidos(b); await ordenListas(b); await secuenciaNaves(b)
         print('· pasillos'); await pasillosJuntos(b)
         print('· actualización'); await actualizacionCompleta(b)

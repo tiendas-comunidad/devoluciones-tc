@@ -1,6 +1,8 @@
 // Escáner de código de barras con la cámara. escanear() abre la cámara y regresa el texto leído (o null si se cancela).
 // Usa el lector del navegador (Android/Chrome) y, si no existe (iPhone), una librería que se descarga la primera vez.
 let zx = null;
+// Los QR de publicidad que traen algunas etiquetas son páginas de internet: no son el código de la prenda, se ignoran y se sigue buscando
+const ES_LIGA = v => /^\s*(https?:|www\.|[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}\/)/i.test(String(v || ''));
 const css = `.esc{position:fixed;inset:0;z-index:350;background:#000;display:flex;flex-direction:column}
 .esc video{flex:1;min-height:0;width:100%;object-fit:cover}
 .esc .mira{position:absolute;left:50%;top:42%;width:min(78vw,420px);height:min(34vw,180px);transform:translate(-50%,-50%);border-radius:18px;
@@ -15,6 +17,7 @@ const css = `.esc{position:fixed;inset:0;z-index:350;background:#000;display:fle
 .esc .fb.on{opacity:1;transform:translate(-50%,0)}
 .esc .fb.ok{background:#16a34a}.esc .fb.ya{background:#b45309}.esc .fb.no{background:#dc2626}
 .esc .mira{transition:outline-color .15s}
+.esc .foto{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.esc:has(>.foto) .mira{display:none}
 .esc .tarj{position:absolute;left:12px;right:12px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:2;max-height:72vh;overflow:auto;background:var(--card,#fff);color:var(--tx,#17202E);border-radius:22px;padding:16px;box-shadow:0 14px 40px rgba(0,0,0,.45);text-align:left}
 .esc.con-tarj .pie{visibility:hidden}
 .esc.f-ok .mira{outline-color:#22c55e}.esc.f-ya .mira{outline-color:#f59e0b}.esc.f-no .mira{outline-color:#ef4444}
@@ -51,6 +54,7 @@ async function lectorZX() {
   return new zx.BrowserMultiFormatReader();
 }
 
+const SIN_QR = ['CODE_128', 'CODE_39', 'EAN_13', 'EAN_8', 'UPC_A', 'UPC_E', 'ITF', 'CODABAR', 'DATA_MATRIX'];
 // En la app de Android: escáner de Google (más rápido, con linterna). Si no está disponible, se usa el de la página.
 async function escanearNativo() {
   const B = window.tcNativa && window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.BarcodeScanner;
@@ -58,8 +62,8 @@ async function escanearNativo() {
   try {
     const m = await B.isGoogleBarcodeScannerModuleAvailable();
     if (!m.available) { B.installGoogleBarcodeScannerModule().catch(() => {}); return undefined; }   // se descarga solo la primera vez
-    const r = await B.scan({ formats: [] });
-    const v = r && r.barcodes && r.barcodes[0] && (r.barcodes[0].rawValue || r.barcodes[0].displayValue);
+    const lee = async formats => { const r = await B.scan({ formats }), x = r && r.barcodes && r.barcodes[0]; return x && (x.rawValue || x.displayValue); };
+    let v = await lee([]); if (ES_LIGA(v)) v = await lee(SIN_QR); if (ES_LIGA(v)) return null;
     if (v) { try { navigator.vibrate && navigator.vibrate(40); } catch (e) {} return String(v).trim(); }
     return null;
   } catch (e) { return /cancel/i.test(String(e && e.message)) ? null : undefined; }
@@ -95,7 +99,7 @@ export async function escanear(titulo = 'Apunta al código de barras', op = {}) 
     `<button type="button" class="cer">${seg() ? 'Listo' : 'Cancelar'}</button></div>`;
   document.body.appendChild(box);
   const video = box.querySelector('video'), msg = box.querySelector('.msg'), fb = box.querySelector('.fb'), cer = box.querySelector('.cer');
-  let stream = null, fin = false, ctl = null, ult = '', ultT = 0, nOk = 0, tFb = 0, ocupado = !!op.alAbrir;   // con alAbrir no se lee ningún código
+  let stream = null, fin = false, ctl = null, ult = '', ultT = 0, nOk = 0, tFb = 0, ocupado = !!op.alAbrir, det = null, foto = null;   // con alAbrir no se lee ningún código
   // Herramientas para onSeguido: tomar el cuadro de la cámara, mostrar una tarjeta encima y cambiar el mensaje
   const tarj = box.querySelector('.tarj');
   const H = {
@@ -103,6 +107,14 @@ export async function escanear(titulo = 'Apunta al código de barras', op = {}) 
     tarjeta: html => { tarj.innerHTML = html; tarj.hidden = false; box.classList.add('con-tarj'); return tarj; },
     quitar: () => { tarj.hidden = true; tarj.innerHTML = ''; box.classList.remove('con-tarj'); },
     msg: t => { msg.textContent = t || titulo; },
+    foto: () => foto,   // el cuadro en que se leyó el código: después ya puede haber otra prenda enfrente
+    // códigos que se ven en una foto: [{ v, ang }], ang = grados que está girado (o undefined)
+    codigos: async c => {
+      const gr = p => p && p[0] && p[1] ? Math.atan2(p[1].y - p[0].y, p[1].x - p[0].x) * 180 / Math.PI : undefined;
+      try { if (det) return (await det.detect(c)).map(x => ({ v: String(x.rawValue || '').trim(), ang: gr(x.cornerPoints) }));
+        const r = (await lectorZX()).decodeFromCanvas(c), p = (r.getResultPoints() || []).map(q => ({ x: q.getX(), y: q.getY() })); return [{ v: String(r.getText()).trim(), ang: gr(p) }]; } catch (e) { return []; }
+    },
+    fija: c => { box.querySelectorAll('.foto').forEach(x => x.remove()); if (c) { c.className = 'foto'; video.after(c); } },   // enseña la foto que se está leyendo; sin nada, regresa la cámara
     viva: () => !fin,   // false = ya cerraron la cámara: lo que llegue tarde no se debe marcar
   };
   let at = null, propio = false; const cerrar = desdeAtras => { if (fin) return; fin = true; try { ctl && ctl.stop(); } catch (e) {} if (stream) stream.getTracks().forEach(t => t.stop()); box.remove(); if (at && window.tcAtras) window.tcAtras.quitar(at, desdeAtras === true);
@@ -111,12 +123,12 @@ export async function escanear(titulo = 'Apunta al código de barras', op = {}) 
   if (sb) sb.onclick = () => { const v = op.alternar ? op.alternar() : false; sb.setAttribute('aria-pressed', String(v)); cer.textContent = v ? 'Listo' : 'Cancelar'; msg.textContent = titulo; };
   return new Promise(async resolve => {
     const hit = v => {
-      if (fin) return; v = String(v).trim(); if (!v) return;
-      if (!seg()) { if (ocupado) return; try { navigator.vibrate && navigator.vibrate(40); } catch (e) {} const x = op.traduce ? op.traduce(v, H) : v; if (x && typeof x.then === 'function') return entrega(x); cerrar(); resolve(x); return; }
+      if (fin) return; v = String(v).trim(); if (!v || ES_LIGA(v)) return;
+      if (!seg()) { if (ocupado) return; foto = H.frame(); try { navigator.vibrate && navigator.vibrate(40); } catch (e) {} const x = op.traduce ? op.traduce(v, H) : v; if (x && typeof x.then === 'function') return entrega(x); cerrar(); resolve(x); return; }
       const t = Date.now(); if (v === ult && t - ultT < 2200) { ultT = t; return; }   // el mismo código sigue enfrente
       ult = v; ultT = t;
       if (ocupado) return;
-      const r0 = op.onSeguido(v, H);
+      foto = H.frame(); const r0 = op.onSeguido(v, H);
       if (r0 && typeof r0.then === 'function') { ocupado = true; r0.then(r => { ocupado = false; H.quitar(); ultT = Date.now(); muestra(r || {}); }, () => { ocupado = false; H.quitar(); }); return; }
       muestra(r0 || {});
     };
@@ -136,11 +148,11 @@ export async function escanear(titulo = 'Apunta al código de barras', op = {}) 
       if ('BarcodeDetector' in window) {
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } }, audio: false });
         video.srcObject = stream; await video.play();
+        det = new window.BarcodeDetector({ formats: ['code_128', 'code_39', 'ean_13', 'ean_8', 'upc_a', 'upc_e', 'itf', 'qr_code', 'codabar', 'data_matrix'] });
         if (op.alAbrir) return entrega(op.alAbrir(H));
-        const det = new window.BarcodeDetector({ formats: ['code_128', 'code_39', 'ean_13', 'ean_8', 'upc_a', 'upc_e', 'itf', 'qr_code', 'codabar', 'data_matrix'] });
         const tick = async () => {
           if (fin) return;
-          try { const r = await det.detect(video); if (r && r.length) hit(r[0].rawValue); } catch (e) {}
+          try { const r = await det.detect(video); const x = (r || []).find(y => !ES_LIGA(y.rawValue)); if (x) hit(x.rawValue); } catch (e) {}
           setTimeout(tick, 120);
         };
         tick();
