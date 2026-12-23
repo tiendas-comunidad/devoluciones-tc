@@ -114,6 +114,30 @@ async def flujos(b):
     if errs: falla('jefe', 'error JS: ' + errs[0])
     await ctx.close()
 
+async def fechaTeclado(b):
+    """Monitor: Desde y Hasta se escriben completas con el teclado, aunque la pantalla se actualice a la mitad (11 y 12 sirven en día/mes y mes/día)."""
+    ctx = await b.new_context(viewport={'width': 1300, 'height': 860}); pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+    await entrar(pg, 'encargado')
+    val = lambda q: pg.evaluate("q => [document.querySelector(q).value, document.activeElement === document.querySelector(q)]", q)
+    refresca = "() => document.getElementById('mfq').oninput({ target: { value: '' } })"   # vuelve a pintar el Monitor como cuando llega un avance
+    for m, tab in (('calzado', '[data-gsb=cal]'), ('ropa', '[data-gsb=ropa]'), ('boutique', '[data-gm=bou]'), ('pedidos', '[data-gm=ped]')):
+        await pg.click(tab); await pg.wait_for_timeout(500)
+        if m == 'ropa' and not await pg.is_visible('#mfd0'): await pg.click('#mfb')
+        for k, d in (('d0', '11'), ('d1', '12')):
+            q = f'#mf{k}' if m == 'ropa' else f'.mxp [data-mxd={k}]'
+            await pg.locator(q).click(position={'x': 12, 'y': 12}); await pg.keyboard.type(d + d, delay=30)
+            await pg.evaluate(refresca); await pg.keyboard.type('20', delay=30); await pg.evaluate(refresca); await pg.keyboard.type('26', delay=30); await pg.wait_for_timeout(200)
+            v = await val(q)
+            if v != [f'2026-{d}-{d}', True]: falla('fecha con teclado', f'{m} {k}: quedó {v}')
+        if m == 'ropa': await pg.evaluate("() => ['mfd0', 'mfd1'].forEach(i => { const e = document.getElementById(i); e.value = ''; e.onchange({ target: e }); })")
+        else:
+            await pg.click('[data-mxx=lim]'); await pg.wait_for_timeout(200)
+            if (await val('.mxp [data-mxd=d0]'))[0]: falla('fecha con teclado', f'{m}: Limpiar no borró la fecha')
+            await pg.locator('.mxp [data-mxd=d0]').click(position={'x': 12, 'y': 12}); await pg.keyboard.type('111120', delay=30); await pg.click('h1'); await pg.wait_for_timeout(200)
+            if (await val('.mxp [data-mxd=d0]'))[0]: falla('fecha con teclado', f'{m}: un año a medias se quedó en el filtro')
+    if errs: falla('fecha con teclado', 'error JS: ' + errs[0])
+    await ctx.close()
+
 # Datos de Recolección Boutique para la prueba: dos tiendas piden el mismo ID y talla; una bodega tiene existencia (solo en el navegador de prueba)
 INYECTA = r"""() => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K) || 'null'); if (!d) return false;
   const loc = {'1226349': ['07','A','4','C','NAVE 2'], '1261749': ['08','A','2','A','NAVE 2']};
@@ -654,6 +678,7 @@ async def main():
                 print('·', u, ancho); await pantallas(b, u, ancho)
         print('· flujos'); await flujos(b)
         print('· circuito'); await circuito(b); await circuitoPendientes(b)
+        print('· fecha con teclado'); await fechaTeclado(b)
         print('· barra de estado'); await barraEstado(b)
         print('· monitor en celular'); await monitorCelular(b)
         print('· solicitudes'); await solicitudes(b); await avisosClics(b); await solicitudColaborador(b); await compartirSol(b)
