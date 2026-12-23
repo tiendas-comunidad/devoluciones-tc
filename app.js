@@ -5,7 +5,7 @@ import { crearChat } from './chat.js';
 import { crearGeneracion } from './generacion.js';
 import { crearRopa } from './ropa.js';
 import { crearCircuito } from './circuito.js';
-import { menuOrden, tocaOrden, ordenDe, guardaOrden, opcionesOrden, comparaListas } from './orden.js';
+import { menuOrden, tocaOrden, ordenDe, guardaOrden, opcionesOrden, comparaListas, comparaPasillo } from './orden.js';
 import { compartirSolicitudes, porBodega } from './solbod.js';
 import { iniciarSelector, abrirSelector } from './selector.js';
 import { fig, figPre, sinEmoji } from './figuras.js';
@@ -2190,7 +2190,7 @@ function dRecibir() {
       <div class="bts"><a class="btn sm" href="#">Ver en Monitor</a><button class="btn sm" type="button" data-qu="${it.k}">Quitar de aquí</button></div></div>`;
     if (it.estado === 'enviando') return `<div class="rc">${cab}<div class="prg"><i style="width:${Math.round((it.av || 0) * 100)}%"></i></div><p class="nota">Mandando a ${esc(p?.nombre || '')}…</p></div>`;
     // vista previa: así le llega a la persona elegida (sus pasillos y su tarjeta)
-    const pi = D.c.findIndex(c => /^pasillo$/i.test(String(c).trim())), pas = pi >= 0 ? [...new Set(D.r.map(r => String(r[pi] ?? '').trim()).filter(Boolean))].sort((x, y) => x.localeCompare(y, 'es', { numeric: true })) : [];
+    const pi = D.c.findIndex(c => /^pasillo$/i.test(String(c).trim())), pas = pi >= 0 ? [...new Set(D.r.map(r => String(r[pi] ?? '').trim()).filter(Boolean))].sort(comparaPasillo) : [];
     const prev = p ? `<div class="rprev"><div class="rpq">Así le llega a ${esc(p.nombre.split(' ')[0])}</div><div class="rpm"><div class="rpmh">${avatar(p, 34)}<b>${esc(D.b || D.t || 'Lista')}</b><span class="pct">0<small>%</small></span></div>
       <div class="barra"><i style="width:0"></i></div><div class="ln2"><span class="fal">Faltan <b>${nf(tot(D))}</b> piezas</span><span class="fe">${nf(D.r.length)} IDs</span></div>
       ${pas.length ? `<div class="rpp">Recorre ${pas.length} ${pl(pas.length, 'pasillo', 'pasillos')}: ${pas.slice(0, 8).map(x => `<i>${esc(x)}</i>`).join('')}${pas.length > 8 ? '<i>…</i>' : ''}</div>` : ''}</div></div>` : '';

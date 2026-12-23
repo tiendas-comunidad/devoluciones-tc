@@ -4,7 +4,7 @@
 // «Actualizar con los archivos de la tarea diaria» (#gall) recibe de golpe base_ubp.json, base_curvas.json, el inventario .txt y los .dat.
 // Flujo: archivo de la devolución (IDs + piezas) → cruce por ID o sustituto → ubicación (portal o deducida) → lista.
 import { fig } from './figuras.js';
-import { lugarSurt, lugarMarca, menuOrden, tocaOrden, ordenDe, comparaListas } from './orden.js';
+import { comparaPasillo, comparaUbic, lugarNave, lugarSurt, lugarMarca, menuOrden, tocaOrden, ordenDe, comparaListas } from './orden.js';
 import { esc, nf, pl, leePiezas, tallaVer, tallaEq, leerInventario, existenciaDe, BODEGAS_INV } from './comun.js';
 
 const norm = v => String(v ?? '').trim().toLowerCase();
@@ -34,7 +34,8 @@ const lsp = v => String(v ?? '').split(',').map(x => x.trim()).filter(Boolean);
 const pad2 = v => { v = String(v ?? '').trim(); return /^\d$/.test(v) ? '0' + v : v.replace(/(\s)(\d)$/, '$10$2'); };
 const lgrp = p => /^\d+$/.test(p) ? '#' : (p.replace(/\s*\d+$/, '') || p);
 const LSEC = /^(PASILLO PRINCIPAL|OFERTA CALZADO|OUTLET)$/i;
-const lrank = p => /^\d+$/.test(p) ? 0 : (LSEC.test(p) ? 2 : 1);
+// Ubicación principal: primero un pasillo fijo (con número, luego BEBES o IMP); Pasillo Principal, Oferta Calzado y Outlet solo si no hay otra
+const lrank = p => /^\d+$/.test(p) ? 0 : LSEC.test(p) ? 3 : lugarNave(p) < 4 ? 1 : 2;
 const ltok = v => { const m = String(v).toUpperCase().match(/^[A-ZÁÉÍÓÚÑ]{4,}/), t = m ? m[0] : ''; return /^(CARA|TRAMO|NIVEL)$/.test(t) ? '' : t; };
 const lco = (a, b) => { if (!a || !b) return 0; const x = ltok(a), y = ltok(b); return x && y ? ((x.startsWith(y) || y.startsWith(x)) ? 4 : -4) : 0; };
 function lsurj(n, m) {
@@ -341,9 +342,8 @@ export function crearGeneracion(cx) {
       o.__p = o.__l ? (o.__l[0] ? o.__l[0][0] : '') : (m && pas ? String(m[pas] ?? '').split(/[,;]/)[0].trim() : '');
       if (m) ok++; if (sub) nsub++; return o;
     });
-    const coll = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
     const rank = r => !r.__f ? 2 : r.__p ? 0 : 1, lk = r => (r.__l && r.__l[0]) || [r.__p, '', '', ''];
-    OUT.sort((a, b) => rank(a) - rank(b) || (rank(a) === 0 ? [0, 1, 2, 3].reduce((c, j) => c || coll.compare(String(lk(a)[j] || ''), String(lk(b)[j] || '')), 0) : 0));
+    OUT.sort((a, b) => rank(a) - rank(b) || (rank(a) === 0 ? comparaUbic(lk(a), lk(b)) : 0));
     const pz = Math.round(OUT.reduce((a, r) => a + r.__q, 0) * 100) / 100;
     $('gres').hidden = false; pintaMal(MAL);
     $('gk').innerHTML = `<div class="gok"><b>${nf(ok - nsub)}</b><span>Encontrados</span></div><div class="gsu"><b>${nf(nsub)}</b><span>Por sustituto</span></div><div class="gnf"><b>${nf(OUT.length - ok)}</b><span>No encontrados</span></div><div><b>${nf(pz)}</b><span>Piezas · ${nf(OUT.length)} IDs</span></div>`;
@@ -563,7 +563,7 @@ export function crearGeneracion(cx) {
   const catDe = m => { const d = m && DB ? norm(m[DB.headers.find(x => norm(x) === 'division')] || '') : ''; return d === 'calzado' ? 'Calzado' : d === 'ropa' ? 'Ropa' : 'Joyería y accesorios'; };
   const coll = new Intl.Collator('es', { numeric: true, sensitivity: 'base' }), lkE = e => (e.__l && e.__l[0]) || ['', '', '', ''];
   // Primero lo que hay en piso; luego la secuencia de surtido (mesas, ropa colgada, jeans, lencería…) y dentro de cada pasillo su cara, tramo y nivel. Lo que no tiene ubicación, al final
-  const ordenE = (a, b) => (b.__piso > 0) - (a.__piso > 0) || !lkE(a)[0] - !lkE(b)[0] || lugarSurt(lkE(a)[0]) - lugarSurt(lkE(b)[0]) || coll.compare(String(lkE(a)[0] || ''), String(lkE(b)[0] || '')) || lugarMarca(lkE(a)[0], a.__mk) - lugarMarca(lkE(b)[0], b.__mk) || [1, 2, 3].reduce((c, j) => c || coll.compare(String(lkE(a)[j] || ''), String(lkE(b)[j] || '')), 0) || coll.compare(a.ID, b.ID);
+  const ordenE = (a, b) => (b.__piso > 0) - (a.__piso > 0) || !lkE(a)[0] - !lkE(b)[0] || lugarSurt(lkE(a)[0]) - lugarSurt(lkE(b)[0]) || comparaPasillo(lkE(a)[0], lkE(b)[0]) || lugarMarca(lkE(a)[0], a.__mk) - lugarMarca(lkE(b)[0], b.__mk) || comparaUbic(lkE(a), lkE(b)) || coll.compare(a.ID, b.ID);
   // Datos de cada ID + talla: del DOMMY (marca, modelo, color, subcategoría, división), portal (ubicación) e inventario (existencias).
   async function enriquecedor() {
     await cargarBases();

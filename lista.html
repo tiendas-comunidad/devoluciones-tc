@@ -797,9 +797,11 @@ const LB=(i,k)=>REC&&!cnt(i,k)?{U:'Surtir',B:'Solicitar',N:'Negar'}[k]:(!REC&&k=
 const ORD=REC?['U','B','N']:['B','U','N'];   // orden de los botones, como en la versión anterior
 const ALL=R.map((_,i)=>i),TOT=rd(ALL.reduce((s,i)=>s+qty(i),0));
 // Lista consolidada de bodegas (junta varias listas): se ordena por ruta (pasillo, cara, tramo, nivel), no por lista de origen
-if((D.c||[]).some(c=>String(c).trim().toUpperCase()==='ORIGEN')){const co=new Intl.Collator('es',{numeric:true,sensitivity:'base'}),SEC=/^(PASILLO PRINCIPAL|OFERTA CALZADO|OUTLET)/i;
-  const rk=p=>!p?3:/^\d+$/.test(p)?0:SEC.test(p)?2:1;
-  ALL.sort((a,b)=>{const x=P0(a),y=P0(b);return rk(x[0])-rk(y[0])||[0,1,2,3].reduce((c,j)=>c||co.compare(String(x[j]||''),String(y[j]||'')),0)||a-b;});}
+// Copia de comparaUbic (orden.js): nave B 01 a 31 y BEBES, nave C 32 a 45 e IMP, Pasillo Principal con barcos e islas y luego lo demás
+if((D.c||[]).some(c=>String(c).trim().toUpperCase()==='ORIGEN')){const co=new Intl.Collator('es',{numeric:true,sensitivity:'base'}),cu=p=>String(p||'').trim().toUpperCase();
+  const nave=p=>{const t=cu(p),n=(t.match(/^(?:BEBES |IMP )?(\d+)$/)||[])[1];return n&&/^B/.test(t)?1:n&&/^I/.test(t)?3:n?(+n<=31?0:2):t==='PASILLO PRINCIPAL'?4:/^BARCO\b/.test(t)?5:/^ISLA\b/.test(t)?6:7};
+  const cara=x=>cu(x[0])!=='PASILLO PRINCIPAL'?0:/^BARCO/.test(cu(x[1]))?1:/^ISLA/.test(cu(x[1]))?2:0;
+  ALL.sort((a,b)=>{const x=P0(a),y=P0(b);return !x[0]-!y[0]||nave(x[0])-nave(y[0])||co.compare(String(x[0]||''),String(y[0]||''))||cara(x)-cara(y)||[1,2,3].reduce((c,j)=>c||co.compare(String(x[j]||''),String(y[j]||'')),0)||a-b;});}
 // ---- curva por talla del portal (la lista la trae en D.cv: 'tallas~cantidades' por renglón) ----
 const CV=!REC&&Array.isArray(D.cv)&&D.cv.length===R.length?D.cv:[],CVF=D.cvf||'',OPENCV=new Set();
 const cvOf=i=>{const s=CV[i];if(!s)return null;const k=s.indexOf('~');if(k<0)return null;const t=s.slice(0,k).split(','),c=s.slice(k+1).split(',').map(x=>+x||0);return t.length===c.length?{t,c,tot:c.reduce((a,b)=>a+b,0)}:null};
