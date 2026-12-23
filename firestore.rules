@@ -7,10 +7,27 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function dentro() { return request.auth != null; }
-    function esJefe() { return dentro() && exists(/databases/$(database)/documents/jefes/$(request.auth.uid)); }
+    // Un administrador (delegado) solo cuenta mientras su ficha de colaborador siga activa. El jefe principal no depende de esa ficha.
+    function vigente() { return get(/databases/$(database)/documents/jefes/$(request.auth.uid)).data.get('delegado', false) != true
+      || !exists(/databases/$(database)/documents/usuarios/$(request.auth.uid))
+      || get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data.get('activo', true) != false; }
+    function esJefe() { return dentro() && exists(/databases/$(database)/documents/jefes/$(request.auth.uid)) && vigente(); }
     function activo() { return dentro() && get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data.activo == true; }
     function laLista(lid) { return get(/databases/$(database)/documents/listas/$(lid)).data; }
     function asignada(lid) { return activo() && laLista(lid).asignado == request.auth.uid; }
+    // Listas que guardan las piezas de cada renglón (cant): sus marcas y su cierre se comparan con eso. Las anteriores siguen como estaban.
+    function cabe(lid, i) { return !('cant' in laLista(lid)) || !('m' in request.resource.data)
+      || request.resource.data.m.get('U', 0) + request.resource.data.m.get('B', 0) + request.resource.data.m.get('N', 0) <= laLista(lid).cant[int(i)] + 0.01; }
+    function mismoTotal() { return !('cant' in resource.data) || request.resource.data.res.tot == resource.data.res.tot; }
+    function cuadra() { return !('cant' in resource.data)
+      || (request.resource.data.res.U + request.resource.data.res.B + request.resource.data.res.N <= resource.data.res.tot + 0.01
+        && request.resource.data.res.U + request.resource.data.res.B + request.resource.data.res.N >= resource.data.res.tot - 0.01); }
+    // Bitácora del renglón: solo se le agrega; lo anterior no se cambia ni se borra, y lo nuevo es de quien escribe.
+    function hAntes() { return resource == null ? [] : resource.data.get('h', []); }
+    function hAhora() { return request.resource.data.get('h', []); }
+    function bitacoraSana() { return hAhora() == hAntes()
+      || (hAhora().size() == hAntes().size() + 1 && hAhora() == hAntes().concat([hAhora()[hAntes().size()]])
+        && hAhora()[hAntes().size()].get('u', request.auth.uid) == request.auth.uid && !('s' in hAhora()[hAntes().size()])); }
     function editable(lid) { return asignada(lid) && laLista(lid).get('estado', 'activa') == 'activa'; }
 
     // Mi perfil: cada quien puede cambiar solo su color y su foto (foto chica, menos de 150 KB).
@@ -20,11 +37,11 @@ service cloud.firestore {
     // Administradores: el jefe principal (sin "delegado") puede hacer administrador a un colaborador o quitárselo.
     function jefePrincipal() { return esJefe() && !get(/databases/$(database)/documents/jefes/$(request.auth.uid)).data.get('delegado', false); }
     match /jefes/{uid} {
-      allow read: if esJefe() || (dentro() && request.auth.uid == uid);
+      allow read: if esJefe() || (dentro() && request.auth.uid == uid && resource == null);
       allow create: if jefePrincipal() && uid != request.auth.uid && request.resource.data.delegado == true
         && exists(/databases/$(database)/documents/usuarios/$(uid));
       allow delete: if jefePrincipal() && uid != request.auth.uid && resource.data.get('delegado', false) == true;
-      allow update: if dentro() && request.auth.uid == uid && (soloPerfil() || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['puesto', 'nombre', 'nombres', 'apellidos', 'nomina', 'foto', 'color', 'apodo'])
+      allow update: if esJefe() && request.auth.uid == uid && (soloPerfil() || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['puesto', 'nombre', 'nombres', 'apellidos', 'nomina', 'foto', 'color', 'apodo'])
         && request.resource.data.get('apodo', '').size() < 31
         && request.resource.data.get('puesto', '').size() < 61 && request.resource.data.get('nombre', '').size() < 121 && request.resource.data.get('nomina', '').size() < 11
         && request.resource.data.get('foto', '').size() < 150000 && request.resource.data.get('delegado', false) == resource.data.get('delegado', false)));
@@ -41,6 +58,9 @@ service cloud.firestore {
     function soloMio(k) { return !(k in request.resource.data) || request.resource.data[k].diff(resource.data.get(k, {})).affectedKeys().hasOnly([request.auth.uid]); }
     function ajustesPropios() { return soloMio('leido') && soloMio('silencio') && soloMio('fijo') && soloMio('archivado') && soloMio('borrado')
       && soloMio('nl') && soloMio('fav') && soloMio('oc') && soloMio('ln') && soloMio('favorito') && soloMio('esc') && soloMio('ent'); }
+    // El último mensaje que se ve en la lista de chats: cada quien pone el suyo, o deja dicho que se eliminó uno.
+    function ultimoPropio() { return request.resource.data.get('ult', null) == resource.data.get('ult', null) || request.resource.data.ult.de == request.auth.uid
+      || (request.resource.data.ult.diff(resource.data.ult).affectedKeys().hasOnly(['texto', 'ti']) && request.resource.data.ult.texto == 'Se eliminó un mensaje'); }
     // Salir de un grupo: cada quien solo se puede quitar a sí mismo de los miembros.
     function meSalgo() { return resource.data.tipo == 'grupo' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['miembros'])
       && request.resource.data.miembros.toSet() == resource.data.miembros.toSet().difference([request.auth.uid].toSet()); }
@@ -67,7 +87,7 @@ service cloud.firestore {
         && ((request.resource.data.tipo == 'dm' && request.resource.data.miembros.size() == 2) || (request.resource.data.tipo == 'grupo' && esJefe()));
       allow update: if dentro() && equipo() && request.auth.uid in resource.data.miembros
         && (esJefe() || (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ult', 'leido', 'silencio', 'fijo', 'archivado', 'borrado', 'nl', 'fav', 'oc', 'fijado', 'fijados', 'temp', 'eventos', 'ent', 'n', 'ln', 'favorito', 'esc'])
-          && ajustesPropios()) || meSalgo() || cambiaGrupo());
+          && ajustesPropios() && ultimoPropio()) || meSalgo() || cambiaGrupo());
       allow delete: if esJefe();
       match /msgs/{mid} {
         allow read: if dentro() && equipo() && miembro(cid);
@@ -127,26 +147,43 @@ service cloud.firestore {
     match /ropa/{sid} {
       allow read: if esJefe() || (activo() && resource.data.de == request.auth.uid);
       allow create: if activo() && request.resource.data.de == request.auth.uid;
-      allow update: if esJefe() || (activo() && resource.data.de == request.auth.uid && request.resource.data.de == request.auth.uid);
+      // Terminada, el colaborador ya no la reabre ni la cambia; durante un día se aceptan las piezas que hizo sin señal en otro celular.
+      function reciente(s) { return 'fin' in s && s.fin > request.time - duration.value(1, 'd'); }
+      allow update: if esJefe() || (activo() && resource.data.de == request.auth.uid && request.resource.data.de == request.auth.uid
+        && (resource.data.get('estado', '') != 'terminada' || (reciente(resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['n', 'ok', 'act', 'tact', 'tanda', 'txt', 'txtPide']))));
       allow delete: if esJefe();
       match /esc/{e} {
-        allow read, write: if esJefe() || (activo() && get(/databases/$(database)/documents/ropa/$(sid)).data.de == request.auth.uid);
+        function laSesion() { return get(/databases/$(database)/documents/ropa/$(sid)).data; }
+        allow read: if esJefe() || (activo() && laSesion().de == request.auth.uid);
+        allow write: if esJefe() || (activo() && laSesion().de == request.auth.uid && (laSesion().get('estado', '') != 'terminada' || reciente(laSesion())));
       }
     }
     // Códigos de barras de las etiquetas de ropa: la app los aprende (ID y talla) y los ve todo el equipo
     // Salud de la app: errores de los celulares y versión de cada uno (solo el jefe los ve)
     match /errores/{e} {
-      allow create: if dentro() && request.resource.data.uid == request.auth.uid && request.resource.data.get('msg', '').size() <= 400;
+      allow create: if dentro() && request.resource.data.uid == request.auth.uid && request.resource.data.get('msg', '').size() <= 400 && request.resource.data.keys().size() <= 12;
       allow read, delete: if esJefe();
     }
     match /dispositivos/{u} {
-      allow create, update: if dentro() && u == request.auth.uid;
+      allow create, update: if dentro() && u == request.auth.uid && request.resource.data.keys().size() <= 20;
       allow read, delete: if esJefe();
     }
     // Productividad del día (uid_aaaammdd): cada quien suma la suya; el jefe ve todas
+    // Se aceptan los últimos 30 días: las marcas hechas sin señal suben junto con esto, y si se rechaza se pierden las dos.
+    function diaCercano(d) { return timestamp.date(int(d[0:4]), int(d[4:6]), int(d[6:8])) > request.time - duration.value(31, 'd')
+      && timestamp.date(int(d[0:4]), int(d[4:6]), int(d[6:8])) < request.time + duration.value(2, 'd'); }
+    function pzAntes() { return resource == null ? 0 : resource.data.get('pz', 0); }
+    function cambioSano() { return request.resource.data.get('pz', 0) is number && request.resource.data.get('pz', 0) - pzAntes() <= 2000 && request.resource.data.get('pz', 0) <= 20000; }
+    // Partes del día (s): cada apertura de la app guarda su total por lista. En cada guardado solo cambia una, la que dice sk.
+    function partes(x) { return x == null ? {} : x.data.get('s', {}); }
+    function parteSana(a, b, k) { return k is string && b.diff(a).affectedKeys().hasOnly([k]) && b.size() <= 1500 && b[k].get('pz', 0) is number
+      && b[k].get('pz', 0) <= 5000 && b[k].get('pz', 0) - a.get(k, {}).get('pz', 0) <= 2000; }
+    function partesSanas() { return partes(request.resource) == partes(resource) || parteSana(partes(resource), partes(request.resource), request.resource.data.get('sk', '')); }
     match /prod/{p} {
       allow read: if esJefe() || (dentro() && p.split('_')[0] == request.auth.uid);
-      allow create, update: if esJefe() || (equipo() && p.split('_')[0] == request.auth.uid && request.resource.data.uid == request.auth.uid);
+      allow create, update: if esJefe() || (equipo() && p.split('_')[0] == request.auth.uid && request.resource.data.uid == request.auth.uid
+        && p == request.auth.uid + '_' + request.resource.data.d && diaCercano(request.resource.data.d) && cambioSano() && partesSanas());
       allow delete: if esJefe();
     }
     // Configuración general (metas): la lee el equipo, la cambia el jefe
@@ -156,7 +193,10 @@ service cloud.firestore {
     }
     match /codigos/{c} {
       allow read: if dentro() && equipo();
-      allow create, update: if dentro() && equipo() && request.resource.data.keys().hasOnly(['id', 'ta', 'por', 't'])
+      allow create: if dentro() && equipo() && request.resource.data.keys().hasOnly(['id', 'ta', 'por', 't'])
+        && request.resource.data.por == request.auth.uid && request.resource.data.id is string && request.resource.data.id.size() <= 10
+        && request.resource.data.ta is string && request.resource.data.ta.size() <= 6;
+      allow update: if dentro() && equipo() && (esJefe() || resource.data.por == request.auth.uid) && request.resource.data.keys().hasOnly(['id', 'ta', 'por', 't'])
         && request.resource.data.por == request.auth.uid && request.resource.data.id is string && request.resource.data.id.size() <= 10
         && request.resource.data.ta is string && request.resource.data.ta.size() <= 6;
       allow delete: if esJefe();
@@ -187,8 +227,9 @@ service cloud.firestore {
       allow create, delete: if esJefe();
       allow update: if esJefe() || (activo() && resource.data.asignado == request.auth.uid
         && resource.data.get('estado', 'activa') == 'activa'
-        && (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['res', 'ult', 'ultPor', 't0', 't1', 'act'])
-          || (request.resource.data.estado == 'finalizada' && request.resource.data.res.pend == 0
+        && (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['res', 'ult', 'ultPor', 't0', 't1', 'act']) && mismoTotal()
+          || (request.resource.data.estado == 'finalizada' && request.resource.data.res.pend == 0 && cuadra()
+            && request.resource.data.res.tot == resource.data.res.tot
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['estado', 'terminada', 'terminadaPor', 'res', 'ult', 'ultPor', 'porConsolidar']))));
 
       match /partes/{p} {
@@ -202,7 +243,7 @@ service cloud.firestore {
       match /marcas/{i} {
         allow read: if esJefe() || asignada(lid);
         // Las marcas solo pueden ser cantidades (0 a 9999 piezas por estado).
-        allow write: if esJefe() || (editable(lid) && request.resource.data.por == request.auth.uid
+        allow write: if esJefe() || (editable(lid) && request.resource.data.por == request.auth.uid && bitacoraSana() && cabe(lid, i)
           && (!('m' in request.resource.data) || (request.resource.data.m.keys().hasOnly(['U', 'B', 'N'])
             && request.resource.data.m.get('U', 0) is number && request.resource.data.m.get('B', 0) is number && request.resource.data.m.get('N', 0) is number
             && request.resource.data.m.get('U', 0) >= 0 && request.resource.data.m.get('B', 0) >= 0 && request.resource.data.m.get('N', 0) >= 0
