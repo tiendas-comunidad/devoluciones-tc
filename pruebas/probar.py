@@ -852,8 +852,9 @@ const pon = (r, d, op = {}) => { const a = DOCS[r.ruta] || {};
 const cambia = (r, d) => { const o = { ...(DOCS[r.ruta] || {}) }; for (const [k, v] of Object.entries(d)) o[k] = valor(v, o[k]); DOCS[r.ruta] = o; };
 export const doc = (c, ...p) => ({ ruta: p.length ? p.join('/') : c.ruta + '/n' + (globalThis.__nd = (globalThis.__nd || 0) + 1) }), collection = doc, addDoc = async (c, d) => pon(doc(c), d), arrayUnion = (...v) => ({ __op: 'union', v }), increment = v => ({ __op: 'inc', v }), serverTimestamp = () => ({ __op: 'hora' });
 const foto = r => ({ id: r.ruta.split('/').pop(), exists: () => r.ruta in DOCS, data: () => DOCS[r.ruta] });
-export const getDocs = async r => ({ forEach: f => Object.keys(DOCS).filter(k => k.startsWith(r.ruta + '/')).forEach(k => f(foto({ ruta: k }))) }), getDocsFromServer = getDocs;
+export const getDocs = async r => { const docs = Object.keys(DOCS).filter(k => k.startsWith(r.ruta + '/')).map(k => foto({ ruta: k })); return { docs, forEach: f => docs.forEach(f) }; }, getDocsFromServer = getDocs;
 export const runTransaction = async (_, f) => { const L = [], v = await f({ get: async r => foto(r), set: (...a) => L.push(() => pon(...a)), update: (...a) => L.push(() => cambia(...a)) }); L.forEach(x => x()); return v; };
+export const query = r => r;
 export const setDoc = async (r, d, op) => pon(r, d, op), updateDoc = async (r, d) => cambia(r, d);
 export const writeBatch = () => { const L = []; return { set: (...a) => L.push(() => pon(...a)), update: (...a) => L.push(() => cambia(...a)), delete: r => L.push(() => { delete DOCS[r.ruta]; }), commit: async () => { if (globalThis.__rechaza) throw Object.assign(new Error('x'), { code: 'permission-denied' }); L.forEach(f => f()); } }; };
 """
@@ -902,6 +903,17 @@ async def guardadoReal(b):
       k.forEach(x => delete D[x]); const m0 = new Date().setHours(0, 0, 0, 0), rc = await api.calcularDia({ L: [{ id: 'P', tipo: 'ped' }], ropaIds: [], nombres: { Juan: 'juan' }, ini: m0, fin: m0 + 864e5 }); await api.guardarDia('hoy', Object.entries(rc.R).map(([uid, q]) => ({ uid, n: '', antes: {}, queda: q })));
       const no = await api.guardarDia('hoy', [{ uid: 'juan', n: '', antes: { pz: 1 }, queda: { pz: 1 } }]); if (no.join() !== 'juan') throw new Error('Recalcular pisó piezas nuevas');   // ya decía 2, no 1
       return [a, Object.keys(D).filter(x => x.startsWith('prod/')).map(x => [x.split('_')[0], D[x].pz, D[x].ped]), D['listas/P'].res]; }""")
+    # productividad: cada apertura guarda su total por lista (repetir la escritura no suma de más), se lee junto con lo guardado antes,
+    # lo rechazado no cuenta y Recalcular deja justo lo elegido sin perder lo que se marque después
+    t = await pg.evaluate("""async () => { const api = await import('/api-firebase.js'), D = globalThis.__docs; for (const k in D) delete D[k];
+      const h = new Date(), dia = h.getFullYear() + String(h.getMonth() + 1).padStart(2, '0') + String(h.getDate()).padStart(2, '0'), k = 'prod/ana_' + dia;
+      D[k] = { uid: 'ana', d: dia, pz: 10, act: 5000, cal: 10 };   // guardado por una versión anterior
+      const lee = async () => (await api.prodRango('0')).map(x => [x.pz, x.act, x.cal, x.bou || 0, 's' in x])[0], m = (l, i, pr) => api.marcar(l, { [i]: { U: 1 } }, null, null, pr), R = [];
+      await m('A', 1, { pz: 1, act: 1000, tipo: 'cal' }); await m('A', 2, { pz: 2, act: 1000, tipo: 'cal' }); await m('B', 1, { pz: 3, act: 0, tipo: 'bou' }); R.push(await lee());
+      globalThis.__rechaza = true; await m('A', 3, { pz: 5, act: 0, tipo: 'cal' }).catch(() => {}); globalThis.__rechaza = false; await m('A', 4, { pz: 1, act: 0, tipo: 'cal' }); R.push(await lee());
+      R.push(await api.guardarDia(dia, [{ uid: 'ana', n: 'Ana', antes: { pz: 17 }, queda: { pz: 8, cal: 6, bou: 2, act: 9000 } }])); R.push(await lee());
+      await m('A', 5, { pz: 1, act: 0, tipo: 'cal' }); R.push(await lee()); return [R, Object.keys(D[k].s).length, Object.values(D[k].s).some(x => Object.values(x).some(v => typeof v !== 'number'))]; }""")
+    if t != [[[16, 7000, 13, 3, False], [17, 7000, 14, 3, False], [], [8, 9000, 6, 2, False], [9, 9000, 7, 2, False]], 2, False]: falla('guardado', f'productividad por apertura mal sumada: {t}')
     # la solicitud y su aviso van juntos: rechazada no queda ninguno; aceptada quedan los dos
     e = await pg.evaluate("""async () => { const api = await import('/api-firebase.js'), D = globalThis.__docs; for (const k in D) delete D[k];
       const ve = () => [(D['listas/L/marcas/3'] || {}).sol?.b || '', Object.keys(D).filter(k => k.startsWith('avisosbod/')).length], va = () => api.extraConAviso('L', 3, 'sol', { b: 'TAPANCO', q: 1 }, { tipo: 'sol', lid: 'L', i: 3, titulo: 'Solicitud' });
