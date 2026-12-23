@@ -655,7 +655,14 @@ async function publico(ruta, cuerpo) {
 export async function olvide(usuario) { const j = await publico('/olvide', { usuario }); if (j.id) return j; if (['no existe', 'desactivado', 'es jefe'].includes(j.error)) return { id: '-', tok: '' }; throw new Error(ERRSOL[j.error] || 'No se pudo mandar la solicitud.'); }
 export const estadoOlvide = (id, tok) => publico('/olvide/estado', { id, tok });
 export async function cambiarOlvide(id, tok, clave) { const j = await publico('/olvide/cambiar', { id, tok, clave }); if (!j.ok) throw new Error(j.estado === 'vencida' ? 'La autorización ya venció. Pide otra.' : 'No se pudo cambiar la contraseña.'); return j; }
-export async function solicitudes() { const r = await llamar('/solicitudes', {}).catch(() => null); return (r && r.sols) || []; }
+// hist = null si el servicio instalado todavía no manda el historial. Una falla se avisa: si se callara, parecería que no hay solicitudes.
+export async function solicitudes() {
+  let r; try { r = await llamar('/solicitudes', { hist: true }); } catch (e) { throw new Error('No hay conexión con el servicio.'); }
+  if (!r || !Array.isArray(r.sols)) throw new Error('No se pudieron consultar las solicitudes.');
+  return { sols: r.sols, hist: Array.isArray(r.hist) ? r.hist : null };
+}
+// Cierra una solicitud vencida: 'descartada', o 'puesta' si el jefe ya le puso una contraseña nueva.
+export async function cerrarSol(id, cierre) { const r = await llamar('/solicitudes/responder', { id, cierre, por: ME.nombre }); if (!r || !r.ok) throw new Error('Esa solicitud ya se atendió.'); }
 export async function responderSol(id, si) { const r = await llamar('/solicitudes/responder', { id, si, por: ME.nombre }); if (!r || !r.ok) throw new Error('Esa solicitud ya no está pendiente.'); }
 // Cambiar el usuario para entrar de un colaborador (lo hace el servicio con permiso de administrador).
 export async function cambiarUsuario(uid, usuario) {
