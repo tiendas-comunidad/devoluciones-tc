@@ -5,7 +5,7 @@ import { crearChat } from './chat.js';
 import { crearGeneracion } from './generacion.js';
 import { crearRopa } from './ropa.js';
 import { crearCircuito } from './circuito.js';
-import { compartirSolicitud } from './solbod.js';
+import { compartirSolicitudes, porBodega } from './solbod.js';
 import { iniciarSelector, abrirSelector } from './selector.js';
 import { fig, figPre, sinEmoji } from './figuras.js';
 import { iniciarSalud, avisarVersion, reportar, buscarActualizacion, APPV } from './salud.js';
@@ -502,7 +502,7 @@ const claveAv = a => (a.tipo === 'sol' && a.lid && a.i != null ? a.lid + '|' + a
 const ultimoAv = k => [...AVB, ...AVV].filter(x => claveAv(x) === k).sort((a, b) => ms(b.t) - ms(a.t))[0];
 function estAv(a) {
   const k = claveAv(a); if (!k) return ''; if (a.est === 'ent' || a.est === 'neg') return a.est;
-  if (ultimoAv(k) !== a) return a.visto ? '' : 'rep';
+  if (ultimoAv(k) !== a) return 'rep';
   const l = listaAv(a); return l && l.res && !solB(l) ? 'res' : a.est || '';
 }
 const EST_AV = { sol: 'Solicitada', ent: 'Entregada', neg: 'Negada', res: 'Resuelta', rep: 'Reemplazada' };
@@ -547,13 +547,13 @@ function pintaAvb() {
       else resto.push(x); });
     const cl = def ? 'rj' : 'am', abr = AVABR.has(a.id) ? AVABR.get(a.id) : n === 0, ident = [dato.Marca, dato.Modelo, dato.Color].filter(Boolean);
     const caja = (l, v, c) => `<span class="avx${c ? ' ' + c : ''}"><i>${l}</i><b>${esc(v)}</b></span>`;
-    const ficha = id ? `<div class="avf"><div class="avxs">${caja('ID', id, 'pr')}${talla ? caja('Talla', tallaVer(talla)) : ''}${pz ? caja('Pzas', pz.replace(/\D+/g, '')) : ''}</div>${ident.length ? `<p class="avm">${dato.Marca ? `<b>${esc(dato.Marca)}</b>` : ''}${[dato.Modelo, dato.Color].filter(Boolean).map(x => ' · ' + esc(x)).join('')}</p>` : ''}${defe ? `<p class="avd">Defecto: ${esc(defe)}</p>` : ''}</div>` : '';
+    const ficha = id ? `<div class="avf"><div class="avxs">${caja('ID', id, 'pr')}${talla ? caja('Talla', tallaCorta(talla)) : ''}${pz ? caja('Pzas', pz.replace(/\D+/g, '')) : ''}</div>${ident.length ? `<p class="avm">${dato.Marca ? `<b>${esc(dato.Marca)}</b>` : ''}${[dato.Modelo, dato.Color].filter(Boolean).map(x => ' · ' + esc(x)).join('')}</p>` : ''}${defe ? `<p class="avd">Defecto: ${esc(defe)}</p>` : ''}</div>` : '';
     return `<div class="avc ${cl}${abr ? ' ab' : ''}"><button type="button" class="avh" data-avt="${esc(a.id)}" aria-expanded="${abr}"><span class="avi">${SV(def ? ALERTA : PLANE, 18)}</span><span class="avtx"><small>${tipo}${cuando ? ' · ' + esc(cuando) : ''}${EST_AV[estAv(a)] ? ` · <span class="ave">${EST_AV[estAv(a)]}</span>` : ''}</small><b>${figPre(esc(prin))}</b></span>${id ? `<span class="avs">ID ${esc(id)}</span>` : ''}<span class="avfl">${SV(FLECHA, 18)}</span></button>
       <div class="avcb">${ficha}${resto.length ? `<p class="avr">${figPre(esc(resto.join('\n')))}</p>` : ''}
         ${pie ? `<p class="avti">${SV(TIENDA, 16)}<span>${esc(pie)}</span></p>` : ''}
         ${a.foto ? `<a href="${esc(api.urlFoto(a.foto))}" target="_blank" rel="noopener"><img src="${esc(api.urlFoto(a.foto))}" alt="Foto del defecto"></a>` : ''}
         ${pide ? `<p class="avp">${esc(pide)}</p>` : ''}
-        <div class="ava">${a.tipo === 'sol' ? `<button class="btn pri ges" type="button" data-avg="${esc(a.id)}">Gestionar solicitud</button>` : ''}${a.visto ? '' : `<button class="btn" type="button" data-avv="${esc(a.id)}">Visto</button>`}${a.lid ? `<a class="btn pri" href="${linkLista(a.lid)}${a.i != null ? '#' + esc(a.i) : ''}">Abrir la lista</a>` : ''}</div></div></div>`;
+        <div class="ava">${a.tipo === 'sol' && !['ent', 'neg', 'rep'].includes(estAv(a)) ? `<button class="btn${estAv(a) === 'res' ? '' : ' pri ges'}" type="button" data-avg="${esc(a.id)}">${estAv(a) === 'res' ? 'Ver cómo quedó' : 'Gestionar solicitud'}</button>` : ''}${a.visto ? '' : `<button class="btn" type="button" data-avv="${esc(a.id)}">Visto</button>`}${a.lid ? `<a class="btn pri" href="${linkLista(a.lid)}${a.i != null ? '#' + esc(a.i) : ''}">Abrir la lista</a>` : ''}</div></div></div>`;
   }).join('')
     : `<p class="nota">${AVTAB === 'v' ? 'Todavía no hay avisos vistos.' : 'No hay avisos pendientes.'}</p>`;
 }
@@ -1166,58 +1166,70 @@ function confirmaAcc(l, a) {
   $('acc-si').onclick = async () => { $('acc-si').disabled = true; d.close(); try { if (cer && porRev(l)) await api.cerrarRevisada(l.id); else if (cer) await api.cerrarLista(l.id, l.tipo, l.res || {}); else await api.cancelarLista(l.id); MSEL.clear(); toast(cer ? `${w === 'folio' ? 'Folio cerrado' : 'Lista cerrada'}.` : `${w === 'folio' ? 'Folio cancelado' : 'Lista cancelada'}.`); if (vista === 'tablero') dTablero(); } catch (e) { toast(e.message); } };
 }
 // Qué piezas se pidieron a bodega, a cuál y quién las pidió (lo que está en "Solicitado a bodega" del Monitor)
-const marcasUna = id => new Promise(ok => { let u = null, hecho = false; u = api.watchMarcas(id, (M, info) => { if (hecho) return; hecho = true; ok({ M: M || {}, sol: (info && info.sol) || {} }); setTimeout(() => { try { u && u(); } catch (e) {} }, 0); }, () => ok({ M: {}, sol: {} })); });
 // La copia del aparato puede venir atrasada justo después de tocar un botón: lo recién hecho manda sobre lo leído.
 const SOLH = new Map();
 const MOTN = { inv: 'Error de inventario', nf: 'No encontrado', def: 'Defecto' };
 // `una` = { lid, i }: solo esa solicitud (desde su aviso). Si ya se resolvió, dice cómo terminó.
 // `cer`: las que quedaron sin resolver en folios ya cerrados.
-const solCerr = todas => (TERM || []).filter(l => (todas || modDe(l) === modAct()) && solB(l) > 0);
+// SVACIO: folios cerrados que ya se revisaron y no tenían nada solicitado, aunque su contador diga que sí.
+const SVACIO = new Set();
+const solCerr = todas => (TERM || []).filter(l => (todas || modDe(l) === modAct()) && solB(l) > 0 && !SVACIO.has(l.id));
+const tallaCorta = t => tallaVer(String(t ?? '').trim().replace(/^(\d+)[.,]0+$/, '$1'));   // 27.0 se ve como 27
 const ICO_COMP = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.5 6.8-4M8.6 13.5l6.8 4"/></svg>';
-async function verSolicitadas(todas, una, cer, sy) {
-  const d = $('dlg'), LS = una ? [[...(LISTAS || []), ...(TERM || [])].find(l => l.id === una.lid) || { id: una.lid }] : cer ? solCerr(todas) : (LISTAS || []).filter(l => (todas || modDe(l) === modAct()) && solB(l) > 0);
+async function verSolicitadas(todas, una, cer, sy, hecho) {
+  const d = $('dlg'); d.classList.toggle('svw', !una); const LS = una ? [[...(LISTAS || []), ...(TERM || [])].find(l => l.id === una.lid) || { id: una.lid }] : cer ? solCerr(todas) : (LISTAS || []).filter(l => (todas || modDe(l) === modAct()) && solB(l) > 0);
   const nc = una || cer ? 0 : solCerr(todas).reduce((a, l) => a + solB(l), 0);
-  d.innerHTML = `<div class="dh"><h2>Solicitado a bodega</h2><p class="sub">${una ? 'La solicitud de este aviso.' : cer ? 'Quedaron sin resolver en folios ya cerrados.' : 'Piezas que el colaborador pidió y siguen sin entregarse.'}</p></div><div class="db"><div id="svl" class="avbl"><p class="nota">Cargando…</p></div><div class="sep"></div>${una || cer ? '<button class="btn" type="button" id="svt" style="width:100%;margin-bottom:8px">Ver todas las pendientes</button>' : ''}${nc ? `<button class="btn" type="button" id="svc" style="width:100%;margin-bottom:8px">En folios cerrados · ${nf(nc)} pz</button>` : ''}<button class="btn" type="button" id="svx" style="width:100%">Cerrar</button></div>`;
+  d.innerHTML = `<div class="dh"><h2>Solicitado a bodega</h2><p class="sub">${una ? 'La solicitud de este aviso.' : cer ? 'Quedaron sin resolver en folios ya cerrados.' : 'Piezas que el colaborador pidió y siguen sin entregarse.'}</p></div><div class="db"><div id="svall"></div><div id="svl" class="avbl svl"><p class="nota">Cargando…</p></div><div class="sep"></div>${una || cer ? '<button class="btn" type="button" id="svt" style="width:100%;margin-bottom:8px">Ver todas las pendientes</button>' : ''}${nc ? `<button class="btn" type="button" id="svc" style="width:100%;margin-bottom:8px">En folios cerrados · ${nf(nc)} pz</button>` : ''}<button class="btn" type="button" id="svx" style="width:100%">Cerrar</button></div>`;
   d.showModal(); $('svx').onclick = () => d.close(); if (una || cer) $('svt').onclick = () => verSolicitadas(una ? true : todas); if (nc) $('svc').onclick = () => verSolicitadas(todas, null, true);
-  const filas = [], caja = $('svl'); let fin = '';
+  const filas = [], caja = $('svl'); let fin = '', atras = false;
   await Promise.all(LS.map(async l => { try {
-    const [{ D, meta }, { M, sol }] = await Promise.all([api.cargarLista(l.id), marcasUna(l.id)]);
-    if (una) l = { ...(meta || {}), ...l };
+    const [{ D, meta }, { M, sol, fresca }] = await Promise.all([api.cargarLista(l.id), api.marcasDe(l.id)]);
+    if (!fresca) atras = true; if (una) l = { ...(meta || {}), ...l };
+    if (cer && fresca && !Object.values(M).some(m => +m.B > 0)) SVACIO.add(l.id);
     const ix = n => (D.c || []).findIndex(c => String(c).trim().toLowerCase() === n), cel = (i, n) => { const k = ix(n); return k >= 0 ? String((D.r[i] || [])[k] ?? '').trim() : ''; };
     if (una) { const m = M[una.i] || {}, x = sol[una.i] || {}, hz = SOLH.get(una.lid + '|' + una.i), e = hz && !(x.t > hz.t) && hz.a !== 'sol' ? hz.a : +m.B > 0 ? '' : ['ent', 'neg'].includes(x.est) ? x.est : +m.U > 0 ? 'ent' : +m.N > 0 ? 'neg' : 'no';
       const mot = MOTN[x.mot] ? ` Motivo: ${MOTN[x.mot]}.` : '';
       if (e) fin = `<p class="nota"><b>ID ${esc(cel(una.i, 'id'))}${l.tienda ? ' · ' + esc(l.tienda) : ''}</b><br>${e === 'ent' ? 'Ya se resolvió: quedó como surtida.' : e === 'neg' ? 'Ya se resolvió: quedó como negada.' + mot : 'Esta pieza ya no está solicitada a bodega.'}</p>`; }
     Object.entries(M).filter(([i, m]) => +m.B > 0 && (!una || i === una.i)).forEach(([i, m]) => { const x = sol[i] || null, hz = SOLH.get(l.id + '|' + i), h = hz && !(x && x.t > hz.t) ? hz.a : ''; if (h === 'ent' || h === 'neg') return;
-      filas.push({ l, i, fo: cel(i, 'pedido'), est: h || (x ? x.est || '' : ''), id: cel(i, 'id') || String((D.r[i] || [])[0] ?? ''), prod: [cel(i, 'marca'), cel(i, 'modelo'), cel(i, 'color')].filter(Boolean).join(' · '), talla: tallaVer(cel(i, 'talla') || (D.ta || [])[i]), q: +m.B, b: x ? x.b : '', quien: x ? x.pn : l.asignadoNombre, t: x ? x.t : 0 }); });
-  } catch (e) {} }));
+      filas.push({ l, i, fo: cel(i, 'pedido'), est: h === 'pen' ? '' : h || (x ? x.est || '' : ''), id: cel(i, 'id') || String((D.r[i] || [])[0] ?? ''), prod: [cel(i, 'marca'), cel(i, 'modelo'), cel(i, 'color')].filter(Boolean).join(' · '), talla: tallaCorta(cel(i, 'talla') || (D.ta || [])[i]), q: +m.B, b: (x && x.b) || '', quien: (x && x.pn) || l.asignadoNombre, t: (x && x.t) || 0 }); });
+  } catch (e) { atras = true; } }));
   if ($('svl') !== caja || !d.open) return;   // mientras cargaba se cerró o se abrió otra ventana
   filas.sort((a, b) => (b.t || 0) - (a.t || 0));
+  const pzs = L => L.reduce((a, f) => a + f.q, 0), nPz = n => `${nf(n)} ${pl(n, 'pieza', 'piezas')}`, pend = filas.filter(f => f.est !== 'sol'), manda = pend.length ? pend : filas;
+  $('svall').innerHTML = (hecho && hecho.length ? `<div class="svhe" role="status"><span>${nf(hecho.length)} ${pl(hecho.length, 'solicitud quedó como solicitada', 'solicitudes quedaron como solicitadas')}.</span><button type="button" id="svun">Deshacer</button></div>` : '')
+    + (!una && filas.length > 1 ? `<button type="button" class="btn ${pend.length ? 'pri ' : ''}svsh" id="svta">${ICO_COMP}${pend.length ? `Compartir pendientes · ${nPz(pzs(pend))}` : `Volver a compartir todas · ${nPz(pzs(filas))}`}</button>` : '')
+    + (atras ? '<p class="nota svat">Sin conexión con el servidor: puede faltar lo más reciente.</p>' : '');
   const PLN = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14 21 3"/><path d="M21 3l-6.5 18a.55.55 0 0 1-1 0L10 14l-7-3.5a.55.55 0 0 1 0-1z"/></svg>';
-  const cj = (l, v, c) => `<span class="avx${c ? ' ' + c : ''}"><i>${l}</i><b>${esc(String(v))}</b></span>`;
-  $('svl').innerHTML = filas.length ? filas.map(f => { const k = `${esc(f.l.id)}|${f.i}`, fol = f.fo ? `${tipoL(f.l) === 'ped' ? 'Pedido' : 'Folio'} ${f.fo}` : f.l.folios && f.l.folios.length ? `Folio ${f.l.folios.slice(0, 3).join(', ')}${f.l.folios.length > 3 ? ` +${f.l.folios.length - 3}` : ''}` : '';
-    return `<div class="avc am ab svc"><div class="avh"><span class="avi">${PLN}</span><span class="avtx"><small>PEDIDA A BODEGA${f.t ? ' · ' + esc(hace(f.t)) : ''}</small><b${f.b ? '' : ' class="avnb"'}>${esc(f.b || 'Sin bodega asignada')}</b></span><span class="avs">ID ${esc(f.id)}</span></div>
-      <div class="avcb"><div class="avf"><div class="avxs">${cj('ID', f.id, 'pr')}${String(f.talla) ? cj('Talla', f.talla) : ''}${cj('Pzas', f.q)}</div>${f.prod ? `<p class="avm">${esc(f.prod)}</p>` : ''}</div>
-        <p class="avti"><span>${esc([f.l.tienda, fol].filter(Boolean).join(' · ') || titulo(f.l))}</span></p>
-        <p class="avp">Pide: ${esc(nomCorto(f.quien || ''))}</p>
-        <div class="svst"><span${f.est === 'sol' ? '' : ' class="on"'}>Pendiente</span><span${f.est === 'sol' ? ' class="on"' : ''}>Solicitada</span></div>
-        <div class="svac"><button type="button" data-svs="sol" data-k="${k}"${f.est === 'sol' ? ' disabled' : ''}>Solicitada</button><button type="button" class="svok" data-svs="ent" data-k="${k}">Entregado</button><button type="button" class="svno" data-svs="neg" data-k="${k}">Negado</button></div>
-        <div class="svmo" hidden><button type="button" data-svm="inv" data-k="${k}">Error de inventario</button><button type="button" data-svm="nf" data-k="${k}">No encontrado</button><button type="button" data-svm="def" data-k="${k}">Defecto</button></div>
-        <button type="button" class="btn svsh" data-svp="${k}">${ICO_COMP}Compartir</button>
-        <a class="btn pri" href="${linkLista(f.l.id)}#${f.i}" style="margin-top:10px;width:100%;text-align:center">Abrir la lista</a></div></div>`; }).join('')
-    : fin || (una ? '<p class="nota">No se pudo abrir esta solicitud. Puede que su lista ya no exista.</p>' : `<p class="nota">No encontré piezas solicitadas en las listas ${cer ? 'cerradas' : 'activas'}.</p>`);
+  const tarj = f => { const k = `${esc(f.l.id)}|${f.i}`, so = f.est === 'sol', fol = f.fo ? `${tipoL(f.l) === 'ped' ? 'Pedido' : 'Folio'} ${f.fo}` : f.l.folios && f.l.folios.length ? `Folio ${f.l.folios.slice(0, 3).join(', ')}${f.l.folios.length > 3 ? ` +${f.l.folios.length - 3}` : ''}` : '';
+    return `<div class="svc"><div class="svh"><b class="svid">${esc(f.id)}</b><span class="sves${so ? ' on' : ''}">${so ? 'Solicitada' : 'Pendiente'}</span></div>
+      <p class="svd"><b>${[String(f.talla) ? 'Talla ' + esc(f.talla) : '', nPz(f.q)].filter(Boolean).join(' · ')}</b>${f.prod ? `<br>${esc(f.prod)}` : ''}</p>
+      <p class="svm">${esc([f.l.tienda, fol].filter(Boolean).join(' · ') || titulo(f.l))}<br>Pide ${esc(nomCorto(f.quien || ''))}${f.t ? ' · ' + esc(hace(f.t)) : ''}</p>
+      <div class="svac"><button type="button" data-svp="${k}">${ICO_COMP}Compartir</button><button type="button" class="svok" data-svs="ent" data-k="${k}">Entregado</button><button type="button" class="svno" data-svs="neg" data-k="${k}">Negado</button></div>
+      <div class="svmo" hidden><button type="button" data-svm="inv" data-k="${k}">Error de inventario</button><button type="button" data-svm="nf" data-k="${k}">No encontrado</button><button type="button" data-svm="def" data-k="${k}">Defecto</button></div>
+      <div class="svli"><button type="button" data-svs="${so ? 'pen' : 'sol'}" data-k="${k}">${so ? 'Regresar a pendiente' : 'Marcar solicitada'}</button><a href="${linkLista(f.l.id)}#${f.i}">Abrir la lista</a></div></div>`; };
+  $('svl').innerHTML = filas.length ? porBodega(filas).map(([b, L]) => `<section class="svgp"><h3><span class="avi">${PLN}</span><b${b ? '' : ' class="avnb"'}>${esc(b || 'Sin bodega asignada')}</b><small>${nPz(pzs(L))}</small></h3><div class="svgr">${L.map(tarj).join('')}</div></section>`).join('')
+    : fin || (una ? '<p class="nota">No se pudo abrir esta solicitud. Puede que su lista ya no exista.</p>' : `<p class="nota">${cer ? 'Ya no hay piezas solicitadas en folios cerrados: el contador estaba atrasado.' : 'No hay piezas solicitadas a bodega en este momento.'}</p>`);
   if (sy) caja.scrollTop = sy;   // después de tocar un botón, se queda en el mismo lugar
+  // Compartir marca como solicitadas las que seguían pendientes; si se cancela el menú, no marca nada. Se quedan así hasta marcar Entregado o Negado.
+  const marcaVarias = async (L, acc) => { const ok = [], cola = [...L]; let mal = '';
+    await Promise.all([1, 2, 3, 4].map(async () => { for (let f; (f = cola.shift());) try { await api.resolverSolicitud(f.l.id, f.i, acc); SOLH.set(f.l.id + '|' + f.i, { a: acc, t: Date.now() }); avisoGestionado(f.l.id, f.i, acc); ok.push(f); } catch (err) { mal = err.message; } }));
+    if (mal) toast(`No se pudo cambiar ${nf(L.length - ok.length)} de ${nf(L.length)}: ${mal}`); return ok; };
+  const manda1 = async (L, bt) => { bt.disabled = true;
+    try { const r = await compartirSolicitudes(L.map(f => ({ id: f.id, talla: String(f.talla || ''), q: f.q, prod: f.prod, b: f.b })));
+      if (r === 'copiada') toast('Imagen copiada: pégala en el chat de WhatsApp.'); else if (r === 'descargada') toast(L.length > 9 ? 'Imágenes descargadas: adjúntalas en el chat de WhatsApp.' : 'Imagen descargada: adjúntala en el chat de WhatsApp.');
+      const ya = r ? await marcaVarias(L.filter(f => f.est !== 'sol'), 'sol') : [];
+      if (ya.length && d.open && $('svl') === caja) return verSolicitadas(todas, una, cer, caja.scrollTop, ya); }
+    catch (err) { toast('No se pudo compartir: ' + err.message); }
+    bt.disabled = false; };
+  $('svall').onclick = async e => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'svta') return manda1(manda, b);
+    b.disabled = true; await marcaVarias(hecho, 'pen'); if (d.open && $('svl') === caja) verSolicitadas(todas, una, cer, caja.scrollTop); };
   $('svl').onclick = async e => {
-    const cp = e.target.closest('[data-svp]');
-    if (cp) { const f = filas.find(x => x.l.id + '|' + x.i === cp.dataset.svp); if (!f) return; cp.disabled = true;
-      try { const r = await compartirSolicitud({ id: f.id, talla: String(f.talla || ''), q: f.q, prod: f.prod, b: f.b });
-        if (r === 'copiada') toast('Imagen copiada: pégala en el chat de WhatsApp.'); else if (r === 'descargada') toast('Imagen descargada: adjúntala en el chat de WhatsApp.'); }
-      catch (err) { toast('No se pudo compartir: ' + err.message); }
-      cp.disabled = false; return; }
+    const cp = e.target.closest('[data-svp]'); if (cp) { const f = filas.find(x => x.l.id + '|' + x.i === cp.dataset.svp); if (f) manda1([f], cp); return; }
     const s = e.target.closest('[data-svs]'), mo = e.target.closest('[data-svm]'); if (!s && !mo) return;
     const b = s || mo, [lid, i] = b.dataset.k.split('|');
     if (s && s.dataset.svs === 'neg') { const p = s.closest('.svc').querySelector('.svmo'); p.hidden = !p.hidden; return; }
     const acc = s ? s.dataset.svs : 'neg'; b.disabled = true;
-    try { await api.resolverSolicitud(lid, i, acc, mo ? mo.dataset.svm : ''); SOLH.set(lid + '|' + i, { a: acc, t: Date.now() }); avisoGestionado(lid, i, acc); toast(acc === 'sol' ? 'Marcada como solicitada.' : acc === 'ent' ? 'Entregado: ya cuenta como surtido.' : 'Negado.'); if (d.open && $('svl') === caja) verSolicitadas(todas, una, cer, caja.scrollTop); } catch (err) { toast(err.message); b.disabled = false; }
+    try { await api.resolverSolicitud(lid, i, acc, mo ? mo.dataset.svm : ''); SOLH.set(lid + '|' + i, { a: acc, t: Date.now() }); avisoGestionado(lid, i, acc); toast(acc === 'sol' ? 'Marcada como solicitada.' : acc === 'pen' ? 'Regresó a pendiente.' : acc === 'ent' ? 'Entregado: ya cuenta como surtido.' : 'Negado.'); if (d.open && $('svl') === caja) verSolicitadas(todas, una, cer, caja.scrollTop); } catch (err) { toast(err.message); b.disabled = false; }
   };
 }
 function confirmaReg(l) {

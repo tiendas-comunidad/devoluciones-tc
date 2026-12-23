@@ -141,34 +141,60 @@ export function textoSolicitud(f, datos, hora = new Date().getHours()) {
   const a = datos ? ' a ' + conBodega(f.b, 'bodega') : '';
   return `${saludo(hora)}, me apoyan con esta solicitud${a}, por favor.` + (datos ? `\nID ${f.id} · ${tallaPzas(f, ' · ')}` : '');
 }
-export async function imagenSolicitud(f) {
-  const FT = '"TC Titulo",system-ui,sans-serif', FL = '"TC Texto",Roboto,system-ui,sans-serif', W = 1080, H = f.prod ? 690 : 610, P = 48;
+const FT = '"TC Titulo",system-ui,sans-serif', FL = '"TC Texto",Roboto,system-ui,sans-serif';
+async function lienzo(W, H) {
   try { await Promise.all([document.fonts.load('800 60px "TC Titulo"'), document.fonts.load('600 40px "TC Texto"'), document.fonts.load('800 40px "TC Texto"')]); } catch (e) {}
   const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d');
   // Cada texto se encoge hasta caber; si ni así cabe, se corta con puntos
   const txt = (t, X, Y, w, px, col, peso = 700, fam = FL) => { t = String(t || ''); x.fillStyle = col; let n = px; do { x.font = `${peso} ${n}px ${fam}`; } while (x.measureText(t).width > w && (n -= 2) > px * 0.35);
     if (x.measureText(t).width > w) { while (t.length > 1 && x.measureText(t + '…').width > w) t = t.slice(0, -1); t += '…'; } x.fillText(t, X, Y); };
-  x.fillStyle = '#fff'; x.fillRect(0, 0, W, H);
-  x.fillStyle = '#fdf0cf'; x.fillRect(0, 0, W, 190);
+  const caja = (X, Y, w, h, col) => { x.fillStyle = col; x.fillRect(X, Y, w, h); };
+  caja(0, 0, W, H, '#fff');
+  const bodega = (b, Y, h, px) => { caja(0, Y, W, h, '#fdf0cf'); x.textBaseline = 'middle'; x.letterSpacing = '3px'; txt(conBodega(b, 'Bodega').toUpperCase(), 48, Y + h * 0.52, W - 96, px, '#8a5a00', 700); x.letterSpacing = '0px'; x.textBaseline = 'alphabetic'; };
+  return { txt, caja, bodega, png: () => new Promise((ok, mal) => c.toBlob(b => (b ? ok(b) : mal(new Error('No se pudo hacer la imagen.'))), 'image/png')) };
+}
+export async function imagenSolicitud(f) {
+  const W = 1080, P = 48, { txt, bodega, png } = await lienzo(W, f.prod ? 690 : 610);
   const an = W - 2 * P;
-  x.textBaseline = 'middle'; x.letterSpacing = '3px'; txt(conBodega(f.b, 'Bodega').toUpperCase(), P, 99, an, 112, '#8a5a00', 700); x.letterSpacing = '0px'; x.textBaseline = 'alphabetic';
+  bodega(f.b, 0, 190, 112);
   txt('ID', P, 280, an, 44, '#55607a', 600);
   txt(f.id, P, 440, an, 180, '#001b52', 800, FT);
   txt(tallaPzas(f, '  ·  '), P, 546, an, 72, '#0b1b3d', 800);
   if (f.prod) txt(f.prod, P, 632, an, 48, '#0b1b3d', 600);
-  return new Promise((ok, mal) => c.toBlob(b => (b ? ok(b) : mal(new Error('No se pudo hacer la imagen.'))), 'image/png'));
+  return png();
 }
-// Regresa 'menu' (se abrió el menú de compartir), 'copiada' (computadora: imagen copiada y WhatsApp abierto), 'descargada' o '' si se canceló.
-export async function compartirSolicitud(f) {
-  const text = textoSolicitud(f, false), nombre = `solicitud-${String(f.id).replace(/[^\w-]+/g, '') || 'bodega'}.png`, img = imagenSolicitud(f);
-  if (window.tcNativa) { if (!window.tcCompartir) throw new Error('Actualiza la app para compartir.'); return (await window.tcCompartir(await img, nombre, text)) ? 'menu' : ''; }
+// Varias solicitudes: agrupadas por bodega. Cada imagen lleva 9 como máximo, porque WhatsApp achica las muy largas y ya no se leerían.
+export const porBodega = L => { const G = new Map(); L.forEach(f => { const k = f.b || ''; G.set(k, [...(G.get(k) || []), f]); }); return [...G]; };
+export async function imagenesSolicitudes(L) {
+  const T = porBodega(L).flatMap(([, x]) => x), hojas = []; for (let k = 0; k < T.length; k += 9) hojas.push(T.slice(k, k + 9));
+  return Promise.all(hojas.map(async H => {
+    const G = porBodega(H), W = 1080, P = 48, HB = 124, HF = 168, { txt, caja, bodega, png } = await lienzo(W, G.length * HB + H.length * HF);
+    let y = 0;
+    for (const [b, F] of G) { bodega(b, y, HB, 72); y += HB;
+      F.forEach((f, n) => { if (n) caja(P, y, W - 2 * P, 2, '#d5dbe6'); txt(f.id, P, y + 88, 440, 82, '#001b52', 800, FT); txt(tallaPzas(f, '  ·  '), P + 470, y + 84, W - 2 * P - 470, 50, '#0b1b3d', 800); txt(f.prod, P, y + 138, W - 2 * P, 36, '#3c4760', 600); y += HF; }); }
+    return png();
+  }));
+}
+export function textoSolicitudes(L, datos, hora = new Date().getHours()) {
+  return `${saludo(hora)}, me apoyan con estas solicitudes, por favor.` + (datos ? porBodega(L).map(([b, F]) => `\n\n*${conBodega(b, 'Bodega')}*` + F.map(f => `\nID ${f.id} · ${tallaPzas(f, ' · ')}`).join('')).join('') : '');
+}
+// Regresa 'menu' (se eligió a dónde mandarla), 'copiada' (computadora: imagen copiada y WhatsApp abierto), 'descargada' o '' si se canceló.
+// Ni el celular ni la computadora avisan si el mensaje de verdad se mandó.
+export function compartirSolicitudes(L) {
+  if (L.length === 1) return comparte(imagenSolicitud(L[0]).then(x => [x]), `solicitud-${String(L[0].id).replace(/[^\w-]+/g, '') || 'bodega'}`, textoSolicitud(L[0], false), textoSolicitud(L[0], true), 1);
+  return comparte(imagenesSolicitudes(L), 'solicitudes-bodega', textoSolicitudes(L, false), textoSolicitudes(L, true), Math.ceil(L.length / 9));
+}
+async function comparte(imgs, base, text, textoPC, n) {
+  const nom = k => `${base}${n > 1 ? '-' + (k + 1) : ''}.png`;
+  if (window.tcNativa) { if (!window.tcCompartir) throw new Error('Actualiza la app para compartir.'); return (await window.tcCompartir((await imgs).map((b, k) => [b, nom(k)]), text)) ? 'menu' : ''; }
   if (matchMedia('(pointer: coarse)').matches && navigator.canShare) {
-    const file = new File([await img], nombre, { type: 'image/png' });
-    if (navigator.canShare({ files: [file], text })) { try { await navigator.share({ files: [file], text }); return 'menu'; } catch (e) { if (e.name === 'AbortError') return ''; throw e; } }
+    const files = (await imgs).map((b, k) => new File([b], nom(k), { type: 'image/png' }));
+    if (navigator.canShare({ files, text })) { try { await navigator.share({ files, text }); return 'menu'; } catch (e) { if (e.name === 'AbortError') return ''; throw e; } }
   }
-  // Computadora: se copia la imagen (se pega en el chat) y WhatsApp abre con el mensaje escrito
+  // Computadora: se copia la imagen (se pega en el chat) y WhatsApp abre con el mensaje escrito. Si son varias se descargan, porque solo se puede copiar una.
   let copiada = false;
-  try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': img })]); copiada = true; } catch (e) { await window.tcGuardar(await img, nombre); }
-  window.open('https://wa.me/?text=' + encodeURIComponent(textoSolicitud(f, true)), '_blank', 'noopener');
+  if (n === 1) try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': imgs.then(x => x[0]) })]); copiada = true; } catch (e) {}
+  if (!copiada) for (const [k, b] of (await imgs).entries()) await window.tcGuardar(b, nom(k));
+  window.open('https://wa.me/?text=' + encodeURIComponent(textoPC), '_blank', 'noopener');
   return copiada ? 'copiada' : 'descargada';
 }

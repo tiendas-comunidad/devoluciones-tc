@@ -208,7 +208,8 @@ async def avisosClics(b):
       d.avisosbod = { a1: av('l_t1', 0, '1226349', 1), a2: av('l_t1', 1, '1261749', 2), a3: av('l_t2', 0, '1226349', 3) }; localStorage.setItem(K, JSON.stringify(d)); }""")
     await pg.reload(); await pg.wait_for_timeout(1800)
     async def gestionar(a):
-        await pg.click('[data-acc=avi]'); await pg.wait_for_timeout(300)
+        await pg.click('[data-acc=avi]'); await pg.wait_for_timeout(300); return await gestionar2(a)
+    async def gestionar2(a):
         if not await pg.locator(f'[data-avt={a}]').count(): await pg.click('[data-avtab=v]'); await pg.wait_for_timeout(200)
         if not await pg.is_visible(f'[data-avg={a}]'): await pg.click(f'[data-avt={a}]')
         await pg.click(f'[data-avg={a}]'); await pg.wait_for_timeout(1000); return await pg.inner_text('#svl')
@@ -223,11 +224,16 @@ async def avisosClics(b):
     await pg.click('[data-gm=ped]'); await pg.wait_for_timeout(400)
     if '1 nuevo' in await pg.inner_text('[data-acc=avi]'): falla('avisos', 'un aviso de Boutique cuenta en Pedidos')
     await pg.click('[data-gm=bou]'); await pg.wait_for_timeout(400)
-    x = await gestionar('a3')
+    # Una solicitud ya resuelta dice que está resuelta, sin Gestionar, y deja ver cómo quedó
+    await pg.click('[data-acc=avi]'); await pg.wait_for_timeout(300)
+    if not await pg.locator('[data-avt=a3]').count(): await pg.click('[data-avtab=v]'); await pg.wait_for_timeout(200)
+    x = await pg.locator('.avc', has=pg.locator('[data-avt=a3]')).inner_text()
+    if 'RESUELTA' not in x.upper() or 'Gestionar' in x: falla('avisos', 'un aviso resuelto no debe ofrecer Gestionar: ' + ' '.join(x.split())[:120])
+    x = await gestionar2('a3')
     if 'quedó como negada' not in x or 'No encontrado' not in x or await pg.locator('.svc').count(): falla('avisos', 'una solicitud resuelta debe decir cómo terminó: ' + ' '.join(x.split())[:120])
     await pg.click('#svt'); await pg.wait_for_timeout(1000)
     if await pg.locator('.svc', has_text='MERIDA').count() != 2: falla('avisos', 'Ver todas las pendientes no muestra las dos de MERIDA')
-    await pg.click('#svx'); await gestionar('a2'); await pg.click('.svc a.btn'); await pg.wait_for_timeout(2500)
+    await pg.click('#svx'); await gestionar('a2'); await pg.click('.svli a'); await pg.wait_for_timeout(2500)
     if await pg.evaluate("document.getElementById('dlg').open") or not await pg.is_visible('#lemb'): falla('avisos', 'Abrir la lista debe cerrar la ventana y mostrar la lista')
     elif '1261749' not in await pg.frame_locator('#lemb iframe').locator('#v2').inner_text(): falla('avisos', 'la lista no abrió en la pieza de la solicitud')
     for _ in range(3):
@@ -302,6 +308,48 @@ async def compartirSol(b):
         ver = await pg.evaluate("async L => { const m = await import('./solbod.js'); return Object.fromEntries(L.map(t => [t, m.tallaCompartir(t)])); }", list(tallas))
         if ver != tallas: falla('compartir ' + modo, 'tallas mal: ' + str({k: v for k, v in ver.items() if v != tallas[k]}))
         if errs: falla('compartir ' + modo, 'error JS: ' + errs[0])
+        await ctx.close()
+
+# Compartir todas las pendientes de una vez: quedan solicitadas solo si no se cancela, se puede deshacer y siguen así hasta Entregado
+async def compartirTodas(b):
+    for modo in ('celular', 'android', 'computadora'):
+        q = 'compartir todas ' + modo; cel = modo != 'computadora'
+        ctx = await b.new_context(viewport={'width': 390 if cel else 1300, 'height': 860}, is_mobile=cel, has_touch=cel); pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+        await pg.add_init_script("""window.__c = []; window.__no = false; navigator.canShare = () => true; navigator.share = async d => { if (window.__no) throw new DOMException('x', 'AbortError'); window.__c.push({ text: d.text, n: d.files.length }); };
+          window.open = u => { window.__c.push({ url: decodeURIComponent(u) }); return null; }; navigator.clipboard.write = async L => { await L[0].getType('image/png'); window.__c.push({ n: 1 }); };""")
+        await entrar(pg, 'encargado'); await pg.evaluate(INYECTA)
+        # l_t1: 10 pendientes de Bodega ropa y una ya solicitada; l_t2: una de Tapanco, con la talla como número con .0
+        await pg.evaluate("""() => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)), A = d.listas.l_t1, B = d.listas.l_t2, t = Date.now(), s = (b, q, est) => ({ m: { U: 0, B: q, N: 0 }, sol: { b, q, t, pn: 'Juan Pérez', ...(est ? { est } : {}) } });
+          const fila = A.D.r[0], n = 11; A.D.r = Array.from({ length: n }, (_, i) => { const r = [...fila]; r[0] = String(1300000 + i); return r; }); for (const k of ['f', 's', 'u', 'l', 'cv']) if (Array.isArray(A.D[k])) A.D[k] = Array.from({ length: n }, () => A.D[k][0]);
+          A.marcas = Object.fromEntries(A.D.r.map((r, i) => [i, s('Bodega ropa', 1, i === 10 ? 'sol' : '')])); A.res = { ...A.res, tot: n, U: 0, B: n, N: 0, pend: 0, ids: n, idsPend: 0 };
+          B.marcas['0'] = s('Tapanco', 1); B.res = { ...B.res, B: 1, pend: 0 }; localStorage.setItem(K, JSON.stringify(d)); }""")
+        await pg.reload(); await pg.wait_for_timeout(1500)
+        if modo == 'android': await pg.evaluate("() => { window.tcNativa = true; window.Capacitor = { Plugins: { Filesystem: { writeFile: async o => ({ uri: 'file:///cache/' + o.path }) }, Share: { share: async o => { if (window.__no) throw new Error('Share canceled'); window.__c.push({ text: o.text, n: new Set(o.files).size }); } } } }; }")
+        est = lambda: pg.evaluate("() => { const L = JSON.parse(localStorage.getItem('tcdemo:v2')).listas; return [...Object.values(L.l_t1.marcas), L.l_t2.marcas['0']].filter(m => m.sol && m.sol.est === 'sol').length; }")
+        await pg.click('[data-gm=bou]'); await pg.wait_for_timeout(300); await pg.click('[data-acc=sol]'); await pg.wait_for_timeout(1000)
+        x = await pg.inner_text('#svl')
+        if await pg.locator('.svgp').count() != 2 or await pg.locator('.svc').count() != 12: falla(q, 'no salen las 12 solicitudes en dos bodegas')
+        if '.0' in x: falla(q, 'la talla sale con .0')
+        if '11 piezas' not in await pg.inner_text('#svta'): falla(q, 'el botón no cuenta solo las pendientes: ' + await pg.inner_text('#svta'))
+        if cel:
+            await pg.evaluate('window.__no = true'); await pg.click('#svta'); await pg.wait_for_timeout(1500)
+            if await est() != 1 or await pg.locator('#svun').count() or await pg.is_disabled('#svta'): falla(q, 'al cancelar no debe marcar nada')
+            await pg.evaluate('window.__no = false')
+        await pg.click('#svta'); await pg.wait_for_timeout(2500); r = await pg.evaluate('window.__c')
+        if await est() != 12: falla(q, f'no quedaron todas solicitadas: {await est()}')
+        if cel and (len(r) != 1 or r[0].get('n') != 2 or 'estas solicitudes' not in (r[0].get('text') or '')): falla(q, 'no manda todo en un solo envío: ' + str(r))
+        if not cel:
+            t = next((c['url'] for c in r if 'url' in c), '')
+            if not all(str(1300000 + i) in t for i in range(10)) or '1300010' in t or 'Tapanco' not in t: falla(q, 'el mensaje no lleva todas las pendientes: ' + t[:300])
+        if 'Volver a compartir' not in await pg.inner_text('#svta'): falla(q, 'sin pendientes debe ofrecer volver a compartir')
+        await pg.click('#svun'); await pg.wait_for_timeout(1500)
+        if await est() != 1 or '11 piezas' not in await pg.inner_text('#svta'): falla(q, f'Deshacer no regresa solo las recién marcadas: {await est()}')
+        await pg.click('#svta'); await pg.wait_for_timeout(2500); await pg.click('#svx'); await pg.reload(); await pg.wait_for_timeout(1500)
+        await pg.click('[data-gm=bou]'); await pg.wait_for_timeout(300); await pg.click('[data-acc=sol]'); await pg.wait_for_timeout(1000)
+        if await pg.locator('.sves.on').count() != 12: falla(q, 'al volver a abrir no siguen solicitadas')
+        await pg.click('[data-svs=ent] >> nth=0'); await pg.wait_for_timeout(1500)
+        if await pg.locator('.svc').count() != 11: falla(q, 'Entregado no la quita de la lista')
+        if errs: falla(q, 'error JS: ' + errs[0])
         await ctx.close()
 
 # Mismos totales en Terminadas y Por colaborador, búsqueda sin acentos, palabras de cada proceso y Circuito cuando solo falta la bodega
@@ -718,7 +766,7 @@ async def main():
         print('· circuito'); await circuito(b); await circuitoPendientes(b)
         print('· barra de estado'); await barraEstado(b)
         print('· monitor en celular'); await monitorCelular(b)
-        print('· solicitudes'); await solicitudes(b); await avisosClics(b); await solicitudColaborador(b); await compartirSol(b); await solicitarExistencia(b)
+        print('· solicitudes'); await solicitudes(b); await avisosClics(b); await solicitudColaborador(b); await compartirSol(b); await compartirTodas(b); await solicitarExistencia(b)
         print('· totales y textos'); await totalesYTextos(b)
         print('· doble toque al terminar'); await dobleToque(b)
         print('· lista encima de la app'); await listaEncima(b)

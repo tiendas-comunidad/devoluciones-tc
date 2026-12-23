@@ -267,6 +267,18 @@ export function watchMarcas(id, cb, err) {
     cb(M, { cache: s.metadata.fromCache, pend: s.metadata.hasPendingWrites, tiempos: T, ev: EV, sol: SOL, def: DEF, h: H });
   }, e => err && err(errTxt(e)));
 }
+// Marcas de una lista leídas una sola vez, ya confirmadas por el servidor: la copia del aparato puede venir atrasada y le faltarían las piezas recién solicitadas.
+// Sin señal (o si tarda más de 5 s) se usa la copia: fresca = false.
+export function marcasDe(id) {
+  return new Promise(ok => {
+    let u = null, x = { M: {}, sol: {}, fresca: false }, hecho = false;
+    const fin = () => { if (hecho) return; hecho = true; clearTimeout(t); ok(x); setTimeout(() => u && u(), 0); }, t = setTimeout(fin, navigator.onLine === false ? 800 : 5000);
+    u = onSnapshot(sub(id, 'marcas'), { includeMetadataChanges: true }, s => {
+      const M = {}, sol = {}; s.forEach(d => { const y = d.data(); if (y.m) M[d.id] = y.m; if (y.sol) sol[d.id] = y.sol; });
+      x = { M, sol, fresca: !s.metadata.fromCache }; if (x.fresca) fin();
+    }, fin);
+  });
+}
 // Guarda cambios de marcas {renglón: {U,B,N}} y el resumen de avance (sin señal se guardan en el teléfono y se suben solos).
 export function marcar(id, cambios, res, tm, pr) {
   const b = writeBatch(db), t = Date.now();
@@ -381,14 +393,14 @@ export async function extraMarca(lid, i, campo, v) {
   if (!['sol', 'def'].includes(campo)) return;
   try { await rapido(setDoc(doc(db, 'listas', lid, 'marcas', String(i)), { [campo]: v || null, por: ME.uid }, { mergeFields: [campo, 'por'] })); } catch (e) { falla(e); }
 }
-// El jefe resuelve una solicitud a bodega: 'sol' = ya la pidió; 'ent' = ya se entregó (pasa de Solicitado a Surtido); 'neg' = no se surte (pasa a Negado, con motivo).
+// El jefe resuelve una solicitud a bodega: 'sol' = ya la pidió ('pen' la regresa a pendiente); 'ent' = ya se entregó (pasa de Solicitado a Surtido); 'neg' = no se surte (pasa a Negado, con motivo).
 // Solo mueve lo que sigue como Solicitado, así una pieza nunca se cuenta dos veces.
 export async function resolverSolicitud(lid, i, accion, motivo) {
   const rm = doc(db, 'listas', lid, 'marcas', String(i)), rl = lista(lid);
   try { await runTransaction(db, async tx => {
     const [sm, sl] = await Promise.all([tx.get(rm), tx.get(rl)]); if (!sm.exists()) throw new Error('La pieza ya no existe.');
     const d = sm.data(), m = d.m || {}, sol = d.sol || {}, b = Number(m.B) || 0, t = Date.now();
-    if (accion === 'sol') { if (sol.est === 'ent' || sol.est === 'neg') return; tx.set(rm, { sol: { ...sol, est: 'sol', tj: t, jn: ME.nombre }, por: ME.uid }, { merge: true }); return; }
+    if (accion === 'sol' || accion === 'pen') { if (b <= 0) return; tx.set(rm, { sol: { ...sol, est: accion === 'sol' ? 'sol' : '', tj: t, jn: ME.nombre }, por: ME.uid }, { merge: true }); return; }
     if (b <= 0) throw new Error('Esta solicitud ya se resolvió.');
     const l = sl.exists() ? sl.data() : {}, col = l.asignado || '', tp = l.tipo === 'ped' ? 'ped' : 'bou', hoy = diaHoy();
     const k = accion === 'ent' ? 'U' : 'N', nm = { U: Number(m.U) || 0, B: 0, N: Number(m.N) || 0 }; nm[k] += b;
