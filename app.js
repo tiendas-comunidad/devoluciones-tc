@@ -1083,9 +1083,11 @@ async function cargaArch() { if (ARCH !== null || !api.listasArchivadas) return;
 async function cargaViejas() { const d = MF.d0 ? new Date(MF.d0 + 'T00:00:00').getTime() : 0; if (!d || d >= Date.now() - 55 * 86400e3 || d >= VIEJAS_D) return; VIEJAS_D = d; try { VIEJAS = (await api.todasListas(d)) || []; } catch (e) { VIEJAS = []; } if (vista === 'tablero') dTablero(); }
 // Activa, con piezas pendientes y sin una sola marca en el tiempo que avisa el Monitor (20 min si no se cambió)
 const sinMov = l => l.estado === 'activa' && l.res?.pend > 0 && !!ms(l.ult) && Date.now() - ms(l.ult) > minSinAvance() * 60000;
-// Tiempo del folio (general = de la primera marca a ahora o al cierre; activo = trabajando) y piezas por hora: procesadas (surtidas + negadas) y solo surtidas
+// Ya no queda nada por surtir: cómo terminó. Un folio con todo negado no está surtido
+const comoQuedo = c => !c.ped || c.sin ? '' : !c.neg ? 'Surtido completo' : c.sur ? 'Surtido en parte' : 'Nada surtido';
+// Tiempo del folio (general = de la primera marca a ahora, o a la última marca si ya no queda nada por surtir; activo = trabajando) y piezas por hora: procesadas (surtidas + negadas) y solo surtidas
 function ritmoL(l) {
-  const r = l.res || {}, t0 = ms(l.t0), u = ms(l.estado === 'activa' ? 0 : l.estado === 'archivada' ? l.archivada : l.terminada) || (l.estado === 'activa' ? Date.now() : ms(l.ult)), gen = t0 ? Math.max(0, u - t0) : 0, act = l.act || 0;
+  const r = l.res || {}, t0 = ms(l.t0), fin = comoQuedo(cifras(l)) ? ms(l.t1) || ms(l.ult) : 0, u = fin || ms(l.estado === 'activa' ? 0 : l.estado === 'archivada' ? l.archivada : l.terminada) || (l.estado === 'activa' ? Date.now() : ms(l.ult)), gen = t0 ? Math.max(fin ? 1 : 0, u - t0) : 0, act = l.act || 0;
   const bs = act >= 6e5 ? act : gen >= 6e5 ? gen : 0, h = n => bs && n ? Math.round(n / (bs / 36e5)) : 0;
   return { gen, act, proc: h(trabajadas(r, true)), sur: h(r.U || 0) };
 }
@@ -1109,7 +1111,7 @@ function listasMon(m) {
     if (MF.us.length) R = R.filter(l => MF.us.includes(l.asignado || ''));
     if (MF.ti) R = R.filter(l => l.tienda === MF.ti);
     if (MF.ta) R = R.filter(l => l.cat === MF.ta);
-    if (MF.su) R = R.filter(l => { const c = cifras(l); return MF.su === 'nada' ? !c.sur : MF.su === 'todo' ? !c.sin : c.sur > 0 && c.sin > 0; });
+    if (MF.su) R = R.filter(l => { const c = cifras(l); return MF.su === 'nada' ? !c.sur : MF.su === 'todo' ? c.ped > 0 && c.sur >= c.ped : c.sur > 0 && c.sur < c.ped; });
   }
   const q = buscable(MF.q), d0 = MF.d0 ? new Date(MF.d0 + 'T00:00:00').getTime() : 0, d1 = MF.d1 ? new Date(MF.d1 + 'T23:59:59').getTime() : 0;
   if (q) R = R.filter(l => [l.tienda, titulo(l), l.mov, l.asignadoNombre, ...(l.folios || [])].some(x => buscable(x).includes(q)));
@@ -1255,7 +1257,7 @@ function exportaMon() {
   const nomU = l => (USU || []).find(x => x.uid === l.asignado)?.nombre || l.asignadoNombre || 'Sin asignar', rec = esRec(), bou = modAct() === 'bou';
   const L = [['Lista', 'Colaborador', 'Fecha de alta', 'Estatus', 'Piezas', 'Procesadas', 'Pendientes', '% Procesado'].map(q).join(',')];
   if (rec) { L[0] = ['Folio', 'Fecha y hora', ...(bou ? ['Tienda destino'] : []), 'Recolector', 'Estatus', ...(bou ? ['Pedido', 'Sin existencia', 'Total real'] : ['Solicitados', 'Negadas', 'Total real']), 'Surtido', '% Surtido', 'Sin surtir', '% Sin surtir', 'Tiempo general (min)', 'Tiempo activo (min)', 'Procesadas por hora', 'Surtidas por hora', ...(bou ? ['Tipo de artículo'] : [])].map(q).join(',');
-    MONV.forEach(l => { const c = cifras(l), e = etMon(l), rt = ritmoL(l), mi = t => t ? Math.round(t / 6e4) : ''; L.push([folioMon(l).join(' '), f(l.creada), ...(bou ? [l.tienda || ''] : []), nomU(l), e ? e.t : 'Por surtir', c.ped, c.neg, c.real, c.sur, c.p + '%', c.sin, c.ps + '%', mi(rt.gen), mi(rt.act), rt.proc || '', rt.sur || '', ...(bou ? [l.cat || ''] : [])].map(q).join(',')); }); }
+    MONV.forEach(l => { const c = cifras(l), e = etMon(l), rt = ritmoL(l), mi = t => t ? Math.round(t / 6e4) : ''; L.push([folioMon(l).join(' '), f(l.creada), ...(bou ? [l.tienda || ''] : []), nomU(l), e ? e.t : comoQuedo(c) || 'Por surtir', c.ped, c.neg, c.real, c.sur, c.p + '%', c.sin, c.ps + '%', mi(rt.gen), mi(rt.act), rt.proc || '', rt.sur || '', ...(bou ? [l.cat || ''] : [])].map(q).join(',')); }); }
   else if (modAct() === 'ropa') { L[0] = ['Colaborador', 'Fecha de alta', 'Estatus', 'Escaneadas', 'Procesadas', 'Faltan', '% Procesado'].map(q).join(','); MONV.forEach(x => { const t = x.n || 0, h = x.ok || 0, e = ropaEst(x); L.push([(USU || []).find(u => u.uid === x.de)?.nombre || x.deNombre || '', f(x.creada), e === 'can' ? 'Cancelada' : e === 'cer' ? 'Cerrada' : 'Activa', t, h, t - h, t ? Math.round(h / t * 100) + '%' : '0%'].map(q).join(',')); }); }
   else MONV.forEach(l => { const r = l.res || {}, t = r.tot || 0, p = r.pend || 0, e = etMon(l); L.push([titulo(l), (USU || []).find(x => x.uid === l.asignado)?.nombre || l.asignadoNombre || 'Sin asignar', f(l.creada), e ? e.t : 'Activa', t, t - p, p, t ? Math.round((t - p) / t * 100) + '%' : '0%'].map(q).join(',')); });
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + L.join('\r\n')], { type: 'text/csv;charset=utf-8' })); a.download = `monitor-${fISO(Date.now())}.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
@@ -1436,17 +1438,17 @@ function monitorB(R, ped) {
   const T = R.map(cifras).reduce((a, c) => { ['ped', 'neg', 'real', 'sur', 'sin'].forEach(k => { a[k] += c[k]; }); return a; }, { ped: 0, neg: 0, real: 0, sur: 0, sin: 0 });
   const tt = (t, v) => `<div><small>${t}</small><b>${v}</b></div>`;
   const tot = `<div class="mtot" role="group" aria-label="Totales">${tt('Folios', nf(R.length))}${tt(ped ? 'Solicitados' : 'Total pedido', nf(T.ped))}${tt(ped ? 'Negadas' : 'Sin existencia', nf(T.neg))}${ped ? '' : tt('Total real', nf(T.real))}${tt('Surtido', `${nf(T.sur)} · ${pctPed(T.sur, T.ped)}%`)}${tt(ped ? 'Pendientes' : 'Sin surtir', `${nf(T.sin)} · ${pctPed(T.sin, T.ped)}%`)}</div>`;
-  const H = [ped ? 'Lista' : 'Folio', 'Recolector', 'Avance', ped ? 'Solicit.' : 'Pedido', 'Surtido', ped ? 'Pend.' : 'Sin surtir', 'Tiempo', 'Por hora'];
+  const H = [ped ? 'Lista' : 'Folio', 'Recolector', 'Avance', ped ? 'Solicit.' : 'Pedido', 'Surtido', ped ? 'Negadas' : 'Sin exist.', ped ? 'Pend.' : 'Sin surtir', 'Tiempo', 'Por hora'];
   const fila = l => {
     const r = l.res || {}, c = cifras(l), u = ms(l.ult) || 0, nom = (USU || []).find(x => x.uid === l.asignado)?.nombre || l.asignadoNombre || 'Sin asignar', pu = (USU || []).find(x => x.uid === l.asignado) || { nombre: nom };
     const et = etMon(l), ce = l.estado !== 'activa', on = !ce && !!u && Date.now() - u < 10 * 60000, para = sinMov(l), sel = MSEL.has(l.id), rt = ritmoL(l);
     const sub = r.B > 0 ? `<em class="pa">${nf(r.B)} en bodega</em>` : '';
     const F = folioMon(l), fol = F.length > 3 ? `${F.slice(0, 3).join(', ')} +${F.length - 3}` : F.join(', '), t = ms(l.creada), d = t ? new Date(t) : null, fe = d ? `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}` : '—', ho = d ? `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` : '', cat = l.cat || '—';
     // El estatus va debajo del nombre: lo que pide atención primero (sin avance), y aparte lo que espera a bodega
-    const es = et ? `<i class="mon-${et.c}">${et.t}</i>` : para ? `<em class="pa">Sin avance ${dur(Date.now() - u)}</em>` : on ? '<em class="on">Procesando</em>' : `<em class="pa">${!c.sin ? 'Surtido' : u ? 'Por surtir' : 'Sin empezar'}</em>`, chico = (a, b) => `${a}<small>${b}</small>`;
+    const es = et ? `<i class="mon-${et.c}">${et.t}</i>` : para ? `<em class="pa">Sin avance ${dur(Date.now() - u)}</em>` : on ? '<em class="on">Procesando</em>' : `<em class="pa">${comoQuedo(c) || (u ? 'Por surtir' : 'Sin empezar')}</em>`, chico = (a, b) => `${a}<small>${b}</small>`;
     const D = [chico(`<b>${esc(fol)}</b>`, `${ped ? '' : esc(l.tienda || '—') + '<br>'}${fe} ${ho}`), `<span class="mre">${avatar(pu, 30)}<span><b>${esc(nomCorto(nom))}</b><span class="mes">${es}</span></span></span>`,
       `${barB(c)}${sub}`, chico(`<b>${nf(c.ped)}</b>`, ped ? '' : esc(cat)),
-      chico(`<b class="su">${nf(c.sur)}</b>`, c.p + '%'), chico(`<b class="${c.sin ? 'si' : ''}">${nf(c.sin)}</b>`, c.ps + '%'), rt.act || rt.gen ? chico(`<b>${durC(rt.act || rt.gen)}</b>`, rt.act ? `de ${durC(rt.gen)}` : 'en total') : '—', rt.proc ? chico(`<b>${nf(rt.proc)}</b> proc.`, `${nf(rt.sur)} surtidas`) : '—'];
+      chico(`<b class="su">${nf(c.sur)}</b>`, c.p + '%'), chico(`<b>${nf(c.neg)}</b>`, pctPed(c.neg, c.ped) + '%'), chico(`<b class="${c.sin ? 'si' : ''}">${nf(c.sin)}</b>`, c.ps + '%'), rt.act || rt.gen ? chico(`<b>${durC(rt.act || rt.gen)}</b>`, rt.act && durC(rt.act) !== durC(rt.gen) ? `de ${durC(rt.gen)}` : 'en total') : '—', rt.proc ? chico(`<b>${nf(rt.proc)}</b> proc.`, `${nf(rt.sur)} surtidas`) : '—'];
     return `<div class="monr${para ? ' para' : ''}${et && et.c === 'rv' ? ' rev' : ''}${sel ? ' sel' : ''}" role="row"><a class="cov" href="${linkLista(l.id)}" aria-label="Abrir ${esc(titulo(l))} de ${esc(nom)}"></a><button type="button" class="mxrad${sel ? ' on' : ''}" data-sel="${esc(l.id)}" aria-label="Elegir ${esc(titulo(l))}" aria-pressed="${sel}"></button>${D.map((x, k) => `<span class="d${k === 0 ? ' fo' : ''}">${x}</span>`).join('')}${tarjMon({ pu, nom, fol, fe, ho, es, sub, c, ped, tienda: l.tienda, cat, rt })}</div>`; };
   return `<div class="mxw"><div class="monw">${fyr()}${tot}<div class="monx"><div class="mon monn${ped ? ' mped' : ''}" role="table" aria-label="Monitor ${ped ? 'Pedidos' : 'Boutique'}"><div class="monh" role="row">${hdSel(R.map(l => l.id))}${H.map(x => `<span>${x}</span>`).join('')}</div>${barSel(R.map(l => l.id))}${R.map(fila).join('')}</div></div></div>${accMon()}</div>`;
 }

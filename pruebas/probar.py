@@ -670,8 +670,8 @@ async def monitorOrden(b):
         barra = await pg.evaluate("[...document.querySelectorAll('.monn .monr')].pop().querySelector('.d .tb').innerHTML")
         if 'width:33%' not in barra or 'width:17%' not in barra: falla('monitor orden', 'la barra de avance no lleva 20 surtidas y 10 negadas de 60: ' + barra)
         # 30 piezas procesadas y 20 surtidas en 30 min activos; sin tiempo activo cuenta el general (10 pz en 100 min)
-        if F[2][6] != '30 min de 1 h 00 min' or F[2][7] != '60 proc. 40 surtidas': falla('monitor ritmo', 'tiempo o piezas por hora mal: ' + str(F[2][6:]))
-        if not F[1][7].startswith('6 proc.'): falla('monitor ritmo', 'sin tiempo activo debe usar el general: ' + str(F[1][6:]))
+        if F[2][7] != '30 min de 1 h 00 min' or F[2][8] != '60 proc. 40 surtidas': falla('monitor ritmo', 'tiempo o piezas por hora mal: ' + str(F[2][7:]))
+        if not F[1][8].startswith('6 proc.'): falla('monitor ritmo', 'sin tiempo activo debe usar el general: ' + str(F[1][7:]))
     if await pg.evaluate("(() => { const m = document.querySelector('.monw'); return m.scrollWidth > m.clientWidth + 1; })()"): falla('monitor orden', 'la tabla se sale de la pantalla en la computadora')
     if await pg.is_visible('#mhoy') or await pg.is_visible('#mav') or await pg.is_visible('.mb3'): falla('monitor orden', 'los botones del celular salen en la computadora')
     # Ropa: mismos filtros y Exportar, solo con lo que se ve
@@ -707,6 +707,25 @@ async def monitorOrden(b):
     await pg.click('#eqx'); await pg.click('#mav'); await pg.wait_for_timeout(600)
     if not await pg.evaluate("document.getElementById('dlg').open"): falla('monitor celular', 'el renglón de pendientes no abre nada')
     if errs: falla('monitor celular', 'error JS: ' + errs[0])
+    await ctx.close()
+
+# Folios activos donde ya no queda nada por surtir: dicen cómo terminaron, cuántas no hubo y el tiempo se detiene en la última marca
+async def monitorTerminados(b):
+    ctx = await b.new_context(viewport={'width': 1300, 'height': 860}); pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+    await entrar(pg, 'encargado'); await pg.evaluate(INYECTA)
+    await pg.evaluate("""() => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)), t = Date.now(), mi = 6e4, base = d.listas.l_t1;
+      const mk = (fo, U, N, pend, h, f, act) => ({ ...base, folios: [fo], res: { tot: U + N + pend, U, B: 0, N, pend, ids: 1, idsPend: 0 }, creada: t - 400 * mi, creadaMin: undefined, ultMin: undefined, t0: t - h * mi, t1: t - (h - f) * mi, ult: t - (h - f) * mi, act: act * mi });
+      for (const k of Object.keys(d.listas)) if (d.listas[k].tipo === 'rec') delete d.listas[k];
+      Object.assign(d.listas, { l_a: mk('7001', 1, 0, 0, 328, 0, 0), l_b: mk('7002', 0, 1, 0, 302, 0, 0), l_c: mk('7003', 5, 5, 0, 325, 38, 14), l_d: mk('7004', 4, 1, 5, 60, 58, 20) }); localStorage.setItem(K, JSON.stringify(d)); }""")
+    await pg.reload(); await pg.wait_for_timeout(1500); await pg.click('[data-gm=bou]'); await pg.wait_for_timeout(500)
+    ver = lambda: pg.evaluate("Object.fromEntries([...document.querySelectorAll('.monn .monr')].map(r => [...r.querySelectorAll('.d')].map(x => x.innerText.replace(/\\s+/g, ' ').trim())).map(f => [f[0].slice(0, 4), [f[1], f[4], f[5], f[6], f[7]]]))")
+    F = await ver()
+    for fo, est, resto in (('7001', 'Surtido completo', ['1 100%', '0 0%', '0 0%', '< 1 min en total']), ('7002', 'Nada surtido', ['0 0%', '1 100%', '0 0%', '< 1 min en total']), ('7003', 'Surtido en parte', ['5 50%', '5 50%', '0 0%', '14 min de 38 min']), ('7004', 'Procesando', ['4 40%', '1 10%', '5 50%', '20 min de 1 h 00 min'])):
+        if est not in F[fo][0] or F[fo][1:] != resto: falla('monitor terminados', f'{fo}: {F[fo]}')
+    for v, esp in (('todo', ['7001']), ('parte', ['7003', '7004']), ('nada', ['7002'])):
+        await pg.evaluate("v => { const s = [...document.querySelectorAll('[data-mxs=su]')].find(x => x.offsetParent); s.value = v; s.dispatchEvent(new Event('change', { bubbles: true })); }", v); await pg.wait_for_timeout(400)
+        if sorted(await ver()) != esp: falla('monitor terminados', f'el filtro {v} deja {sorted(await ver())}')
+    if errs: falla('monitor terminados', 'error JS: ' + errs[0])
     await ctx.close()
 
 # Recolección: dos cifras (por buscar y esperan a bodega) y la ventana con cada pieza, de la más vieja a la más nueva, con respuesta y Deshacer
@@ -1625,7 +1644,7 @@ async def main():
         print('· circuito'); await circuito(b); await circuitoPendientes(b); await esperanBodega(b); await buscador(b)
         print('· fecha con teclado'); await fechaTeclado(b)
         print('· barra de estado'); await barraEstado(b)
-        print('· monitor en celular'); await monitorCelular(b); await monitorOrden(b)
+        print('· monitor en celular'); await monitorCelular(b); await monitorOrden(b); await monitorTerminados(b)
         print('· solicitudes'); await solicitudes(b); await solicitudesClave(b); await avisosClics(b); await solicitudColaborador(b); await compartirSol(b); await compartirTodas(b); await solicitadoSinRecargar(b); await solicitarExistencia(b)
         print('· totales y textos'); await totalesYTextos(b)
         print('· doble toque al terminar'); await dobleToque(b)
