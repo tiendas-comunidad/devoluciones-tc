@@ -395,6 +395,8 @@ export function crearGeneracion(cx) {
       f: OUT.map(r => r.__f ? (r.__s ? 2 : 1) : 0), s: OUT.map(r => r.__s ? r.__sid : ''), u: OUT.map(r => r.__sub || ''), l: OUT.map(r => r.__l || []),
       cv: OUT.map(curvaPara), cvf: CURV_F, im: im || {}, d: new Date().toISOString() };
   }
+  // los renglones se toman antes de esperar las fotos: si mientras tanto se sube otro archivo, sale la devolución que se pidió
+  async function conFotos() { const D = datos(), im = await fotosPara(api, OUT); D.im = im; return D; }
   async function descargar(nombre, blob) {
     if (window.tcGuardar) return window.tcGuardar(blob, nombre);
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nombre; document.body.appendChild(a); a.click();
@@ -426,8 +428,8 @@ export function crearGeneracion(cx) {
     }
   }
   async function htmlLista() {
-    const D = datos(await fotosPara(api, OUT));
-    await descargar('devolucion_' + base() + '.html', new Blob([await listaSuelta(D)], { type: 'text/html' }));
+    const b = base(), D = await conFotos();
+    await descargar('devolucion_' + b + '.html', new Blob([await listaSuelta(D)], { type: 'text/html' }));
   }
 
   // ---- montar en la página ----
@@ -440,7 +442,7 @@ export function crearGeneracion(cx) {
       await cargarBases();
       if (!DB) { $('gqi').textContent = ''; toast('Primero carga el DOMMY en Bases.'); return; }
       try {
-        $('gqe').textContent = ''; Q = await leerArchivo(f); ARR = new Map(); Q.name = f.name; $('gq').hidden = false; cx.paso && cx.paso(2);
+        $('gqe').textContent = ''; Q = await leerArchivo(f); ARR = new Map(); Q.name = f.name; paraQ = ''; $('gq').hidden = false; cx.paso && cx.paso(2);
         const guess = Q.headers.find(h => norm(h) === norm(DB.idCol)) || Q.headers.find(h => /id/i.test(h)) || Q.headers[0];
         llenar($('gqid'), Q.headers, guess);
         const qg = Q.headers.find(h => /pza|pieza|cant|qty|unid|conteo|cuenta|existencia|^pares?$/i.test(h)) || '';
@@ -459,13 +461,13 @@ export function crearGeneracion(cx) {
       const b = e.target.closest('[data-baja]'); if (b) return $(b.dataset.baja).click();
       if (!e.target.closest('#gmand') || mandaQ) return;
       mandaQ = true; $('gmand').disabled = true; $('gmand').textContent = 'Mandando…'; $('gerr').textContent = ''; const u = paraQ, n = Q.name;
-      try { await cx.mandar(datos(await fotosPara(api, OUT)), n, u); } catch (err) { if ($('gerr')) $('gerr').textContent = err.message; }
+      try { await cx.mandar(conFotos, n, u); } catch (err) { if ($('gerr')) $('gerr').textContent = err.message; toast(err.message); }
       mandaQ = false; if ($('gder')) { delete $('gder').dataset.h; quien(); }
     };
     $('gxl').onclick = () => ocupado($('gxl'), excel);
     $('gjpg').onclick = () => ocupado($('gjpg'), jpg);
     $('ghtml').onclick = () => ocupado($('ghtml'), htmlLista);
-    $('gsend').onclick = () => ocupado($('gsend'), async () => { const D = datos(await fotosPara(api, OUT)); cx.agregar(D, Q.name); cx.paso && cx.paso(3); toast('Lista lista para asignar: elige a quién se la mandas.'); setTimeout(() => { const r = document.getElementById('rl'); if (r) r.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 150); });
+    $('gsend').onclick = () => ocupado($('gsend'), async () => { const n = Q.name, D = await conFotos(); cx.agregar(D, n); cx.paso && cx.paso(3); toast('Lista lista para asignar: elige a quién se la mandas.'); setTimeout(() => { const r = document.getElementById('rl'); if (r) r.scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 150); });
     // bases
     $('gdf').onchange = async () => {
       const f = $('gdf').files[0]; $('gdf').value = ''; if (!f) return;

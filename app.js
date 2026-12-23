@@ -175,7 +175,7 @@ const GEN = crearGeneracion({ api, $, toast, ic: (k, z) => ic(k, z), agregar: (D
   usuarios: () => (USU || []).filter(u => u.activo).sort((a, b) => a.nombre.localeCompare(b.nombre)),
   confirmar: (t, x, si, d) => confirmarApp(t, x, si, d), listas: () => [...(LISTAS || []), ...(TERM || [])],
   asignar: (D, p) => mandaLista(D, p), avatar: u => avatar(u, 30), fechas: () => pintaFechas(),
-  mandar: async (D, origen, uid) => { const v = RECIB.findIndex(x => x.estado === 'error' && x.origen === origen); if (v >= 0) RECIB.splice(v, 1); agregar(D, origen); const it = RECIB[0]; it.para = uid; await enviar(it); if (it.estado === 'enviada') toast(`Devolución mandada a ${it.a}. Ya le aparece en su celular.`); else if (it.estado === 'error') toast(it.msg); } });
+  mandar: async (crea, origen, uid) => { const red = () => { if (!enLinea()) throw new Error('Sin internet: conéctate para mandar la lista.'); }; red(); const D = await crea(); red(); const v = RECIB.findIndex(x => x.estado === 'error' && x.origen === origen); if (v >= 0) RECIB.splice(v, 1); agregar(D, origen); const it = RECIB[0]; it.para = uid; await enviar(it); if (it.estado === 'enviada') toast(`Devolución mandada a ${it.a}. Ya le aparece en su celular.`); else if (it.estado === 'error') toast(it.msg); } });
 // Manda una lista a una persona. El mismo envío (mismos renglones, misma persona) no se crea dos veces: si un intento anterior
 // sí llegó, se reconoce y no se repite. Regresa {id, ya: true si ya estaba mandada, fin: si además ya la terminó}.
 async function mandaLista(D, p, avance) {

@@ -1647,6 +1647,11 @@ async def generacionColumnas(b):
             await pg.click('#gder [data-pa=u_juan]')
             if not await pg.is_disabled('#gmand'): falla(q, 'deja mandar una devolución con piezas negativas')
             await pg.set_input_files('#gqf', dev); await pg.wait_for_timeout(900)
+            if not await pg.is_disabled('#gmand'): falla(q, 'al subir otra devolución debe volver a pedir a quién se manda')
+            await pg.click('#gder [data-pa=u_juan]'); await ctx.set_offline(True)
+            for _ in range(2): await pg.click('#gmand'); await pg.wait_for_timeout(300)
+            if 'Sin internet' not in await pg.inner_text('#gerr') or await pg.locator('#gcwd .rc').count(): falla(q, 'sin internet, Mandar debe avisar sin dejar tarjetas por mandar')
+            await ctx.set_offline(False)
             if await pg.is_visible('#ghoy') or await pg.is_visible('#gsend'): falla(q, 'con el archivo cargado sobran cosas en pantalla')
             iz, ce, de = [await pg.evaluate(caja, s) for s in ('#gp-dev .giz', '#gres', '#gder')]
             if not (iz and ce and de and iz[1] <= ce[0] and (ce[1] <= de[0] if ancho > 1480 else de[1] <= ce[0])): falla(q, f'las columnas se enciman: {iz} {ce} {de}')
@@ -1669,6 +1674,26 @@ async def generacionColumnas(b):
             if 'Mandado hoy' not in t or '2057100' not in t or 'COATZACOALCOS' not in t or 'Juan' not in t: falla(q, 'lo mandado hoy no trae el folio que se acaba de mandar: ' + t)
         if errs: falla(q, 'error JS: ' + errs[0])
         await ctx.close()
+
+# Con las fotos tardando, subir otro archivo después de tocar Mandar no cambia lo que se manda
+async def mandarSinCambios(b):
+    import tempfile; dir_ = tempfile.mkdtemp(); q = 'mandar mientras se sube otro archivo'
+    def csv(n, t):
+        r = os.path.join(dir_, n); open(r, 'w', encoding='utf-8').write(t); return r
+    dom = csv('dommy.csv', 'id_art,Modelo,Pasillo\n' + ''.join(f'{1000000 + i},{i},1\n' for i in range(9)))
+    una, otra = csv('77001.csv', 'ID,Piezas\n1000001,2\n1000002,3\n'), csv('77002.csv', 'ID,Piezas\n1000003,-2\n1000004,7\n')
+    ctx = await b.new_context(viewport={'width': 1870, 'height': 860}, service_workers='block'); pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+    a = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'api-demo.js'), encoding='utf-8').read(); f = 'export async function fotosArt(ids) {'
+    if f not in a: falla(q, 'cambió fotosArt en api-demo.js')
+    async def lento(ruta): await ruta.fulfill(body=a.replace(f, f + ' await espera(1500);'), content_type='text/javascript')
+    await ctx.route('**/api-demo.js*', lento); await entrar(pg, 'encargado'); await pg.goto(DEMO + '#recibir'); await pg.wait_for_timeout(1200); await pg.set_input_files('#gdf', dom)
+    await pg.wait_for_function("/9 registros.*cargado/.test(document.querySelector('#gdi').textContent)", timeout=15000)
+    await pg.set_input_files('#gqf', una); await pg.wait_for_timeout(900); await pg.click('#gder [data-pa=u_juan]'); await pg.click('#gmand'); await pg.set_input_files('#gqf', otra); await pg.wait_for_timeout(3200)
+    l = await cambia(pg, "return Object.values(d.listas).filter(l => l.asignado === 'u_juan' && /7700/.test(JSON.stringify([l.titulo, l.mov, l.key]))).map(l => [l.key, l.res.tot])")
+    if l != [['Lista 77001', 5]]: falla(q, f'debía salir la 77001 con 5 pz y salió {l}')
+    if not await pg.is_disabled('#gmand') or 'Corrige' not in await pg.inner_text('#gmand'): falla(q, 'el archivo nuevo con error debía quedar sin poder mandarse')
+    if errs: falla(q, 'error JS: ' + errs[0])
+    await ctx.close()
 
 # Solicitudes de contraseña: renglón fijo en Equipo, pendientes y vencidas por atender, historial y aviso si falla la conexión
 async def solicitudesClave(b):
@@ -1722,7 +1747,7 @@ async def main():
         print('· % surtido'); await porcentajeSurtido(b)
         print('· historial con inactivos'); await historialInactivos(b)
         print('· escáner, metas, lista retirada, tiempo, historial y recalcular'); await escanerTalla(b); await codigosProveedor(b); await codigosProveedorFallas(b); await codigoNuevoAPKyRopa(b); await etiquetaCorrecta(b); await metasLimites(b); await listaRetirada(b); await tiempoUnaVez(b); await historialIgual(b); await recalcular(b)
-        print('· generación'); await generacionSegura(b); await generacionPedidos(b); await generacionColumnas(b); await ordenListas(b); await secuenciaNaves(b)
+        print('· generación'); await generacionSegura(b); await generacionPedidos(b); await generacionColumnas(b); await mandarSinCambios(b); await ordenListas(b); await secuenciaNaves(b)
         print('· pasillos'); await pasillosJuntos(b)
         print('· actualización'); await actualizacionCompleta(b)
         print('· guardado real'); await guardadoReal(b); await guardadoHonesto(b)
