@@ -315,7 +315,7 @@ async def compartirTodas(b):
     for modo in ('celular', 'android', 'computadora'):
         q = 'compartir todas ' + modo; cel = modo != 'computadora'
         ctx = await b.new_context(viewport={'width': 390 if cel else 1300, 'height': 860}, is_mobile=cel, has_touch=cel); pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
-        await pg.add_init_script("""window.__c = []; window.__no = false; navigator.canShare = () => true; navigator.share = async d => { if (window.__no) throw new DOMException('x', 'AbortError'); window.__c.push({ text: d.text, n: d.files.length }); };
+        await pg.add_init_script("""window.__c = []; window.__no = false; navigator.canShare = () => true; navigator.share = async d => { if (window.__no) throw new DOMException('x', 'AbortError'); window.__c.push({ text: d.text, n: (d.files || []).length }); };
           window.open = u => { window.__c.push({ url: decodeURIComponent(u) }); return null; }; navigator.clipboard.write = async L => { await L[0].getType('image/png'); window.__c.push({ n: 1 }); };""")
         await entrar(pg, 'encargado'); await pg.evaluate(INYECTA)
         # l_t1: 10 pendientes de Bodega ropa y una ya solicitada; l_t2: una de Tapanco, con la talla como número con .0
@@ -324,7 +324,7 @@ async def compartirTodas(b):
           A.marcas = Object.fromEntries(A.D.r.map((r, i) => [i, s('Bodega ropa', 1, i === 10 ? 'sol' : '')])); A.res = { ...A.res, tot: n, U: 0, B: n, N: 0, pend: 0, ids: n, idsPend: 0 };
           B.marcas['0'] = s('Tapanco', 1); B.res = { ...B.res, B: 1, pend: 0 }; localStorage.setItem(K, JSON.stringify(d)); }""")
         await pg.reload(); await pg.wait_for_timeout(1500)
-        if modo == 'android': await pg.evaluate("() => { window.tcNativa = true; window.Capacitor = { Plugins: { Filesystem: { writeFile: async o => ({ uri: 'file:///cache/' + o.path }) }, Share: { share: async o => { if (window.__no) throw new Error('Share canceled'); window.__c.push({ text: o.text, n: new Set(o.files).size }); } } } }; }")
+        if modo == 'android': await pg.evaluate("() => { window.tcNativa = true; window.Capacitor = { Plugins: { Filesystem: { writeFile: async o => ({ uri: 'file:///cache/' + o.path }) }, Share: { share: async o => { if (window.__no) throw new Error('Share canceled'); window.__c.push({ text: o.text, n: new Set(o.files || []).size }); } } } }; }")
         est = lambda: pg.evaluate("() => { const L = JSON.parse(localStorage.getItem('tcdemo:v2')).listas; return [...Object.values(L.l_t1.marcas), L.l_t2.marcas['0']].filter(m => m.sol && m.sol.est === 'sol').length; }")
         await pg.click('[data-gm=bou]'); await pg.wait_for_timeout(300); await pg.click('[data-acc=sol]'); await pg.wait_for_timeout(1000)
         x = await pg.inner_text('#svl')
@@ -337,12 +337,17 @@ async def compartirTodas(b):
             await pg.evaluate('window.__no = false')
         await pg.click('#svta'); await pg.wait_for_timeout(2500); r = await pg.evaluate('window.__c')
         if await est() != 12: falla(q, f'no quedaron todas solicitadas: {await est()}')
-        if cel and (len(r) != 1 or r[0].get('n') != 2 or 'estas solicitudes' not in (r[0].get('text') or '')): falla(q, 'no manda todo en un solo envío: ' + str(r))
+        if cel and (len(r) != 1 or r[0].get('n') != 3 or 'estas solicitudes' not in (r[0].get('text') or '')): falla(q, 'no manda todo en un solo envío: ' + str(r))
         if not cel:
             t = next((c['url'] for c in r if 'url' in c), '')
             if not all(str(1300000 + i) in t for i in range(10)) or '1300010' in t or 'Tapanco' not in t: falla(q, 'el mensaje no lleva todas las pendientes: ' + t[:300])
         if 'Volver a compartir' not in await pg.inner_text('#svta'): falla(q, 'sin pendientes debe ofrecer volver a compartir')
         await pg.click('#svun'); await pg.wait_for_timeout(1500)
+        # Una sola bodega y solo texto: manda y marca nada más esa
+        await pg.click('[data-svf=txt]'); await pg.evaluate('window.__c = []'); await pg.locator('.svgp', has_text='Tapanco').locator('[data-svb]').click(); await pg.wait_for_timeout(1800); r = await pg.evaluate('window.__c')
+        t = r[0].get('text') or r[0].get('url') or '' if r else ''
+        if len(r) != 1 or r[0].get('n') or 'Tapanco' not in t or '1300000' in t or await est() != 2: falla(q, f'compartir una bodega en texto: {await est()} {r}')
+        await pg.click('#svun'); await pg.wait_for_timeout(1500); await pg.click('[data-svf=img]')
         if await est() != 1 or '11 piezas' not in await pg.inner_text('#svta'): falla(q, f'Deshacer no regresa solo las recién marcadas: {await est()}')
         await pg.click('#svta'); await pg.wait_for_timeout(2500); await pg.click('#svx'); await pg.reload(); await pg.wait_for_timeout(1500)
         await pg.click('[data-gm=bou]'); await pg.wait_for_timeout(300); await pg.click('[data-acc=sol]'); await pg.wait_for_timeout(1000)

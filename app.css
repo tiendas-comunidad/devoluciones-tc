@@ -2795,12 +2795,14 @@ body.connav:not(.enconv)::before{content:'';position:fixed;top:0;left:0;right:0;
 /* Solicitado a bodega: por bodega, con lo principal a la vista; en computadora, en dos columnas */
 #dlg.svw:has(#svl){width:min(440px,calc(100% - 24px))}
 #svall:not(:empty){margin-bottom:10px}#svall .svsh{margin:0}#svall .svsh svg{flex:none;width:18px;height:18px}
-.avbl.svl{max-height:calc(100dvh - 330px);min-height:180px}#dlg:has(.svhe) .svl{max-height:calc(100dvh - 410px)}
+.avbl.svl{max-height:calc(100dvh - 380px);min-height:180px}#dlg:has(.svhe) .svl{max-height:calc(100dvh - 460px)}
 .svhe{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--St,#e3f6ea);color:var(--S,#14783c);border-radius:12px;padding:6px 6px 6px 14px;margin-bottom:8px;font-weight:700;font-size:14px}
 .svhe button{min-height:40px;padding:0 14px;border:0;border-radius:10px;background:var(--card);color:var(--tx);font:700 14px var(--lab);cursor:pointer}
 .svat{margin:8px 0 0}
 .svgp h3{display:flex;align-items:center;gap:10px;margin:0 0 8px;padding:8px 12px;border-radius:12px;background:var(--Bt,#fdf0cf);color:var(--Bk,#7a5200);font:700 16px var(--lab)}
-.svgp h3 .avi{display:flex;flex:none}.svgp h3 small{margin-left:auto;font-size:13px}.svgp+.svgp{margin-top:14px}
+.svgp h3 .avi{display:flex;flex:none}.svgp h3 b{flex:1;min-width:0;line-height:1.2}.svgp h3 small{display:block;font-size:13px;font-weight:600}
+.svgp h3 button{flex:none;min-height:42px;padding:0 12px;border:0;border-radius:10px;background:var(--card);color:var(--tx);font:700 14px var(--lab);cursor:pointer}.svgp h3 button svg{width:15px;height:15px;margin-right:5px;vertical-align:-3px}.svgp h3 button:disabled{opacity:.5}
+.svfo{display:flex;align-items:center;gap:6px;margin-top:8px}.svfo span{flex:1;font-size:14px;color:var(--mu)}.svfo button{min-height:42px;padding:0 14px;border:1px solid var(--bd2);border-radius:10px;background:var(--card);color:var(--tx);font:700 14px var(--lab);cursor:pointer}.svfo button[aria-pressed=true]{background:var(--blk);border-color:var(--blk);color:#fff}.svgp+.svgp{margin-top:14px}
 .svgr{display:grid;gap:8px}
 .svc{margin:0;border:1px solid var(--bd2);border-radius:14px;padding:12px;background:var(--card)}
 .svh{display:flex;align-items:center;justify-content:space-between;gap:8px}.svid{font:800 22px/1.1 var(--lab)}

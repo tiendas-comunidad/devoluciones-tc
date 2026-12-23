@@ -131,7 +131,7 @@ window.tcGuardar = async function (blob, nombre, texto) {
         limpio = String(no || 'archivo').replace(/[\\/:*?"<>|]+/g, '-');
         uris.push((await P.Filesystem.writeFile({ path: limpio, data: b64, directory: 'CACHE' })).uri);
       }
-      await P.Share.share({ title: limpio, files: uris, ...(texto ? { text: texto } : {}), dialogTitle: texto ? 'Compartir' : 'Guardar o mandar' });
+      await P.Share.share({ title: limpio || 'Solicitudes', ...(uris.length ? { files: uris } : {}), ...(texto ? { text: texto } : {}), dialogTitle: texto ? 'Compartir' : 'Guardar o mandar' });
       return true;
     } catch (e) { if (!/cancel/i.test(String(e && e.message))) { console.warn('tcGuardar', e); if (texto) throw e; } return false; }
   }
@@ -140,7 +140,7 @@ window.tcGuardar = async function (blob, nombre, texto) {
   return true;
 };
 
-// Compartir imágenes [[blob, nombre], …] con su mensaje (app de Android): el mismo menú, con el texto ya escrito.
+// Compartir imágenes [[blob, nombre], …] con su mensaje, o solo el mensaje si no hay imágenes (app de Android): el mismo menú, con el texto ya escrito.
 window.tcCompartir = (imgs, texto) => window.tcGuardar(imgs, '', texto);
 
 // Cámara para fotos de evidencia: en la app de Android usa la cámara del celular directo (la foto no se guarda en la galería).

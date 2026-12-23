@@ -165,9 +165,10 @@ export async function imagenSolicitud(f) {
 }
 // Varias solicitudes: agrupadas por bodega. Cada imagen lleva 9 como máximo, porque WhatsApp achica las muy largas y ya no se leerían.
 export const porBodega = L => { const G = new Map(); L.forEach(f => { const k = f.b || ''; G.set(k, [...(G.get(k) || []), f]); }); return [...G]; };
+// Una imagen por bodega; de más de 9 solicitudes, en varias, para que WhatsApp no la achique.
+const hojasDe = L => porBodega(L).flatMap(([, F]) => { const H = []; for (let k = 0; k < F.length; k += 9) H.push(F.slice(k, k + 9)); return H; });
 export async function imagenesSolicitudes(L) {
-  const T = porBodega(L).flatMap(([, x]) => x), hojas = []; for (let k = 0; k < T.length; k += 9) hojas.push(T.slice(k, k + 9));
-  return Promise.all(hojas.map(async H => {
+  return Promise.all(hojasDe(L).map(async H => {
     const G = porBodega(H), W = 1080, P = 48, HB = 124, HF = 168, { txt, caja, bodega, png } = await lienzo(W, G.length * HB + H.length * HF);
     let y = 0;
     for (const [b, F] of G) { bodega(b, y, HB, 72); y += HB;
@@ -178,11 +179,18 @@ export async function imagenesSolicitudes(L) {
 export function textoSolicitudes(L, datos, hora = new Date().getHours()) {
   return `${saludo(hora)}, me apoyan con estas solicitudes, por favor.` + (datos ? porBodega(L).map(([b, F]) => `\n\n*${conBodega(b, 'Bodega')}*` + F.map(f => `\nID ${f.id} · ${tallaPzas(f, ' · ')}`).join('')).join('') : '');
 }
-// Regresa 'menu' (se eligió a dónde mandarla), 'copiada' (computadora: imagen copiada y WhatsApp abierto), 'descargada' o '' si se canceló.
+// forma: 'img' (una imagen por bodega) o 'txt' (solo el mensaje escrito).
+// Regresa 'menu' (se eligió a dónde mandarla), 'texto' (computadora: WhatsApp abierto con el mensaje), 'copiada' (computadora: imagen copiada y WhatsApp abierto), 'descargada' o '' si se canceló.
 // Ni el celular ni la computadora avisan si el mensaje de verdad se mandó.
-export function compartirSolicitudes(L) {
+export function compartirSolicitudes(L, forma = 'img') {
+  if (forma === 'txt') return comparteTexto(L.length === 1 ? textoSolicitud(L[0], true) : textoSolicitudes(L, true));
   if (L.length === 1) return comparte(imagenSolicitud(L[0]).then(x => [x]), `solicitud-${String(L[0].id).replace(/[^\w-]+/g, '') || 'bodega'}`, textoSolicitud(L[0], false), textoSolicitud(L[0], true), 1);
-  return comparte(imagenesSolicitudes(L), 'solicitudes-bodega', textoSolicitudes(L, false), textoSolicitudes(L, true), Math.ceil(L.length / 9));
+  return comparte(imagenesSolicitudes(L), 'solicitudes-bodega', textoSolicitudes(L, false), textoSolicitudes(L, true), hojasDe(L).length);
+}
+async function comparteTexto(text) {
+  if (window.tcNativa) { if (!window.tcCompartir) throw new Error('Actualiza la app para compartir.'); return (await window.tcCompartir([], text)) ? 'menu' : ''; }
+  if (matchMedia('(pointer: coarse)').matches && navigator.share) { try { await navigator.share({ text }); return 'menu'; } catch (e) { if (e.name === 'AbortError') return ''; throw e; } }
+  window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener'); return 'texto';
 }
 async function comparte(imgs, base, text, textoPC, n) {
   const nom = k => `${base}${n > 1 ? '-' + (k + 1) : ''}.png`;
