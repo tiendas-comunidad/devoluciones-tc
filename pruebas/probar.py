@@ -446,6 +446,28 @@ async def solicitarExistencia(b):
     await ctx.close()
     ctx, pg = await abre(INV, quien='encargado')   # el encargado queda como estaba
     if await pg.is_disabled(bot(1)) or 'Sin' in await pg.inner_text(bot(1)): falla('solicitar existencia', 'el botón del encargado no debía cambiar')
+    # al encargado se le avisa que no hay existencia, pero puede solicitar
+    await pg.click(bot(1)); await pg.wait_for_timeout(700)
+    if 'Ninguna otra bodega' not in ((await pg.inner_text('.sbv')) if await pg.locator('.sbv').count() else ''): falla('solicitar existencia', 'no le avisa al encargado que no hay existencia')
+    else:
+        await pg.click('.sbv [data-k="0"]'); await pg.wait_for_timeout(500)
+        if await pg.get_attribute(bot(1), 'aria-pressed') == 'true': falla('solicitar existencia', 'el encargado canceló y de todos modos se marcó')
+        await pg.click(bot(1)); await pg.wait_for_timeout(700); await pg.click('.sbv [data-k="1"]'); await pg.wait_for_timeout(700)
+        if await pg.get_attribute(bot(1), 'aria-pressed') != 'true': falla('solicitar existencia', 'el encargado no pudo solicitar de todos modos')
+    await pg.click(bot(0)); await pg.wait_for_timeout(700)
+    if await pg.locator('.sbv').count() or await pg.get_attribute(bot(0), 'aria-pressed') != 'true': falla('solicitar existencia', 'con existencia, el encargado debe marcar como siempre')
+    if pg.errs: falla('solicitar existencia', 'error JS: ' + pg.errs[0])
+    await ctx.close()
+    # fecha del inventario al elegir la bodega: siempre se dice, y el aviso solo sale si no es de hoy
+    for dias, esp in ((0, ''), (1, 'Inventario de ayer'), (3, 'Inventario de hace 3 días')):
+        ctx, pg = await abre(INV)
+        await pg.evaluate("n => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)), h = new Date(); h.setDate(h.getDate() - n); d.inventario.fecha = `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, '0')}-${String(h.getDate()).padStart(2, '0')} 08:00`; localStorage.setItem(K, JSON.stringify(d)); }", dias)
+        await pg.reload(); await pg.wait_for_timeout(1800); await pg.click(bot(0)); await pg.wait_for_timeout(700); x = await pg.inner_text('.sbv')
+        if 'Según el inventario del ' not in x or (esp not in x if esp else 'pudo cambiar' in x): falla('solicitar existencia', f'fecha del inventario de hace {dias} días: ' + ' '.join(x.split()))
+        await ctx.close()
+    ctx, pg = await abre(INV)
+    ed = await pg.evaluate("async () => { const m = await import('./solbod.js'), h = new Date(2026, 11, 23, 15); return ['2026-12-23 08:00', '21/12/2026', '2026-12-31', '', 'xx', '2026-11-30'].map(f => { const e = m.edadInv(f, h); return e.del + '|' + e.dias; }); }")
+    if ed != [' del 23 dic|0', ' del 21 dic|2', ' del 31 dic|0', '|0', '|0', ' del 30 nov|23']: falla('solicitar existencia', 'edad del inventario: ' + str(ed))
     await ctx.close()
     ctx, pg = await abre(INV, ancho=1300)
     if await pg.locator('tr[data-i="1"] td.bx [data-k=B]').count() and not await pg.is_disabled('tr[data-i="1"] td.bx [data-k=B]'): falla('solicitar existencia', 'en la tabla no se bloquea')
