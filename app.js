@@ -341,7 +341,7 @@ function render() {
     if (r === 'reportes') return ver('reportes', vReportes);
     if (r === 'productividad') return ver('productividad', vProductividad, pintaPrd);
     if (r === 'salud') return ver('salud', vSalud, dSalud);
-    if (r === 'buscar') return ver('buscar', vBuscar);
+    if (r === 'buscar') return ver('buscar', vBuscar, dBuscar);
     if (r === 'est') { const uid = location.hash.split('=')[1] || ''; return ver('est:' + uid, () => vEstColab(uid)); }
     if (r === 'finalizadas' || r === 'terminadas') return ver('finalizadas', vFinalizadas, dFinalizadas);
     return ver('tablero', vTablero, dTablero);
@@ -391,11 +391,11 @@ function top() {
   nChatAnt = nC;
   const act = h => r === h || (h === 'recoleccion' && r === 'circuito') || (h === 'finalizadas' && (r === 'terminadas' || (ME.jefe && (r === 'reportes' || r === 'productividad')))) || (h === 'tablero' && (r === 'archivadas' || r === 'ropa')) || (h === 'perfil' && r === 'clave') || (h === 'personas' && ['agregar', 'persona', 'est'].includes(r));
   const its = ME.jefe
-    ? [['tablero', 'Monitor', 'Monitor', 'gestion', nS ? `<span class="dot am" title="Listas sin avance">${nS}</span>` : 0], ['finalizadas', 'Historial', 'Historial', 'fin', nT], ['recibir', 'Generar', 'Generación', 'asignar'], ['personas', 'Equipo', 'Colaboradores', 'equipo'], ['chat', 'Chat', 'Chat', 'chat', nC], ['buscar', 'Buscar', 'Buscar ID', 'buscar']]
+    ? [['tablero', 'Monitor', 'Monitor', 'gestion', nS ? `<span class="dot am" title="Listas sin avance">${nS}</span>` : 0], ['finalizadas', 'Historial', 'Historial', 'fin', nT], ['recibir', 'Generar', 'Generación', 'asignar'], ['personas', 'Equipo', 'Colaboradores', 'equipo'], ['chat', 'Chat', 'Chat', 'chat', nC], ['buscar', 'Buscar', 'Buscar', 'buscar']]
     : [['tablero', 'Devolución', 'Devolución', 'listas', nND], ['recoleccion', 'Recolección', 'Recolección', 'recol', nNR], ['finalizadas', 'Mis Procesos', 'Mis Procesos', 'fin'], ['chat', 'Chat', 'Chat', 'chat', nC], ['perfil', 'Mi perfil', 'Mi perfil', 'perfil']];
   const modoBtn = id => `<button class="lk mo" type="button" id="${id}" title="${oscuro() ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}" aria-label="${oscuro() ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}">${oscuro() ? SOL : LUNA}</button>`;
   const html = `<div class="tr"><a class="brand" href="#" aria-label="Inicio"><img src="logo.svg" alt=""><span class="bn"><span>TIENDAS</span><span>COMUNIDAD</span></span></a>` +
-    `<div class="who">${ME.jefe ? saludIc() : ''}${ME.jefe ? `<a class="lk mo" href="#buscar" title="Buscar un ID en todas las listas" aria-label="Buscar un ID en todas las listas">${nic('buscar')}</a>` : ''}${modoBtn('modo')}<a class="me" href="#perfil" title="Mi perfil" aria-label="Mi perfil">${avatar(ME, 36)}</a></div></div>`;
+    `<div class="who">${ME.jefe ? saludIc() : ''}${ME.jefe ? `<a class="lk mo" href="#buscar" title="Buscar" aria-label="Buscar un ID, folio, tienda o persona">${nic('buscar')}</a>` : ''}${modoBtn('modo')}<a class="me" href="#perfil" title="Mi perfil" aria-label="Mi perfil">${avatar(ME, 36)}</a></div></div>`;
   const nav = `<a class="sbl" href="#" aria-label="Inicio"><img src="logo.svg" alt=""><span class="bn"><span>TIENDAS</span><span>COMUNIDAD</span></span></a>` +
     `<div class="nis">${its.map(([h, l, ll, k, n]) => `<a class="nit" aria-label="${l}${typeof n === 'number' && n ? `: ${n} por ver` : ''}" href="#${h === 'tablero' ? '' : h}"${act(h) ? ' aria-current="page"' : ''}><span class="nic">${nic(k)}${n ? (typeof n === 'string' ? n : `<span class="dot">${n}</span>`) : ''}</span><span class="nl">${l}</span><span class="nll">${ll}</span></a>`).join('')}</div>` +
     `<div class="sbf"><a class="sbme${act('perfil') ? ' on' : ''}" href="#perfil">${avatar(ME, 36)}<span><b>${esc(ME.nombre)}</b><small>${esc(ME.puesto || (ME.delegado ? 'Administrador' : ME.jefe ? 'Jefe Operativo' : 'Colaborador'))} · Mi perfil</small></span></a>` +
@@ -2194,20 +2194,31 @@ async function leerHash() {
 }
 
 // ---------- cambiar contraseña ----------
-// ---------- Buscar un ID en todas las listas (encargado) ----------
+// ---------- Buscar: personas, folios, listas e IDs (encargado) ----------
 let INDEXADO = false;
+// Personas, folios y listas salen mientras se escribe, con lo que la app ya tiene (activas y terminadas en 60 días); las más viejas se piden aparte
+// para no leer toda la historia en cada búsqueda. El ID de una pieza se busca al tocar Buscar o al escanear.
+const BUS = { q: '', id: null, viejas: null, n: 20 };
 function vBuscar() {
-  main.innerHTML = `<section class="wrap narrow"><h1>Buscar ID</h1><p class="sub">En todas las listas: activas, finalizadas y archivadas.</p>
-    <form class="bus" id="bf"><div class="srch" style="margin:0;flex:1">${ic('buscar', 18)}<input id="bi" type="search" inputmode="numeric" placeholder="ID de pieza" aria-label="ID a buscar" autocomplete="off"></div>
+  main.innerHTML = `<section class="wrap narrow"><h1>Buscar</h1><p class="sub">Los resultados salen mientras escribes.</p>
+    <form class="bus" id="bf"><div class="srch" style="margin:0;flex:1">${ic('buscar', 18)}<input id="bi" type="search" inputmode="search" placeholder="ID, folio, tienda o persona" aria-label="ID, folio, tienda o persona" autocomplete="off"></div>
     <button class="btn pri" type="submit">Buscar</button><button class="btn" type="button" id="besc" aria-label="Escanear código de barras">${ICONO_ESCANER}</button></form>
-    <div id="bprep" class="nota"></div><div id="br" class="grid1"></div></section>`;
+    <div id="bprep" class="nota"></div><div id="br"></div></section>`;
   const buscar = async q => {
-    q = String(q || '').trim(); if (!q) { $('br').innerHTML = '<div class="aviso err">Escribe el ID de la pieza o escanea su etiqueta.</div>'; return; }
-    $('bi').value = q; $('br').innerHTML = '<div class="cargando"><span class="spin"></span>Buscando…</div>';
-    try { pintaBusqueda(q, await api.buscarID(q)); } catch (e) { $('br').innerHTML = `<div class="aviso err">${esc(e.message)}</div>`; }
+    BUS.q = q = String(q || '').trim(); $('bi').value = q; if (!q) { BUS.id = null; $('br').innerHTML = '<div class="aviso err">Escribe qué buscas o escanea la etiqueta de la pieza.</div>'; return; }
+    if (!/^\d{4,}$/.test(q)) { dBuscar(); return; }
+    BUS.id = { q, car: true }; dBuscar();
+    const r = await api.buscarID(q).then(R => ({ q, R }), e => ({ q, err: e.message })); if (BUS.id && BUS.id.q === q) { BUS.id = r; dBuscar(); }
   };
+  $('bi').value = BUS.q; $('bi').oninput = () => { BUS.q = $('bi').value.trim(); BUS.n = 20; if (BUS.id && BUS.id.q !== BUS.q) BUS.id = null; dBuscar(); };
   $('bf').onsubmit = e => { e.preventDefault(); buscar($('bi').value); };
   $('besc').onclick = async () => { const c = await escanear('Apunta al código de barras de la pieza'); if (c) buscar(c); };
+  $('br').onclick = async e => {
+    if (e.target.closest('[data-bid]')) { buscar(BUS.q); return; }
+    if (e.target.closest('[data-bmas]')) { BUS.n += 30; dBuscar(); return; }
+    if (e.target.closest('[data-bvie]') && BUS.viejas !== 'car') { BUS.viejas = 'car'; dBuscar(); try { BUS.viejas = (await api.todasListas()) || []; } catch (err) { BUS.viejas = null; toast('No se pudo buscar en las anteriores: ' + err.message); } if (vista === 'buscar') dBuscar(); }
+  };
+  dBuscar();
   if (!matchMedia('(pointer: coarse)').matches) setTimeout(() => $('bi').focus(), 50);   // en el celular el teclado nunca se abre solo
   // Las listas creadas antes de esta función no tenían índice de IDs: se arma una vez.
   try { if (localStorage.getItem('tc:indexado') === '1') INDEXADO = true; } catch (e) {}
@@ -2219,10 +2230,31 @@ function vBuscar() {
     } catch (e) { if ($('bprep')) $('bprep').textContent = ''; }
   })();
 }
-function pintaBusqueda(q, R) {
+function dBuscar() {
+  const box = $('br'); if (!box) return; const q = buscable(BUS.q), num = /^\d+$/.test(q); if (!q) { box.innerHTML = ''; return; }
+  const tiene = X => X.some(x => buscable(x).includes(q)), vj = Array.isArray(BUS.viejas) ? BUS.viejas : [];
+  const P = (USU || []).filter(u => tiene([u.nombre, u.nomina, u.usuario])).sort((x, y) => (y.activo !== false) - (x.activo !== false) || x.nombre.localeCompare(y.nombre));
+  const orden = l => l.estado === 'activa' ? (sinMov(l) ? 0 : 1) : 2, fin = l => ms(l.terminada) || ms(l.archivada) || ms(l.creada) || 0;
+  const L = [...new Map([...vj, ...(TERM || []), ...(LISTAS || [])].map(l => [l.id, l])).values()].filter(l => tiene([...(l.folios || []), l.tienda, l.mov, l.titulo, l.key, l.asignadoNombre])).sort((x, y) => orden(x) - orden(y) || fin(y) - fin(x));
+  const persona = u => { const A = (LISTAS || []).filter(l => l.asignado === u.uid), s = A.filter(sinMov).length;
+    return `<a class="bfi" href="#persona=${esc(u.uid)}">${avatar(u, 36)}<span><b>${esc(u.nombre)}</b><small>${u.activo === false ? 'Inactivo' : A.length ? `${nf(A.length)} ${pl(A.length, 'lista activa', 'listas activas')}${s ? `, ${nf(s)} sin avance` : ''}` : esc(u.puesto || 'Sin listas activas')}</small></span><em>Ver ›</em></a>`; };
+  const lista = l => { const F = [...new Set((l.folios || []).map(String))].sort((x, y) => y.includes(q) - x.includes(q)), fol = F.length ? F.slice(0, 2).join(', ') + (F.length > 2 ? ` +${F.length - 2}` : '') : '', dev = tipoL(l) === 'dev';
+    const n = dev ? titulo(l) : [l.tipo === 'ped' ? titulo(l) : l.tienda || titulo(l), fol].filter(Boolean).join(' · '), u = ms(l.ult);
+    const e = l.estado === 'archivada' ? 'cancelada o archivada' : l.estado === 'finalizada' ? 'terminó ' + hace(ms(l.terminada)) : porRev(l) ? 'procesada, por revisar' : sinMov(l) ? 'activa, sin avance ' + dur(Date.now() - u) : u ? 'activa' : 'sin empezar';
+    return `<a class="bfi" href="${linkLista(l.id)}"><span><b>${esc(n)}</b><small>${esc(l.asignadoNombre || 'Sin asignar')}, ${esc(e)}${dev ? ' · devolución' : ''}</small></span><em>${dev ? pctL(l) : cifras(l).p}% ›</em></a>`; };
+  const I = BUS.id && buscable(BUS.id.q) === q ? BUS.id : null;
+  const ids = I ? (I.car ? '<div class="cargando"><span class="spin"></span>Buscando…</div>' : I.err ? `<div class="aviso err">${esc(I.err)}</div>` : `<div class="grid1 bid">${htmlBusqueda(I.q, I.R)}</div>`)
+    : num && q.length >= 4 ? `<button type="button" class="bfi" data-bid><span><b>Buscar el ID ${esc(q)}</b><small>En todas las listas: activas, finalizadas y archivadas</small></span><em>›</em></button>` : '<p class="bno">Para buscar una pieza, escribe su ID completo o escanéala.</p>';
+  const mas = L.length > BUS.n ? `<button type="button" class="bfi bmas" data-bmas>Ver más (${nf(L.length - BUS.n)})</button>` : '';
+  const vie = Array.isArray(BUS.viejas) ? '' : BUS.viejas === 'car' ? '<p class="bno">Buscando en las anteriores…</p>' : '<button type="button" class="bfi bmas" data-bvie>Buscar en las de hace más de 60 días</button>';
+  const gFol = `<h2>Folios y listas${L.length ? ' · ' + nf(L.length) : ''}</h2>${!LISTAS || !TERM ? '<p class="bno">Cargando…</p>' : L.length ? L.slice(0, BUS.n).map(lista).join('') : '<p class="bno">Ninguno coincide.</p>'}${mas}${vie}`;
+  const gPer = P.length ? `<h2>Personas</h2>${P.slice(0, 8).map(persona).join('')}${P.length > 8 ? `<a class="bfi bmas" href="#personas">Ver todas en Equipo</a>` : ''}` : '', gId = `<h2>IDs</h2>${ids}`;
+  const h = `<div class="bgr">${I ? gId + gPer + gFol : gPer + gFol + gId}</div>`; if (box.dataset.h !== h) { box.innerHTML = h; box.dataset.h = h; }
+}
+function htmlBusqueda(q, R) {
   const est = l => l.estado === 'finalizada' ? '<span class="tg hc">Finalizada</span>' : l.estado === 'archivada' ? '<span class="tg hc">Archivada</span>' : '<span class="tg bod">Activa</span>';
   const marca = (m, l) => { const E = ETQ(tipoL(l || {})); const p = [['U', 'u', E[0]], ['B', 'b', E[1]], ['N', 'n', E[2]]].filter(([k]) => m[k] > 0).map(([k, c, n]) => `<span class="${c}"><i></i>${n} <b>${nf(m[k])}</b></span>`); return p.length ? p.join('') : '<span class="pd">Sin marcar</span>'; };
-  $('br').innerHTML = R.length ? `<p class="nota">${R.length} ${pl(R.length, 'lista tiene', 'listas tienen')} el ID <b>${esc(q)}</b>.</p>` + R.map(({ l, filas }) => `<article class="li">
+  return R.length ? `<p class="nota">${R.length} ${pl(R.length, 'lista tiene', 'listas tienen')} el ID <b>${esc(q)}</b>.</p>` + R.map(({ l, filas }) => `<article class="li">
       <div class="lt"><b>${esc(titulo(l))}</b><span class="fe">${esc(fechaCorta(l.fecha))}</span></div>${est(l)}
       <div class="ln">${esc(l.asignadoNombre || '')}${l.terminada ? ' · terminó ' + hace(ms(l.terminada)) : ''}</div>
       ${filas.map(f => `<div class="cifras bres">${marca(f.m, l)}${f.pn ? `<span class="pn2">${esc(f.pn)}${f.t ? ' · ' + hace(f.t) : ''}</span>` : ''}</div>`).join('')}

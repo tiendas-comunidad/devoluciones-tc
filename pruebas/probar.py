@@ -571,6 +571,33 @@ async def esperanBodega(b):
     if errs: falla(q, 'error JS: ' + errs[0])
     await ctx.close()
 
+# Buscar: personas, folios, tiendas y listas mientras se escribe (sin importar acentos), el ID al tocar Buscar, y las viejas solo si se piden
+async def buscador(b):
+    ctx = await b.new_context(viewport={'width': 390, 'height': 860}, is_mobile=True, has_touch=True); pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); q = 'buscador'
+    await entrar(pg, 'encargado'); await pg.evaluate(INYECTA)
+    await pg.evaluate("""() => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)), t = Date.now(), c = (o, x) => ({ ...JSON.parse(JSON.stringify(o)), ...x });
+      d.listas.l_t1.idx = ['1226349', '1261749']; d.listas.l_fin = c(d.listas.l_t2, { tienda: 'TOLUCA', folios: ['7788'], estado: 'finalizada', terminada: t - 864e5, asignado: 'u_ana', asignadoNombre: 'Ana López' });
+      localStorage.setItem(K, JSON.stringify(d)); }""")
+    await pg.goto(DEMO + '#buscar'); await pg.reload(); await pg.wait_for_timeout(1500)
+    if await pg.evaluate("document.activeElement.id === 'bi'"): falla(q, 'el teclado se abre solo en el celular')
+    async def busca(t): await pg.fill('#bi', t); await pg.wait_for_timeout(250); return ' '.join((await pg.inner_text('#br')).split())
+    t = await busca('lopez')
+    if not t.startswith('Personas AL Ana López') or 'TOLUCA · 7788 Ana López, terminó hace 1 día' not in t: falla(q, 'sin acento no encuentra a Ana López y sus listas: ' + t)
+    t = await busca('4420')
+    if 'MERIDA · 4420, 4417' not in t or 'Personas' in t or 'Buscar el ID 4420' not in t: falla(q, 'no encuentra el folio: ' + t)
+    t = await busca('zzz')
+    if 'Ninguno coincide' not in t or 'escribe su ID completo' not in t: falla(q, 'sin resultados no lo dice: ' + t)
+    await pg.fill('#bi', '1226349'); await pg.click('#bf [type=submit]'); await pg.wait_for_timeout(700); t = ' '.join((await pg.inner_text('#br')).split())
+    if not t.startswith('IDs 3 listas tienen el ID 1226349') or not await pg.locator('.bid a[href*="l_t1"]').count(): falla(q, 'la búsqueda por ID dejó de servir: ' + t)
+    await busca('merida')
+    if await pg.locator('.bid').count(): falla(q, 'al escribir otra cosa se quedan los resultados del ID anterior')
+    await pg.click('[data-bvie]'); await pg.wait_for_timeout(500)
+    if await pg.locator('[data-bvie]').count() or await pg.locator('.bfi[href*="l_t1"]').count() != 1: falla(q, 'las listas anteriores no se agregan o salen repetidas')
+    await busca('ana'); await pg.click('.bfi[href^="#persona="]'); await pg.wait_for_timeout(500); await pg.go_back(); await pg.wait_for_timeout(500)
+    if await pg.input_value('#bi') != 'ana' or not await pg.locator('.bfi').count(): falla(q, 'al regresar se pierde lo que se buscó')
+    if errs: falla(q, 'error JS: ' + errs[0])
+    await ctx.close()
+
 # Circuito: al abrir solo sale lo pendiente; lo ya listo y las tiendas van en su pestaña, y la tarjeta recién marcada no brinca
 async def circuitoPendientes(b):
     ctx = await b.new_context(viewport={'width': 390, 'height': 860}, is_mobile=True, has_touch=True)
@@ -1065,7 +1092,7 @@ async def main():
             for ancho in (390, 1300):
                 print('·', u, ancho); await pantallas(b, u, ancho)
         print('· flujos'); await flujos(b)
-        print('· circuito'); await circuito(b); await circuitoPendientes(b); await esperanBodega(b)
+        print('· circuito'); await circuito(b); await circuitoPendientes(b); await esperanBodega(b); await buscador(b)
         print('· barra de estado'); await barraEstado(b)
         print('· monitor en celular'); await monitorCelular(b); await monitorOrden(b)
         print('· solicitudes'); await solicitudes(b); await avisosClics(b); await solicitudColaborador(b); await compartirSol(b)
