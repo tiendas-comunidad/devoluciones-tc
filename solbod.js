@@ -7,16 +7,16 @@ const ft = v => (/^\d+(\.\d+)?$/.test(String(v).trim()) ? String(parseFloat(v)) 
 
 // Bodegas (sin piso de venta) con existencia de esa talla, según el inventario: [[nombre, piezas]]
 // `tallas`: la talla del sistema y la de la columna de la lista; se prueba cada una hasta que el inventario la reconozca.
+export function bodegasEn(txt, id, ...tallas) {
+  const x = existenciaDe(txt, id), C = tallas.map(t => String(t ?? '').trim()), probar = [...new Set(C.filter(Boolean))];
+  for (const t of (probar.length ? probar : [''])) {
+    const r = x.B.slice(1).map(o => { const y = o.tallas.find(([tt]) => ft(tt) === ft(t)); return [o.nombre, y ? y[1] : (!t && o.tallas.length === 1 ? o.tallas[0][1] : 0)]; }).filter(([, q]) => q > 0);
+    if (r.length) return r;
+  }
+  return [];
+}
 export async function bodegasCon(api, id, ...tallas) {
-  try {
-    const inv = api.inventario ? await api.inventario() : null; if (!inv) return [];
-    const x = existenciaDe(inv.txt, id), C = tallas.map(t => String(t ?? '').trim()), probar = [...new Set(C.filter(Boolean))];
-    for (const t of (probar.length ? probar : [''])) {
-      const r = x.B.slice(1).map(o => { const y = o.tallas.find(([tt]) => ft(tt) === ft(t)); return [o.nombre, y ? y[1] : (!t && o.tallas.length === 1 ? o.tallas[0][1] : 0)]; }).filter(([, q]) => q > 0);
-      if (r.length) return r;
-    }
-    return [];
-  } catch (e) { return []; }
+  try { const inv = api.inventario ? await api.inventario() : null; return inv ? bodegasEn(inv.txt, id, ...tallas) : []; } catch (e) { return []; }
 }
 
 const CSS = `.sbv .sbc{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}.sbv .sbc button{min-height:40px;padding:0 14px;border-radius:20px;border:1.5px solid var(--bd2,#c9d2e3);background:transparent;color:var(--tx,#0b1b3d);font-size:15px;font-weight:600}.sbv .sbc button[aria-pressed=true]{background:var(--blk,#001b52);border-color:var(--blk,#001b52);color:#fff}.sbv textarea{width:100%;box-sizing:border-box;border-radius:10px;border:1.5px solid var(--bd2,#c9d2e3);padding:8px;font:inherit;margin:0 0 10px}.sbv .sbr{display:flex;gap:8px}.sbv .sbr button{flex:1;min-height:46px;border-radius:12px;font-size:15px;font-weight:700;border:1.5px solid var(--bd2,#c9d2e3);background:transparent;color:var(--tx,#0b1b3d)}.sbv .sbr button.si{background:var(--blk,#001b52);border-color:var(--blk,#001b52);color:#fff}
