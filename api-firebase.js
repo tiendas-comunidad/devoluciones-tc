@@ -10,7 +10,7 @@ import {
   addDoc, orderBy, limit, deleteField, arrayUnion, arrayRemove, increment, documentId, Timestamp, disableNetwork, enableNetwork, runTransaction } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { FIREBASE, DOMINIO } from './config.js';
 import { PUSH } from './avisos.js';
-import { tiempoDe, partir, gruposFotos, resumen, errTxt, marcaCompleta, trabajadas, consolidar, nombreBodegas, diaClave, gzB64, unGzB64, cacheGet, cachePut, eqDeTxt, mezclaEq } from './comun.js';
+import { tiempoDe, partir, gruposFotos, resumen, errTxt, marcaCompleta, sumaDia, consolidar, nombreBodegas, diaClave, gzB64, unGzB64, cacheGet, cachePut, eqDeTxt, mezclaEq } from './comun.js';
 // Sin señal, Firestore guarda los cambios en el celular y los sube solo al volver. "rapido" no se queda esperando al servidor:
 // si contesta en 1.5 s se ven sus errores; si no (sin señal), el cambio ya quedó guardado y se sube después.
 const rapido = p => Promise.race([p, new Promise(r => setTimeout(r, 1500))]);
@@ -290,29 +290,21 @@ export function watchDispositivos(cb) { return onSnapshot(collection(db, 'dispos
 export function watchProd(dia, cb) { const q0 = ME.jefe ? query(collection(db, 'prod'), where('d', '==', dia)) : null;
   if (q0) return onSnapshot(q0, s => cb(s.docs.map(d => ({ id: d.id, ...d.data() }))), () => cb([]));
   return onSnapshot(doc(db, 'prod', ME.uid + '_' + dia), d => cb(d.exists() ? [{ id: d.id, ...d.data() }] : []), () => cb([])); }
-// Recalcula la productividad de hoy desde lo ya guardado (marcas de las listas y piezas de ropa acomodadas hoy).
-// L: [{id, tipo: 'cal'|'bou'|'ped'}], ropaIds: sesiones de ropa de hoy, nombres: {nombre: uid}, previo: [{uid, cal, ropa, bou, ped}]
-export async function recalcularProd(L, ropaIds, nombres, previo) {
-  const t0 = new Date(); t0.setHours(0, 0, 0, 0); const ini = +t0, R = {};
-  const cuenta = (u, k, n) => { if (!u || !n) return; (R[u] = R[u] || {})[k] = ((R[u] || {})[k] || 0) + n; };
-  for (const l of L) {
-    const s = await getDocs(sub(l.id, 'marcas')), suma = m => trabajadas(m, l.tipo !== 'cal');
-    s.forEach(d => { let prev = 0; ((d.data().h) || []).slice().sort((x, y) => (x.t || 0) - (y.t || 0)).forEach(e => { const v = suma(e.m); if ((e.t || 0) >= ini) cuenta(e.s || nombres[e.pn], l.tipo, v - prev); prev = v; }); });
-  }
-  for (const sid of ropaIds) {
-    const s = await getDocs(collection(db, 'ropa', sid, 'esc'));
-    s.forEach(d => { const x = d.data(), t = x.ok && x.ok.toMillis ? x.ok.toMillis() : 0; if (t >= ini && x.okPor) cuenta(x.okPor, 'ropa', 1); });
-  }
-  const inv = Object.fromEntries(Object.entries(nombres).map(([n, u]) => [u, n])), P = new Map((previo || []).map(x => [x.uid, x])), dia = diaHoy(); let personas = 0, piezas = 0;
-  const b = writeBatch(db);
-  for (const [uid, v] of Object.entries(R)) {
-    const p = P.get(uid) || {}, o = { uid, d: dia, t: serverTimestamp() }; let pz = 0;
-    for (const k of ['cal', 'ropa', 'bou', 'ped']) { const n = Math.max(0, Math.max(+p[k] || 0, Math.round(v[k] || 0))); o[k] = n; pz += n; }
-    o.pz = pz; o.n = p.n || inv[uid] || '';
-    b.set(doc(db, 'prod', uid + '_' + dia), o, { merge: true }); personas++; piezas += pz;
-  }
-  if (personas) await rapido(b.commit()).catch(e => falla(e));
-  return { personas, piezas };
+// Recalcular un día: primero se calcula (solo lectura) y el jefe ve antes y después; luego se guarda lo que él elija.
+// L: [{id, tipo: 'cal'|'bou'|'ped'}], ropaIds: sesiones de ropa, nombres: {nombre: uid}, ini y fin del día en ms.
+export async function calcularDia({ L, ropaIds, nombres, ini, fin }) {
+  try {
+    const listas = [], ropa = [];
+    for (const l of L) { const H = []; (await getDocs(sub(l.id, 'marcas'))).forEach(d => H.push(d.data().h || [])); listas.push({ tipo: l.tipo, H }); }
+    for (const sid of ropaIds) (await getDocs(collection(db, 'ropa', sid, 'esc'))).forEach(d => ropa.push(d.data()));
+    return sumaDia({ listas, ropa, nombres, ini, fin });
+  } catch (e) { falla(e); }
+}
+// filas: [{uid, n, antes, queda}]. Queda registro en rec: quién lo cambió, cuándo y lo que decía antes.
+export async function guardarDia(dia, filas) {
+  try { const b = writeBatch(db);
+    filas.forEach(f => b.set(doc(db, 'prod', f.uid + '_' + dia), { ...f.queda, uid: f.uid, n: f.n, d: dia, t: serverTimestamp(), rec: arrayUnion({ t: Date.now(), por: ME.uid, pn: ME.nombre, antes: f.antes }) }, { merge: true }));
+    await rapido(b.commit()); } catch (e) { falla(e); }
 }
 // Metas por día: config/metas es la vigente (se arrastra a los días siguientes) y config/metas_AAAAMMDD guarda la de ese día.
 export function watchMetas(cb) {
@@ -469,27 +461,6 @@ export async function consolidarBodegas(fuentes, persona, avance) {
 export async function misListasTodas() {   // colaborador: todas sus listas (para sus estadísticas)
   try { return docsDe(await getDocs(query(collection(db, 'listas'), where('asignado', '==', ME.uid)))); } catch (e) { falla(e); }
 }
-// ---- Pendientes de recolección boutique (solo el encargado): piezas marcadas como No encontrado ----
-// Devuelve las listas boutique con No encontrados (renglones + cuántas piezas por renglón) y lo ya resuelto (config/pendrec).
-export async function pendientesRec(dias = 45) {
-  const desde = Date.now() - dias * 864e5, t = x => (x && x.toMillis ? x.toMillis() : +x || 0);
-  let L = []; try { L = docsDe(await getDocs(query(collection(db, 'listas'), where('tipo', '==', 'rec')))); } catch (e) { falla(e); }
-  L = L.filter(l => l.res && l.res.N > 0 && t(l.creada) >= desde);
-  const out = [];
-  for (const l of L) {
-    try {
-      const [{ D }, ms] = await Promise.all([cargarLista(l.id), getDocs(sub(l.id, 'marcas'))]);
-      const N = {}; ms.forEach(d => { const x = d.data(), n = Number((x.m || {}).N) || 0; if (n > 0) N[d.id] = { n, pn: x.pn || l.asignadoNombre || '', t: t(x.t) || t(l.ult) }; });
-      if (Object.keys(N).length) out.push({ lid: l.id, meta: l, D, N });
-    } catch (e) {}
-  }
-  let R = {}; try { const s = await getDoc(doc(db, 'config', 'pendrec')); R = (s.exists() && s.data().m) || {}; } catch (e) {}
-  return { listas: out, resueltos: R };
-}
-export async function resolverPend(keys, val) {
-  const m = {}; keys.forEach(k => { m[k] = { ...val, t: Date.now(), p: ME.nombre }; });
-  try { await setDoc(doc(db, 'config', 'pendrec'), { m }, { merge: true }); } catch (e) { falla(e); }
-}
 export async function todasListas(desde) {   // todas (sin renglones); con desde: solo las terminadas desde esa fecha
   try { return docsDe(await getDocs(desde ? query(collection(db, 'listas'), where('terminada', '>=', new Date(desde))) : collection(db, 'listas'))); } catch (e) { falla(e); }
 }
@@ -642,13 +613,14 @@ export async function inventario() {
   try { return await INVP2; } finally { INVP2 = null; }
 }
 // ---- Olvidé mi contraseña: el colaborador pide, el jefe autoriza y el colaborador pone una nueva ----
-const ERRSOL = { 'no existe': 'No encontré ese usuario. Revisa que esté bien escrito.', demasiadas: 'Ya lo pediste varias veces. Espera una hora o habla con tu jefe.', desactivado: 'Tu usuario está desactivado. Habla con tu jefe.', 'es jefe': 'Este usuario es de jefe; no se puede restablecer así.', 'falta configurar': 'El servicio todavía no está listo. Habla con tu jefe.', 'usuario no válido': 'Escribe tu usuario como lo usas para entrar.' };
+const ERRSOL = { demasiadas: 'Ya lo pediste varias veces. Espera una hora o habla con tu jefe.', 'falta configurar': 'El servicio todavía no está listo. Habla con tu jefe.', 'usuario no válido': 'Escribe tu usuario como lo usas para entrar.' };
 async function publico(ruta, cuerpo) {
   if (!PUSH) throw new Error('No hay conexión con el servicio.');
   let r; try { r = await fetch(PUSH + ruta, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo || {}) }); } catch (e) { throw new Error('No hay internet. Revisa la señal.'); }
   return r.json().catch(() => ({}));
 }
-export async function olvide(usuario) { const j = await publico('/olvide', { usuario }); if (j.id) return j; throw new Error(ERRSOL[j.error] || 'No se pudo mandar la solicitud.'); }
+// Un solo mensaje para todos: id '-' = no hay solicitud que esperar.
+export async function olvide(usuario) { const j = await publico('/olvide', { usuario }); if (j.id) return j; if (['no existe', 'desactivado', 'es jefe'].includes(j.error)) return { id: '-', tok: '' }; throw new Error(ERRSOL[j.error] || 'No se pudo mandar la solicitud.'); }
 export const estadoOlvide = (id, tok) => publico('/olvide/estado', { id, tok });
 export async function cambiarOlvide(id, tok, clave) { const j = await publico('/olvide/cambiar', { id, tok, clave }); if (!j.ok) throw new Error(j.estado === 'vencida' ? 'La autorización ya venció. Pide otra.' : 'No se pudo cambiar la contraseña.'); return j; }
 export async function solicitudes() { const r = await llamar('/solicitudes', {}).catch(() => null); return (r && r.sols) || []; }
@@ -1054,7 +1026,12 @@ export async function ropaDeshacer(sid, eid, ok) {
   b.update(doc(db, 'ropa', sid), { n: increment(-1), ...(ok ? { ok: increment(-1) } : {}), act: serverTimestamp() });
   await rapido(b.commit()).catch(e => falla(e));
 }
-export function ropaTiempo(sid, ms) { try { updateDoc(doc(db, 'ropa', sid), { tact: increment(Math.round(ms)) }).catch(() => {}); } catch (e) {} }
+// ms = tiempo activo de la sesión; dia = lo que suma al tiempo del día de la persona
+export function ropaTiempo(sid, ms, dia = 0) {
+  try { const b = writeBatch(db); if (ms > 0) b.update(doc(db, 'ropa', sid), { tact: increment(Math.round(ms)) });
+    if (dia > 0 && !ME.jefe) b.set(doc(db, 'prod', ME.uid + '_' + diaHoy()), { uid: ME.uid, n: ME.nombre, d: diaHoy(), act: increment(Math.round(dia)), t: serverTimestamp() }, { merge: true });
+    b.commit().catch(() => {}); } catch (e) {}
+}
 export async function ropaTanda(sid, n) { await rapido(updateDoc(doc(db, 'ropa', sid), { tanda: n, act: serverTimestamp() })).catch(e => falla(e)); }
 export async function ropaAcomodar(sid, eids, si) {
   const b = writeBatch(db);

@@ -641,9 +641,123 @@ async def guardadoReal(b):
       D['listas/P/marcas/1'] = { m: { U: 0, B: 1, N: 0 }, h: [{ m: { B: 1 }, pn: 'Juan', t: t - 1000 }] };
       await api.resolverSolicitud('P', 0, 'ent'); await api.resolverSolicitud('P', 0, 'ent').catch(() => {});
       const k = Object.keys(D).filter(x => x.startsWith('prod/')), a = k.map(x => [x.split('_')[0], D[x].pz, D[x].ped]);
-      k.forEach(x => delete D[x]); await api.recalcularProd([{ id: 'P', tipo: 'ped' }], [], { Juan: 'juan' }, []);
+      k.forEach(x => delete D[x]); const m0 = new Date().setHours(0, 0, 0, 0), rc = await api.calcularDia({ L: [{ id: 'P', tipo: 'ped' }], ropaIds: [], nombres: { Juan: 'juan' }, ini: m0, fin: m0 + 864e5 }); await api.guardarDia('hoy', Object.entries(rc.R).map(([uid, q]) => ({ uid, n: '', antes: {}, queda: q })));
       return [a, Object.keys(D).filter(x => x.startsWith('prod/')).map(x => [x.split('_')[0], D[x].pz, D[x].ped]), D['listas/P'].res]; }""")
     if p != [[['prod/juan', 2, 2]], [['prod/juan', 2, 2]], {'tot': 3, 'U': 2, 'B': 1, 'N': 0, 'pend': 0}]: falla('guardado', f'solicitud resuelta por el jefe: productividad mal sumada: {p}')
+    await ctx.close()
+
+# Decisiones de la auditoría: escáner con talla, metas con límites, lista retirada, tiempo una sola vez, totales iguales en el Historial y Recalcular
+CAMARA = "window.BarcodeDetector=class{detect(){const v=window.__cod;window.__cod=null;return Promise.resolve(v?[{rawValue:v}]:[])}};navigator.mediaDevices.getUserMedia=async()=>{const k=document.createElement('canvas');k.width=64;k.height=64;k.getContext('2d').fillRect(0,0,9,9);return k.captureStream(5)}"
+async def cambia(pg, js, *a):   # cambia los datos del modo de prueba
+    return await pg.evaluate("([js, a]) => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)), r = new Function('d', 'a', js)(d, a); localStorage.setItem(K, JSON.stringify(d)); return r; }", [js, list(a)])
+async def abre(b, u, ancho=390, init=None):
+    ctx = await b.new_context(viewport={'width': ancho, 'height': 860}, is_mobile=ancho < 600, has_touch=ancho < 600)
+    if init: await ctx.add_init_script(init)
+    pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); await entrar(pg, u); return ctx, pg, errs
+LISTA = lambda i: BASE + 'lista.html?demo=1&id=' + i
+
+async def escanerTalla(b):
+    quien = 'escáner con talla'
+    ctx, pg, errs = await abre(b, 'juan', init=CAMARA + ";try{localStorage.setItem('tc:escseg','1')}catch(e){}")
+    # misma pieza en dos tallas (24.5 y 26) y otra unitalla
+    await cambia(pg, """const l = d.listas.l_martinez; Object.assign(l, { tipo: 'rec', estado: 'activa', marcas: {}, asignado: 'u_juan', titulo: 'CELAYA', tienda: 'CELAYA' });
+      l.D = { ...l.D, c: ['ID', 'TALLA', 'PIEZAS'], r: [['1312580', '24.5', '1'], ['1312580', '26', '2'], ['1400011', '48', '1']], l: [[], [], []], ta: ['24.5', '26', '48'], ex: {}, ev: {} }; l.res = { tot: 4, U: 0, B: 0, N: 0, pend: 4, idsPend: 3 };""")
+    await pg.goto(LISTA('l_martinez')); await pg.wait_for_timeout(1500); await pg.click('#sesc'); await pg.wait_for_timeout(600)
+    async def lee(c):
+        await pg.evaluate("v => { window.__cod = v; }", c); await pg.wait_for_timeout(2300)
+        return await pg.evaluate("[document.querySelector('.esc .fb')?.textContent || '', ...[0, 1, 2].map(i => +((JSON.parse(localStorage.getItem('tcdemo:v2')).listas.l_martinez.marcas[i] || {}).m || {}).U || 0)]")
+    for cod, txt, m in (('131258060$', 'Pide 24.5 o 26, escaneaste 30', [0, 0, 0]), ('131258052$', '✓ 1312580', [0, 1, 0]), ('131258049$', '✓ 1312580', [1, 1, 0]), ('140001154$', 'Pide PZA, escaneaste 27', [1, 1, 0]), ('140001196$', '✓ 1400011', [1, 1, 1]), ('1312580', '', None)):
+        r = await lee(cod)
+        if txt not in r[0] or (m and r[1:] != m): falla(quien, f'{cod}: salió {r}, se esperaba «{txt}» y {m}')
+    if errs: falla(quien, 'error JS: ' + errs[0])
+    await ctx.close()
+
+async def listaRetirada(b):
+    quien = 'lista retirada'
+    ctx, pg, errs = await abre(b, 'juan'); await pg.goto(LISTA('l_martinez')); await pg.wait_for_timeout(1500)
+    await pg.evaluate("window.__lista.mark(0, 'U', '+')"); await pg.wait_for_timeout(400)
+    n = await cambia(pg, "d.listas.l_martinez.asignado = 'u_ana'; return JSON.stringify(d.listas.l_martinez.marcas)")
+    jf = await ctx.new_page(); await jf.goto(DEMO); await jf.wait_for_timeout(900); await jf.evaluate("new BroadcastChannel('tcdemo').postMessage(1)")   # aviso de otro teléfono
+    try: await pg.wait_for_selector('.quitada', timeout=6000)
+    except Exception: falla(quien, 'no avisa que el jefe quitó la lista'); await ctx.close(); return
+    await pg.evaluate("window.__lista.mark(1, 'U', '+')"); await pg.wait_for_timeout(500)
+    if await cambia(pg, "return JSON.stringify(d.listas.l_martinez.marcas)") != n: falla(quien, 'se pudo marcar después de quitarla')
+    if not await pg.evaluate("document.body.classList.contains('ro') && !document.querySelector('#term:not([hidden])')"): falla(quien, 'los botones siguen encendidos')
+    await pg.click('.quitada a'); await pg.wait_for_timeout(900)
+    if 'index.html' not in pg.url: falla(quien, 'Ir a mis listas no regresa a las listas')
+    if errs: falla(quien, 'error JS: ' + errs[0])
+    await ctx.close()
+
+async def metasLimites(b):
+    quien = 'metas'
+    ctx, pg, errs = await abre(b, 'encargado')
+    for v, ok in (('0', False), ('-5', False), ('12.5', False), ('5001', False), ('250', True), ('', True)):
+        await pg.goto(DEMO + '#'); await pg.wait_for_timeout(700); await cambia(pg, "d.metas = { general: 7, por: {} }"); await pg.evaluate("document.querySelector('#metasb').click()"); await pg.wait_for_timeout(300)
+        await pg.fill('#mtg', v); await pg.click('#mtok'); await pg.wait_for_timeout(500)
+        g, av = await cambia(pg, "return (d.metas || {}).general"), await pg.evaluate("!!document.querySelector('#mterr:not([hidden])')")
+        if (g == (int(v) if v.isdigit() else 0) and not av) != ok: falla(quien, f'meta «{v}»: guardó {g}, aviso {av}')
+        await pg.evaluate("document.querySelector('#dlg').close()")
+    if errs: falla(quien, 'error JS: ' + errs[0])
+    await ctx.close()
+
+# Alternar dos listas no cuenta dos veces el mismo rato
+async def tiempoUnaVez(b):
+    quien = 'tiempo una vez'
+    ctx, pg, errs = await abre(b, 'juan')
+    await cambia(pg, "d.prod = {}; for (const k of ['l_martinez', 'l_t9']) { d.listas[k] = JSON.parse(JSON.stringify(d.listas.l_martinez)); Object.assign(d.listas[k], { asignado: 'u_juan', estado: 'activa', marcas: {}, act: 0 }); delete d.listas[k].t0; delete d.listas[k].t1; }")
+    await pg.evaluate("Object.keys(localStorage).filter(k => k.startsWith('tc:marca')).forEach(k => localStorage.removeItem(k))")
+    ini, hechas = await pg.evaluate('Date.now()'), {}
+    for i, minuto in (('l_martinez', 0), ('l_t9', 2), ('l_martinez', 4), ('l_t9', 6), ('l_martinez', 30)):   # 6 min de trabajo y una pausa de 24
+        await pg.goto(LISTA(i)); await pg.wait_for_function('!!(window.__lista && window.__lista.mark)', timeout=9000)
+        n = hechas[i] = hechas.get(i, -1) + 1
+        await pg.evaluate("([t, n]) => { Date.now = () => t; window.__lista.mark(n, 'U', '+'); }", [ini + minuto * 60000, n]); await pg.wait_for_timeout(400)
+    r = await cambia(pg, "return [Object.values(d.prod).map(x => Math.round(x.act / 6e4)), Math.round((d.listas.l_martinez.act + d.listas.l_t9.act) / 6e4)]")
+    if r != [[6], 4]: falla(quien, f'el día debía llevar 6 min y las listas 4 (en cada una el primer rato no cuenta): {r}')
+    if errs: falla(quien, 'error JS: ' + errs[0])
+    await ctx.close()
+
+# Terminadas y Por colaborador: mismos totales en cualquier periodo, con pendientes aparte y sin canceladas ni reabiertas
+async def historialIgual(b):
+    for ancho in (390, 1300):
+        quien = f'historial igual {ancho}px'
+        ctx, pg, errs = await abre(b, 'encargado', ancho)
+        await cambia(pg, """const t = Date.now(), dia = 864e5, base = d.listas.l_martinez, j = 'u_juan'; for (const k in d.listas) if (d.listas[k].estado !== 'activa') delete d.listas[k];
+          const pon = (k, h, x, r) => { const l = d.listas[k] = JSON.parse(JSON.stringify(base)); Object.assign(l, { asignado: j, asignadoNombre: 'Juan Pérez', estado: 'finalizada', terminada: t - h * dia - 6e4, t0: t - h * dia - 36e5, t1: t - h * dia - 6e4, act: 3e6, res: r }, x); };
+          pon('x1', 0, {}, { tot: 30, U: 20, B: 5, N: 3, pend: 2 }); pon('x2', 40, {}, { tot: 100, U: 90, B: 0, N: 10, pend: 0 }); pon('x3', 80, {}, { tot: 50, U: 50, B: 0, N: 0, pend: 0 });
+          pon('x4', 0, { estado: 'activa' }, { tot: 11, U: 11, B: 0, N: 0, pend: 0 }); pon('x5', 0, { estado: 'archivada', cancelada: true }, { tot: 13, U: 13, B: 0, N: 0, pend: 0 }); pon('x6', 20, { porConsolidar: true }, { tot: 9, U: 5, B: 4, N: 0, pend: 0 });""")
+        num = "s => { const m = String(s || '').match(/([\\d,]+) piezas? procesadas?/); return m ? +m[1].replace(/,/g, '') : null; }"
+        for per, esp in (('hoy', 28), ('mes', None), ('todo', 187)):
+            v = {}
+            for r in ('#finalizadas', '#reportes'):
+                await pg.goto(DEMO + r); await pg.wait_for_timeout(300); await pg.evaluate("p => localStorage.setItem('tc:hf', JSON.stringify({ pro: 'cal', per: p }))", per); await pg.reload(); await pg.wait_for_timeout(1400)
+                v[r] = await pg.evaluate("() => { const m = document.querySelector('main').innerText.replace(/\\s+/g, ' ').match(/([\\d,]+) piezas? procesadas?/i); return m ? +m[1].replace(/,/g, '') : null; }")
+            if v['#finalizadas'] != v['#reportes'] or (esp and v['#finalizadas'] != esp): falla(quien, f'{per}: Terminadas y Por colaborador no dicen lo mismo: {v}, se esperaba {esp}')
+        await pg.goto(DEMO + '#finalizadas'); await pg.wait_for_timeout(1200); t = await pg.evaluate("document.querySelector('main').innerText")
+        if '2 piezas quedaron pendientes' not in t: falla(quien, 'Terminadas no dice las piezas pendientes')
+        enc = await pg.evaluate(ENCIMADOS)
+        if enc: falla(quien, 'texto encimado: ' + ', '.join(enc))
+        if ancho > 600:   # la tabla se ordena tocando el encabezado
+            await pg.evaluate("document.querySelector('[data-fv=l]').click()"); await pg.wait_for_timeout(300); await pg.click('[data-ordt=p]'); a = await pg.evaluate("[...document.querySelector('.rtb').querySelectorAll('tbody td:nth-child(3)')].map(x => parseInt(x.firstChild.textContent))")
+            await pg.click('[data-ordt=p]'); z = await pg.evaluate("[...document.querySelector('.rtb').querySelectorAll('tbody td:nth-child(3)')].map(x => parseInt(x.firstChild.textContent))")
+            if a != sorted(a, reverse=True) or z != sorted(a): falla(quien, f'la tabla no se ordena por piezas: {a} {z}')
+        if errs: falla(quien, 'error JS: ' + errs[0])
+        await ctx.close()
+
+# Recalcular un día: sube y baja, solo lo que se deja marcado, y guarda quién y cuánto decía antes
+async def recalcular(b):
+    quien = 'recalcular'
+    ctx, pg, errs = await abre(b, 'encargado')
+    d3 = await cambia(pg, """const x = new Date(); x.setHours(10, 0, 0, 0); x.setDate(x.getDate() - 3); const t = +x, l = d.listas.x1 = JSON.parse(JSON.stringify(d.listas.l_martinez)), dia = x.toLocaleDateString('en-CA');
+      Object.assign(l, { asignado: 'u_juan', estado: 'finalizada', t0: t, t1: t + 4e5, terminada: t + 5e5 }); l.marcas = { 0: { m: { U: 2 }, h: [{ m: { U: 1 }, pn: d.usuarios.u_juan.nombre, t }, { m: { U: 2 }, pn: d.usuarios.u_juan.nombre, t: t + 3e5 }] }, 1: { m: { N: 1 }, h: [{ m: { N: 1 }, pn: d.usuarios.u_ana.nombre, t: t + 1e5 }] } };
+      const k = dia.replace(/-/g, ''); d.prod = { ['u_juan_' + k]: { uid: 'u_juan', n: 'Juan', d: k, pz: 40, cal: 40, act: 9e6 }, ['u_ana_' + k]: { uid: 'u_ana', n: 'Ana', d: k, pz: 1, cal: 1, act: 0 } }; return dia;""")
+    await pg.goto(DEMO + '#'); await pg.reload(); await pg.wait_for_timeout(1200); await pg.evaluate("document.querySelector('#prcalc').click()"); await pg.wait_for_timeout(300)
+    await pg.fill('#rcd', d3); await pg.evaluate("document.querySelector('#rcd').dispatchEvent(new Event('change'))"); await pg.click('#rcok'); await pg.wait_for_timeout(900)
+    x = await pg.evaluate("[document.querySelectorAll('.rcp').length, document.querySelectorAll('[data-rc]').length, document.querySelector('#rcr').innerText.replace(/\\s+/g, ' ')]")
+    if x[:2] != [2, 1] or '40 pz' not in x[2] or '2 pz' not in x[2]: falla(quien, f'debía ofrecer solo el cambio de Juan (40 a 2): {x}')
+    await pg.screenshot(path=f'{OUT}/recalcular.png'); await pg.click('#rcok'); await pg.wait_for_timeout(600)
+    r = await cambia(pg, "const p = Object.values(d.prod).find(x => x.uid === 'u_juan' && x.rec); return p && [p.pz, p.cal, Math.round(p.act / 6e4), p.rec[0].antes.pz, p.rec[0].por]")
+    if r != [2, 2, 5, 40, 'jefe1']: falla(quien, f'no quedó bien guardado o sin registro: {r}')
+    if errs: falla(quien, 'error JS: ' + errs[0])
     await ctx.close()
 
 async def main():
@@ -662,6 +776,7 @@ async def main():
         print('· lista encima de la app'); await listaEncima(b)
         print('· % surtido'); await porcentajeSurtido(b)
         print('· historial con inactivos'); await historialInactivos(b)
+        print('· escáner, metas, lista retirada, tiempo, historial y recalcular'); await escanerTalla(b); await metasLimites(b); await listaRetirada(b); await tiempoUnaVez(b); await historialIgual(b); await recalcular(b)
         print('· pasillos'); await pasillosJuntos(b)
         print('· guardado real'); await guardadoReal(b)
         await b.close()

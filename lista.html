@@ -660,6 +660,12 @@ body.app:not(.jefe) #rs{display:none}
 .carga a{display:inline-flex;align-items:center;min-height:46px;padding:0 18px;border-radius:12px;background:var(--blk);color:#fff;text-decoration:none;font-weight:700}
 .aviso{position:sticky;top:0;z-index:40;background:var(--N);color:#fff;padding:10px 14px;font-weight:600;text-align:center}
 @media print{.abar,.sync,.aviso{display:none!important}}
+/* Modo oscuro: textos que casi no se leían */
+@media(prefers-color-scheme:dark){.sync[data-s=ok]{color:#5CD093}.pill.ste,button[data-k][aria-pressed=true],.share .term,.finc .fin1,.gp>.gh span.ok,.sync[data-s=err],.aviso{--S:#17803F;--N:#C73434}.rdb{color:#F29A9A!important}}
+/* Área para tocar: se ve igual, pero responde en 44 px */
+@media(pointer:coarse){.nv,.sesc,.rp,.gav,.recb .rsol button{position:relative}.nv::after,.sesc::after,.rp::after,.gav::after,.recb .rsol button::after{content:'';position:absolute;inset:-4px -3px}.recb .rsol button::after{inset:-6px -4px}}
+/* En pantallas de 320 px el botón de escanear cabe completo */
+@media(max-width:340px){.dhr{gap:3px}.nv{width:32px}#pos{min-width:40px}.ghost{padding:7px 6px 7px 2px}.dhr .escfab.hd{width:42px}}
 </style>
 <script src="modo.js"></script>
 <script src="i18n.js"></script>

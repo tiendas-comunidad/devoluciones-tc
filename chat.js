@@ -402,7 +402,7 @@ export function crearChat(cx) {
       <div class="q">Miembros</div><div class="pls" id="gl">${P.map(p => `<label class="pli"><input type="checkbox" value="${esc(p.uid)}"${sel.has(p.uid) ? ' checked' : ''}>${avatar(p, 38)}<span><b>${esc(p.nombre)}</b><small>${esc(p.puesto || '')}</small></span></label>`).join('')}</div>
       <p class="err" id="ge" role="alert"></p>
       <div class="acc"><button class="btn" type="button" id="gc">Cancelar</button><button class="btn pri" id="gok">${c ? 'Guardar' : 'Crear grupo'}</button></div>
-      ${c && me.jefe ? '<div class="sep"></div><button class="btn dan" type="button" id="gdel" style="width:100%">Borrar grupo</button>' : ''}</form>`;
+      ${c && me.jefe ? '<div class="sep"></div><button class="btn dan" type="button" id="gdel" style="width:100%">Quitar grupo</button>' : ''}</form>`;
     d.showModal(); sinTeclado(); $('gc').onclick = () => d.close();
     $('gf').onsubmit = async e => {
       e.preventDefault();
@@ -414,8 +414,8 @@ export function crearChat(cx) {
       catch (err) { $('ge').textContent = err.message; $('gok').disabled = false; }
     };
     if ($('gdel')) $('gdel').onclick = async () => {
-      if ($('gdel').dataset.ok !== '1') { $('gdel').dataset.ok = '1'; $('gdel').textContent = 'Sí, borrar el grupo'; return; }
-      d.close(); try { await api.borrarChat(c.id); location.hash = 'chat'; toast('Grupo borrado.'); } catch (err) { toast(err.message); }
+      if ($('gdel').dataset.ok !== '1') { $('gdel').dataset.ok = '1'; $('gdel').textContent = 'Sí, quitar el grupo'; $('gdel').insertAdjacentHTML('beforebegin', '<p class="nota" role="status">El grupo se quita de la lista de todos y ya no se puede usar. Los mensajes y archivos que tiene se conservan guardados.</p>'); return; }
+      d.close(); try { await api.borrarChat(c.id); location.hash = 'chat'; toast('Grupo quitado. Sus mensajes se conservan guardados.'); } catch (err) { toast(err.message); }
     };
   }
 
@@ -1038,7 +1038,7 @@ export function crearChat(cx) {
       ${grupo ? `<div class="isec">
         <button type="button" class="irow idesc" id="idesc"${esAdminG(c) ? '' : ' disabled'}><span class="itx">${c.desc ? `<span class="idt">${textoHTML(c.desc)}</span>` : `<b class="iadd">${esAdminG(c) ? 'Agregar descripción del grupo' : 'Sin descripción'}</b>`}<small>Descripción</small></span></button>
         ${esAdminG(c) ? fila('i11', 'msg', 'Solo administradores pueden escribir', c.soloAdmins ? 'Activado: los demás solo leen' : 'Desactivado: todos pueden escribir', sw(!!c.soloAdmins)) : ''}
-        ${esAdminG(c) ? fila('i12', 'fondo', 'Cambiar foto del grupo', '') : ''}</div>` : `<div class="isec icard"><div class="icr"><b>${esc(o.puesto || (o.jefe ? 'Encargado' : 'Colaborador'))}</b><small>Puesto</small></div>${o.info ? `<div class="icr"><b class="iinfo">${esc(o.info)}</b><small>Info${o.infoT ? ' · ' + esc(fechaInfo(o.infoT)) : ''}</small></div>` : ''}</div>`}
+        ${esAdminG(c) ? fila('i12', 'fondo', 'Cambiar foto del grupo', '') : ''}</div>` : `<div class="isec icard"><div class="icr"><b>${esc(o.puesto || (o.jefe ? 'Encargado' : 'Colaborador'))}</b><small>Puesto</small></div>${o.info ? `<div class="icr"><b class="iinfo">${figPre(esc(o.info))}</b><small>Info${o.infoT ? ' · ' + esc(fechaInfo(o.infoT)) : ''}</small></div>` : ''}</div>`}
       <div class="isec"><button type="button" class="imed" id="imed"><span>Fotos, videos y archivos</span><b>${med.length || ''}<i aria-hidden="true">›</i></b></button>
         ${fotos.length ? `<div class="istrip">${fotos.map(m => `<button type="button" data-foto="${esc(m.foto.id)}"><img src="${esc(api.urlFoto(m.foto.id))}" alt="Foto" loading="lazy"></button>`).join('')}</div>` : ''}</div>
       <div class="isec">
@@ -1323,7 +1323,8 @@ export function crearChat(cx) {
     tr.addEventListener('click', e => {
       if (e.target.closest('video')) return;
       const ahora = Date.now(), sl = e.target.closest('.gsl');
-      if (ahora - ult < 300 && sl && e.target.tagName === 'IMG') { clearTimeout(tr.tt); sl.classList.toggle('gz'); tr.classList.toggle('fija', sl.classList.contains('gz')); if (sl.classList.contains('gz')) { const r = e.target.getBoundingClientRect(); sl.scrollLeft = (e.clientX - r.left) * 2 - sl.clientWidth / 2; sl.scrollTop = (e.clientY - r.top) * 2 - sl.clientHeight / 2; } ult = 0; return; }
+      if (ahora - ult < 300 && sl && e.target.tagName === 'IMG' && e.target.style.transform && window.tcSinZoom) { clearTimeout(tr.tt); window.tcSinZoom(e.target); }
+      else if (ahora - ult < 300 && sl && e.target.tagName === 'IMG') { clearTimeout(tr.tt); sl.classList.toggle('gz'); tr.classList.toggle('fija', sl.classList.contains('gz')); if (sl.classList.contains('gz')) { const r = e.target.getBoundingClientRect(); sl.scrollLeft = (e.clientX - r.left) * 2 - sl.clientWidth / 2; sl.scrollTop = (e.clientY - r.top) * 2 - sl.clientHeight / 2; } ult = 0; return; }
       ult = ahora; clearTimeout(tr.tt); tr.tt = setTimeout(() => v.classList.toggle('limpio'), 280);
     });
     ths.onclick = e => { const b = e.target.closest('[data-t]'); if (b) ir(+b.dataset.t); };

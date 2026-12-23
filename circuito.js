@@ -2,11 +2,10 @@
 // Cada pieza dice de qué tienda y folio es. Si varias tiendas piden el mismo ID y talla, el colaborador reparte las que sí
 // encontró con el "+" de cada tienda. Las marcas se guardan en la lista de cada tienda con el mismo api.marcar de siempre,
 // así que la tarjeta por tienda y el Circuito siempre muestran lo mismo (también sin señal).
-import { resumen, limpio, trabajadas, esc, nf, pl, rd, tallaVer } from './comun.js';
+import { resumen, limpio, trabajadas, esc, nf, pl, rd, tallaVer, ratoActivo, tallaEtiqueta, mismaTalla } from './comun.js';
 import { escanear, sonido, ICONO_ESCANER } from './escaner.js';
 import { bodegasCon, ventanaBodega, solicitar, pedirDefecto, ventanaNegar, cuerpoAviso } from './solbod.js';
 
-const PAUSA = 10 * 60000;
 const nat = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
 const norm = s => String(s ?? '').trim().toLowerCase();
 const pad2 = v => { v = String(v ?? '').trim(); return /^\d$/.test(v) ? '0' + v : v.replace(/(\s)(\d)$/, '$10$2'); };
@@ -55,10 +54,10 @@ export function crearCircuito({ api, $, toast, yo, listas, linkLista }) {
     }
   }
   const tic = s => {
-    const now = Date.now();
+    const now = Date.now(), rato = ratoActivo((yo() || {}).uid, now);
     if (!s.TM || !s.TM.t0) s.TM = { t0: now, t1: now, act: 0 };
-    else { const g = now - (s.TM.t1 || now); if (g > 0 && g <= PAUSA) s.TM.act += g; s.TM.t1 = Math.max(now, s.TM.t1 || 0); }
-    return { ...s.TM };
+    else { s.TM.act += Math.min(rato, Math.max(0, now - (s.TM.t1 || now))); s.TM.t1 = Math.max(now, s.TM.t1 || 0); }
+    return { ...s.TM, rato };
   };
 
   // ---- marcar: mismo guardado que la pantalla de la lista ----
@@ -77,9 +76,9 @@ export function crearCircuito({ api, $, toast, yo, listas, linkLista }) {
     const S2 = { ...s.M, [i]: m }, now = limpio(S2), suma = o => trabajadas(o, true);
     s.M = now;
     try { if (navigator.vibrate && (!window.tcVibrar || window.tcVibrar())) navigator.vibrate(18); } catch (e) {}
-    const rs = resumen(s.D, now), act0 = s.TM ? s.TM.act : 0, tm = tic(s);
+    const rs = resumen(s.D, now), tm = tic(s);
     pendN++; estado = 'sync'; pinta();
-    api.marcar(lid, { [i]: now[i] || {} }, rs, tm, { pz: suma(m) - suma(m0), act: Math.max(0, tm.act - act0), tipo: 'bou' })
+    api.marcar(lid, { [i]: now[i] || {} }, rs, tm, { pz: suma(m) - suma(m0), act: tm.rato, tipo: 'bou' })
       .catch(e => { estado = 'err'; toast('No se guardó la última marca: ' + e.message); pinta(); });
     api.sincronizado().then(() => { if (--pendN <= 0) { pendN = 0; estado = navigator.onLine === false ? 'off' : 'ok'; pinta(); } });
     if (a === 'n+') { const mk = lid + '|' + i, mo = MOT.get(mk); MOT.delete(mk); if (mo !== 'ex0' && mo !== 'def') ofreceBodega(lid, i, pend); }
@@ -125,11 +124,16 @@ export function crearCircuito({ api, $, toast, yo, listas, linkLista }) {
     for (const s of S.values()) if (s.D) s.D.r.forEach((_, i) => { const x = cel(s, i, 'id'); if (x) L.add(x); });
     const A = [...L]; return A.find(x => x === c) || A.filter(x => x.length >= 4 && c.includes(x)).sort((a, b) => b.length - a.length)[0] || '';
   };
-  const pendientesDe = id => { const R = []; for (const [lid, s] of S) if (s.D) s.D.r.forEach((_, i) => { if (cel(s, i, 'id') !== id) return; const m = s.M[i] || {}; if (qty(s, i) - (+m.U || 0) - (+m.B || 0) - (+m.N || 0) > 0) R.push({ lid, i, tienda: s.meta.tienda || '' }); }); return R; };
+  // Con te (talla de la etiqueta) solo cuentan los renglones que piden esa talla
+  const pendientesDe = (id, te) => { const R = []; for (const [lid, s] of S) if (s.D) s.D.r.forEach((_, i) => { if (cel(s, i, 'id') !== id || (te && !mismaTalla(cel(s, i, 'ta'), te))) return; const m = s.M[i] || {}; if (qty(s, i) - (+m.U || 0) - (+m.B || 0) - (+m.N || 0) > 0) R.push({ lid, i, tienda: s.meta.tienda || '' }); }); return R; };
   const filtraPor = txt => { qtxt = txt; const q = $('cq'); if (q) q.value = txt; pinta(); };
+  // Tallas que piden las listas de un ID; mal = ninguna es la de la etiqueta
+  const malTalla = (id, te) => { if (!te) return ''; const T = new Set(); for (const s of S.values()) if (s.D) s.D.r.forEach((_, i) => { if (cel(s, i, 'id') === id) T.add(cel(s, i, 'ta')); });
+    return [...T].some(t => mismaTalla(t, te)) ? '' : `${id}: pide ${[...T].map(tallaVer).join(' o ')}, escaneaste ${tallaVer(te)}`; };
   const enSeguido = c => {
     const id = idDeCodigo(c); if (!id) { sonido('no'); return { tipo: 'no', txt: `${c} no está en tus listas` }; }
-    const P = pendientesDe(id);
+    const te = tallaEtiqueta(c.trim(), id), mal = malTalla(id, te); if (mal) { sonido('no'); return { tipo: 'no', txt: mal }; }
+    const P = pendientesDe(id, te);
     if (!P.length) { sonido('ya'); return { tipo: 'ya', txt: `${id} ya estaba completo` }; }
     if (P.length > 1) { sonido('ya'); filtraPor(id); return { tipo: 'ya', txt: `${id}: lo piden ${P.length} renglones. Elige a cuál con el +`, fin: true }; }
     marca(P[0].lid, P[0].i, 'u+'); sonido('ok');
@@ -142,7 +146,7 @@ export function crearCircuito({ api, $, toast, yo, listas, linkLista }) {
     const c = await escanear('Apunta al código de barras de la pieza', jefe ? {} : { seguido: esSeg, onSeguido: enSeguido, alternar, segTxt: 'Cada pieza se marca como surtida', aviso: r => toast(r.txt) });
     if (!c) return;
     const id = idDeCodigo(c); if (!id) { sonido('no'); toast(`${c} no está en tus listas`); return; }
-    sonido('ok'); filtraPor(id); scrollTo(0, 0);
+    const mal = malTalla(id, tallaEtiqueta(c.trim(), id)); sonido(mal ? 'no' : 'ok'); if (mal) toast(mal); filtraPor(id); scrollTo(0, 0);
   }
 
   // ---- armar el circuito: pasillo -> ID+talla -> una fila por tienda ----

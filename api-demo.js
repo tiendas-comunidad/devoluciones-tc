@@ -1,6 +1,6 @@
 // Modo de prueba: mismas funciones que api-firebase.js, con datos de ejemplo guardados en este navegador.
 // Las pestañas abiertas se avisan entre sí, así se puede probar "en vivo" (encargado en una, persona en otra).
-import { tiempoDe, resumen, canon, marcaCompleta, consolidar, nombreBodegas, diaClave, eqDeTxt, mezclaEq } from './comun.js';
+import { tiempoDe, sumaDia, resumen, canon, marcaCompleta, consolidar, nombreBodegas, diaClave, eqDeTxt, mezclaEq } from './comun.js';
 
 export const demo = true;
 const K = 'tcdemo:v2';
@@ -126,8 +126,7 @@ export async function inventario() { await base(); await espera(200); return DB.
 const sols = () => { if (!DB.sols) DB.sols = {}; return DB.sols; };
 export async function olvide(usuario) {
   await base(); await espera(300); const u = String(usuario).trim().toLowerCase(), hit = Object.entries(DB.usuarios).find(([, x]) => x.usuario === u);
-  if (!hit) throw new Error('No encontré ese usuario. Revisa que esté bien escrito.');
-  if (!hit[1].activo) throw new Error('Tu usuario está desactivado. Habla con tu jefe.');
+  if (!hit || !hit[1].activo) return { id: '-', tok: '' };
   const id = 's' + uid(), tok = uid() + uid(); sols()[id] = { tok, uid: hit[0], usuario: u, nombre: hit[1].nombre, estado: 'pendiente', creado: Date.now() }; guardar();
   return { id, tok, nombre: hit[1].nombre };
 }
@@ -251,15 +250,6 @@ export async function consolidarBodegas(fuentes, persona, avance) {
 
 // ---- Reportes y búsqueda (encargado) ----
 export async function misListasTodas() { await base(); await espera(); return Object.entries(DB.listas).filter(([, l]) => l.asignado === ME.uid).map(([id, l]) => ({ id, ...meta(l) })); }
-export async function pendientesRec() {
-  await base(); await espera(200);
-  const listas = Object.entries(DB.listas).filter(([, l]) => l.tipo === 'rec').map(([lid, l]) => {
-    const N = {}; Object.entries(l.marcas || {}).forEach(([i, x]) => { const n = Number(((x && x.m) || {}).N) || 0; if (n > 0) N[i] = { n, pn: x.pn || l.asignadoNombre || '', t: +x.t || 0 }; });
-    return { lid, meta: { id: lid, ...meta(l) }, D: JSON.parse(JSON.stringify(l.D)), N };
-  }).filter(x => Object.keys(x.N).length);
-  return { listas, resueltos: { ...(DB.pendrec || {}) } };
-}
-export async function resolverPend(keys, val) { await base(); DB.pendrec = DB.pendrec || {}; keys.forEach(k => { DB.pendrec[k] = { ...val, t: Date.now(), p: ME.nombre }; }); guardar(); }
 export async function todasListas() { await base(); await espera(); return Object.entries(DB.listas).map(([id, l]) => ({ id, ...meta(l) })); }
 export async function indexar(id) { await base(); const l = DB.listas[id]; l.idx = l.D.r.map(r => String(r[0] ?? '').trim()); guardar(); return l.idx; }
 export async function buscarID(q) {
@@ -405,7 +395,7 @@ export async function ropaNueva() { await base(); const id = 'r' + uid(), t = Da
 let rsec = 0;
 export function ropaEscanear(sid, x) { const r = ropas()[sid]; const id = 'e' + (Date.now() * 100 + (rsec++ % 100)).toString(36); r.esc[id] = { c: x.c, id: x.id, ta: x.ta, tanda: x.tanda, l: JSON.stringify(x.l || []), d: x.d || '', t: Date.now(), por: ME.uid }; r.n++; r.act = Date.now(); guardar(); return id; }
 export async function ropaDeshacer(sid, eid, ok) { const r = ropas()[sid]; if (r.esc[eid]) { delete r.esc[eid]; r.n--; if (ok) r.ok--; } guardar(); }
-export function ropaTiempo(sid, ms) { const r = ropas()[sid]; if (r) { r.tact = (r.tact || 0) + Math.round(ms); guardar(); } }
+export function ropaTiempo(sid, ms, dia = 0) { const r = ropas()[sid]; if (r) r.tact = (r.tact || 0) + Math.round(ms); if (dia > 0 && !ME.jefe) sumaProd(0, Math.round(dia), 'ropa'); guardar(); }
 export async function ropaTanda(sid, n) { ropas()[sid].tanda = n; guardar(); }
 export async function ropaAcomodar(sid, eids, si) { const r = ropas()[sid]; if (!ME.jefe) sumaProd(si ? eids.length : -eids.length, 0, 'ropa'); eids.forEach(e => { if (!r.esc[e]) return; r.esc[e].h = [...(r.esc[e].h || []), { a: si ? 'Ubicado' : 'Deshizo', pn: ME.nombre, t: Date.now() }]; if (si) { r.esc[e].ok = Date.now(); r.esc[e].okPor = ME.uid; } else { delete r.esc[e].ok; delete r.esc[e].okPor; } }); r.ok += si ? eids.length : -eids.length; guardar(); }
 export async function ropaTxt(sid, f) { const r = ropas()[sid]; if (!r) return; r.txt = { t: Date.now(), f }; delete r.txtPide; guardar(); }
@@ -446,6 +436,9 @@ export function watchProd(dia, cb) { return watch(() => Object.entries(col('prod
 export function watchMetas(cb) { return watch(() => DB.metas || {}, cb); }
 export async function guardarMetas(x) { await base(); DB.metas = x; guardar(); }
 export async function prodRango(desde) { await base(); return Object.entries(col('prod')).map(([id, x]) => ({ id, ...x })).filter(x => String(x.d) >= desde); }
+export async function calcularDia({ L, ropaIds, nombres, ini, fin }) { await base(); await espera();
+  return sumaDia({ listas: L.map(l => ({ tipo: l.tipo, H: Object.values((DB.listas[l.id] || {}).marcas || {}).map(x => x.h || []) })), ropa: ropaIds.flatMap(s => Object.values((ropas()[s] || {}).esc || {})), nombres, ini, fin }); }
+export async function guardarDia(dia, filas) { await base(); filas.forEach(f => { const k = f.uid + '_' + dia, x = col('prod')[k] || {}; col('prod')[k] = { ...x, ...f.queda, uid: f.uid, n: f.n, d: dia, t: Date.now(), rec: [...(x.rec || []), { t: Date.now(), por: ME.uid, pn: ME.nombre, antes: f.antes }] }; }); guardar(); }
 export async function metasHistorial() { await base(); return { metas: DB.metas || {} }; }
 export async function bitacora(lid) { await base(); const l = DB.listas[lid], L = [...(l.bit || [])];
   Object.entries(l.marcas || {}).forEach(([i, x]) => (x.h || []).forEach(h => L.push({ ...h, i: +i })));

@@ -4,6 +4,10 @@ export const rd = x => Math.round(x * 100) / 100;
 export const pl = (n, a, b) => (n === 1 ? a : b);
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // En recolección la 48 es la talla genérica (bolsas, perfumes, accesorios): se muestra como PZA
+// Talla que trae el código de una etiqueta: ID + talla×2 en 2 dígitos + "$" (131258006$ = talla 3). Vacío si la etiqueta no trae talla.
+export const tallaEtiqueta = (c, id) => { const m = String(c || '').startsWith(id) && String(c).slice(id.length).match(/^(\d{2})\$$/); return m ? String(+m[1] / 2) : ''; };
+// ¿La talla que pide la lista es la de la etiqueta? Acepta la del sistema o su equivalente (M, CH…). Sin talla en la lista, no hay nada que comparar.
+export const mismaTalla = (pide, trae, eq) => { const t = nTa(pide); return !t || t === nTa(trae) || (!!eq && nTa(eq) === nTa(trae)); };
 export const tallaVer = t => { const x = String(t ?? '').trim(); return x === '48' ? 'PZA' : x; };
 export const nf = n => Number(n || 0).toLocaleString('es-MX');
 
@@ -46,6 +50,22 @@ export const limpio = S => {
 export const marcaCompleta = m => Object.keys(m || {}).length ? { U: 0, B: 0, N: 0, ...m } : {};
 // Piezas trabajadas de un renglón, para la productividad. En Devolución, Bodega ya es pieza procesada. En Boutique y Pedidos (rec) lo
 // solicitado a bodega sigue pendiente por surtir: cuenta hasta que se resuelve como Surtido o Negado.
+// Lo que hizo cada persona en un día, desde lo ya guardado. listas: [{tipo:'cal'|'bou'|'ped', H:[historial de cada renglón]}],
+// ropa: piezas de las sesiones, nombres: {nombre: uid}, de ini a fin (ms). Regresa por persona las piezas de cada proceso y act (tiempo:
+// los ratos entre sus marcas de 10 min o menos, una sola vez aunque alterne listas), y sin = piezas de nombres que ya no existen.
+export function sumaDia({ listas, ropa, nombres, ini, fin }) {
+  const R = {}, T = {}, sin = {}, en = t => t >= ini && t < fin;
+  const de = u => (R[u] = R[u] || { cal: 0, bou: 0, ped: 0, ropa: 0, act: 0 }), hora = (u, t) => (T[u] = T[u] || []).push(t);
+  listas.forEach(l => l.H.forEach(h => { let prev = 0;
+    (h || []).slice().sort((a, b) => (a.t || 0) - (b.t || 0)).forEach(e => { const v = trabajadas(e.m, l.tipo !== 'cal'), d = v - prev, u = e.s || nombres[e.pn]; prev = v;
+      if (!en(+e.t || 0)) return;
+      if (u) { de(u)[l.tipo] += d; if (!e.s) hora(u, +e.t); } else if (d > 0 && e.pn && nombres[e.pn] !== '') sin[e.pn] = (sin[e.pn] || 0) + d; }); }));
+  ropa.forEach(x => { const t = ms(x.t), ok = ms(x.ok); if (en(ok) && x.okPor) { de(x.okPor).ropa++; hora(x.okPor, ok); }
+    if (en(t) && x.por) hora(x.por, t); });
+  for (const u in T) { const L = T[u].sort((a, b) => a - b); de(u).act = L.reduce((s, t, i) => s + (i && t - L[i - 1] <= PAUSA ? t - L[i - 1] : 0), 0); }
+  for (const u in R) { const x = R[u]; ['cal', 'bou', 'ped', 'ropa'].forEach(k => { x[k] = Math.max(0, Math.round(x[k])); }); x.pz = x.cal + x.bou + x.ped + x.ropa; }
+  return { R, sin };
+}
 export const trabajadas = (m, rec) => (+(m || {}).U || 0) + (+(m || {}).N || 0) + (rec ? 0 : +(m || {}).B || 0);
 
 // Datos de una lista HTML generada por Devoluciones TC (bloque <script id="d">)
@@ -175,6 +195,15 @@ export function tiempoDe(T, pausa = 10 * 60000) {
   const t = [...T].filter(Boolean).sort((a, b) => a - b); if (!t.length) return null;
   let act = 0; for (let k = 1; k < t.length; k++) { const g = t[k] - t[k - 1]; if (g <= pausa) act += g; }
   return { t0: t[0], t1: t[t.length - 1], act };
+}
+
+// Tiempo activo de la persona en el día: cada rato entre dos marcas suyas cuenta una sola vez, aunque alterne listas, tiendas o ropa.
+// Las pausas de más de 10 minutos no cuentan. Regresa los milisegundos desde su marca anterior (de cualquier lista) y apunta la de ahora.
+export const PAUSA = 10 * 60000;
+export function ratoActivo(uid, ahora = Date.now()) {
+  const k = 'tc:marca:' + uid; let antes = 0;
+  try { antes = +localStorage.getItem(k) || 0; localStorage.setItem(k, String(ahora)); } catch (e) {}
+  const g = ahora - antes; return antes && g > 0 && g <= PAUSA ? g : 0;
 }
 
 // ---- Personalización: color y foto de perfil ----

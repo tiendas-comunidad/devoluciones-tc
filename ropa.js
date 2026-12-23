@@ -2,7 +2,7 @@
 // Código de cada prenda: ID + talla×2 (2 dígitos) + "$"  →  131258006$ = ID 1312580, talla 03.
 // Cada tanda se acomoda por ruta (pasillo, cara, tramo, nivel) con la misma base de ubicaciones que el calzado.
 import { fig } from './figuras.js';
-import { esc, tallaEq, tallaDeEq, tallasDe, existenciaDe, buscable } from './comun.js';
+import { esc, tallaEq, tallaDeEq, tallasDe, existenciaDe, buscable, ratoActivo, PAUSA } from './comun.js';
 import { sonido, escanear as camara, ICONO_ESCANER } from './escaner.js';
 import { crearMotor, mapaUBP, mapaNaves, cargarXLSX } from './generacion.js';
 import { prepararLector, leerEtiqueta } from './ocr.js';
@@ -103,7 +103,11 @@ export function crearRopa(cx) {
   const ICU = '<svg class="ic icu u2hg" width="28" height="28" viewBox="0 0 48 44" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="u2rl" d="M2 3h44"/><g class="u2pc"><path d="M24 14v-3a3 3 0 1 0-3-3"/><path d="M15 17l-8 4 3.5 5.5 4-2V37h19V24.5l4 2L41 21l-8-4c-1.2 2.6-3.2 3.8-6.9 3.8S16.2 19.6 15 17z"/></g></svg>';
   // Tiempo activo de la sesión (igual que en las listas de calzado): suma el lapso entre acciones si no pasó más de 10 min
   let LT = 0, LTS = '';
-  function tic() { const n = Date.now(); if (LTS === SID && LT && n > LT && n - LT <= 10 * 60000 && api.ropaTiempo) api.ropaTiempo(SID, n - LT); LT = n; LTS = SID; }
+  // y ese mismo rato suma al tiempo del día de la persona, una sola vez aunque también traiga listas.
+  function tic() {
+    const n = Date.now(), dia = yo().jefe ? 0 : ratoActivo(yo().uid, n), ses = LTS === SID && LT && n > LT && n - LT <= PAUSA ? n - LT : 0;
+    if ((ses || dia) && api.ropaTiempo) api.ropaTiempo(SID, ses, dia); LT = n; LTS = SID;
+  }
   // Sesión que se ve: la activa más reciente (mía); el jefe elige cuál.
   function elegir() {
     const pedida = location.hash.startsWith('#ropa=') ? decodeURIComponent(location.hash.split('=')[1] || '') : '';

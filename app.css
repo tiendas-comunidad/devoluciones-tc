@@ -229,7 +229,7 @@ img.av{background:var(--hd)}
 .perf{display:flex;align-items:center;gap:18px;margin:20px 0 26px;background:var(--card);border:1px solid var(--bd2);border-radius:14px;padding:16px}
 .perf b{display:block;font-size:19px}
 .perf small{display:block;color:var(--mu);font-size:14px;margin:2px 0 10px}
-.h2s{margin-top:6px}
+.h2s{margin-top:6px}.hcons{grid-column:1/-1;margin:14px 0 0}.hcons small{font:500 13.5px/1.3 var(--txt);color:var(--mu);margin-left:6px}.tpe{color:var(--Bk);font-weight:700}
 .temas{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px;margin-top:14px}
 .tema{display:flex;align-items:center;gap:10px;min-height:52px;padding:0 14px;border-radius:12px;border:1.5px solid var(--bd);background:var(--card);font-weight:650;text-align:left}
 .tema i{width:24px;height:24px;border-radius:50%;flex:0 0 auto}
@@ -330,7 +330,7 @@ a.li:hover,article.li:hover{box-shadow:0 2px 4px rgba(1,27,81,.06),0 10px 24px r
 
 /* ================= entrega 2: avisos, búsqueda, reportes ================= */
 @media(max-width:899px){.nit[href="#buscar"]{display:none}}
-.nit .dot.am{background:#B26A00}
+.nit .dot.am{background:#A05F00}
 .li.stall{border-color:#E0A100;box-shadow:0 0 0 1px #E0A100 inset,0 4px 14px rgba(178,106,0,.12)}
 .stl{margin:-14px -16px 12px;padding:7px 16px;border-radius:14px 14px 0 0;background:var(--Bt);color:var(--Bk);font-weight:700;font-size:14px}
 .stl::before{content:"⏸ "}
@@ -2223,24 +2223,6 @@ html.con-hoja,html.con-hoja body{overflow:hidden}
 .lemb iframe{display:block;border:0;width:100%;flex:1;min-height:0;background:var(--bg)}
 html.con-lemb,html.con-lemb body{overflow:hidden}
 
-/* ---- Pendientes de recolección boutique (Monitor › Boutique › Pendientes) ---- */
-.pq{background:var(--card);border:1px solid var(--bd2);border-radius:var(--r-card,20px);overflow:hidden;box-shadow:var(--sh1)}
-.pqh{display:flex;align-items:center;gap:10px;padding:12px 16px;background:var(--hd);border-bottom:1px solid var(--bd2);flex-wrap:wrap}
-.pqh b{font-size:16px;color:var(--ink)}.pqh small{color:var(--mu);font-weight:600}
-.pqf{display:inline-block;font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px;background:var(--Bt);color:var(--Bk)}
-.pqr{display:grid;grid-template-columns:28px minmax(0,1.1fr) minmax(0,2fr) minmax(0,1.4fr) 70px auto;gap:10px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--bd2);font-size:14px}
-.pq>.pqr:last-child{border-bottom:0}
-.pqr small{display:block;color:var(--mu);font-size:12px}
-.pqi{font:700 18px/1 var(--lab);color:var(--ink)}.pqt{font-weight:700;font-size:12px;background:var(--hd);border:1px solid var(--bd);border-radius:6px;padding:1px 6px;margin-left:6px;white-space:nowrap}
-.pqn{font:700 18px/1 var(--lab);color:var(--N);text-align:right;white-space:nowrap}
-.pqc{position:relative;display:grid;place-items:center;min-width:28px;min-height:28px;cursor:pointer}.pqc::after{content:'';position:absolute;inset:-6px}.pqc input{width:20px;height:20px;accent-color:var(--blk);cursor:pointer}
-.pbar{position:sticky;bottom:12px;z-index:5;display:flex;align-items:center;gap:12px;margin-top:14px;padding:12px 14px;border-radius:16px;background:var(--blk);color:#fff;box-shadow:var(--sh2);flex-wrap:wrap}
-.pbar span{flex:1;min-width:150px;display:flex;flex-direction:column}.pbar b{font-size:16px}.pbar small{opacity:.8;font-size:12.5px}
-.pbar select{min-height:44px;border-radius:12px;border:0;padding:0 12px;font:600 15px var(--txt);color:var(--blk);background:#fff;max-width:100%}
-.pbar .btn:not(.pri):not(.dan){background:#fff;color:#1B1B2F;border-color:#fff;box-shadow:none}.pbar .btn:not(.pri):not(.dan):disabled{opacity:.5}
-@media(max-width:700px){.pqr{grid-template-columns:28px minmax(0,1fr) auto;row-gap:4px}.pqr .c3,.pqr .c4,.pqr .c6{grid-column:2/4}.pbar{bottom:calc(84px + env(safe-area-inset-bottom))}}
-.pqw{grid-column:1/-1;min-width:0}
-.pqr>div:nth-child(2){display:flex;flex-wrap:wrap;gap:4px;align-items:center;min-width:0}.pqr>div:nth-child(2) .pqt{margin-left:0}
 
 /* Monitor Boutique: columnas por pieza */
 .monb .monh,.monb .monr{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1.2fr) 52px 52px 52px 84px 84px 64px}
@@ -2318,7 +2300,6 @@ html.con-lemb,html.con-lemb body{overflow:hidden}
 /* Botones: cambio de color suave y cursor claro cuando no se pueden usar */
 .btn,.mxb,.hpil,.gtabs button{transition:background-color .15s,border-color .15s,color .15s,box-shadow .15s,transform .12s}
 .btn:disabled,.mxb:disabled{cursor:not-allowed}
-@media(hover:hover){.pqr:hover{background:var(--hd)}}
 /* Celular: enlaces chicos con área táctil cómoda (44 px) */
 @media(pointer:coarse){#gpie a,.ropa .rback{display:inline-flex;align-items:center;min-height:44px}}
 @media(prefers-reduced-motion:reduce){.btn,.mxb,.hpil,.gtabs button{transition:none}}
@@ -2793,3 +2774,13 @@ dialog{overscroll-behavior:contain}
 .filtros{top:env(safe-area-inset-top)}.selbar{top:calc(6px + env(safe-area-inset-top))}
 /* Al bajar se esconde el encabezado: esta franja evita que el contenido se encime con la hora y la señal */
 body.connav:not(.enconv)::before{content:'';position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top);background:var(--bg);z-index:19}}
+.avmal{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:var(--Nt);color:var(--tx);font-size:14px;font-weight:600}.mtd input.mal{border-color:var(--N);outline:2px solid var(--N)}
+.rcf{align-items:end}.rcl{display:grid;gap:8px;margin:12px 0}.rcp{display:grid;grid-template-columns:24px 1fr auto auto;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--bd);border-radius:10px;min-height:44px}.rcp.ig{grid-template-columns:24px 1fr auto;opacity:.75}
+.rcp input{width:20px;height:20px}.rcp b{display:block;font-size:15px}.rcp small{display:block;font-size:12.5px;color:var(--mu)}.rcn{text-align:right;font-weight:700;font-size:15px;white-space:nowrap}.rcn em{display:block;font:500 12.5px var(--txt);color:var(--mu)}.rcn.q{color:var(--S)}
+@media(max-width:480px){.rcp:not(.ig){grid-template-columns:24px 1fr 1fr}.rcp:not(.ig)>span:nth-child(2){grid-column:2/-1}.rcp:not(.ig)>.rcn:nth-child(3){grid-column:2}.rcp .rcn{text-align:left}}
+/* Área para tocar: se ve igual, pero responde en 44 px (solo en pantallas táctiles) */
+@media(pointer:coarse){.cbb,.cnn button,button.cnb,.mxsa .mxall,.monh .mxall,.cifras.lk3 a,.hdr .me,.hdr .lk{position:relative}
+.cbb::after,.cnn button::after,button.cnb::after,.mxsa .mxall::after,.monh .mxall::after,.cifras.lk3 a::after{content:'';position:absolute;inset:-9px -3px}.cnn button::after{inset:-12px -4px}.mxsa .mxall::after,.monh .mxall::after{inset:-11px}button.cnb::after{inset:-4px -3px}}
+/* Modo oscuro: textos de Circuito que casi no se leían */
+:root[data-theme="dark"] .cbb{border-color:#5F86D6;color:var(--ac)}:root[data-theme="dark"] .cbb.no{border-color:#C75A5A;color:#F29A9A}:root[data-theme="dark"] .ctab i,:root[data-theme="dark"] .crp i{background:#C73434}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .cbb{border-color:#5F86D6;color:var(--ac)}:root:not([data-theme="light"]) .cbb.no{border-color:#C75A5A;color:#F29A9A}:root:not([data-theme="light"]) .ctab i,:root:not([data-theme="light"]) .crp i{background:#C73434}}

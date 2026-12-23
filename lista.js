@@ -6,6 +6,7 @@ import { escanear, sonido, ICONO_ESCANER } from './escaner.js';
 import { ventanaBodega, solicitar, bodegasCon as bodegasConT, ventanaNegar, defectoFoto, cuerpoAviso } from './solbod.js';
 import { resumen, canon, limpio, trabajadas, esc, ms, tiempoDe, existenciaDe } from './comun.js';
 import { iniciarSalud, reportar } from './salud.js';
+import { ratoActivo, PAUSA, tallaEtiqueta, mismaTalla, tallaVer } from './comun.js';
 
 const $ = id => document.getElementById(id);
 // Página preparada: la app la carga escondida desde antes (con Firebase ya encendido) y aquí espera a que le digan qué lista abrir
@@ -151,7 +152,8 @@ body.ro .bt button,body.ro .dact .big,body.ro .dact .pm button,body.ro td.bx but
 .rchips button b{margin-left:4px;color:var(--Bk)}.rchips button.z{border-color:var(--bd);color:var(--mu);font-weight:600}
 body.modo-rec .bt button{white-space:normal;line-height:1.1;font-size:14px}body.modo-rec .bt button span{white-space:normal}
 .rdb{display:flex;align-items:center;justify-content:center;width:100%;min-height:46px;border-radius:12px;border:1.5px dashed var(--N);background:var(--card);color:var(--N);font-weight:700;font-size:15px}
-.ronote{max-width:1400px;margin:8px auto 0;padding:10px 14px;border-radius:10px;background:var(--hd);border:1px solid var(--bd);font-size:14px;font-weight:600;color:var(--tx)}`;
+.ronote{max-width:1400px;margin:8px auto 0;padding:10px 14px;border-radius:10px;background:var(--hd);border:1px solid var(--bd);font-size:14px;font-weight:600;color:var(--tx)}
+.quitada{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;border:2px solid var(--N);padding:14px}.quitada b{font-size:16px}.quitada span{font-weight:500}.quitada .btn{min-height:44px;display:inline-flex;align-items:center;justify-content:center;padding:0 18px;border-radius:10px;background:var(--blk);color:#fff;text-decoration:none;font-weight:700}`;
 document.head.appendChild(st);
 // Cuadro de la app: html del contenido; botones [{t, cls, v}]. Regresa el valor del botón tocado (o null).
 // Salida suave de los diálogos: se desvanecen y se quitan; con movimiento reducido se quitan al instante.
@@ -225,15 +227,15 @@ function estado(s, det) {
 function aviso(m) { const a = $('aviso'); a.textContent = m; a.hidden = !m; }
 
 // Tiempo de trabajo (solo lo ve el encargado): t0 = primera pieza marcada, t1 = última, act = tiempo activo
-// (suma de los ratos entre marcas de 10 min o menos; las pausas más largas no cuentan).
-const PAUSA = 10 * 60000;
+// (suma de los ratos entre marcas de 10 min o menos; si alterna listas, cada rato cuenta solo en la lista donde marcó).
+// rato = lo que se suma al tiempo del día de la persona.
 let TM = null;
 function tic() {
   if (!ME || ME.jefe) return undefined;   // las correcciones del encargado no cuentan
-  const now = Date.now();
+  const now = Date.now(), rato = ratoActivo(ME.uid, now);
   if (!TM || !TM.t0) TM = { t0: now, t1: now, act: 0 };
-  else { const g = now - (TM.t1 || now); if (g > 0 && g <= PAUSA) TM.act += g; TM.t1 = Math.max(now, TM.t1 || 0); }
-  return { ...TM };
+  else { TM.act += Math.min(rato, Math.max(0, now - (TM.t1 || now))); TM.t1 = Math.max(now, TM.t1 || 0); }
+  return { ...TM, rato };
 }
 // Guarda solo los renglones que cambiaron, más el resumen de avance para el tablero.
 function guardar(S) {
@@ -252,8 +254,8 @@ function guardar(S) {
   estado('sync');
   const rs = resumen(D, now);
   if (ME && !ME.jefe && api.actividad) api.actividad(lid, document.title.replace(/ · .*$/, ''), ME.nombre, rs.pend);
-  const act0 = TM ? TM.act : 0, tm = tic(), tipoP = META && META.tipo === 'rec' ? 'bou' : META && META.tipo === 'ped' ? 'ped' : 'cal';
-  api.marcar(lid, cambios, rs, tm, tm ? { pz: dPz, act: Math.max(0, tm.act - act0), tipo: tipoP } : null).catch(e => { estado('err', e.message); aviso('No se guardó la última marca: ' + e.message); });
+  const tm = tic(), tipoP = META && META.tipo === 'rec' ? 'bou' : META && META.tipo === 'ped' ? 'ped' : 'cal';
+  api.marcar(lid, cambios, rs, tm, tm ? { pz: dPz, act: tm.rato, tipo: tipoP } : null).catch(e => { estado('err', e.message); aviso('No se guardó la última marca: ' + e.message); });
   api.sincronizado().then(() => { if (--pend <= 0) { pend = 0; estado(navigator.onLine === false ? 'off' : 'ok'); } });
   setTimeout(() => { if (window.__vigilar) window.__vigilar(); }, 5000);
   subioN.forEach(([i, q]) => ofreceBodega(i, q).catch(() => {}));
@@ -591,7 +593,12 @@ api.onAuth(async me => {
   const buscarEn = txt => { const q = $('q'); if (!q) return; q.value = txt; q.dispatchEvent(new Event('input')); window.scrollTo({ top: Math.max(0, q.getBoundingClientRect().top + scrollY - 70), behavior: 'smooth' }); };
   const ids = (D.r || []).map(r => String(r[0] ?? '').trim());
   const busca = c => { const exacto = ids.find(x => x === c), dentro = ids.filter(x => x.length >= 4 && c.includes(x)).sort((a, b) => b.length - a.length)[0], parcial = ids.find(x => x.includes(c));
-    return { ix: ids.indexOf(exacto || dentro || '\u0000'), q: exacto || dentro || (parcial ? c : '') }; };
+    const id = exacto || dentro, te = id ? tallaEtiqueta(c, id) : ''; let ix = ids.indexOf(id || '\u0000'), mal = '';
+    // La etiqueta trae talla: se marca el renglón de esa talla; si la lista pide otra, se avisa y no cuenta
+    if (te) { const R = ids.map((x, i) => i).filter(i => ids[i] === id), bien = R.filter(i => mismaTalla(tallaDe(i), te));
+      if (bien.length) ix = bien.find(i => window.__lista.rem(i) > 0) ?? bien[0]; else mal = malTalla(R, te); }
+    return { ix, q: exacto || dentro || (parcial ? c : ''), te, mal }; };
+  const malTalla = (R, te) => `Pide ${[...new Set(R.map(i => tallaVer(tallaDe(i))))].join(' o ')}, escaneaste ${tallaVer(te)}`;
   const SEGK = 'tc:escseg', esSeg = () => { try { return !soloVer && localStorage.getItem(SEGK) === '1'; } catch (e) { return false; } };
   const fab = document.createElement('button'); fab.type = 'button'; fab.className = 'escfab'; fab.innerHTML = ICONO_ESCANER + '<span>Escanear</span>';
   const pintaFab = () => { fab.classList.toggle('seg', esSeg()); fab.setAttribute('aria-label', esSeg() ? 'Escanear (escaneo seguido activado; mantén presionado para quitarlo)' : 'Escanear código de barras (mantén presionado para escaneo seguido)'); };
@@ -603,8 +610,10 @@ api.onAuth(async me => {
     if (det && dhr) { if (fab.parentNode !== dhr) dhr.appendChild(fab); } else if (fab.parentNode !== document.body) document.body.appendChild(fab); };
   addEventListener('hashchange', () => setTimeout(posFab, 30)); addEventListener('resize', posFab); setTimeout(posFab, 50);
   const enSeguido = c => {
-    const L = window.__lista, { ix } = busca(c);
+    if (soloVer) { sonido('no'); return { tipo: 'no', txt: 'Tu jefe quitó esta lista: ya no se puede marcar', fin: true }; }
+    const L = window.__lista, { ix, mal } = busca(c);
     if (ix < 0) { sonido('no'); return { tipo: 'no', txt: `${c} no está en esta lista` }; }
+    if (mal) { sonido('no'); return { tipo: 'no', txt: `${ids[ix]}: ${mal}` }; }
     if (L.rem(ix) <= 0) { sonido('ya'); return { tipo: 'ya', txt: `${ids[ix]} ya estaba completo` }; }
     L.mark(ix, 'U', '+'); sonido('ok');
     const q = L.qty(ix), n = L.cnt(ix, 'U');
@@ -612,7 +621,7 @@ api.onAuth(async me => {
   };
   // Talla de un renglón (si la lista trae la columna) y pieza abierta en el detalle (#n)
   const cTa = (D.c || []).findIndex(x => String(x ?? '').trim().toLowerCase() === 'talla');
-  const tallaDe = i => cTa >= 0 ? String(((D.r || [])[i] || [])[cTa] ?? '').trim() : '';
+  const tallaDe = i => String((cTa >= 0 ? ((D.r || [])[i] || [])[cTa] : (D.ta || [])[i]) ?? '').trim();
   const enDetalle = () => { if ($('v2').hidden) return -1; const n = parseInt(location.hash.slice(1), 10); return Number.isInteger(n) && n >= 0 && n < ids.length ? n : -1; };
   const escaneo = async () => {
     // En el detalle de una pieza (sin escaneo seguido), escanear confirma ESA pieza, igual que "Ubicar una por una" de ropa
@@ -620,13 +629,15 @@ api.onAuth(async me => {
     const tit = i0 >= 0 ? `Escanea ${ids[i0]}${tallaDe(i0) ? ' - ' + tallaDe(i0) : ''}` : 'Apunta al código de barras de la pieza';
     const c = await escanear(tit, soloVer ? {} : { seguido: esSeg, onSeguido: enSeguido, alternar, segTxt: `Cada pieza se marca como ${window.__lista.lab('U')}`, aviso: r => window.__lista.toast(r.txt) });
     if (!c) return;
-    const { ix, q } = busca(c);
+    const { ix, q, te, mal } = busca(c);
     if (i0 >= 0 && enDetalle() === i0) {
       const L = window.__lista;
+      if (ix >= 0 && ids[ix] === ids[i0] && te && !mismaTalla(tallaDe(i0), te)) { sonido('no'); L.toast(`${malTalla([i0], te)}. No se contó.`); return; }
       if (ix >= 0 && ids[ix] === ids[i0]) { if (L.rem(i0) <= 0) { sonido('ya'); L.toast(`${ids[i0]} ya estaba completo`); return; } L.mark(i0, 'U', '+'); sonido('ok'); return; }
       sonido('no'); L.toast(ix >= 0 ? `No es esta pieza: escaneaste ${ids[ix]}. Busca la ${ids[i0]}.` : `El código ${c} no está en esta lista.`); return;
     }
-    sonido(ix >= 0 || q ? 'ok' : 'no');
+    sonido(!mal && (ix >= 0 || q) ? 'ok' : 'no');
+    if (mal) window.__lista.toast(`${ids[ix]}: ${mal}`);
     if (ix >= 0 && !$('v2').hidden) { location.replace('#' + ix); aviso(''); }
     else if (q) { if (!$('v2').hidden) history.back(); setTimeout(() => buscarEn(q), 60); aviso(''); } else aviso(`El código ${c} no está en esta lista.`);
   };
@@ -649,11 +660,22 @@ api.onAuth(async me => {
   // Las fotos llegan después, sin detener la lista.
   if (meta.nfotos || meta.nf) api.cargarFotos(lid, meta.nf).then(im => Object.assign(window.__IMGS, im)).catch(() => {});
 
+  // El jefe quitó la lista: se apagan los botones (para que nadie siga trabajando en balde) y se ofrece regresar a las suyas.
+  let quitada = false;
+  const retirada = () => {
+    if (quitada || soloVer) return; quitada = true;
+    const falta = pend > 0;
+    soloVer = true; SY.save = () => {}; document.body.classList.add('ro'); if (term) term.hidden = true;
+    const n = document.createElement('div'); n.className = 'ronote quitada'; n.setAttribute('role', 'alert');
+    n.innerHTML = `<b>Tu jefe quitó esta lista de tu celular</b><span>${falta ? 'Ya no se puede marcar. Lo último que marcaste todavía se está subiendo.' : 'Ya no se puede marcar. Lo que marcaste antes ya está guardado.'}</span><a class="btn pri" href="${esc(inicio)}">Ir a mis listas</a>`;
+    document.querySelector('.ctl').after(n); aviso(''); sonido('no'); window.scrollTo({ top: 0 }); if (!$('v2').hidden) history.back();
+  };
   api.watchLista(lid, m => {
     if (m && m.t0 && ms(m.t1) > ((TM && TM.t1) || 0)) TM = { t0: Math.min(ms(m.t0), (TM && TM.t0) || Infinity), t1: ms(m.t1), act: Math.max(m.act || 0, (TM && TM.act) || 0) };   // marcó desde otro teléfono
     if (!m) aviso('Esta lista se borró.');
     else if (estado0 && (m.estado || 'activa') !== estado0 && m.estado !== 'archivada') location.reload();
-    else if (!me.jefe && (m.asignado !== me.uid || m.estado === 'archivada')) aviso('El encargado quitó esta lista de tu celular. Lo que marcaste ya está guardado.');
+    else if (!me.jefe && (m.asignado !== me.uid || m.estado === 'archivada')) retirada();
+    else if (quitada) location.reload();   // se la volvieron a dar
     else aviso('');
-  }, () => { if (!me.jefe) aviso('Esta lista ya no está asignada a ti. Lo que marcaste ya está guardado.'); });
+  }, () => { if (!me.jefe) retirada(); });
 });
