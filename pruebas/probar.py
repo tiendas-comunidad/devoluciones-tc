@@ -378,6 +378,38 @@ async def compartirTodas(b):
         if errs: falla(q, 'error JS: ' + errs[0])
         await ctx.close()
 
+# Solicitado a bodega: al tocar un botón cambia solo esa tarjeta; la ventana no pasa por «Cargando…», no vuelve a leer y no se mueve
+async def solicitadoSinRecargar(b):
+    for ancho in (390, 1300):
+        q = f'solicitado sin recargar {ancho}'; cel = ancho < 600
+        ctx = await b.new_context(viewport={'width': ancho, 'height': 760}, is_mobile=cel, has_touch=cel); pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+        await entrar(pg, 'encargado'); await pg.evaluate(INYECTA)
+        await pg.evaluate("""() => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)), A = d.listas.l_t1, B = d.listas.l_t2, t = Date.now(), s = (b, q) => ({ m: { U: 0, B: q, N: 0 }, sol: { b, q, t, pn: 'Juan Pérez' } });
+          const fila = A.D.r[0], n = 8; A.D.r = Array.from({ length: n }, (_, i) => { const r = [...fila]; r[0] = String(1300000 + i); return r; }); for (const k of ['f', 's', 'u', 'l', 'cv']) if (Array.isArray(A.D[k])) A.D[k] = Array.from({ length: n }, () => A.D[k][0]);
+          A.marcas = Object.fromEntries(A.D.r.map((r, i) => [i, s('Bodega ropa', 1)])); A.res = { ...A.res, tot: n, U: 0, B: n, N: 0, pend: 0, ids: n, idsPend: 0 };
+          B.marcas['0'] = s('Tapanco', 1); B.res = { ...B.res, B: 1, pend: 0 }; localStorage.setItem(K, JSON.stringify(d)); }""")
+        await pg.reload(); await pg.wait_for_timeout(1500); await pg.click('[data-gm=bou]'); await pg.wait_for_timeout(300); await pg.click('#mav' if cel else '[data-acc=sol]'); await pg.wait_for_timeout(1000)
+        # se marca cada tarjeta y la ventana: lo que se vuelva a dibujar pierde la marca
+        await pg.evaluate("""() => { const c = document.getElementById('svl'); c.__yo = 1; window.__car = 0; document.querySelectorAll('.svc').forEach(x => { x.__yo = 1; });
+          new MutationObserver(() => { if (document.getElementById('dlg').textContent.includes('Cargando')) window.__car++; }).observe(document.getElementById('dlg'), { childList: true, subtree: true }); c.scrollTop = 150; }""")
+        async def toca(k, sel, faltan, n, ok, tx):
+            await pg.evaluate("([k, s]) => [...document.querySelectorAll('.svc')].find(x => x.querySelector('.svid').textContent === k).querySelector(s).click()", [k, sel]); await pg.wait_for_timeout(600)
+            r = await pg.evaluate("() => { const c = document.getElementById('svl'), T = [...document.querySelectorAll('.svc')]; return [!!c.__yo, window.__car, c.scrollTop, T.filter(x => !x.__yo).length, T.length, document.querySelectorAll('.sves.on').length]; }")
+            if r != [True, 0, 150, faltan, n, ok]: falla(q, f'{sel} en {k}: ventana, Cargando, posición, tarjetas nuevas, tarjetas y solicitadas = {r}')
+            t = await pg.inner_text('#svta')
+            if tx not in t: falla(q, f'{sel}: el botón de arriba dice {t}')
+        await toca('1300002', '[data-svs=sol]', 1, 9, 1, 'Compartir todo · 8 piezas')
+        await toca('1300002', '[data-svs=pen]', 1, 9, 0, 'Compartir todo · 9 piezas')
+        await toca('1300003', '[data-svs=ent]', 1, 8, 0, 'Compartir todo · 8 piezas')
+        await toca('1300004', '[data-svm=nf]', 1, 7, 0, 'Compartir todo · 7 piezas')
+        if '6 piezas' not in await pg.locator('.svgp', has_text='Bodega ropa').locator('h3').inner_text(): falla(q, 'el encabezado de la bodega no baja su total')
+        await toca('1226349', '[data-svs=ent]', 1, 6, 0, 'Compartir todo · 6 piezas')
+        if await pg.locator('.svgp').count() != 1 or await pg.locator('[data-svb]').count(): falla(q, 'la bodega ya sin piezas sigue a la vista')
+        m = await pg.evaluate("() => { const l = JSON.parse(localStorage.getItem('tcdemo:v2')).listas.l_t1; return [l.marcas['2'].sol.est || '', l.marcas['3'].m.U, l.marcas['4'].m.N, l.res.B]; }")
+        if m[1:] != [1, 1, 6] or m[0] == 'sol': falla(q, f'no se guardó lo que se tocó: {m}')
+        if errs: falla(q, 'error JS: ' + errs[0])
+        await ctx.close()
+
 # Mismos totales en Terminadas y Por colaborador, búsqueda sin acentos, palabras de cada proceso y Circuito cuando solo falta la bodega
 async def totalesYTextos(b):
     ctx = await b.new_context(viewport={'width': 1300, 'height': 860}); pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); q = 'totales y textos'
@@ -1594,7 +1626,7 @@ async def main():
         print('· fecha con teclado'); await fechaTeclado(b)
         print('· barra de estado'); await barraEstado(b)
         print('· monitor en celular'); await monitorCelular(b); await monitorOrden(b)
-        print('· solicitudes'); await solicitudes(b); await solicitudesClave(b); await avisosClics(b); await solicitudColaborador(b); await compartirSol(b); await compartirTodas(b); await solicitarExistencia(b)
+        print('· solicitudes'); await solicitudes(b); await solicitudesClave(b); await avisosClics(b); await solicitudColaborador(b); await compartirSol(b); await compartirTodas(b); await solicitadoSinRecargar(b); await solicitarExistencia(b)
         print('· totales y textos'); await totalesYTextos(b)
         print('· doble toque al terminar'); await dobleToque(b)
         print('· lista encima de la app'); await listaEncima(b)

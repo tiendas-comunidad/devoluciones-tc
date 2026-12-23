@@ -1329,7 +1329,7 @@ const SVACIO = new Set();
 const solCerr = todas => (TERM || []).filter(l => (todas || modDe(l) === modAct()) && solB(l) > 0 && !SVACIO.has(l.id));
 const tallaCorta = t => tallaVer(String(t ?? '').trim().replace(/^(\d+)[.,]0+$/, '$1'));   // 27.0 se ve como 27
 const ICO_COMP = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.5 6.8-4M8.6 13.5l6.8 4"/></svg>';
-async function verSolicitadas(todas, una, cer, sy, hecho) {
+async function verSolicitadas(todas, una, cer) {
   const d = $('dlg'); d.classList.toggle('svw', !una); const LS = una ? [[...(LISTAS || []), ...(TERM || [])].find(l => l.id === una.lid) || { id: una.lid }] : cer ? solCerr(todas) : (LISTAS || []).filter(l => (todas || modDe(l) === modAct()) && solB(l) > 0);
   const nc = una || cer ? 0 : solCerr(todas).reduce((a, l) => a + solB(l), 0);
   d.innerHTML = `<div class="dh"><h2>Solicitado a bodega</h2><p class="sub">${una ? 'La solicitud de este aviso.' : cer ? 'Quedaron sin resolver en folios ya cerrados.' : 'Piezas que el colaborador pidió y siguen sin entregarse.'}</p></div><div class="db"><div id="svall"></div><div id="svl" class="avbl svl"><p class="nota">Cargando…</p></div><div class="sep"></div>${una || cer ? '<button class="btn" type="button" id="svt" style="width:100%;margin-bottom:8px">Ver todas las pendientes</button>' : ''}${nc ? `<button class="btn" type="button" id="svc" style="width:100%;margin-bottom:8px">En folios cerrados · ${nf(nc)} pz</button>` : ''}<button class="btn" type="button" id="svx" style="width:100%">Cerrar</button></div>`;
@@ -1348,22 +1348,38 @@ async function verSolicitadas(todas, una, cer, sy, hecho) {
   } catch (e) { atras = true; } }));
   if ($('svl') !== caja || !d.open) return;   // mientras cargaba se cerró o se abrió otra ventana
   filas.sort((a, b) => (b.t || 0) - (a.t || 0));
-  const pzs = L => L.reduce((a, f) => a + f.q, 0), nPz = n => `${nf(n)} ${pl(n, 'pieza', 'piezas')}`, pend = filas.filter(f => f.est !== 'sol'), manda = L => { const P = L.filter(f => f.est !== 'sol'); return P.length ? P : L; }, bods = porBodega(filas), forma = () => (localStorage.getItem('tc:solforma') === 'txt' ? 'txt' : 'img');
-  $('svall').innerHTML = (hecho && hecho.length ? `<div class="svhe" role="status"><span>${nf(hecho.length)} ${pl(hecho.length, 'solicitud quedó como solicitada', 'solicitudes quedaron como solicitadas')}.</span><button type="button" id="svun">Deshacer</button></div>` : '')
+  const pzs = L => L.reduce((a, f) => a + f.q, 0), nPz = n => `${nf(n)} ${pl(n, 'pieza', 'piezas')}`, manda = L => { const P = L.filter(f => f.est !== 'sol'); return P.length ? P : L; }, forma = () => (localStorage.getItem('tc:solforma') === 'txt' ? 'txt' : 'img');
+  let bods = porBodega(filas), hecho = null;
+  const arriba = () => { const pend = filas.filter(f => f.est !== 'sol'); $('svall').innerHTML = (hecho && hecho.length ? `<div class="svhe" role="status"><span>${nf(hecho.length)} ${pl(hecho.length, 'solicitud quedó como solicitada', 'solicitudes quedaron como solicitadas')}.</span><button type="button" id="svun">Deshacer</button></div>` : '')
     + (!una && filas.length > 1 ? `<button type="button" class="btn ${pend.length ? 'pri ' : ''}svsh" id="svta">${ICO_COMP}${pend.length ? `Compartir todo · ${nPz(pzs(pend))}` : `Volver a compartir todo · ${nPz(pzs(filas))}`}</button>` : '')
     + (filas.length ? `<div class="svfo" role="group" aria-label="Cómo se manda"><span>Mandar como</span>${[['img', 'Imagen'], ['txt', 'Solo texto']].map(([k, t]) => `<button type="button" data-svf="${k}" aria-pressed="${forma() === k}">${t}</button>`).join('')}</div>` : '')
-    + (atras ? '<p class="nota svat">Sin conexión con el servidor: puede faltar lo más reciente.</p>' : '');
+    + (atras ? '<p class="nota svat">Sin conexión con el servidor: puede faltar lo más reciente.</p>' : ''); };
   const PLN = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14 21 3"/><path d="M21 3l-6.5 18a.55.55 0 0 1-1 0L10 14l-7-3.5a.55.55 0 0 1 0-1z"/></svg>';
   const tarj = f => { const k = `${esc(f.l.id)}|${f.i}`, so = f.est === 'sol', fol = f.fo ? `${tipoL(f.l) === 'ped' ? 'Pedido' : 'Folio'} ${f.fo}` : f.l.folios && f.l.folios.length ? `Folio ${f.l.folios.slice(0, 3).join(', ')}${f.l.folios.length > 3 ? ` +${f.l.folios.length - 3}` : ''}` : '';
-    return `<div class="svc"><div class="svh"><b class="svid">${esc(f.id)}</b><span class="sves${so ? ' on' : ''}">${so ? 'Solicitada' : 'Pendiente'}</span></div>
+    return `<div class="svc" data-c="${k}"><div class="svh"><b class="svid">${esc(f.id)}</b><span class="sves${so ? ' on' : ''}">${so ? 'Solicitada' : 'Pendiente'}</span></div>
       <p class="svd"><b>${[String(f.talla) ? 'Talla ' + esc(f.talla) : '', nPz(f.q)].filter(Boolean).join(' · ')}</b>${f.prod ? `<br>${esc(f.prod)}` : ''}</p>
       <p class="svm">${esc([f.l.tienda, fol].filter(Boolean).join(' · ') || titulo(f.l))}<br>Pide ${esc(nomCorto(f.quien || ''))}${f.t ? ' · ' + esc(hace(f.t)) : ''}</p>
       <div class="svac"><button type="button" data-svp="${k}">${ICO_COMP}Compartir</button><button type="button" class="svok" data-svs="ent" data-k="${k}">Entregado</button><button type="button" class="svno" data-svs="neg" data-k="${k}">Negado</button></div>
       <div class="svmo" hidden><button type="button" data-svm="inv" data-k="${k}">Error de inventario</button><button type="button" data-svm="nf" data-k="${k}">No encontrado</button><button type="button" data-svm="def" data-k="${k}">Defecto</button></div>
       <div class="svli"><button type="button" data-svs="${so ? 'pen' : 'sol'}" data-k="${k}">${so ? 'Regresar a pendiente' : 'Marcar solicitada'}</button><a href="${linkLista(f.l.id)}#${f.i}">Abrir la lista</a></div></div>`; };
-  $('svl').innerHTML = filas.length ? bods.map(([b, L], n) => `<section class="svgp"><h3><span class="avi">${PLN}</span><b${b ? '' : ' class="avnb"'}>${esc(b || 'Sin bodega asignada')}<small>${nPz(pzs(L))}</small></b>${bods.length > 1 ? `<button type="button" data-svb="${n}">${ICO_COMP}${L.some(f => f.est !== 'sol') ? 'Compartir bodega' : 'Volver a compartir'}</button>` : ''}</h3><div class="svgr">${L.map(tarj).join('')}</div></section>`).join('')
+  const cabeza = ([b, L], n) => `<h3><span class="avi">${PLN}</span><b${b ? '' : ' class="avnb"'}>${esc(b || 'Sin bodega asignada')}<small>${nPz(pzs(L))}</small></b>${bods.length > 1 ? `<button type="button" data-svb="${n}">${ICO_COMP}${L.some(f => f.est !== 'sol') ? 'Compartir bodega' : 'Volver a compartir'}</button>` : ''}</h3>`;
+  arriba();
+  caja.innerHTML = filas.length ? bods.map((g, n) => `<section class="svgp" data-b="${esc(g[0])}">${cabeza(g, n)}<div class="svgr">${g[1].map(tarj).join('')}</div></section>`).join('')
     : fin || (una ? '<p class="nota">No se pudo abrir esta solicitud. Puede que su lista ya no exista.</p>' : `<p class="nota">${cer ? 'Ya no hay piezas solicitadas en folios cerrados: el contador estaba atrasado.' : 'No hay piezas solicitadas a bodega en este momento.'}</p>`);
-  if (sy) caja.scrollTop = sy;   // después de tocar un botón, se queda en el mismo lugar
+  // Después de tocar un botón cambian solo las tarjetas `L`, el encabezado de su bodega y lo de arriba: la ventana no se vuelve a cargar ni se mueve
+  const nodo = h => { const t = document.createElement('template'); t.innerHTML = h.trim(); return t.content.firstElementChild; };
+  const cambia = (L, acc) => {
+    if (!d.open || $('svl') !== caja) return;
+    const y = caja.scrollTop;
+    L.forEach(f => { const c = [...caja.querySelectorAll('.svc')].find(x => x.dataset.c === f.l.id + '|' + f.i), foco = c && c.contains(document.activeElement);
+      if (acc === 'ent' || acc === 'neg') { const n = filas.indexOf(f); if (n >= 0) filas.splice(n, 1); if (c) c.remove(); return; }
+      f.est = acc === 'sol' ? 'sol' : ''; if (!c) return;
+      const nv = nodo(tarj(f)); c.replaceWith(nv); if (foco) nv.querySelector('.svli button').focus({ preventScroll: true }); });
+    bods = porBodega(filas); arriba();
+    caja.querySelectorAll('.svgp').forEach(g => { const n = bods.findIndex(x => x[0] === g.dataset.b); if (n < 0) g.remove(); else g.querySelector('h3').replaceWith(nodo(cabeza(bods[n], n))); });
+    if (!filas.length) caja.innerHTML = `<p class="nota">${una ? (acc === 'ent' ? 'Ya se resolvió: quedó como surtida.' : 'Ya se resolvió: quedó como negada.') : cer ? 'Ya no hay piezas solicitadas en folios cerrados.' : 'No hay piezas solicitadas a bodega en este momento.'}</p>`;
+    caja.scrollTop = y;
+  };
   // Compartir marca como solicitadas las que seguían pendientes; si se cancela el menú, no marca nada. Se quedan así hasta marcar Entregado o Negado.
   const marcaVarias = async (L, acc) => { const ok = [], cola = [...L]; let mal = '';
     await Promise.all([1, 2, 3, 4].map(async () => { for (let f; (f = cola.shift());) try { await api.resolverSolicitud(f.l.id, f.i, acc); SOLH.set(f.l.id + '|' + f.i, { a: acc, t: Date.now() }); avisoGestionado(f.l.id, f.i, acc); ok.push(f); } catch (err) { mal = err.message; } }));
@@ -1372,12 +1388,12 @@ async function verSolicitadas(todas, una, cer, sy, hecho) {
     try { const r = await compartirSolicitudes(L.map(f => ({ id: f.id, talla: String(f.talla || ''), q: f.q, prod: f.prod, b: f.b })), forma());
       if (r === 'copiada') toast('Imagen copiada: pégala en el chat de WhatsApp.'); else if (r === 'descargada') toast(porBodega(L).length > 1 || L.length > 9 ? 'Imágenes descargadas: adjúntalas en el chat de WhatsApp.' : 'Imagen descargada: adjúntala en el chat de WhatsApp.');
       const ya = r ? await marcaVarias(L.filter(f => f.est !== 'sol'), 'sol') : [];
-      if (ya.length && d.open && $('svl') === caja) return verSolicitadas(todas, una, cer, caja.scrollTop, ya); }
+      if (ya.length) { hecho = ya; cambia(ya, 'sol'); } }
     catch (err) { toast('No se pudo compartir: ' + err.message); }
     bt.disabled = false; };
   $('svall').onclick = async e => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'svta') return manda1(manda(filas), b);
     if (b.dataset.svf) { localStorage.setItem('tc:solforma', b.dataset.svf); $('svall').querySelectorAll('[data-svf]').forEach(x => x.setAttribute('aria-pressed', x === b)); return; }
-    b.disabled = true; await marcaVarias(hecho, 'pen'); if (d.open && $('svl') === caja) verSolicitadas(todas, una, cer, caja.scrollTop); };
+    if (b.id !== 'svun') return; b.disabled = true; const ya = await marcaVarias(hecho, 'pen'); hecho = hecho.filter(f => !ya.includes(f)); cambia(ya, 'pen'); };
   $('svl').onclick = async e => {
     const cb = e.target.closest('[data-svb]'); if (cb) return manda1(manda(bods[+cb.dataset.svb][1]), cb);
     const cp = e.target.closest('[data-svp]'); if (cp) { const f = filas.find(x => x.l.id + '|' + x.i === cp.dataset.svp); if (f) manda1([f], cp); return; }
@@ -1385,7 +1401,7 @@ async function verSolicitadas(todas, una, cer, sy, hecho) {
     const b = s || mo, [lid, i] = b.dataset.k.split('|');
     if (s && s.dataset.svs === 'neg') { const p = s.closest('.svc').querySelector('.svmo'); p.hidden = !p.hidden; return; }
     const acc = s ? s.dataset.svs : 'neg'; b.disabled = true;
-    try { await api.resolverSolicitud(lid, i, acc, mo ? mo.dataset.svm : ''); SOLH.set(lid + '|' + i, { a: acc, t: Date.now() }); avisoGestionado(lid, i, acc); toast(acc === 'sol' ? 'Marcada como solicitada.' : acc === 'pen' ? 'Regresó a pendiente.' : acc === 'ent' ? 'Entregado: ya cuenta como surtido.' : 'Negado.'); if (d.open && $('svl') === caja) verSolicitadas(todas, una, cer, caja.scrollTop); } catch (err) { toast(err.message); b.disabled = false; }
+    try { await api.resolverSolicitud(lid, i, acc, mo ? mo.dataset.svm : ''); SOLH.set(lid + '|' + i, { a: acc, t: Date.now() }); avisoGestionado(lid, i, acc); toast(acc === 'sol' ? 'Marcada como solicitada.' : acc === 'pen' ? 'Regresó a pendiente.' : acc === 'ent' ? 'Entregado: ya cuenta como surtido.' : 'Negado.'); hecho = null; const f = filas.find(x => x.l.id + '|' + x.i === b.dataset.k); if (f) cambia([f], acc); } catch (err) { toast(err.message); b.disabled = false; }
   };
 }
 function confirmaReg(l) {
