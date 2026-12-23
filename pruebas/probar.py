@@ -1046,7 +1046,9 @@ async def codigoNuevoAPKyRopa(b):
 # Lo que podía salir mal con un código de proveedor: cerrar la cámara a media consulta, no tener inventario y no tener señal
 async def codigosProveedorFallas(b):
     lector = {'v': "({ id: '1312580', talla: '5' })"}; api = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'api-demo.js'), encoding='utf-8').read(); m = 'export async function codigo(c) { await base();'
-    if api.count(m) != 1: falla('código de proveedor', 'cambió codigo en api-demo.js: hay que ajustar esta prueba'); return
+    m2 = 'export async function inventario() { await base();'
+    if api.count(m) != 1 or api.count(m2) != 1: falla('código de proveedor', 'cambió codigo o inventario en api-demo.js: hay que ajustar esta prueba'); return
+    api = api.replace(m2, m2 + ' if (globalThis.__tardaInv) await new Promise(r => setTimeout(r, globalThis.__tardaInv));')
     async def ocr(ruta): await ruta.fulfill(body=f"export const prepararLector = async () => {{}}; export const leerEtiqueta = async () => {lector['v']};", content_type='text/javascript')
     async def lento(ruta): await ruta.fulfill(body=api.replace(m, m + ' if (globalThis.__tarda) await new Promise(r => setTimeout(r, globalThis.__tarda)); if (globalThis.__sinred) return undefined;'), content_type='text/javascript')
     async def caso(donde, ir, boton):
@@ -1075,6 +1077,12 @@ async def codigosProveedorFallas(b):
         lector['v'] = "({ id: '1312580', talla: '' })"; await pg.reload(); await pg.wait_for_timeout(1500); await lee('7509999999992'); t = await tarj()
         if 'falta la talla' not in t or await pg.locator('.tarj [data-t]').count() or await pg.input_value('.tarj [name=id]') != '1312580': falla(q, 'sin inventario debía pedir la talla escrita: ' + t)
         await pg.click('.tarj [data-a=no]'); await pg.wait_for_timeout(300)
+        # internet lento: avisa que está revisando y, si se omite, la tarjeta no vuelve a salir sola
+        await pg.evaluate("window.__tardaInv = 1500"); await lee('7509999999994', 400); await pg.click('.tarj [data-a=man]'); await pg.fill('.tarj [name=id]', '1312580'); await pg.fill('.tarj [name=t]', '3'); await pg.click('.tarj [type=submit]'); await pg.wait_for_timeout(150); t = await tarj()
+        if 'Revisando' not in t: falla(q, 'no avisa que está revisando: ' + t)
+        await pg.click('.tarj [data-a=no]'); await pg.wait_for_timeout(1900)
+        if await tarj() or await cod('7509999999994'): falla(q, 'la tarjeta omitida volvió a salir: ' + await tarj())
+        await pg.evaluate("window.__tardaInv = 0")
         # sin poder saber si ya existe: cuenta, pero no cambia lo que haya guardado alguien más
         lector['v'] = "({ id: '1312580', talla: 'M' })"; await pg.reload(); await pg.wait_for_timeout(1500); await pg.evaluate("window.__sinred = 1"); await lee('7509999999993'); t = await tarj()
         if 'solo lo recuerda este celular' not in t: falla(q, 'sin señal debía avisar que no se guarda para todos: ' + t)
