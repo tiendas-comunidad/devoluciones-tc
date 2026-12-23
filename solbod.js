@@ -7,16 +7,16 @@ const ft = v => (/^\d+(\.\d+)?$/.test(String(v).trim()) ? String(parseFloat(v)) 
 
 // Bodegas (sin piso de venta) con existencia de esa talla, según el inventario: [[nombre, piezas]]
 // `tallas`: la talla del sistema y la de la columna de la lista; se prueba cada una hasta que el inventario la reconozca.
+export function bodegasEn(txt, id, ...tallas) {
+  const x = existenciaDe(txt, id), C = tallas.map(t => String(t ?? '').trim()), probar = [...new Set(C.filter(Boolean))];
+  for (const t of (probar.length ? probar : [''])) {
+    const r = x.B.slice(1).map(o => { const y = o.tallas.find(([tt]) => ft(tt) === ft(t)); return [o.nombre, y ? y[1] : (!t && o.tallas.length === 1 ? o.tallas[0][1] : 0)]; }).filter(([, q]) => q > 0);
+    if (r.length) return r;
+  }
+  return [];
+}
 export async function bodegasCon(api, id, ...tallas) {
-  try {
-    const inv = api.inventario ? await api.inventario() : null; if (!inv) return [];
-    const x = existenciaDe(inv.txt, id), C = tallas.map(t => String(t ?? '').trim()), probar = [...new Set(C.filter(Boolean))];
-    for (const t of (probar.length ? probar : [''])) {
-      const r = x.B.slice(1).map(o => { const y = o.tallas.find(([tt]) => ft(tt) === ft(t)); return [o.nombre, y ? y[1] : (!t && o.tallas.length === 1 ? o.tallas[0][1] : 0)]; }).filter(([, q]) => q > 0);
-      if (r.length) return r;
-    }
-    return [];
-  } catch (e) { return []; }
+  try { const inv = api.inventario ? await api.inventario() : null; return inv ? bodegasEn(inv.txt, id, ...tallas) : []; } catch (e) { return []; }
 }
 
 const CSS = `.sbv .sbc{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}.sbv .sbc button{min-height:40px;padding:0 14px;border-radius:20px;border:1.5px solid var(--bd2,#c9d2e3);background:transparent;color:var(--tx,#0b1b3d);font-size:15px;font-weight:600}.sbv .sbc button[aria-pressed=true]{background:var(--blk,#001b52);border-color:var(--blk,#001b52);color:#fff}.sbv textarea{width:100%;box-sizing:border-box;border-radius:10px;border:1.5px solid var(--bd2,#c9d2e3);padding:8px;font:inherit;margin:0 0 10px}.sbv .sbr{display:flex;gap:8px}.sbv .sbr button{flex:1;min-height:46px;border-radius:12px;font-size:15px;font-weight:700;border:1.5px solid var(--bd2,#c9d2e3);background:transparent;color:var(--tx,#0b1b3d)}.sbv .sbr button.si{background:var(--blk,#001b52);border-color:var(--blk,#001b52);color:#fff}
@@ -24,17 +24,40 @@ const CSS = `.sbv .sbc{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}.sbv 
 .sbv>div{width:100%;max-width:460px;background:var(--card,#fff);color:var(--tx,#0b1b3d);border-radius:18px;padding:18px 16px 14px;box-shadow:0 12px 40px rgba(0,0,0,.3)}
 .sbv h3{margin:0 0 4px;font-size:19px}.sbv p{margin:0 0 12px;font-size:14.5px;line-height:1.4}.sbv .sbd{font-weight:700;font-size:15px}
 .sbv .sbo{display:flex;flex-direction:column;gap:8px;margin:0 0 10px}
-.sbv .sbo button{display:flex;justify-content:space-between;align-items:center;min-height:50px;padding:0 14px;border-radius:12px;border:1.5px solid var(--blk,#001b52);background:var(--blk,#001b52);color:#fff;font-size:16px;font-weight:700}
+.sbv .sbo button{display:flex;justify-content:space-between;align-items:center;min-height:50px;padding:0 14px;border-radius:12px;border:1.5px solid var(--blk,#001b52);background:var(--blk,#001b52);color:#fff;font-size:16px;font-weight:700}.sbv .sbo .sbt{justify-content:center}.sbv .sbi{background:#fdf0cf;color:#6b4700;border-radius:12px;padding:10px 12px;font-size:14px;font-weight:600;line-height:1.3}
 .sbv .sbo button small{font-size:13px;font-weight:600;opacity:.9}
 .sbv .sbn{width:100%;min-height:46px;border-radius:12px;border:1.5px solid var(--bd2,#c9d2e3);background:transparent;color:var(--tx,#0b1b3d);font-size:15px;font-weight:600}`;
 
+// Fecha del inventario para las ventanas: del = ' del 21 dic'; dias = cuántos días tiene (0 = de hoy). Sin una fecha que se entienda, no se dice nada.
+export async function fechaInv(api) { try { const inv = api.inventario ? await api.inventario() : null; return (inv && inv.fecha) || ''; } catch (e) { return ''; } }
+export function edadInv(fecha, hoy = new Date()) {
+  const s = String(fecha || '').trim(), a = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/), b = s.match(/^(\d{1,2})[-/](\d{1,2})[-/](\d{4})/), p = a ? [+a[1], +a[2], +a[3]] : b ? [+b[3], +b[2], +b[1]] : null;
+  if (!p || p[1] > 12 || p[2] > 31) return { del: '', dias: 0 };
+  const d = new Date(p[0], p[1] - 1, p[2]), h = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate());
+  return { del: ` del ${p[2]} ${['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'][p[1] - 1]}`, dias: Math.max(0, Math.round((h - d) / 864e5)) };
+}
+const avisoInv = dias => (dias > 0 ? `<p class="sbi">Inventario de ${dias === 1 ? 'ayer' : `hace ${dias} días`}: la existencia pudo cambiar.</p>` : '');
+
+// Encargado: ninguna otra bodega tiene la talla. Regresa true si de todos modos la solicita.
+export function ventanaSinExistencia({ id, talla, q, tienda, folio, fecha }) {
+  return new Promise(ok => {
+    if (!document.getElementById('sbv-css')) { const s = document.createElement('style'); s.id = 'sbv-css'; s.textContent = CSS; document.head.appendChild(s); }
+    const v = document.createElement('div'), t = 'Ninguna otra bodega tiene esta talla', e = edadInv(fecha); v.className = 'sbv'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-modal', 'true'); v.setAttribute('aria-label', t);
+    v.innerHTML = `<div><h3>${t}</h3><p><span class="sbd">${[`ID ${esc(id)}`, talla ? `Talla ${esc(tallaVer(talla))}` : '', `${q} ${q === 1 ? 'pieza' : 'piezas'}`].filter(Boolean).join(' · ')}</span><br>${esc(tienda || '')}${folio ? ' · Folio ' + esc(folio) : ''}<br>Según el inventario${e.del}, no hay existencia fuera de piso de venta.</p>${avisoInv(e.dias)}
+      <div class="sbo"><button type="button" class="sbt" data-k="1">Solicitar de todos modos</button></div><button type="button" class="sbn" data-k="0">Cancelar</button></div>`;
+    const fin = x => { v.remove(); removeEventListener('hashchange', no); ok(x); }, no = () => fin(false);
+    v.onclick = ev => { if (ev.target === v) return; const b = ev.target.closest('[data-k]'); if (b) fin(b.dataset.k === '1'); };
+    addEventListener('hashchange', no); document.body.appendChild(v);
+  });
+}
+
 // Ventana: regresa el nombre de la bodega elegida, o null si no la solicita.
-export function ventanaBodega({ id, talla, q, tienda, folio, bodegas, cancelar }) {
+export function ventanaBodega({ id, talla, q, tienda, folio, bodegas, cancelar, fecha }) {
   return new Promise(ok => {
     if (!document.getElementById('sbv-css')) { const s = document.createElement('style'); s.id = 'sbv-css'; s.textContent = CSS; document.head.appendChild(s); }
     const v = document.createElement('div'); v.className = 'sbv'; v.setAttribute('role', 'dialog'); v.setAttribute('aria-modal', 'true'); v.setAttribute('aria-label', 'Hay existencia en bodega');
     const dato = [`ID ${esc(id)}`, talla ? `Talla ${esc(tallaVer(talla))}` : '', `${q} ${q === 1 ? 'pieza' : 'piezas'}`].filter(Boolean).join(' · ');
-    v.innerHTML = `<div><h3>Hay existencia en bodega</h3><p><span class="sbd">${dato}</span><br>${esc(tienda || '')}${folio ? ' · Folio ' + esc(folio) : ''}<br>Según el inventario, esta pieza sí está en:</p>
+    v.innerHTML = `<div><h3>Hay existencia en bodega</h3><p><span class="sbd">${dato}</span><br>${esc(tienda || '')}${folio ? ' · Folio ' + esc(folio) : ''}<br>Según el inventario${edadInv(fecha).del}, esta pieza sí está en:</p>${avisoInv(edadInv(fecha).dias)}
       <div class="sbo">${bodegas.map(([n, c]) => `<button type="button" data-b="${esc(n)}"><span>Solicitar a ${esc(n)}</span><small>${c} pz</small></button>`).join('')}</div>
       <button type="button" class="sbn" data-b="">${cancelar ? esc(cancelar) : 'No solicitar, dejar como no encontrado'}</button></div>`;
     const fin = x => { v.remove(); removeEventListener('hashchange', no); ok(x); }, no = () => fin(null);

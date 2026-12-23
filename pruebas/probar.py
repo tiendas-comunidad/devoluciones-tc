@@ -411,6 +411,68 @@ async def listaEncima(b):
     if errs: falla('lista encima', 'error JS: ' + errs[0])
     await ctx.close()
 
+# Recolección: Solicitar solo se habilita si otra bodega tiene la talla; sin inventario se distingue y se puede volver a consultar
+async def solicitarExistencia(b):
+    async def abre(inv, quien='juan', url='lista.html?id=l_t1&demo=1', ancho=390, extra=''):
+        ctx = await b.new_context(viewport={'width': ancho, 'height': 860}, is_mobile=ancho < 600, has_touch=ancho < 600); pg = await ctx.new_page(); pg.errs = []; pg.on('pageerror', lambda e: pg.errs.append(str(e)))
+        await entrar(pg, quien); await pg.evaluate(INYECTA)
+        await pg.evaluate("([inv, extra]) => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)); if (inv) d.inventario.txt = inv; else delete d.inventario; if (extra) Object.assign(d.listas.l_t1.marcas, JSON.parse(extra)); localStorage.setItem(K, JSON.stringify(d)); }", [inv, extra])
+        await pg.goto(BASE + url); await pg.wait_for_timeout(1800); return ctx, pg
+    bot = lambda i: f'.cd[data-i="{i}"] .bt [data-k=B]'
+    # 1226349 talla 22 en Tapanco; 1261749 talla 25 solo en piso de venta y otra talla en Bodega ropa
+    INV = '1226349|2:22=3\n1261749|0:25=4|3:26=2'
+    ctx, pg = await abre(INV)
+    if await pg.is_disabled(bot(0)) or 'Sin' in await pg.inner_text(bot(0)): falla('solicitar existencia', 'con existencia en otra bodega debe estar habilitado')
+    if not await pg.is_disabled(bot(1)) or 'Sin existencia' not in await pg.inner_text(bot(1)): falla('solicitar existencia', 'sin existencia en otra bodega debe salir gris y decir por qué: ' + await pg.inner_text(bot(1)))
+    if await pg.locator('.bt [data-k=U]:disabled, .bt [data-k=N]:disabled').count(): falla('solicitar existencia', 'Surtir y Negar no deben bloquearse')
+    await pg.click(bot(0)); await pg.wait_for_timeout(700)
+    if not await pg.is_visible('.sbv [data-b=Tapanco]'): falla('solicitar existencia', 'con existencia no abre la ventana de bodegas')
+    else:
+        await pg.click('.sbv [data-b=Tapanco]'); await pg.wait_for_timeout(900)
+        await pg.evaluate("() => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)); d.inventario.txt = '9|2:22=3'; localStorage.setItem(K, JSON.stringify(d)); }"); await pg.reload(); await pg.wait_for_timeout(1800)
+        if await pg.is_disabled(bot(0)) or 'Solicitado' not in await pg.inner_text(bot(0)): falla('solicitar existencia', 'lo ya solicitado debe poder quitarse aunque se acabe la existencia')
+    if pg.errs: falla('solicitar existencia', 'error JS: ' + pg.errs[0])
+    await ctx.close()
+    ctx, pg = await abre(INV, url='lista.html?id=l_t1&demo=1#1')
+    if not await pg.is_disabled('#dst .big[data-k=B]') or 'Sin existencia' not in await pg.inner_text('#dst .big[data-k=B]'): falla('solicitar existencia', 'en la pieza no se bloquea sin existencia')
+    await ctx.close()
+    ctx, pg = await abre(None)
+    if await pg.is_disabled(bot(1)) or 'Sin inventario' not in await pg.inner_text(bot(1)): falla('solicitar existencia', 'sin inventario debe decir Sin inventario y poder tocarse')
+    await pg.click(bot(1)); await pg.wait_for_timeout(700)
+    if 'No hay inventario' not in await pg.inner_text('#toast') or await pg.get_attribute(bot(1), 'aria-pressed') == 'true': falla('solicitar existencia', 'sin inventario no debe marcarla ni decir que no hay existencia')
+    await pg.evaluate("inv => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)); d.inventario = { fecha: '2026-12-16 08:00', n: 1, por: 'Encargado', txt: inv }; localStorage.setItem(K, JSON.stringify(d)); }", INV); await pg.reload(); await pg.wait_for_timeout(1800)
+    if not await pg.is_disabled(bot(1)): falla('solicitar existencia', 'al cargarse el inventario no se actualiza')
+    if pg.errs: falla('solicitar existencia', 'error JS: ' + pg.errs[0])
+    await ctx.close()
+    ctx, pg = await abre(INV, quien='encargado')   # el encargado queda como estaba
+    if await pg.is_disabled(bot(1)) or 'Sin' in await pg.inner_text(bot(1)): falla('solicitar existencia', 'el botón del encargado no debía cambiar')
+    # al encargado se le avisa que no hay existencia, pero puede solicitar
+    await pg.click(bot(1)); await pg.wait_for_timeout(700)
+    if 'Ninguna otra bodega' not in ((await pg.inner_text('.sbv')) if await pg.locator('.sbv').count() else ''): falla('solicitar existencia', 'no le avisa al encargado que no hay existencia')
+    else:
+        await pg.click('.sbv [data-k="0"]'); await pg.wait_for_timeout(500)
+        if await pg.get_attribute(bot(1), 'aria-pressed') == 'true': falla('solicitar existencia', 'el encargado canceló y de todos modos se marcó')
+        await pg.click(bot(1)); await pg.wait_for_timeout(700); await pg.click('.sbv [data-k="1"]'); await pg.wait_for_timeout(700)
+        if await pg.get_attribute(bot(1), 'aria-pressed') != 'true': falla('solicitar existencia', 'el encargado no pudo solicitar de todos modos')
+    await pg.click(bot(0)); await pg.wait_for_timeout(700)
+    if await pg.locator('.sbv').count() or await pg.get_attribute(bot(0), 'aria-pressed') != 'true': falla('solicitar existencia', 'con existencia, el encargado debe marcar como siempre')
+    if pg.errs: falla('solicitar existencia', 'error JS: ' + pg.errs[0])
+    await ctx.close()
+    # fecha del inventario al elegir la bodega: siempre se dice, y el aviso solo sale si no es de hoy
+    for dias, esp in ((0, ''), (1, 'Inventario de ayer'), (3, 'Inventario de hace 3 días')):
+        ctx, pg = await abre(INV)
+        await pg.evaluate("n => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)), h = new Date(); h.setDate(h.getDate() - n); d.inventario.fecha = `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, '0')}-${String(h.getDate()).padStart(2, '0')} 08:00`; localStorage.setItem(K, JSON.stringify(d)); }", dias)
+        await pg.reload(); await pg.wait_for_timeout(1800); await pg.click(bot(0)); await pg.wait_for_timeout(700); x = await pg.inner_text('.sbv')
+        if 'Según el inventario del ' not in x or (esp not in x if esp else 'pudo cambiar' in x): falla('solicitar existencia', f'fecha del inventario de hace {dias} días: ' + ' '.join(x.split()))
+        await ctx.close()
+    ctx, pg = await abre(INV)
+    ed = await pg.evaluate("async () => { const m = await import('./solbod.js'), h = new Date(2026, 11, 23, 15); return ['2026-12-23 08:00', '21/12/2026', '2026-12-31', '', 'xx', '2026-11-30'].map(f => { const e = m.edadInv(f, h); return e.del + '|' + e.dias; }); }")
+    if ed != [' del 23 dic|0', ' del 21 dic|2', ' del 31 dic|0', '|0', '|0', ' del 30 nov|23']: falla('solicitar existencia', 'edad del inventario: ' + str(ed))
+    await ctx.close()
+    ctx, pg = await abre(INV, ancho=1300)
+    if await pg.locator('tr[data-i="1"] td.bx [data-k=B]').count() and not await pg.is_disabled('tr[data-i="1"] td.bx [data-k=B]'): falla('solicitar existencia', 'en la tabla no se bloquea')
+    await ctx.close()
+
 # % surtido de Boutique y Pedidos: sobre todo lo pedido. Con 100 pedidas, 70 surtidas, 20 negadas y 10 solicitadas es 70% (no 88%), y falta 10%
 async def porcentajeSurtido(b):
     for ancho in (390, 1300):
@@ -656,7 +718,7 @@ async def main():
         print('· circuito'); await circuito(b); await circuitoPendientes(b)
         print('· barra de estado'); await barraEstado(b)
         print('· monitor en celular'); await monitorCelular(b)
-        print('· solicitudes'); await solicitudes(b); await avisosClics(b); await solicitudColaborador(b); await compartirSol(b)
+        print('· solicitudes'); await solicitudes(b); await avisosClics(b); await solicitudColaborador(b); await compartirSol(b); await solicitarExistencia(b)
         print('· totales y textos'); await totalesYTextos(b)
         print('· doble toque al terminar'); await dobleToque(b)
         print('· lista encima de la app'); await listaEncima(b)
