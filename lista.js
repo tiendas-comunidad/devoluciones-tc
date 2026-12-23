@@ -639,7 +639,8 @@ api.onAuth(async me => {
   const PROV = codigosDeProveedor({ api, toast: t => window.__lista.toast(t), filas: () => ids.map((id, i) => ({ id, ta: (D.ta || [])[i], eq: tallaDe(i), d: ['marca', 'modelo', 'color'].map(n => cel(i, n)).filter(Boolean).join(' ') })) });
   const traduce = (c, H) => !REC() || ids.some(x => x.length >= 4 && c.includes(x)) ? c : PROV.traduce(c, H, soloVer);
   const dice = c => (leerCodigo(c) || {}).id || c;
-  const enSeguido = (c, H) => { const x = traduce(c, H); return x && x.then ? x.then(y => y ? marcaSeg(y) : { tipo: 'ya', txt: 'Etiqueta omitida' }) : marcaSeg(x); };
+  const enSeguido = (c, H) => { const x = traduce(c, H); if (!x || !x.then) return marcaSeg(x);
+    return x.then(y => { if (!y) return { tipo: 'ya', txt: 'Etiqueta omitida' }; if (H && !H.viva()) { window.__lista.toast(`${dice(y)} no se contó: cerraste la cámara antes. Escanéala otra vez.`); return {}; } return marcaSeg(y); }); };
   const marcaSeg = c => {
     if (soloVer) { sonido('no'); return { tipo: 'no', txt: 'Tu jefe quitó esta lista: ya no se puede marcar', fin: true }; }
     const L = window.__lista, { ix, mal } = busca(c);

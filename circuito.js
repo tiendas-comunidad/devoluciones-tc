@@ -148,7 +148,8 @@ export function crearCircuito({ api, $, toast, yo, listas, linkLista, quiere = l
   const PROV = codigosDeProveedor({ api, toast, filas: () => [...S.values()].flatMap(s => s.D ? s.D.r.map((_, i) => ({ id: cel(s, i, 'id'), ta: (s.D.ta || [])[i], eq: cel(s, i, 'ta'), d: ['ma', 'mo', 'co'].map(k => cel(s, i, k)).filter(Boolean).join(' ') })) : []) });
   const traduce = (c, H) => idDeCodigo(c) ? c : PROV.traduce(c, H, !!(yo() || {}).jefe);
   const dice = c => (leerCodigo(c) || {}).id || c;
-  const enSeguido = (c, H) => { const x = traduce(c, H); return x && x.then ? x.then(y => y ? marcaSeg(y) : { tipo: 'ya', txt: 'Etiqueta omitida' }) : marcaSeg(x); };
+  const enSeguido = (c, H) => { const x = traduce(c, H); if (!x || !x.then) return marcaSeg(x);
+    return x.then(y => { if (!y) return { tipo: 'ya', txt: 'Etiqueta omitida' }; if (H && !H.viva()) { toast(`${dice(y)} no se contó: cerraste la cámara antes. Escanéala otra vez.`); return {}; } return marcaSeg(y); }); };
   const marcaSeg = c => {
     const id = idDeCodigo(c); if (!id) { sonido('no'); return { tipo: 'no', txt: `${dice(c)} no está en tus listas` }; }
     const te = tallaEtiqueta(c.trim(), id), mal = malTalla(id, te); if (mal) { sonido('no'); return { tipo: 'no', txt: mal }; }

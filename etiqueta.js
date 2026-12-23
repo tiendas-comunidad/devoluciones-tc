@@ -33,29 +33,35 @@ const css = `.etq-t{margin:0;font-size:19px;color:var(--ink)}
 .esc .tarj .btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 14px;border-radius:12px;border:1.5px solid var(--bd);background:var(--card);color:var(--tx);font:700 16px system-ui,sans-serif}
 .esc .tarj .btn.pri{background:var(--blk,#011B51);border-color:var(--blk,#011B51);color:#fff}.esc .tarj .btn:disabled{opacity:.55}`;
 
-// base(): { INV, EQ, IDX } = inventario, equivalencias de tallas y base de ubicaciones de ropa (puede no haber).
+// base(): { INV, EQ, IDX, LIS } = inventario, equivalencias de tallas, base de ubicaciones de ropa y { id: { talla: letra } } de las listas (puede no haber).
+// LIS solo dice qué tallas se piden, no cuáles existen: sirve para reconocer el ID y traducir letras, nunca para rechazar otra talla.
+// otras: acepta una talla en número que no aparece para ese ID, con aviso (v.rara).
 // dice(v): [bien, texto] que acompaña a lo leído. titulo y si: encabezado y botón de la tarjeta que confirma.
-export function crearEtiqueta({ base, toast, dice, si, titulo = '¿Es esta prenda?', donde = 'la base de ropa ni en el inventario' }) {
+export function crearEtiqueta({ base, toast, dice, si, titulo = '¿Es esta prenda?', donde = 'la base de ropa ni en el inventario', otras = false }) {
+  const conLis = ({ EQ, LIS }, id) => LIS && LIS[id] ? { ...EQ, [id]: { ...LIS[id], ...((EQ || {})[id] || {}) } } : EQ;
+  const existe = ({ INV, EQ, IDX, LIS }, id) => !!(IDX && IDX.get(id)) || !!(INV && existenciaDe(INV, id).hay) || !!(LIS && LIS[id]) || tallasDe(INV, id, EQ).length > 0;
   // Todos los IDs conocidos (base de ropa + inventario + equivalencias): para corregir un dígito mal leído
-  function* idsConocidos({ INV, EQ, IDX }) { if (IDX) yield* IDX.keys(); if (INV) for (const l of INV.split('\n')) { const k = l.indexOf('|'); if (k > 0) yield l.slice(0, k); } if (EQ) yield* Object.keys(EQ); }
-  const tl = ({ INV, EQ }, id, ta) => { const e = tallaEq(INV, id, ta, EQ); return e ? `${e} · ${ta}` : String(ta ?? ''); };
+  // Sin base ni inventario no se corrige: el parecido sería siempre uno de los pocos que se conocen, aunque la prenda sea otra
+  function* idsConocidos({ INV, EQ, IDX, LIS }) { if (!INV && !IDX) return; if (LIS) yield* Object.keys(LIS); if (IDX) yield* IDX.keys(); if (INV) for (const l of INV.split('\n')) { const k = l.indexOf('|'); if (k > 0) yield l.slice(0, k); } if (EQ) yield* Object.keys(EQ); }
+  const tl = (B, id, ta) => { const e = tallaEq(B.INV, id, ta, conLis(B, id)); return e ? `${e} · ${ta}` : String(ta ?? ''); };
   // Revisa ID y talla de una etiqueta contra la base y el inventario (igual que la captura a mano)
   async function valida(id, t0) {
-    const { INV, EQ, IDX } = await base(); id = String(id || '').replace(/\D/g, ''); t0 = String(t0 || '').trim().replace(',', '.').toUpperCase();
+    const B = await base(), { INV, IDX } = B; id = String(id || '').replace(/\D/g, ''); t0 = String(t0 || '').trim().replace(',', '.').toUpperCase();
     if (!/^\d{5,8}$/.test(id)) return { error: 'El ID son 7 números, como 1213754.' };
-    const i0 = IDX && IDX.get(id), info = i0 && (((i0[0] || []).length && (i0[0][0] || [])[0]) || i0[1]) ? i0 : null, TS = tallasDe(INV, id, EQ), enInv = INV && existenciaDe(INV, id).hay;
-    if (!info && !enInv && !TS.length) return { error: `El ID ${id} no existe en ${donde}.` };
+    const EQ = conLis(B, id), i0 = IDX && IDX.get(id), info = i0 && (((i0[0] || []).length && (i0[0][0] || [])[0]) || i0[1]) ? i0 : null, TS = tallasDe(INV, id, B.EQ);   // TS = tallas que se sabe que existen
+    if (!info && !(INV && existenciaDe(INV, id).hay) && !TS.length && !(B.LIS && B.LIS[id])) return { error: `El ID ${id} no existe en ${donde}.` };
     const lista = TS.map(([t, e]) => e && e !== t ? `${e} (${t})` : t).join(', ');
     if (!t0) return { error: 'Falta la talla.', id, TS };
     let ta = /^\d+(\.\d)?$/.test(t0) ? taCod(t0) : null;
     if (!ta) { const n = tallaDeEq(INV, id, t0, EQ); if (!n) return { error: TS.length ? `El ID ${id} no tiene talla ${t0}. Sus tallas: ${lista}.` : `No conozco las tallas del ID ${id}: escribe la talla en número.`, id, TS }; ta = taCod(n); }
-    if (TS.length && !TS.some(([t]) => parseFloat(t) === parseFloat(ta))) return { error: `El ID ${id} no tiene talla ${t0}. Sus tallas: ${lista}.`, id, TS };
-    return { id, ta, eq: tallaEq(INV, id, ta, EQ), d: (info && info[1]) || '', enBase: !!info, TS };
+    const rara = TS.length > 0 && !TS.some(([t]) => parseFloat(t) === parseFloat(ta)) && !((B.LIS || {})[id] || {})[nTaL(ta)];
+    if (rara && !otras) return { error: `El ID ${id} no tiene talla ${t0}. Sus tallas: ${lista}.`, id, TS };
+    return { id, ta, eq: tallaEq(INV, id, ta, EQ), d: (info && info[1]) || '', enBase: !!info, TS, rara };
   }
   // Código sin ID: se lee el texto de la etiqueta ("ID: 1183645" y la talla de MEX) y se confirma en una tarjeta sobre la cámara.
-  // guardar({id, ta}) regresa lo que recibe quien llamó; si falla, la tarjeta sigue abierta. omitida: lo que recibe si se omite.
+  // nota: texto extra en la tarjeta que confirma. guardar({id, ta}) regresa lo que recibe quien llamó; si falla, la tarjeta sigue abierta. omitida: lo que recibe si se omite.
   // espera: la cámara apenas abrió, primero se enfoca la etiqueta y se toca Leer.
-  function camara(cb, H, { guardar: alGuardar, omitida, espera }) {
+  function camara(cb, H, { guardar: alGuardar, omitida, espera, nota }) {
     if (!document.getElementById('etq-css')) { const s = document.createElement('style'); s.id = 'etq-css'; s.textContent = css; document.head.appendChild(s); }
     return new Promise(resolve => {
       const st = { id: '', t: '', err: '' }; let el = null, turno = 0;   // turno: si se pasa a escribir a mano, lo que la cámara estaba leyendo ya no cuenta
@@ -68,8 +74,8 @@ export function crearEtiqueta({ base, toast, dice, si, titulo = '¿Es esta prend
         tar(`<h3 class="etq-t">Leyendo la etiqueta…</h3><p class="etq-s">El código ${esc(cb)} no trae el ID. Mantén la etiqueta frente a la cámara.</p><div class="etq-acc"><button class="btn" type="button" data-a="man">Escribir a mano</button></div>`);
         st.err = ''; let r = null, err = '';
         try {
-          const B = await base(), { INV, EQ, IDX } = B;
-          r = await leerEtiqueta(H.frame(), { cb, ids: () => idsConocidos(B), existe: id => !!(IDX && IDX.get(id)) || !!(INV && existenciaDe(INV, id).hay) || tallasDe(INV, id, EQ).length > 0, tallas: id => tallasDe(INV, id, EQ) });
+          const B = await base();
+          r = await leerEtiqueta(H.frame(), { cb, ids: () => idsConocidos(B), existe: id => existe(B, id), tallas: id => tallasDe(B.INV, id, B.EQ).length ? tallasDe(B.INV, id, conLis(B, id)) : [] });
         } catch (e) { err = e.message || 'No se pudo leer la etiqueta.'; }
         if (n !== turno) return;
         if (r) { st.id = r.id; st.t = r.talla; } st.err = err; H.msg(''); mostrar();
@@ -78,12 +84,13 @@ export function crearEtiqueta({ base, toast, dice, si, titulo = '¿Es esta prend
         const B = await base(); v = v || (st.id && st.t ? await valida(st.id, st.t) : null);
         if (v && !v.error) {
           st.v = v; const [bien, txt] = dice(v);
-          tar(`<h3 class="etq-t">${esc(titulo)}</h3><p class="etq-s">Código ${esc(cb)}</p>${datos(v.id, tl(B, v.id, v.ta))}
+          tar(`<h3 class="etq-t">${esc(titulo)}</h3><p class="etq-s">Código ${esc(cb)}${nota ? `. ${esc(nota)}` : ''}</p>${datos(v.id, tl(B, v.id, v.ta))}
             <div class="etq-ok${bien ? '' : ' warn'}">${bien ? chk : '!'}<span>${esc(txt)}</span></div>
             <div class="etq-acc"><button class="btn" type="button" data-a="man">Corregir</button><button class="btn pri" type="button" data-a="ok">${esc(si)}</button></div>`);
           return;
         }
-        const TS = st.id ? tallasDe(B.INV, st.id, B.EQ) : [];
+        const TS = st.id && tallasDe(B.INV, st.id, B.EQ).length ? tallasDe(B.INV, st.id, conLis(B, st.id)) : [];
+        if (st.id && !TS.length && existe(B, st.id)) return manual('Se leyó el ID, falta la talla: escríbela como viene en la columna MEX.');
         if (st.id && TS.length) {   // el ID se leyó, la talla no: se elige con un toque
           tar(`<h3 class="etq-t">Elige la talla</h3><p class="etq-s">Se leyó el ID; la talla MEX no se alcanzó a leer.</p>${datos(st.id, '')}
             <div class="etq-chips">${TS.map(([t, e]) => `<button type="button" class="btn" data-t="${esc(t)}">${esc(e && nTaL(e) !== nTaL(t) ? `${e} · ${taCod(t)}` : taCod(t))}</button>`).join('')}</div>
@@ -130,22 +137,23 @@ export function codigosDeProveedor({ api, toast, filas }) {
   const CODS = new Map(); let INVP = null;
   const base = async () => {
     const [x, q] = await (INVP = INVP || Promise.all([api.inventario ? api.inventario().catch(() => null) : null, api.tallasEq ? api.tallasEq().catch(() => ({})) : {}]));
-    // las tallas de tus listas también valen, aunque no haya inventario en este celular
-    const EQ = { ...(q || {}) }; filas().forEach(f => { const t = nTaL(f.ta || f.eq); if (f.id && /^\d+(\.\d)?$/.test(t)) EQ[f.id] = { ...(EQ[f.id] || {}), [t]: f.eq || t }; });
-    return { INV: (x && x.txt) || '', EQ, IDX: null };
+    if (!x || !x.txt) INVP = null;   // no bajó: la próxima vez se vuelve a pedir
+    const LIS = {}; filas().forEach(f => { const t = nTaL(f.ta || f.eq); if (f.id) { LIS[f.id] = LIS[f.id] || {}; if (/^\d+(\.\d)?$/.test(t)) LIS[f.id][t] = f.eq || t; } });
+    return { INV: (x && x.txt) || '', EQ: q || {}, IDX: null, LIS };
   };
   const pide = v => { const R = filas().filter(f => f.id === v.id); return !R.length ? 'no' : R.some(f => parseFloat(f.ta || f.eq) === parseFloat(v.ta) || !nTaL(f.ta || f.eq)) ? 'si' : 'otra'; };
-  const E = crearEtiqueta({ base, toast, si: 'Sí, es esta', donde: 'el inventario ni en tus listas', dice: v => { const [bien, t] = { si: [true, 'Está en lo que tienes que surtir'], otra: [false, 'Lo que tienes que surtir pide otra talla'], no: [false, 'No está en lo que tienes que surtir'] }[pide(v)], d = (filas().find(f => f.id === v.id && f.d) || {}).d; return [bien, d ? `${d}. ${t}` : t]; } });
+  const E = crearEtiqueta({ base, toast, si: 'Sí, es esta', donde: 'el inventario ni en tus listas', otras: true, dice: v => { const [bien, t] = v.rara ? [false, 'Esa talla no aparece en el inventario para este ID: revisa la etiqueta'] : { si: [true, 'Está en lo que tienes que surtir'], otra: [false, 'Lo que tienes que surtir pide otra talla'], no: [false, 'No está en lo que tienes que surtir'] }[pide(v)], d = (filas().find(f => f.id === v.id && f.d) || {}).d; return [bien, d ? `${d}. ${t}` : t]; } });
   const deUno = (id, ta) => id + String(Math.round(parseFloat(ta) * 2)).padStart(2, '0') + '$';
   async function busca(cb, H, solo) {
-    let m = CODS.get(cb);
-    if (!m && api.codigo) { if (H) H.msg('Revisando el código…'); m = await api.codigo(cb).catch(() => null); if (H) H.msg(''); if (m && m.id) CODS.set(cb, m); }
+    let m = CODS.get(cb);   // null = nadie lo ha capturado; undefined = sin señal no se pudo saber
+    if (!m && api.codigo) { if (H) H.msg('Revisando el código…'); m = await api.codigo(cb).catch(() => undefined); if (H) H.msg(''); if (m && m.id) CODS.set(cb, m); }
     if (m && m.id) return deUno(m.id, m.ta);
     if (solo) return cb;
-    if (!H) return escanear('Enfoca la etiqueta de la prenda', { web: true, alAbrir: h => captura(cb, h, true) });   // con el escáner de Google no hay de dónde leer la etiqueta: se abre la cámara de la página
-    sonido('nuevo'); return captura(cb, H, false);
+    if (!H) return escanear('Enfoca la etiqueta de la prenda', { web: true, alAbrir: h => captura(cb, h, true, m === undefined) });   // con el escáner de Google no hay de dónde leer la etiqueta: se abre la cámara de la página
+    sonido('nuevo'); return captura(cb, H, false, m === undefined);
   }
-  const captura = (cb, H, espera) => E.camara(cb, H, { espera, omitida: null, guardar: async v => { await api.guardarCodigo(cb, { id: v.id, ta: v.ta }); CODS.set(cb, { id: v.id, ta: v.ta }); return deUno(v.id, v.ta); } });
+  // Si no se pudo saber si ya existe, la pieza cuenta y solo lo recuerda este celular: así no se cambia el que ya haya capturado alguien más
+  const captura = (cb, H, espera, sinSaber) => E.camara(cb, H, { espera, omitida: null, nota: sinSaber ? 'Sin señal: por ahora solo lo recuerda este celular' : '', guardar: async v => { if (!sinSaber) await api.guardarCodigo(cb, { id: v.id, ta: v.ta }); CODS.set(cb, { id: v.id, ta: v.ta }); return deUno(v.id, v.ta); } });
   // Regresa el mismo código si no es de proveedor; si lo es, una promesa con el de Price, o null si se omitió. solo: consulta y no captura
   return { traduce: (c, H, solo) => { const x = String(c || '').trim().replace(/\s+/g, ''); return ES_BARRAS(x) && !leerCodigo(x) ? busca(x.replace(/\$$/, ''), H, solo) : c; } };
 }

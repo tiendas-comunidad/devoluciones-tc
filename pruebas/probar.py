@@ -1006,7 +1006,7 @@ async def codigosProveedor(b, solo=''):
         await pg.click('.tarj [data-a=man]'); await pg.fill('.tarj [name=id]', '1888888'); await pg.fill('.tarj [name=t]', '3'); await pg.click('.tarj [type=submit]'); await pg.wait_for_timeout(300); t = await tarj()
         if 'no existe en el inventario ni en tus listas' not in t: falla(q, 'deja capturar un ID que no existe: ' + t)
         await pg.fill('.tarj [name=id]', '1312580'); await pg.fill('.tarj [name=t]', 'G'); await pg.click('.tarj [type=submit]'); await pg.wait_for_timeout(300); t = await tarj()
-        if 'no tiene talla G' not in t: falla(q, 'deja capturar una talla que ese ID no tiene: ' + t)
+        if 'No conozco las tallas' not in t: falla(q, 'sin inventario, una letra que no se conoce se pide en número: ' + t)
         await pg.click('.tarj [data-a=no]'); await pg.wait_for_timeout(600)
         if (await cods())[0] != '4' or await U() != [2 * seg, seg]: falla(q, 'al omitir no debía guardar ni contar')
         if errs: falla(q, 'error JS: ' + errs[0])
@@ -1016,17 +1016,20 @@ async def codigosProveedor(b, solo=''):
 async def codigoNuevoAPKyRopa(b):
     quien = 'código nuevo'
     async def ocr(ruta): await ruta.fulfill(body="export const prepararLector = async () => {}; export const leerEtiqueta = async () => ({ id: '1312580', talla: '3' });", content_type='text/javascript')
-    ctx, pg, errs = await abre(b, 'juan', init=CAMARA + ";window.Capacitor={isNativePlatform:()=>true,Plugins:{BarcodeScanner:{isGoogleBarcodeScannerModuleAvailable:async()=>({available:true}),scan:async()=>{const v=window.__nat;window.__nat='';return{barcodes:v?[{rawValue:v}]:[]}}}}}")
-    await ctx.route(re.compile(r'/ocr\.js'), ocr); cods = lambda: pg.evaluate("JSON.stringify(JSON.parse(localStorage.getItem('tcdemo:v2')).codigos || {})")
-    await cambia(pg, """const l = d.listas.l_martinez; Object.assign(l, { tipo: 'rec', estado: 'activa', marcas: {}, asignado: 'u_juan', titulo: 'CELAYA', tienda: 'CELAYA' }); d.codigos = {};
+    # el lector de respaldo (celular sin BarcodeDetector) lee en cuanto abre, con el código todavía enfrente
+    async def zx(ruta): await ruta.fulfill(body="export class BrowserMultiFormatReader { async decodeFromConstraints(c, v, f) { f({ getText: () => '7509999999991' }); return { stop() {} }; } }", content_type='text/javascript')
+    for sinBD in ('', ';delete window.BarcodeDetector'):
+      ctx, pg, errs = await abre(b, 'juan', init=CAMARA + sinBD + ";window.Capacitor={isNativePlatform:()=>true,Plugins:{BarcodeScanner:{isGoogleBarcodeScannerModuleAvailable:async()=>({available:true}),scan:async()=>{const v=window.__nat;window.__nat='';return{barcodes:v?[{rawValue:v}]:[]}}}}}")
+      await ctx.route(re.compile(r'/ocr\.js'), ocr); await ctx.route(re.compile(r'/zxing-browser'), zx); cods = lambda: pg.evaluate("JSON.stringify(JSON.parse(localStorage.getItem('tcdemo:v2')).codigos || {})")
+      await cambia(pg, """const l = d.listas.l_martinez; Object.assign(l, { tipo: 'rec', estado: 'activa', marcas: {}, asignado: 'u_juan', titulo: 'CELAYA', tienda: 'CELAYA' }); d.codigos = {};
       l.D = { ...l.D, modo: 'rec', c: ['ID', 'TALLA', 'PIEZAS'], r: [['1312580', 'M', '3']], l: [[]], ta: ['3'], ex: {}, ev: {} }; l.res = { tot: 3, U: 0, B: 0, N: 0, pend: 3, idsPend: 1 };""")
-    await pg.goto(LISTA('l_martinez')); await pg.wait_for_timeout(1500); await pg.evaluate("window.__nat = '7509999999991'"); await pg.click('#sesc'); await pg.wait_for_timeout(1200)
-    if not await pg.locator('.tarj [data-a=otra]').count(): falla(quien, 'en la app instalada no abre la cámara para leer la etiqueta')
-    else:
-        await pg.click('.tarj [data-a=otra]'); await pg.wait_for_timeout(400); await pg.click('.tarj [data-a=ok]'); await pg.wait_for_timeout(900)
-        if await cods() != '{"7509999999991":{"id":"1312580","ta":"03"}}' or await pg.locator('.esc').count() or await pg.input_value('#q') != '1312580': falla(quien, f'en la app instalada no guardó el código o no buscó la pieza: {await cods()}')
-    if errs: falla(quien, 'error JS: ' + errs[0])
-    await ctx.close()
+      await pg.goto(LISTA('l_martinez')); await pg.wait_for_timeout(1500); await pg.evaluate("window.__nat = '7509999999991'"); await pg.click('#sesc'); await pg.wait_for_timeout(1200)
+      if not await pg.locator('.tarj [data-a=otra]').count(): falla(quien, 'en la app instalada no abre la cámara para leer la etiqueta')
+      else:
+          await pg.click('.tarj [data-a=otra]'); await pg.wait_for_timeout(400); await pg.click('.tarj [data-a=ok]'); await pg.wait_for_timeout(900)
+          if await cods() != '{"7509999999991":{"id":"1312580","ta":"03"}}' or await pg.locator('.esc').count() or await pg.input_value('#q') != '1312580': falla(quien, f'en la app instalada no guardó el código o no buscó la pieza: {await cods()}')
+      if errs: falla(quien, 'error JS: ' + errs[0])
+      await ctx.close()
     ctx, pg, errs = await abre(b, 'juan', init=CAMARA); await ctx.route(re.compile(r'/ocr\.js'), ocr); cods = lambda: pg.evaluate("JSON.stringify(JSON.parse(localStorage.getItem('tcdemo:v2')).codigos || {})")
     await cambia(pg, "d.codigos = {}; d.inventario = { fecha: '', n: 1, por: '', txt: '1312580|0:3~M=2' };")
     await pg.goto(DEMO + '#ropa'); await pg.reload(); await pg.wait_for_timeout(1500); await pg.click('[data-rm=pc]'); await pg.wait_for_timeout(400)
@@ -1039,6 +1042,47 @@ async def codigoNuevoAPKyRopa(b):
         if await cods() != '{"7509999999991":{"id":"1312580","ta":"03"}}' or n < 1: falla(quien, f'en Ropa no guardó el código o no agregó la prenda: {await cods()} {n}')
     if errs: falla(quien, 'error JS en Ropa: ' + errs[0])
     await ctx.close()
+
+# Lo que podía salir mal con un código de proveedor: cerrar la cámara a media consulta, no tener inventario y no tener señal
+async def codigosProveedorFallas(b):
+    lector = {'v': "({ id: '1312580', talla: '5' })"}; api = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'api-demo.js'), encoding='utf-8').read(); m = 'export async function codigo(c) { await base();'
+    if api.count(m) != 1: falla('código de proveedor', 'cambió codigo en api-demo.js: hay que ajustar esta prueba'); return
+    async def ocr(ruta): await ruta.fulfill(body=f"export const prepararLector = async () => {{}}; export const leerEtiqueta = async () => {lector['v']};", content_type='text/javascript')
+    async def lento(ruta): await ruta.fulfill(body=api.replace(m, m + ' if (globalThis.__tarda) await new Promise(r => setTimeout(r, globalThis.__tarda)); if (globalThis.__sinred) return undefined;'), content_type='text/javascript')
+    async def caso(donde, ir, boton):
+        ctx, pg, errs = await abre(b, 'juan', init=CAMARA + ";try{localStorage.setItem('tc:escseg','1')}catch(e){}"); q = 'código de proveedor con fallas, ' + donde
+        await ctx.route(re.compile(r'/ocr\.js'), ocr); await ctx.route(re.compile(r'/api-demo\.js'), lento)
+        await cambia(pg, """const l = d.listas.l_martinez; Object.assign(l, { tipo: 'rec', estado: 'activa', marcas: {}, asignado: 'u_juan', titulo: 'CELAYA', tienda: 'CELAYA' }); Object.keys(d.listas).forEach(k => { if (k !== 'l_martinez') delete d.listas[k]; });
+          l.D = { ...l.D, modo: 'rec', c: ['ID', 'TALLA', 'PIEZAS'], r: [['1312580', 'M', '5']], l: [[]], ta: ['3'], ex: {}, ev: {} }; l.res = { tot: 5, U: 0, B: 0, N: 0, pend: 5, idsPend: 1 }; d.codigos = { '7501234567890': { id: '1312580', ta: '03' } }; d.inventario = null;""")
+        await pg.goto(ir); await pg.reload(); await pg.wait_for_timeout(1500)
+        U = lambda: pg.evaluate("+((JSON.parse(localStorage.getItem('tcdemo:v2')).listas.l_martinez.marcas[0] || {}).m || {}).U || 0"); cod = lambda c: pg.evaluate("c => (JSON.parse(localStorage.getItem('tcdemo:v2')).codigos[c] || {}).ta || ''", c)
+        async def lee(c, ms=1000):
+            if not await pg.locator('.esc').count(): await pg.click(boton); await pg.wait_for_timeout(500)
+            await pg.evaluate("v => { window.__cod = v; }", c); await pg.wait_for_timeout(ms)
+        tarj = lambda: pg.evaluate("(document.querySelector('.esc .tarj:not([hidden])') || {}).innerText || ''")
+        # se cierra la cámara antes de que responda: no cuenta sola después, y lo dice
+        await pg.evaluate("window.__tarda = 1500"); await lee('7501234567890', 400); await pg.click('.esc .cer'); await pg.wait_for_timeout(1700)
+        if await U() or 'no se contó' not in await pg.evaluate("document.body.textContent"): falla(q, f'con la cámara ya cerrada contó sola: {await U()}')
+        await pg.evaluate("window.__tarda = 0"); await lee('7501234567890')
+        if await U() != 1: falla(q, f'al escanearla otra vez debía contar una: {await U()}')
+        # sin inventario y la etiqueta es de otra talla: se guarda la de la etiqueta, no la que pide la lista, y no cuenta
+        await lee('7509999999991'); t = await tarj()
+        if 'pide otra talla' not in t or '05' not in t: falla(q, 'sin inventario no deja la talla que trae la etiqueta: ' + t)
+        else:
+            await pg.click('.tarj [data-a=ok]'); await pg.wait_for_timeout(600)
+            if await cod('7509999999991') != '05' or await U() != 1: falla(q, f'debía guardar la talla 5 y no contar: {await cod("7509999999991")} {await U()}')
+        # se leyó el ID y no la talla: se escribe; no se ofrecen solo las que pide la lista
+        lector['v'] = "({ id: '1312580', talla: '' })"; await pg.reload(); await pg.wait_for_timeout(1500); await lee('7509999999992'); t = await tarj()
+        if 'falta la talla' not in t or await pg.locator('.tarj [data-t]').count() or await pg.input_value('.tarj [name=id]') != '1312580': falla(q, 'sin inventario debía pedir la talla escrita: ' + t)
+        await pg.click('.tarj [data-a=no]'); await pg.wait_for_timeout(300)
+        # sin poder saber si ya existe: cuenta, pero no cambia lo que haya guardado alguien más
+        lector['v'] = "({ id: '1312580', talla: 'M' })"; await pg.reload(); await pg.wait_for_timeout(1500); await pg.evaluate("window.__sinred = 1"); await lee('7509999999993'); t = await tarj()
+        if 'solo lo recuerda este celular' not in t: falla(q, 'sin señal debía avisar que no se guarda para todos: ' + t)
+        await pg.click('.tarj [data-a=ok]'); await pg.wait_for_timeout(600)
+        if await cod('7509999999993') or await U() != 2: falla(q, f'sin señal debía contar sin guardar el código: {await cod("7509999999993")} {await U()}')
+        if errs: falla(q, 'error JS: ' + errs[0])
+        await ctx.close()
+    await caso('lista', LISTA('l_martinez'), '#sesc'); lector['v'] = "({ id: '1312580', talla: '5' })"; await caso('Circuito', DEMO + '#circuito', '#cesc')
 
 async def listaRetirada(b):
     quien = 'lista retirada'
@@ -1348,7 +1392,7 @@ async def main():
         print('· lista encima de la app'); await listaEncima(b)
         print('· % surtido'); await porcentajeSurtido(b)
         print('· historial con inactivos'); await historialInactivos(b)
-        print('· escáner, metas, lista retirada, tiempo, historial y recalcular'); await escanerTalla(b); await codigosProveedor(b); await codigoNuevoAPKyRopa(b); await metasLimites(b); await listaRetirada(b); await tiempoUnaVez(b); await historialIgual(b); await recalcular(b)
+        print('· escáner, metas, lista retirada, tiempo, historial y recalcular'); await escanerTalla(b); await codigosProveedor(b); await codigosProveedorFallas(b); await codigoNuevoAPKyRopa(b); await metasLimites(b); await listaRetirada(b); await tiempoUnaVez(b); await historialIgual(b); await recalcular(b)
         print('· generación'); await generacionSegura(b); await generacionPedidos(b)
         print('· pasillos'); await pasillosJuntos(b)
         print('· actualización'); await actualizacionCompleta(b)

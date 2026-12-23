@@ -95,7 +95,7 @@ export async function escanear(titulo = 'Apunta al código de barras', op = {}) 
     `<button type="button" class="cer">${seg() ? 'Listo' : 'Cancelar'}</button></div>`;
   document.body.appendChild(box);
   const video = box.querySelector('video'), msg = box.querySelector('.msg'), fb = box.querySelector('.fb'), cer = box.querySelector('.cer');
-  let stream = null, fin = false, ctl = null, ult = '', ultT = 0, nOk = 0, tFb = 0, ocupado = false;
+  let stream = null, fin = false, ctl = null, ult = '', ultT = 0, nOk = 0, tFb = 0, ocupado = !!op.alAbrir;   // con alAbrir no se lee ningún código
   // Herramientas para onSeguido: tomar el cuadro de la cámara, mostrar una tarjeta encima y cambiar el mensaje
   const tarj = box.querySelector('.tarj');
   const H = {
@@ -103,6 +103,7 @@ export async function escanear(titulo = 'Apunta al código de barras', op = {}) 
     tarjeta: html => { tarj.innerHTML = html; tarj.hidden = false; box.classList.add('con-tarj'); return tarj; },
     quitar: () => { tarj.hidden = true; tarj.innerHTML = ''; box.classList.remove('con-tarj'); },
     msg: t => { msg.textContent = t || titulo; },
+    viva: () => !fin,   // false = ya cerraron la cámara: lo que llegue tarde no se debe marcar
   };
   let at = null, propio = false; const cerrar = desdeAtras => { if (fin) return; fin = true; try { ctl && ctl.stop(); } catch (e) {} if (stream) stream.getTracks().forEach(t => t.stop()); box.remove(); if (at && window.tcAtras) window.tcAtras.quitar(at, desdeAtras === true);
     if (propio) { EH.abierta = null; if (desdeAtras !== true) try { if (history.state && history.state.tcesc === 1) { history.replaceState({ tcesc: 'usada' }, ''); EH.muerta = true; EH.href = location.href; } } catch (e) {} } };
