@@ -904,7 +904,9 @@ const cambia = (r, d) => { const o = { ...(DOCS[r.ruta] || {}) }; for (const [k,
 export const doc = (c, ...p) => ({ ruta: p.length ? p.join('/') : c.ruta + '/n' + (globalThis.__nd = (globalThis.__nd || 0) + 1) }), collection = doc, addDoc = async (c, d) => pon(doc(c), d), arrayUnion = (...v) => ({ __op: 'union', v }), increment = v => ({ __op: 'inc', v }), serverTimestamp = () => ({ __op: 'hora' });
 const foto = r => ({ id: r.ruta.split('/').pop(), exists: () => r.ruta in DOCS, data: () => DOCS[r.ruta] });
 export const getDoc = async r => foto(r);
-export const getDocs = async r => { const docs = Object.keys(DOCS).filter(k => k.startsWith(r.ruta + '/')).map(k => foto({ ruta: k })); return { docs, forEach: f => docs.forEach(f) }; }, getDocsFromServer = getDocs;
+export const getDocs = async r => { const docs = Object.keys(DOCS).filter(k => k.startsWith(r.ruta + '/')).map(k => foto({ ruta: k })); return { docs, forEach: f => docs.forEach(f) }; };
+const conSenal = f => async r => { if (globalThis.__sinSenal) throw Object.assign(new Error('offline'), { code: 'unavailable' }); return f(r); };
+export const getDocFromServer = conSenal(getDoc), getDocsFromServer = conSenal(getDocs);
 export const runTransaction = async (_, f) => { const L = [], v = await f({ get: async r => foto(r), set: (...a) => L.push(() => pon(...a)), update: (...a) => L.push(() => cambia(...a)) }); L.forEach(x => x()); return v; };
 export const query = r => r;
 export const setDoc = async (r, d, op) => pon(r, d, op), updateDoc = async (r, d) => cambia(r, d);
@@ -994,8 +996,11 @@ async def guardadoReal(b):
     c = await pg.evaluate("""async () => { const api = await import('/api-firebase.js'), D = globalThis.__docs; for (const k in D) delete D[k];
       const l = (id, res, cant) => { D['listas/' + id] = { estado: 'finalizada', res, ...(cant ? { cant } : {}) }; D['listas/' + id + '/marcas/0'] = { m: { U: 2, B: 0, N: 0 } }; D['listas/' + id + '/marcas/1'] = { m: { U: 0, B: 0, N: 1 } }; };
       l('BIEN', { tot: 3, U: 2, B: 0, N: 1, pend: 0 }, [2, 1]); l('MAL', { tot: 3, U: 3, B: 0, N: 0, pend: 0 }, [2, 1]); l('VIEJA', { tot: 3, U: 3, B: 0, N: 0, pend: 0 });
-      const R = []; for (const id of ['BIEN', 'MAL', 'VIEJA']) { const r = await api.cerrarRevisada(id), x = D['listas/' + id]; R.push([!!r, x.cerradaPorJefe, x.res.U, x.res.N]); } return R; }""")
-    if c != [[False, True, 2, 1], [True, True, 2, 1], [False, True, 3, 0]]: falla('guardado', f'cierre de lista revisada: {c}')
+      const R = []; for (const id of ['BIEN', 'MAL', 'VIEJA']) { const r = await api.cerrarRevisada(id), x = D['listas/' + id]; R.push([!!r, x.cerradaPorJefe, x.res.U, x.res.N]); }
+      // sin señal no se cierra ni se toca el total: la copia del equipo puede venir incompleta
+      l('SIN', { tot: 3, U: 3, B: 0, N: 0, pend: 0 }, [2, 1]); globalThis.__sinSenal = true; const m = await api.cerrarRevisada('SIN').then(() => '', e => e.message); globalThis.__sinSenal = false;
+      const x = D['listas/SIN']; return [...R, [m.includes('No hay conexión'), !!x.cerradaPorJefe, x.res.U, x.res.N]]; }""")
+    if c != [[False, True, 2, 1], [True, True, 2, 1], [False, True, 3, 0], [True, False, 3, 0]]: falla('guardado', f'cierre de lista revisada: {c}')
     await ctx.close()
 
 # Decisiones de la auditoría: escáner con talla, metas con límites, lista retirada, tiempo una sola vez, totales iguales en el Historial y Recalcular

@@ -5,7 +5,7 @@ import {
   updatePassword, initializeAuth, inMemoryPersistence, EmailAuthProvider, reauthenticateWithCredential,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {
-  initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, getDocs, getDocsFromServer, getDocsFromCache, getDocFromCache,
+  initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, getDocs, getDocFromServer, getDocsFromServer, getDocsFromCache, getDocFromCache,
   setDoc, updateDoc, deleteDoc, collection, query, where, onSnapshot, serverTimestamp, writeBatch, waitForPendingWrites,
   addDoc, orderBy, limit, deleteField, arrayUnion, arrayRemove, increment, documentId, Timestamp, disableNetwork, enableNetwork, runTransaction } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { FIREBASE, DOMINIO } from './config.js';
@@ -239,9 +239,10 @@ export async function cerrarLista(id, tipo, res) {   // el encargado la finaliza
 }
 // El encargado cierra una lista que el colaborador ya procesó (no cambia la hora en que terminó). El total se confirma
 // con las marcas guardadas: si el resumen decía otra cosa, queda el de las marcas y se avisa ({antes, res}).
+// Lista y marcas se leen del servidor: sin señal no se cierra, porque la copia del equipo puede venir incompleta.
 export async function cerrarRevisada(id) {
   try {
-    const l = (await getDoc(lista(id))).data() || {}, res = l.cant ? resumenDe(l.cant, await leerMarcas(id)) : null;
+    const l = (await getDocFromServer(lista(id))).data() || {}, res = l.cant ? resumenDe(l.cant, await leerMarcas(id)) : null;
     const dif = !!res && ['tot', 'U', 'B', 'N', 'pend'].some(k => Math.abs((+(l.res || {})[k] || 0) - res[k]) > 0.01);
     await updateDoc(lista(id), { cerradaPorJefe: true, cerradaEl: serverTimestamp(), ...(dif ? { res } : {}), bit: bit(dif ? 'Cerró tras revisar; el total se corrigió con las marcas' : 'Cerró tras revisar') });
     return dif ? { antes: l.res || {}, res } : null;
@@ -420,9 +421,9 @@ export async function terminarLista(id, res, tipo) {
 export async function regresarActiva(id) {   // encargado: la regresa al celular para corregir (solo si sus bodegas no se han consolidado)
   try { await updateDoc(lista(id), { estado: 'activa', porConsolidar: false, cerradaPorJefe: false, bit: bit('Regresó al colaborador para corregir') }); } catch (e) { falla(e); }
 }
-async function leerMarcas(id, EV) {
+async function leerMarcas(id, EV) {   // solo del servidor: con la copia del equipo un total saldría incompleto
   const M = {};
-  (await getDocs(sub(id, 'marcas'))).forEach(d => { const x = d.data(); if (x.m) M[d.id] = x.m; if (EV && x.ev && x.ev.id) EV[d.id] = x.ev; });
+  (await getDocsFromServer(sub(id, 'marcas'))).forEach(d => { const x = d.data(); if (x.m) M[d.id] = x.m; if (EV && x.ev && x.ev.id) EV[d.id] = x.ev; });
   return M;
 }
 // Foto de evidencia de una pieza (al marcarla en Bodega). ev = {id, t, pn} o null para quitarla.
@@ -482,9 +483,9 @@ export async function ubicarBodegas(fuentes) {
   let piezas = 0, listas = 0;
   try {
     for (const l of fuentes) {
-      const s = await getDocs(sub(l.id, 'marcas')), t = Date.now(), ops = []; let b = 0;
+      const s = await getDocsFromServer(sub(l.id, 'marcas')), t = Date.now(), ops = []; let b = 0;
       s.forEach(d => { const m = (d.data().m) || {}, q = Number(m.B) || 0; if (q > 0) { b += q; ops.push([d.id, { U: (Number(m.U) || 0) + q, B: 0, N: Number(m.N) || 0 }]); } });
-      const rl = (await getDoc(lista(l.id))).data() || {}, res = { ...(rl.res || {}) };
+      const rl = (await getDocFromServer(lista(l.id))).data() || {}, res = { ...(rl.res || {}) };
       res.U = (Number(res.U) || 0) + b; res.B = 0;
       let bt = writeBatch(db), n = 0;
       for (const [i, nm] of ops) { bt.set(doc(db, 'listas', l.id, 'marcas', i), { m: nm, t: serverTimestamp(), por: ME.uid, pn: ME.nombre, h: arrayUnion({ m: nm, pn: ME.nombre, t, a: 'Bodega marcada como ubicada' }) }, { merge: true }); if (++n >= 400) { await bt.commit(); bt = writeBatch(db); n = 0; } }
@@ -492,7 +493,7 @@ export async function ubicarBodegas(fuentes) {
       await bt.commit(); piezas += b; listas++;
     }
     return { piezas, listas };
-  } catch (e) { throw new Error(e && e.message ? e.message : errTxt(e)); }
+  } catch (e) { falla(e); }
 }
 // Junta las bodegas de las listas finalizadas que no se han consolidado en una lista nueva y se la manda a una persona.
 export async function consolidarBodegas(fuentes, persona, avance) {
@@ -522,7 +523,7 @@ export async function consolidarBodegas(fuentes, persona, avance) {
     fuentes.forEach(l => { if (l.nf) quitarFotos(l.id); });
     paso('Listo', 1);
     return { id, nombre, piezas: r.piezas, ids: r.ids, apoyo, origenes };
-  } catch (e) { throw new Error(e && e.message ? e.message : errTxt(e)); }
+  } catch (e) { falla(e); }
 }
 
 // ---- Reportes y búsqueda (encargado) ----
