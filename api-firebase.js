@@ -5,12 +5,12 @@ import {
   updatePassword, initializeAuth, inMemoryPersistence, EmailAuthProvider, reauthenticateWithCredential,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {
-  initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, getDocs, getDocsFromServer, getDocsFromCache, getDocFromCache,
+  initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, getDocs, getDocFromServer, getDocsFromServer, getDocsFromCache, getDocFromCache,
   setDoc, updateDoc, deleteDoc, collection, query, where, onSnapshot, serverTimestamp, writeBatch, waitForPendingWrites,
   addDoc, orderBy, limit, deleteField, arrayUnion, arrayRemove, increment, documentId, Timestamp, disableNetwork, enableNetwork, runTransaction } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { FIREBASE, DOMINIO } from './config.js';
 import { PUSH } from './avisos.js';
-import { tiempoDe, partir, gruposFotos, resumen, errTxt, marcaCompleta, sumaDia, consolidar, nombreBodegas, diaClave, gzB64, unGzB64, cacheGet, cachePut, eqDeTxt, mezclaEq } from './comun.js';
+import { cantidades, resumenDe, tiempoDe, partir, gruposFotos, resumen, errTxt, marcaCompleta, sumaDia, consolidar, nombreBodegas, diaClave, gzB64, unGzB64, cacheGet, cachePut, eqDeTxt, mezclaEq } from './comun.js';
 // Sin señal, Firestore guarda los cambios en el celular y los sube solo al volver. "rapido" no se queda esperando al servidor:
 // si contesta en 1.5 s se ven sus errores; si no (sin señal), el cambio ya quedó guardado y se sube después.
 const rapido = p => Promise.race([p, new Promise(r => setTimeout(r, 1500))]);
@@ -26,8 +26,12 @@ const db = initializeFirestore(app, { localCache: persistentLocalCache({ tabMana
 // Con datos móviles la conexión se muere sin avisar cuando la app queda en segundo plano, y Firestore tardaba hasta
 // un minuto en darse cuenta (los mensajes "no llegaban"). Al volver a la app o recuperar señal se reconecta de inmediato.
 let ocultoDesde = 0, reconectando = false;
+// Cortar la conexión reinicia lo que se está subiendo: solo se corta si pasó un rato sin avance, y cada vez se espera más
+// (15 s, 30 s, 60 s, 120 s). Antes se cortaba cada 10 s y con señal lenta la subida no terminaba.
+const CORTE0 = 15000, corte = { ult: Date.now(), espera: CORTE0 };
+const huboAvance = () => { corte.ult = Date.now(); };
 async function reconectar() {
-  if (reconectando) return; reconectando = true;
+  if (reconectando) return; reconectando = true; corte.ult = Date.now();
   try { await disableNetwork(db); await enableNetwork(db); } catch (e) {} finally { reconectando = false; }
 }
 if (typeof document !== 'undefined') {
@@ -38,8 +42,8 @@ if (typeof document !== 'undefined') {
   addEventListener('online', () => reconectar());
   // Vigilante de cambios sin subir: con datos móviles el aparato a veces sigue diciendo "en línea" aunque la conexión esté muerta
   // (el evento "online" nunca llega) y las marcas hechas sin señal se quedaban guardadas en el celular sin subirse. Si hay cambios
-  // pendientes y el servidor no los recibe en 4 s, se reconecta; se vuelve a intentar cada 20 s y cada vez que cambia la red o
-  // se regresa a la app, hasta que todo suba.
+  // pendientes y el servidor no los recibe en 4 s, se avisa en pantalla; si además lleva un rato sin avance (corte.espera), se reconecta.
+  // Se revisa cada 6 s mientras haya pendientes, y cada vez que cambia la red o se regresa a la app, hasta que todo suba.
   let vigilando = false;
   const est = window.__vigEst = { n: 0, ok: 0, rec: 0, esp: false };
   const avisa = () => { try { dispatchEvent(new Event('tc:vig')); } catch (e) {} };
@@ -48,7 +52,12 @@ if (typeof document !== 'undefined') {
     try {
       est.n++; est.esp = true; avisa();
       const ok = await Promise.race([waitForPendingWrites(db).then(() => true), new Promise(r => setTimeout(() => r(false), 4000))]);
-      if (ok) { est.ok = Date.now(); est.pend = false; } else { est.pend = true; est.rec = Date.now(); est.nrec = (est.nrec || 0) + 1; await reconectar(); setTimeout(vigilar, 6000); }
+      if (ok) { est.ok = Date.now(); est.pend = false; corte.espera = CORTE0; }
+      else {
+        if (!est.pend && corte.ult) huboAvance(); est.pend = true;   // ult = 0: cambió el tipo de red, se reconecta ya
+        if (Date.now() - corte.ult >= corte.espera) { est.rec = Date.now(); est.nrec = (est.nrec || 0) + 1; corte.espera = Math.min(120000, corte.espera * 2); await reconectar(); }
+        setTimeout(vigilar, 6000);
+      }
     }
     catch (e) {} finally { vigilando = false; est.esp = false; avisa(); }
   };
@@ -57,7 +66,11 @@ if (typeof document !== 'undefined') {
   addEventListener('online', () => setTimeout(vigilar, 3000));
   addEventListener('focus', () => setTimeout(vigilar, 1500));
   addEventListener('pageshow', () => setTimeout(vigilar, 1500));
-  if (navigator.connection && navigator.connection.addEventListener) navigator.connection.addEventListener('change', () => setTimeout(vigilar, 2000));
+  if (navigator.connection && navigator.connection.addEventListener) {
+    // "change" también llega cuando solo varía la velocidad: la conexión se da por muerta solo si cambió el tipo de red (WiFi / datos).
+    let red = navigator.connection.type;
+    navigator.connection.addEventListener('change', () => { const t = navigator.connection.type; if (t !== red) { red = t; corte.ult = 0; corte.espera = CORTE0; } setTimeout(vigilar, 2000); });
+  }
   window.__vigilar = vigilar;
 }
 const correo = u => String(u).trim().toLowerCase() + '@' + DOMINIO;
@@ -85,8 +98,10 @@ export function onAuth(cb) {
     if (p) { ME = { uid: u.uid, usuario, ...p }; cb(ME); }
     let q = null;
     try {
-      const j = await getDoc(doc(db, 'jefes', u.uid));
-      if (j.exists()) q = { jefe: true, delegado: !!j.data().delegado, nomina: j.data().nomina || '', nombres: j.data().nombres || '', apellidos: j.data().apellidos || '', nombre: j.data().nombre || usuario, puesto: j.data().puesto || '', activo: true, color: j.data().color || '', foto: j.data().foto || '', apodo: j.data().apodo || '' };
+      const j = await getDoc(doc(db, 'jefes', u.uid)).catch(e => { if (e && e.code === 'permission-denied') return { exists: () => false }; throw e; });
+      // El jefe principal no tiene ficha de colaborador; los demás administradores sí, y ahí dice si siguen activos.
+      const baja = j.exists() && j.data().delegado ? await getDoc(doc(db, 'usuarios', u.uid)).then(s => s.exists() && s.data().activo === false) : false;
+      if (j.exists() && !baja) q = { jefe: true, delegado: !!j.data().delegado, nomina: j.data().nomina || '', nombres: j.data().nombres || '', apellidos: j.data().apellidos || '', nombre: j.data().nombre || usuario, puesto: j.data().puesto || '', activo: true, color: j.data().color || '', foto: j.data().foto || '', apodo: j.data().apodo || '' };
       else {
         const s = await getDoc(doc(db, 'usuarios', u.uid));
         q = s.exists() ? { jefe: false, nomina: s.data().nomina || '', nombre: s.data().nombre || usuario, puesto: s.data().puesto || '', activo: s.data().activo !== false, color: s.data().color || '', foto: s.data().foto || '', apodo: s.data().apodo || '' } : { jefe: false, nombre: usuario, activo: false };
@@ -198,7 +213,7 @@ export async function crearLista(D, persona, avance, extra, idFijo) {
     for (let k = 0; k < partes.length; k++) { await setDoc(doc(ref, 'partes', String(k).padStart(3, '0')), { t: partes[k] }); paso(); }
     for (let k = 0; k < fotos.length; k++) { await setDoc(doc(ref, 'fotos', String(k).padStart(3, '0')), { f: fotos[k] }); paso(); }
     await setDoc(ref, {
-      titulo: D.t || 'DEVOLUCIÓN', mov: D.b || '', key: D.key || '', fecha: D.d || '', ids: resto.r.length, idx: resto.r.map(r => String(r[0] ?? '').trim()),
+      titulo: D.t || 'DEVOLUCIÓN', mov: D.b || '', key: D.key || '', fecha: D.d || '', ids: resto.r.length, idx: resto.r.map(r => String(r[0] ?? '').trim()), cant: cantidades(resto),
       res: resumen(resto, {}), nfotos: Object.keys(im || {}).length, np: partes.length, nf: fotos.length, ...(D.modo === 'rec' ? { tipo: D.tipo === 'ped' ? 'ped' : 'rec', tienda: D.tienda || '', cat: D.cat || '', folios: (D.folios || []).map(String).slice(0, 40) } : {}),
       asignado: persona.uid, asignadoNombre: persona.nombre, estado: 'activa',
       creada: serverTimestamp(), creadaPor: ME.nombre, ult: null, ultPor: '', ...(extra || {}),
@@ -222,8 +237,16 @@ export async function archivar(id) {   // se quitan las fotos para ahorrar espac
 export async function cerrarLista(id, tipo, res) {   // el encargado la finaliza aunque falten piezas
   try { await updateDoc(lista(id), { estado: 'finalizada', terminada: serverTimestamp(), terminadaPor: ME.nombre, cerradaPorJefe: true, porConsolidar: !['rec', 'ped'].includes(tipo) && (res?.B || 0) > 0, res: res || {}, bit: bit('Cerró con ' + (res?.pend || 0) + ' pz pendientes') }); } catch (e) { falla(e); }
 }
-export async function cerrarRevisada(id) {   // el encargado cierra una lista que el colaborador ya procesó (no cambia la hora en que terminó)
-  try { await updateDoc(lista(id), { cerradaPorJefe: true, cerradaEl: serverTimestamp(), bit: bit('Cerró tras revisar') }); } catch (e) { falla(e); }
+// El encargado cierra una lista que el colaborador ya procesó (no cambia la hora en que terminó). El total se confirma
+// con las marcas guardadas: si el resumen decía otra cosa, queda el de las marcas y se avisa ({antes, res}).
+// Lista y marcas se leen del servidor: sin señal no se cierra, porque la copia del equipo puede venir incompleta.
+export async function cerrarRevisada(id) {
+  try {
+    const l = (await getDocFromServer(lista(id))).data() || {}, res = l.cant ? resumenDe(l.cant, await leerMarcas(id)) : null;
+    const dif = !!res && ['tot', 'U', 'B', 'N', 'pend'].some(k => Math.abs((+(l.res || {})[k] || 0) - res[k]) > 0.01);
+    await updateDoc(lista(id), { cerradaPorJefe: true, cerradaEl: serverTimestamp(), ...(dif ? { res } : {}), bit: bit(dif ? 'Cerró tras revisar; el total se corrigió con las marcas' : 'Cerró tras revisar') });
+    return dif ? { antes: l.res || {}, res } : null;
+  } catch (e) { falla(e); }
 }
 export async function cancelarLista(id) {   // queda en Listas archivadas, marcada como cancelada
   try { await updateDoc(lista(id), { estado: 'archivada', cancelada: true, archivada: serverTimestamp(), bit: bit('Canceló') }); } catch (e) { falla(e); }
@@ -291,11 +314,23 @@ export function marcar(id, cambios, res, tm, pr) {
   // h = bitácora del renglón (quién lo marcó, qué y cuándo), va en la misma escritura.
   // marcaCompleta manda los tres estados: con merge, Firestore conserva los que no vienen y las piezas quedaban en dos estados a la vez.
   // (No usar mergeFields: con arrayUnion borra la bitácora anterior.)
-  for (const [i, m] of Object.entries(cambios)) b.set(doc(db, 'listas', id, 'marcas', String(i)), { m: marcaCompleta(m), t: serverTimestamp(), por: ME.uid, pn: ME.nombre, h: arrayUnion({ m, pn: ME.nombre, t }) }, { merge: true });
-  if (pr && !ME.jefe && (pr.pz || pr.act)) b.set(doc(db, 'prod', ME.uid + '_' + diaHoy()), { uid: ME.uid, n: ME.nombre, d: diaHoy(), pz: increment(pr.pz || 0), act: increment(pr.act || 0), [pr.tipo || 'cal']: increment(pr.pz || 0), t: serverTimestamp() }, { merge: true });
+  for (const [i, m] of Object.entries(cambios)) b.set(doc(db, 'listas', id, 'marcas', String(i)), { m: marcaCompleta(m), t: serverTimestamp(), por: ME.uid, pn: ME.nombre, h: arrayUnion({ m, pn: ME.nombre, u: ME.uid, t }) }, { merge: true });
+  const quita = pr && !ME.jefe && (pr.pz || pr.act) ? sumaProd(b, id, { pz: pr.pz || 0, act: pr.act || 0, [pr.tipo || 'cal']: pr.pz || 0 }) : null;
   if (res) b.update(lista(id), { res, ult: serverTimestamp(), ultPor: ME.nombre, ...(tm ? { t0: tm.t0, t1: tm.t1, act: tm.act } : {}) });
-  return b.commit().catch(e => { throw new Error(errTxt(e)); });
+  return b.commit().then(huboAvance, e => { huboAvance(); if (quita) quita(); throw new Error(errTxt(e)); });
 }
+// Productividad del día. Con señal mala Firestore puede mandar dos veces el mismo cambio, y un "súmale 1" repetido contaba de más.
+// Por eso cada apertura de la app guarda SU total por lista en s.<apertura>_<lista> (repetirlo no cambia nada) y al leer se suma todo.
+// Va por lista para que, si el servidor rechaza las marcas de una lista ya cerrada, tampoco cuenten sus piezas.
+const APERTURA = Math.random().toString(36).slice(2, 10) + Date.now().toString(36), PRODT = {};
+function sumaProd(b, clave, mas) {   // regresa cómo deshacerlo si el servidor lo rechaza
+  const d = diaHoy(), id = ME.uid + '_' + d, k = APERTURA + '_' + clave, x = PRODT[id + '/' + k] || (PRODT[id + '/' + k] = {});
+  for (const c in mas) x[c] = (x[c] || 0) + mas[c];
+  b.set(doc(db, 'prod', id), { uid: ME.uid, n: ME.nombre, d, sk: k, s: { [k]: { ...x } }, t: serverTimestamp() }, { merge: true });   // sk: qué parte cambió
+  return () => { for (const c in mas) x[c] -= mas[c]; };
+}
+const partesProd = x => { const T = {}; for (const p of Object.values(x.s || {})) for (const c in p) T[c] = (T[c] || 0) + (+p[c] || 0); return T; };
+function totalProd(x) { const { s, ...y } = x, T = partesProd(x); for (const c in T) y[c] = (+y[c] || 0) + T[c]; return y; }
 export const sincronizado = () => waitForPendingWrites(db);
 const diaHoy = () => { const d = new Date(); return d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0'); };
 // ---- Salud de la app: errores, versión de cada celular ----
@@ -306,8 +341,8 @@ export async function dispositivo(x) { if (!ME) return; try { await setDoc(doc(d
 export function watchDispositivos(cb) { return onSnapshot(collection(db, 'dispositivos'), s => cb(s.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) }))), () => cb([])); }
 // ---- Productividad y metas ----
 export function watchProd(dia, cb) { const q0 = ME.jefe ? query(collection(db, 'prod'), where('d', '==', dia)) : null;
-  if (q0) return onSnapshot(q0, s => cb(s.docs.map(d => ({ id: d.id, ...d.data() }))), () => cb([]));
-  return onSnapshot(doc(db, 'prod', ME.uid + '_' + dia), d => cb(d.exists() ? [{ id: d.id, ...d.data() }] : []), () => cb([])); }
+  if (q0) return onSnapshot(q0, s => cb(s.docs.map(d => ({ id: d.id, ...totalProd(d.data()) }))), () => cb([]));
+  return onSnapshot(doc(db, 'prod', ME.uid + '_' + dia), d => cb(d.exists() ? [{ id: d.id, ...totalProd(d.data()) }] : []), () => cb([])); }
 // Recalcular un día: primero se calcula (solo lectura) y el jefe ve antes y después; luego se guarda lo que él elija.
 // L: [{id, tipo: 'cal'|'bou'|'ped'}], ropaIds: sesiones de ropa, nombres: {nombre: uid}, ini y fin del día en ms.
 export async function calcularDia({ L, ropaIds, nombres, ini, fin }) {
@@ -323,8 +358,10 @@ export async function calcularDia({ L, ropaIds, nombres, ini, fin }) {
 export async function guardarDia(dia, filas) {
   const ref = f => doc(db, 'prod', f.uid + '_' + dia);
   try { return await runTransaction(db, async tx => {
-    const X = await Promise.all(filas.map(f => tx.get(ref(f)))), cambio = (f, i) => { const x = X[i].exists() ? X[i].data() : {}; return Object.keys(f.antes).some(c => (+x[c] || 0) !== f.antes[c]); }, no = filas.filter(cambio);
-    filas.filter(f => !no.includes(f)).forEach(f => tx.set(ref(f), { ...f.queda, uid: f.uid, n: f.n, d: dia, t: serverTimestamp(), rec: arrayUnion({ t: Date.now(), por: ME.uid, pn: ME.nombre, antes: f.antes }) }, { merge: true }));
+    const X = await Promise.all(filas.map(f => tx.get(ref(f)))), cambio = (f, i) => { const x = X[i].exists() ? totalProd(X[i].data()) : {}; return Object.keys(f.antes).some(c => (+x[c] || 0) !== f.antes[c]); }, no = filas.filter(cambio);
+    // Lo que ya está en s se descuenta, para que el total (base + s) sea justo lo que eligió el jefe.
+    const base = (f, i) => { const T = partesProd(X[i].exists() ? X[i].data() : {}), q = {}; for (const c in f.queda) q[c] = (+f.queda[c] || 0) - (T[c] || 0); return q; };
+    filas.forEach((f, i) => no.includes(f) || tx.set(ref(f), { ...base(f, i), uid: f.uid, n: f.n, d: dia, t: serverTimestamp(), rec: arrayUnion({ t: Date.now(), por: ME.uid, pn: ME.nombre, antes: f.antes }) }, { merge: true }));
     return no.map(f => f.uid);
   }); } catch (e) { falla(e); }
 }
@@ -338,7 +375,7 @@ export function watchMetas(cb) {
 }
 export async function guardarMetas(x) { try { const b = writeBatch(db); b.set(doc(db, 'config', 'metas'), x); b.set(doc(db, 'config', 'metas_' + diaHoy()), x); await rapido(b.commit()); } catch (e) { falla(e); } }
 // Historial: productividad de varios días y la meta que tenía cada día
-export async function prodRango(desde, srv) { const s = await leer(srv)(query(collection(db, 'prod'), where('d', '>=', desde))); return s.docs.map(d => ({ id: d.id, ...d.data() })); }
+export async function prodRango(desde, srv) { const s = await leer(srv)(query(collection(db, 'prod'), where('d', '>=', desde))); return s.docs.map(d => ({ id: d.id, ...totalProd(d.data()) })); }
 export async function metasHistorial() { const s = await getDocs(collection(db, 'config')), M = {}; s.forEach(d => { if (d.id === 'metas' || d.id.startsWith('metas_')) M[d.id] = d.data(); }); return M; }
 // ---- Bitácora ----
 export async function bitacora(lid) {
@@ -384,9 +421,9 @@ export async function terminarLista(id, res, tipo) {
 export async function regresarActiva(id) {   // encargado: la regresa al celular para corregir (solo si sus bodegas no se han consolidado)
   try { await updateDoc(lista(id), { estado: 'activa', porConsolidar: false, cerradaPorJefe: false, bit: bit('Regresó al colaborador para corregir') }); } catch (e) { falla(e); }
 }
-async function leerMarcas(id, EV) {
+async function leerMarcas(id, EV) {   // solo del servidor: con la copia del equipo un total saldría incompleto
   const M = {};
-  (await getDocs(sub(id, 'marcas'))).forEach(d => { const x = d.data(); if (x.m) M[d.id] = x.m; if (EV && x.ev && x.ev.id) EV[d.id] = x.ev; });
+  (await getDocsFromServer(sub(id, 'marcas'))).forEach(d => { const x = d.data(); if (x.m) M[d.id] = x.m; if (EV && x.ev && x.ev.id) EV[d.id] = x.ev; });
   return M;
 }
 // Foto de evidencia de una pieza (al marcarla en Bodega). ev = {id, t, pn} o null para quitarla.
@@ -446,9 +483,9 @@ export async function ubicarBodegas(fuentes) {
   let piezas = 0, listas = 0;
   try {
     for (const l of fuentes) {
-      const s = await getDocs(sub(l.id, 'marcas')), t = Date.now(), ops = []; let b = 0;
+      const s = await getDocsFromServer(sub(l.id, 'marcas')), t = Date.now(), ops = []; let b = 0;
       s.forEach(d => { const m = (d.data().m) || {}, q = Number(m.B) || 0; if (q > 0) { b += q; ops.push([d.id, { U: (Number(m.U) || 0) + q, B: 0, N: Number(m.N) || 0 }]); } });
-      const rl = (await getDoc(lista(l.id))).data() || {}, res = { ...(rl.res || {}) };
+      const rl = (await getDocFromServer(lista(l.id))).data() || {}, res = { ...(rl.res || {}) };
       res.U = (Number(res.U) || 0) + b; res.B = 0;
       let bt = writeBatch(db), n = 0;
       for (const [i, nm] of ops) { bt.set(doc(db, 'listas', l.id, 'marcas', i), { m: nm, t: serverTimestamp(), por: ME.uid, pn: ME.nombre, h: arrayUnion({ m: nm, pn: ME.nombre, t, a: 'Bodega marcada como ubicada' }) }, { merge: true }); if (++n >= 400) { await bt.commit(); bt = writeBatch(db); n = 0; } }
@@ -456,7 +493,7 @@ export async function ubicarBodegas(fuentes) {
       await bt.commit(); piezas += b; listas++;
     }
     return { piezas, listas };
-  } catch (e) { throw new Error(e && e.message ? e.message : errTxt(e)); }
+  } catch (e) { falla(e); }
 }
 // Junta las bodegas de las listas finalizadas que no se han consolidado en una lista nueva y se la manda a una persona.
 export async function consolidarBodegas(fuentes, persona, avance) {
@@ -486,7 +523,7 @@ export async function consolidarBodegas(fuentes, persona, avance) {
     fuentes.forEach(l => { if (l.nf) quitarFotos(l.id); });
     paso('Listo', 1);
     return { id, nombre, piezas: r.piezas, ids: r.ids, apoyo, origenes };
-  } catch (e) { throw new Error(e && e.message ? e.message : errTxt(e)); }
+  } catch (e) { falla(e); }
 }
 
 // ---- Reportes y búsqueda (encargado) ----
@@ -1080,7 +1117,7 @@ export async function ropaDeshacer(sid, eid, ok) {
 // ms = tiempo activo de la sesión; dia = lo que suma al tiempo del día de la persona
 export function ropaTiempo(sid, ms, dia = 0) {
   try { const b = writeBatch(db); if (ms > 0) b.update(doc(db, 'ropa', sid), { tact: increment(Math.round(ms)) });
-    if (dia > 0 && !ME.jefe) b.set(doc(db, 'prod', ME.uid + '_' + diaHoy()), { uid: ME.uid, n: ME.nombre, d: diaHoy(), act: increment(Math.round(dia)), t: serverTimestamp() }, { merge: true });
+    if (dia > 0 && !ME.jefe) sumaProd(b, sid, { act: Math.round(dia) });
     b.commit().catch(() => {}); } catch (e) {}
 }
 export async function ropaTanda(sid, n) { await rapido(updateDoc(doc(db, 'ropa', sid), { tanda: n, act: serverTimestamp() })).catch(e => falla(e)); }
@@ -1089,7 +1126,7 @@ export async function ropaAcomodar(sid, eids, si) {
   const t = Date.now(), h = arrayUnion({ a: si ? 'Ubicado' : 'Deshizo', pn: ME.nombre, t });
   eids.forEach(e => b.update(doc(db, 'ropa', sid, 'esc', e), si ? { ok: serverTimestamp(), okPor: ME.uid, h } : { ok: deleteField(), okPor: deleteField(), h }));
   b.update(doc(db, 'ropa', sid), { ok: increment(si ? eids.length : -eids.length), act: serverTimestamp() });
-  if (!ME.jefe) b.set(doc(db, 'prod', ME.uid + '_' + diaHoy()), { uid: ME.uid, n: ME.nombre, d: diaHoy(), pz: increment(si ? eids.length : -eids.length), ropa: increment(si ? eids.length : -eids.length), t: serverTimestamp() }, { merge: true });
+  if (!ME.jefe) { const q = si ? eids.length : -eids.length; sumaProd(b, sid, { pz: q, ropa: q }); }
   await rapido(b.commit()).catch(e => falla(e));
 }
 // TXT de la devolución: txt {t, f (firma de las piezas)} = ya se descargó; txtPide {t, f} = el celular le pide a la computadora que lo baje

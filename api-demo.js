@@ -174,7 +174,12 @@ export async function reasignar(id, persona, extra) { await base(); Object.assig
 export async function archivar(id) { await base(); await espera(); Object.assign(DB.listas[id], { estado: 'archivada', archivada: Date.now(), nf: 0, nfotos: 0, im: {} }); bitD(id, 'Archivó'); guardar(); }
 export async function reactivar(id) { await base(); DB.listas[id].estado = 'activa'; bitD(id, 'Reactivó'); guardar(); }
 export async function cerrarLista(id, tipo, res) { await base(); await espera(); Object.assign(DB.listas[id], { estado: 'finalizada', terminada: Date.now(), terminadaPor: ME.nombre, cerradaPorJefe: true, porConsolidar: !['rec', 'ped'].includes(tipo) && ((res && res.B) || 0) > 0, res: res || {} }); bitD(id, 'Cerró con ' + ((res && res.pend) || 0) + ' pz pendientes'); guardar(); }
-export async function cerrarRevisada(id) { await base(); await espera(); Object.assign(DB.listas[id], { cerradaPorJefe: true, cerradaEl: Date.now() }); bitD(id, 'Cerró tras revisar'); guardar(); }
+export async function cerrarRevisada(id) {
+  await base(); await espera(); const l = DB.listas[id], M = {}; for (const [i, x] of Object.entries(l.marcas || {})) if (x.m) M[i] = x.m;
+  const res = l.D ? resumen(l.D, M) : null, antes = l.res || {}, dif = !!res && ['tot', 'U', 'B', 'N', 'pend'].some(k => Math.abs((+antes[k] || 0) - res[k]) > 0.01);
+  Object.assign(l, { cerradaPorJefe: true, cerradaEl: Date.now(), ...(dif ? { res } : {}) }); bitD(id, dif ? 'Cerró tras revisar; el total se corrigió con las marcas' : 'Cerró tras revisar'); guardar();
+  return dif ? { antes, res } : null;
+}
 export async function cancelarLista(id) { await base(); await espera(); Object.assign(DB.listas[id], { estado: 'archivada', cancelada: true, archivada: Date.now() }); bitD(id, 'Canceló'); guardar(); }
 export async function borrarLista(id) { await base(); await espera(); delete DB.listas[id]; guardar(); }
 

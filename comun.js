@@ -36,6 +36,10 @@ export function resumen(D, S) {
 // Texto para buscar: sin acentos ni mayúsculas, así «perez» encuentra a Pérez.
 export const buscable = t => String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 
+// Piezas que pide cada renglón, en orden: se guardan con la lista para poder confirmar su total sin abrirla.
+export const cantidades = D => { const q = piezas(D); return (D.r || []).map((_, i) => q(i)); };
+export const resumenDe = (cant, S) => resumen({ c: ['piezas'], r: (cant || []).map(q => [q]) }, S);
+
 // JSON con llaves ordenadas (para comparar marcas sin importar el orden)
 export function canon(o) {
   if (Array.isArray(o)) return '[' + o.map(canon).join(',') + ']';
@@ -55,10 +59,10 @@ export const marcaCompleta = m => Object.keys(m || {}).length ? { U: 0, B: 0, N:
 // ropa: piezas de las sesiones, nombres: {nombre: uid}, de ini a fin (ms). Regresa por persona las piezas de cada proceso y act (tiempo:
 // los ratos entre sus marcas de 10 min o menos, una sola vez aunque alterne listas), y sin = piezas de nombres que ya no existen.
 export function sumaDia({ listas, ropa, nombres, ini, fin }) {
-  const R = {}, T = {}, sin = {}, en = t => t >= ini && t < fin;
+  const R = {}, T = {}, sin = {}, en = t => t >= ini && t < fin, COL = new Set(Object.values(nombres));
   const de = u => (R[u] = R[u] || { cal: 0, bou: 0, ped: 0, ropa: 0, act: 0 }), hora = (u, t) => (T[u] = T[u] || []).push(t);
   listas.forEach(l => l.H.forEach(h => { let prev = 0;
-    (h || []).slice().sort((a, b) => (a.t || 0) - (b.t || 0)).forEach(e => { const v = trabajadas(e.m, l.tipo !== 'cal'), d = v - prev, u = e.s || nombres[e.pn]; prev = v;
+    (h || []).slice().sort((a, b) => (a.t || 0) - (b.t || 0)).forEach(e => { const v = trabajadas(e.m, l.tipo !== 'cal'), d = v - prev, u = e.s || (e.u && COL.has(e.u) ? e.u : nombres[e.pn]); prev = v;
       if (!en(+e.t || 0)) return;
       if (u) { de(u)[l.tipo] += d; if (!e.s) hora(u, +e.t); } else if (d > 0 && e.pn && nombres[e.pn] !== '') sin[e.pn] = (sin[e.pn] || 0) + d; }); }));
   ropa.forEach(x => { const t = ms(x.t), ok = ms(x.ok); if (en(ok) && x.okPor) { de(x.okPor).ropa++; hora(x.okPor, ok); }
