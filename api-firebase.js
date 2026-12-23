@@ -5,7 +5,7 @@ import {
   updatePassword, initializeAuth, inMemoryPersistence, EmailAuthProvider, reauthenticateWithCredential,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {
-  initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, getDocs, getDocsFromCache, getDocFromCache,
+  initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, getDocs, getDocsFromServer, getDocsFromCache, getDocFromCache,
   setDoc, updateDoc, deleteDoc, collection, query, where, onSnapshot, serverTimestamp, writeBatch, waitForPendingWrites,
   addDoc, orderBy, limit, deleteField, arrayUnion, arrayRemove, increment, documentId, Timestamp, disableNetwork, enableNetwork, runTransaction } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { FIREBASE, DOMINIO } from './config.js';
@@ -14,6 +14,7 @@ import { tiempoDe, partir, gruposFotos, resumen, errTxt, marcaCompleta, sumaDia,
 // Sin señal, Firestore guarda los cambios en el celular y los sube solo al volver. "rapido" no se queda esperando al servidor:
 // si contesta en 1.5 s se ven sus errores; si no (sin señal), el cambio ya quedó guardado y se sube después.
 const rapido = p => Promise.race([p, new Promise(r => setTimeout(r, 1500))]);
+const leer = srv => (srv ? getDocsFromServer : getDocs);   // srv: solo del servidor; sin señal falla en vez de dar la copia del aparato, que puede venir incompleta
 const sinSenal = () => typeof navigator !== 'undefined' && navigator.onLine === false;
 
 export const demo = false;
@@ -169,8 +170,8 @@ export async function activarUsuario(uid, activo) {
 export function watchListas(cb) {   // encargado: todas las activas, en vivo
   return onSnapshot(query(collection(db, 'listas'), where('estado', '==', 'activa')), s => cb(docsDe(s)), e => cb(null, errTxt(e)));
 }
-export async function listasArchivadas() {
-  try { return docsDe(await getDocs(query(collection(db, 'listas'), where('estado', '==', 'archivada')))); } catch (e) { falla(e); }
+export async function listasArchivadas(srv) {
+  try { return docsDe(await leer(srv)(query(collection(db, 'listas'), where('estado', '==', 'archivada')))); } catch (e) { falla(e); }
 }
 export function watchMisListas(cb) {   // cada persona: solo las suyas
   return onSnapshot(query(collection(db, 'listas'), where('asignado', '==', ME.uid), where('estado', '==', 'activa')),
@@ -312,16 +313,20 @@ export function watchProd(dia, cb) { const q0 = ME.jefe ? query(collection(db, '
 export async function calcularDia({ L, ropaIds, nombres, ini, fin }) {
   try {
     const listas = [], ropa = [];
-    for (const l of L) { const H = []; (await getDocs(sub(l.id, 'marcas'))).forEach(d => H.push(d.data().h || [])); listas.push({ tipo: l.tipo, H }); }
-    for (const sid of ropaIds) (await getDocs(collection(db, 'ropa', sid, 'esc'))).forEach(d => ropa.push(d.data()));
+    for (const l of L) { const H = []; (await getDocsFromServer(sub(l.id, 'marcas'))).forEach(d => H.push(d.data().h || [])); listas.push({ tipo: l.tipo, H }); }
+    for (const sid of ropaIds) (await getDocsFromServer(collection(db, 'ropa', sid, 'esc'))).forEach(d => ropa.push(d.data()));
     return sumaDia({ listas, ropa, nombres, ini, fin });
   } catch (e) { falla(e); }
 }
 // filas: [{uid, n, antes, queda}]. Queda registro en rec: quién lo cambió, cuándo y lo que decía antes.
+// Si la cuenta de alguien ya no dice lo mismo que al calcular (siguió marcando), la suya no se toca. Regresa los uid que no se guardaron.
 export async function guardarDia(dia, filas) {
-  try { const b = writeBatch(db);
-    filas.forEach(f => b.set(doc(db, 'prod', f.uid + '_' + dia), { ...f.queda, uid: f.uid, n: f.n, d: dia, t: serverTimestamp(), rec: arrayUnion({ t: Date.now(), por: ME.uid, pn: ME.nombre, antes: f.antes }) }, { merge: true }));
-    await rapido(b.commit()); } catch (e) { falla(e); }
+  const ref = f => doc(db, 'prod', f.uid + '_' + dia);
+  try { return await runTransaction(db, async tx => {
+    const X = await Promise.all(filas.map(f => tx.get(ref(f)))), cambio = (f, i) => { const x = X[i].exists() ? X[i].data() : {}; return Object.keys(f.antes).some(c => (+x[c] || 0) !== f.antes[c]); }, no = filas.filter(cambio);
+    filas.filter(f => !no.includes(f)).forEach(f => tx.set(ref(f), { ...f.queda, uid: f.uid, n: f.n, d: dia, t: serverTimestamp(), rec: arrayUnion({ t: Date.now(), por: ME.uid, pn: ME.nombre, antes: f.antes }) }, { merge: true }));
+    return no.map(f => f.uid);
+  }); } catch (e) { falla(e); }
 }
 // Metas por día: config/metas es la vigente (se arrastra a los días siguientes) y config/metas_AAAAMMDD guarda la de ese día.
 export function watchMetas(cb) {
@@ -333,7 +338,7 @@ export function watchMetas(cb) {
 }
 export async function guardarMetas(x) { try { const b = writeBatch(db); b.set(doc(db, 'config', 'metas'), x); b.set(doc(db, 'config', 'metas_' + diaHoy()), x); await rapido(b.commit()); } catch (e) { falla(e); } }
 // Historial: productividad de varios días y la meta que tenía cada día
-export async function prodRango(desde) { const s = await getDocs(query(collection(db, 'prod'), where('d', '>=', desde))); return s.docs.map(d => ({ id: d.id, ...d.data() })); }
+export async function prodRango(desde, srv) { const s = await leer(srv)(query(collection(db, 'prod'), where('d', '>=', desde))); return s.docs.map(d => ({ id: d.id, ...d.data() })); }
 export async function metasHistorial() { const s = await getDocs(collection(db, 'config')), M = {}; s.forEach(d => { if (d.id === 'metas' || d.id.startsWith('metas_')) M[d.id] = d.data(); }); return M; }
 // ---- Bitácora ----
 export async function bitacora(lid) {
@@ -397,7 +402,7 @@ export async function resolverSolicitud(lid, i, accion, motivo) {
   try { await runTransaction(db, async tx => {
     const [sm, sl] = await Promise.all([tx.get(rm), tx.get(rl)]); if (!sm.exists()) throw new Error('La pieza ya no existe.');
     const d = sm.data(), m = d.m || {}, sol = d.sol || {}, b = Number(m.B) || 0, t = Date.now();
-    if (accion === 'sol' || accion === 'pen') { if (b <= 0) return; tx.set(rm, { sol: { ...sol, est: accion === 'sol' ? 'sol' : '', tj: t, jn: ME.nombre }, por: ME.uid }, { merge: true }); return; }
+    if (accion === 'sol' || accion === 'pen') { if (b <= 0) throw new Error('Esta solicitud ya se resolvió.'); tx.set(rm, { sol: { ...sol, est: accion === 'sol' ? 'sol' : '', tj: t, jn: ME.nombre }, por: ME.uid }, { merge: true }); return; }
     if (b <= 0) throw new Error('Esta solicitud ya se resolvió.');
     const l = sl.exists() ? sl.data() : {}, col = l.asignado || '', tp = l.tipo === 'ped' ? 'ped' : 'bou', hoy = diaHoy();
     const k = accion === 'ent' ? 'U' : 'N', nm = { U: Number(m.U) || 0, B: 0, N: Number(m.N) || 0 }; nm[k] += b;
@@ -488,8 +493,8 @@ export async function consolidarBodegas(fuentes, persona, avance) {
 export async function misListasTodas() {   // colaborador: todas sus listas (para sus estadísticas)
   try { return docsDe(await getDocs(query(collection(db, 'listas'), where('asignado', '==', ME.uid)))); } catch (e) { falla(e); }
 }
-export async function todasListas(desde) {   // todas (sin renglones); con desde: solo las terminadas desde esa fecha
-  try { return docsDe(await getDocs(desde ? query(collection(db, 'listas'), where('terminada', '>=', new Date(desde))) : collection(db, 'listas'))); } catch (e) { falla(e); }
+export async function todasListas(desde, srv) {   // todas (sin renglones); con desde: solo las terminadas desde esa fecha
+  try { return docsDe(await leer(srv)(desde ? query(collection(db, 'listas'), where('terminada', '>=', new Date(desde))) : collection(db, 'listas'))); } catch (e) { falla(e); }
 }
 // Listas viejas sin índice de IDs: se arma leyendo sus renglones (una sola vez por lista).
 export async function indexar(id) {
@@ -1045,7 +1050,7 @@ export function watchRopa(cb) {
 }
 const ms0 = t => (t && t.toMillis ? t.toMillis() : +t || 0);
 // Sesiones de ropa desde una fecha (para Historial): sin el límite de 60 de la vista en vivo
-export async function ropaDesde(desde) { try { const s = await getDocs(desde ? query(collection(db, 'ropa'), where('creada', '>=', new Date(desde))) : collection(db, 'ropa')); return s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => ms0(b.creada) - ms0(a.creada)); } catch (e) { falla(e); } }
+export async function ropaDesde(desde, srv) { try { const s = await leer(srv)(desde ? query(collection(db, 'ropa'), where('creada', '>=', new Date(desde))) : collection(db, 'ropa')); return s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => ms0(b.creada) - ms0(a.creada)); } catch (e) { falla(e); } }
 export function watchRopaEsc(sid, cb) {
   return onSnapshot(query(collection(db, 'ropa', sid, 'esc'), orderBy('t')), { includeMetadataChanges: true },
     s => cb(s.docs.map(d => ({ ...d.data({ serverTimestamps: 'estimate' }), eid: d.id, pend: d.metadata.hasPendingWrites }))), e => cb(null, errTxt(e)));

@@ -689,7 +689,7 @@ async def esperanBodega(b):
     txt = lambda s: pg.evaluate("s => document.querySelector(s).innerText.replace(/\\s+/g, ' ').trim()", s)
     datos = lambda: pg.evaluate("() => { const L = JSON.parse(localStorage.getItem('tcdemo:v2')).listas; return ['l_t1', 'l_t2', 'l_p'].map(k => { const m = L[k].marcas[0]; return [m.m.U || 0, m.m.B || 0, m.m.N || 0, L[k].res.B || 0, m.sol ? m.sol.b : '']; }); }")
     c = await txt('#espb')
-    if c != 'Por buscar 1 en 1 tienda Esperan a bodega 3 Más vieja: 1 h 39 min': falla(q, 'las dos cifras dicen: ' + c)
+    if c != 'Por buscar 1 en 1 pasillo Esperan a bodega 3 Más vieja: 1 h 39 min': falla(q, 'las dos cifras dicen: ' + c)
     await pg.click('[data-esp]'); await pg.wait_for_timeout(300)
     F = await pg.evaluate("[...document.querySelectorAll('.espc')].map(x => x.innerText.replace(/\\s+/g, ' '))")
     if len(F) != 2 or 'CELAYA' not in F[0] or 'Tu jefe ya la pidió' not in F[0] or 'MERIDA' not in F[1] or 'Sin respuesta todavía' not in F[1]: falla(q, 'la ventana debe traer las dos de Boutique, primero la más vieja: ' + str(F)); await ctx.close(); return
@@ -950,6 +950,14 @@ async def escanerTalla(b):
     for cod, txt, m in (('131258060$', 'Pide 24.5 o 26, escaneaste 30', [0, 0, 0]), ('131258052$', '✓ 1312580', [0, 1, 0]), ('131258049$', '✓ 1312580', [1, 1, 0]), ('140001154$', 'Pide PZA, escaneaste 27', [1, 1, 0]), ('140001196$', '✓ 1400011', [1, 1, 1]), ('1312580', '', None)):
         r = await lee(cod)
         if txt not in r[0] or (m and r[1:] != m): falla(quien, f'{cod}: salió {r}, se esperaba «{txt}» y {m}')
+    # ropa: la lista enseña la talla de letra (M, UNI) y la etiqueta trae la del sistema (3, 48). Igual en la lista y en el Circuito
+    for donde, ir, boton in (('lista', LISTA('l_martinez'), '#sesc'), ('Circuito', DEMO + '#circuito', '#cesc')):
+        await cambia(pg, """const l = d.listas.l_martinez; l.marcas = {}; Object.keys(d.listas).forEach(k => { if (k !== 'l_martinez') delete d.listas[k]; });
+          l.D = { ...l.D, c: ['ID', 'TALLA', 'PIEZAS'], r: [['1312580', 'M', '1'], ['1312580', 'G', '1'], ['1400011', 'UNI', '1']], l: [[], [], []], ta: ['3', '5', '48'], ex: {}, ev: {} }; l.res = { tot: 3, U: 0, B: 0, N: 0, pend: 3, idsPend: 2 };""")
+        await pg.goto(ir); await pg.reload(); await pg.wait_for_timeout(1500); await pg.click(boton); await pg.wait_for_timeout(600)
+        for cod, txt, m in (('131258004$', 'escaneaste 2', [0, 0, 0]), ('131258006$', '✓ 1312580', [1, 0, 0]), ('140001196$', '✓ 1400011', [1, 0, 1]), ('131258010$', '✓ 1312580', [1, 1, 1])):
+            r = await lee(cod)
+            if (txt not in r[0] and m != [1, 1, 1]) or r[1:] != m: falla(quien, f'{donde}, talla de letra, {cod}: salió {r}, se esperaba «{txt}» y {m}')
     if errs: falla(quien, 'error JS: ' + errs[0])
     await ctx.close()
 
@@ -1083,7 +1091,16 @@ async def recalcular(b):
     await pg.fill('#rcd', d3); await pg.evaluate("document.querySelector('#rcd').dispatchEvent(new Event('change'))"); await pg.click('#rcok'); await pg.wait_for_timeout(900)
     x = await pg.evaluate("[document.querySelectorAll('.rcp').length, document.querySelectorAll('[data-rc]').length, document.querySelector('#rcr').innerText.replace(/\\s+/g, ' ')]")
     if x[:2] != [2, 1] or '40 pz' not in x[2] or '2 pz' not in x[2]: falla(quien, f'debía ofrecer solo el cambio de Juan (40 a 2): {x}')
-    await pg.screenshot(path=f'{OUT}/recalcular.png'); await pg.click('#rcok'); await pg.wait_for_timeout(600)
+    await pg.screenshot(path=f'{OUT}/recalcular.png')
+    # si Juan sigue marcando con la ventana abierta, no se le pisa la cuenta: pide calcular otra vez
+    async def pone(n):
+        r = await cambia(pg, f"const p = Object.values(d.prod).find(x => x.uid === 'u_juan' && x.d === '{d3.replace('-', '')}'); p.pz += {n}; p.cal += {n}; return [p.pz, !!p.rec]")
+        await pg.evaluate("new BroadcastChannel('tcdemo').postMessage(1)"); await pg.wait_for_timeout(200); return r   # como si llegara de otro aparato
+    await pone(3); await pg.click('#rcok'); await pg.wait_for_timeout(600); x = await pone(0); t = await pg.inner_text('#rcr')
+    if x != [43, False] or 'Vuelve a calcular' not in t or await pg.inner_text('#rcok') != 'Calcular': falla(quien, f'no debía guardar encima de piezas nuevas: {x} {t}')
+    await pone(-3); await ctx.set_offline(True); await pg.click('#rcok'); await pg.wait_for_timeout(300); t = await pg.inner_text('#rcr'); await ctx.set_offline(False)
+    if 'Sin internet' not in t: falla(quien, 'deja calcular sin internet: ' + t)
+    await pg.click('#rcok'); await pg.wait_for_timeout(900); await pg.click('#rcok'); await pg.wait_for_timeout(600)
     r = await cambia(pg, "const p = Object.values(d.prod).find(x => x.uid === 'u_juan' && x.rec); return p && [p.pz, p.cal, Math.round(p.act / 6e4), p.rec[0].antes.pz, p.rec[0].por]")
     if r != [2, 2, 5, 40, 'jefe1']: falla(quien, f'no quedó bien guardado o sin registro: {r}')
     if errs: falla(quien, 'error JS: ' + errs[0])
@@ -1140,6 +1157,16 @@ async def generacionSegura(b):
     else: await pg.click('#cfsi'); await pg.wait_for_timeout(1800)
     y = await cambia(pg, listas)
     if len(y) != len(x): falla(quien, f'se creó otra vez la misma lista: {y}')
+    # salió solo Calzado, Juan ya lo terminó y se vuelve a subir el folio: sale Ropa y no se repite Calzado; con todo terminado, no manda nada y lo dice
+    async def otraVez():
+        await pg.reload(); await pg.wait_for_timeout(1500); await bases(); await pg.set_input_files('#rqf', [folio(2056251)]); await pg.wait_for_timeout(1500)
+        await pg.evaluate("document.querySelector('#rql [data-k]').click()"); await pg.evaluate("document.querySelector('#rqa [data-pa=u_juan]').click()"); await pg.evaluate("document.querySelector('#rqgo').click()"); await pg.wait_for_timeout(500); await pg.click('#cfsi'); await pg.wait_for_timeout(1800); return await pg.inner_text('#rql')
+    await cambia(pg, "Object.entries(d.listas).forEach(([k, l]) => { if (l.tipo === 'rec' && l.folios[0] === '2056251') { if (l.cat === 'Ropa') delete d.listas[k]; else Object.assign(l, { estado: 'finalizada', terminada: Date.now() }); } })")
+    t = await otraVez(); y = sorted(c for c, f, a in await cambia(pg, listas) if f == '2056251')
+    if y != ['Calzado', 'Ropa'] or 'Ya había terminado Calzado' not in t: falla(quien, f'debía mandar solo Ropa y decir que Calzado ya estaba: {y} {t[-200:]}')
+    await cambia(pg, "Object.values(d.listas).forEach(l => { if (l.tipo === 'rec' && l.folios[0] === '2056251') Object.assign(l, { estado: 'finalizada', terminada: Date.now() }); })")
+    t = await otraVez(); y = [c for c, f, a in await cambia(pg, listas) if f == '2056251']
+    if len(y) != 2 or 'No se mandó' not in t or 'ya la terminó' not in t: falla(quien, f'con todo terminado no debía mandar nada: {y} {t[-200:]}')
     if errs: falla(quien, 'error JS: ' + errs[0])
     await ctx.close()
 

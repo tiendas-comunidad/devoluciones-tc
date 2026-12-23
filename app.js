@@ -169,17 +169,17 @@ const chat = crearChat({ api, $, esc, avatar, toast, ms, main, ME: () => ME, USU
 const ROPA = crearRopa({ api, $, toast, yo: () => ME, confirmar: (t, x, si, d) => confirmarApp(t, x, si, d), avatar: (u, z) => avatar(u, z) });
 const CIRC = crearCircuito({ api, $, toast, yo: () => ME, listas: () => LISTAS, linkLista });
 // Lo que espera a bodega en Boutique y Pedidos: solo se leen las marcas de las listas que tienen algo solicitado
-const ESPB = crearCircuito({ api, $, toast, yo: () => ME, listas: () => LISTAS, linkLista, quiere: l => tipoL(l) !== 'dev' && solB(l) > 0, avisa: () => { pintaEsp(); pintaEspD(); }, visible: () => !!$('espb') });
+const ESPB = crearCircuito({ api, $, toast, yo: () => ME, listas: () => LISTAS, linkLista, quiere: l => tipoL(l) !== 'dev' && (solB(l) > 0 || l.res?.pend > 0), avisa: () => { pintaEsp(); pintaEspD(); }, visible: () => !!$('espb') });
 const GEN = crearGeneracion({ api, $, toast, ic: (k, z) => ic(k, z), agregar: (D, origen) => agregar(D, origen), paso: n => pasoGen(n),
   usuarios: () => (USU || []).filter(u => u.activo).sort((a, b) => a.nombre.localeCompare(b.nombre)),
   confirmar: (t, x, si, d) => confirmarApp(t, x, si, d), listas: () => [...(LISTAS || []), ...(TERM || [])],
   asignar: (D, p) => mandaLista(D, p) });
 // Manda una lista a una persona. El mismo envío (mismos renglones, misma persona) no se crea dos veces: si un intento anterior
-// sí llegó, se reconoce y no se repite. Regresa {id, ya: true si ya estaba mandada}.
+// sí llegó, se reconoce y no se repite. Regresa {id, ya: true si ya estaba mandada, fin: si además ya la terminó}.
 async function mandaLista(D, p, avance) {
   if (!enLinea()) throw new Error('Sin internet: conéctate para mandar la lista.');
   const e = await api.listaEnviada(await claveEnvio([p.uid, D.t || '', D.b || '', D.tienda || '', D.cat || '', ...(D.modo === 'rec' ? [(D.folios || []).slice().sort(), D.r.map(r => ['ID', 'TALLA', 'PIEZAS', 'PEDIDO', 'TIENDA'].map(c => r[D.c.indexOf(c)]).join('|')).sort()] : [new Date().toLocaleDateString('en-CA'), D.c, D.r])]));   // un folio de surtido no se repite nunca; una devolución, no el mismo día
-  if (e.ya) { if (e.ya.estado !== 'activa') throw new Error(`Esta lista ya se le había mandado a ${e.ya.asignadoNombre || p.nombre} y ya la terminó. Si hay que repetirla, regrésala a su celular desde Historial.`); return { id: e.id, ya: true }; }
+  if (e.ya) return { id: e.id, ya: true, fin: e.ya.estado !== 'activa' };
   const id = await api.crearLista(D, { uid: p.uid, nombre: p.nombre }, avance, null, e.id);
   api.avisarPush(p.uid, 'Lista nueva', `${D.b || D.t || 'Lista'} · ${nf(D.r.length)} IDs`, 'nueva-' + id); return { id };
 }
@@ -707,7 +707,8 @@ function pintaEsp() {
   const nog = ESPB.barra(), m = $('espm'); m.hidden = !nog; if (m.innerHTML !== nog) m.innerHTML = nog;
   c.hidden = !L.length; if (!L.length) return;
   const P = L.filter(l => l.res?.pend > 0), pz = P.reduce((a, l) => a + l.res.pend, 0), nt = new Set(P.map(l => l.tienda || l.id)).size, b = L.reduce((a, l) => a + solB(l), 0), v = b ? ESPB.esperan().find(x => !x.hecho && x.t && (x.tipo === 'ped') === (MT === 'ped')) : null;
-  const sP = pz ? (MT === 'ped' ? `en ${nf(P.length)} ${pl(P.length, 'lista', 'listas')}` : `en ${nf(nt)} ${pl(nt, 'tienda', 'tiendas')}`) : 'Ya recorriste todo', sB = !b ? 'Nada pendiente' : v ? `Más vieja: ${dur(Date.now() - v.t)}` : 'Ver cuáles';
+  const np = pz && MT !== 'ped' ? ESPB.pasillos(l => l.tipo === 'rec') : 0;   // mientras abren las listas dice en cuántas tiendas
+  const sP = pz ? (MT === 'ped' ? `en ${nf(P.length)} ${pl(P.length, 'lista', 'listas')}` : np ? `en ${nf(np)} ${pl(np, 'pasillo', 'pasillos')}` : `en ${nf(nt)} ${pl(nt, 'tienda', 'tiendas')}`) : 'Ya recorriste todo', sB = !b ? 'Nada pendiente' : v ? `Más vieja: ${dur(Date.now() - v.t)}` : 'Ver cuáles';
   const ir = MT !== 'ped' ? '#circuito' : P.length === 1 ? linkLista(P[0].id) : '', dP = `<small>Por buscar</small><b>${nf(pz)}</b><span>${sP}</span>`;
   const h = `${ir && pz ? `<a href="${esc(ir)}">${dP}</a>` : `<div>${dP}</div>`}<button type="button" data-esp class="${b ? 'am' : ''}"${b ? '' : ' disabled'}><small>Esperan a bodega</small><b>${nf(b)}</b><span>${sB}</span></button>`;
   if (c.dataset.h !== h) { c.innerHTML = h; c.dataset.h = h; }
@@ -891,9 +892,10 @@ function recalcDlg() {
   const calcula = async () => {
     const v = $('rcd').value, ini = v ? +new Date(v + 'T00:00:00') : NaN; if (!(ini <= Date.now())) { $('rcr').innerHTML = '<p class="avmal" role="alert">Elige un día de hoy hacia atrás.</p>'; return; }
     const fin = +new Date(new Date(ini).setDate(new Date(ini).getDate() + 1)), solo = $('rcu').value; dia = v.replace(/-/g, '');
+    if (!enLinea()) { $('rcr').innerHTML = '<p class="avmal" role="alert">Sin internet no se puede calcular: faltarían las piezas más recientes.</p>'; return; }
     $('rcok').disabled = true; $('rcok').textContent = 'Calculando…'; $('rcr').innerHTML = SKEL(2);
     try {
-      const [V, A, S, P] = await Promise.all([api.todasListas(ini), api.listasArchivadas ? api.listasArchivadas() : [], api.ropaDesde ? api.ropaDesde(ini - 14 * 864e5) : (RSES || []), api.prodRango(dia)]);
+      const [V, A, S, P] = await Promise.all([api.todasListas(ini, true), api.listasArchivadas ? api.listasArchivadas(true) : [], api.ropaDesde ? api.ropaDesde(ini - 14 * 864e5, true) : (RSES || []), api.prodRango(dia, true)]);   // true = del servidor, no de la copia de este equipo
       const act = l => Math.max(ms(l.t1), ms(l.ult), ms(l.terminada)), L = [...new Map([...(V || []), ...(A || []), ...(LISTAS || []), ...(TERM || [])].map(l => [l.id, l])).values()].filter(l => act(l) >= ini && (ms(l.t0) || ms(l.creada) || 0) < fin);
       const ses = [...new Map([...(S || []), ...(RSES || [])].map(s => [s.id, s])).values()].filter(s => ms(s.creada) < fin && Math.max(ms(s.act), ms(s.fin), ms(s.creada)) >= ini);
       const prev = new Map((P || []).filter(x => String(x.d) === dia).map(x => [x.uid, x])), nombres = {};
@@ -918,7 +920,9 @@ function recalcDlg() {
   $('rcok').onclick = async () => { if (!F) return calcula();
     const X = [...d.querySelectorAll('[data-rc]:checked')].map(i => F[+i.dataset.rc]).map(({ uid, n, antes, queda }) => ({ uid, n, antes, queda })); if (!X.length) return;
     $('rcok').disabled = true; $('rcok').textContent = 'Guardando…';
-    try { await api.guardarDia(dia, X); PRD.D = null; d.close(); toast(`Listo: ${nf(X.length)} ${pl(X.length, 'persona actualizada', 'personas actualizadas')}.`); if (vista === 'productividad') pintar(); } catch (e) { $('rcok').disabled = false; $('rcok').textContent = 'Guardar'; toast('No se guardó: ' + e.message); } };
+    try { const no = (await api.guardarDia(dia, X)) || [], ok = X.length - no.length; if (ok) { PRD.D = null; toast(`Listo: ${nf(ok)} ${pl(ok, 'persona actualizada', 'personas actualizadas')}.`); if (vista === 'productividad') pintar(); }
+      if (!no.length) return d.close();
+      const q = no.map(u => nomCorto((F.find(f => f.uid === u) || {}).u?.nombre || '')).join(', '); limpia(); $('rcr').innerHTML = `<p class="avmal" role="alert">${esc(q)}: entraron piezas nuevas mientras veías esto, así que no se cambió nada suyo. Vuelve a calcular.</p>`; } catch (e) { $('rcok').disabled = false; $('rcok').textContent = 'Guardar'; toast('No se guardó: ' + e.message); } };
 }
 // ---------- salud de la app (jefe): errores de los celulares y versión de cada uno ----------
 // Aparatos de cada persona: uno por tipo (celular / compu). Los registros viejos traían un solo aparato sin clasificar.
@@ -2197,7 +2201,7 @@ async function enviar(it) {
   if (!enLinea()) { toast('Sin internet: conéctate para mandar la lista.'); return; }
   it.estado = 'enviando'; it.av = 0; dRecibir();
   try {
-    const e = await mandaLista(it.D, p, (n, t) => { it.av = n / t; dRecibir(); }); if (e.ya) toast(`Esa lista ya estaba en el celular de ${p.nombre}: no se mandó otra vez.`);
+    const e = await mandaLista(it.D, p, (n, t) => { it.av = n / t; dRecibir(); }); if (e.fin) throw new Error(`Esta lista ya se le había mandado a ${p.nombre} y ya la terminó. Si hay que repetirla, regrésala a su celular desde Historial.`); if (e.ya) toast(`Esa lista ya estaba en el celular de ${p.nombre}: no se mandó otra vez.`);
     it.estado = 'enviada'; it.a = p.nombre; it.D = { ...it.D, im: {} }; pasoGen(4);   // los tres pasos quedan hechos
     if (it.origen === 'artefacto' && window.opener) { try { window.opener.postMessage({ t: 'tc-enviada', id: it.id, a: p.nombre }, '*'); } catch (e) {} }
   } catch (e) { it.estado = 'error'; it.msg = e.message; }

@@ -196,7 +196,7 @@ export const sincronizado = () => espera(250);
 export async function resolverSolicitud(lid, i, accion, motivo) {
   await base(); const l = DB.listas[lid], x = l && l.marcas[i]; if (!x) throw new Error('La pieza ya no existe.');
   const m = x.m || {}, sol = x.sol || {}, b = +m.B || 0, t = Date.now();
-  if (accion === 'sol' || accion === 'pen') { if (b <= 0) return; x.sol = { ...sol, est: accion === 'sol' ? 'sol' : '', tj: t, jn: ME.nombre }; guardar(); return; }
+  if (accion === 'sol' || accion === 'pen') { if (b <= 0) throw new Error('Esta solicitud ya se resolvió.'); x.sol = { ...sol, est: accion === 'sol' ? 'sol' : '', tj: t, jn: ME.nombre }; guardar(); return; }
   if (b <= 0) throw new Error('Esta solicitud ya se resolvió.');
   const k = accion === 'ent' ? 'U' : 'N'; x.m = { ...m, B: 0, [k]: (+m[k] || 0) + b }; x.sol = { ...sol, est: accion, tj: t, jn: ME.nombre, ...(accion === 'neg' ? { mot: motivo || '' } : {}) };
   x.t = t; x.pn = ME.nombre; x.h = [...(x.h || []), { m: x.m, pn: ME.nombre, t }];
@@ -440,7 +440,7 @@ export async function guardarMetas(x) { await base(); DB.metas = x; guardar(); }
 export async function prodRango(desde) { await base(); return Object.entries(col('prod')).map(([id, x]) => ({ id, ...x })).filter(x => String(x.d) >= desde); }
 export async function calcularDia({ L, ropaIds, nombres, ini, fin }) { await base(); await espera();
   return sumaDia({ listas: L.map(l => ({ tipo: l.tipo, H: Object.values((DB.listas[l.id] || {}).marcas || {}).map(x => x.h || []) })), ropa: ropaIds.flatMap(s => Object.values((ropas()[s] || {}).esc || {})), nombres, ini, fin }); }
-export async function guardarDia(dia, filas) { await base(); filas.forEach(f => { const k = f.uid + '_' + dia, x = col('prod')[k] || {}; col('prod')[k] = { ...x, ...f.queda, uid: f.uid, n: f.n, d: dia, t: Date.now(), rec: [...(x.rec || []), { t: Date.now(), por: ME.uid, pn: ME.nombre, antes: f.antes }] }; }); guardar(); }
+export async function guardarDia(dia, filas) { await base(); const no = []; filas.forEach(f => { const k = f.uid + '_' + dia, x = col('prod')[k] || {}; if (Object.keys(f.antes).some(c => (+x[c] || 0) !== f.antes[c])) { no.push(f.uid); return; } col('prod')[k] = { ...x, ...f.queda, uid: f.uid, n: f.n, d: dia, t: Date.now(), rec: [...(x.rec || []), { t: Date.now(), por: ME.uid, pn: ME.nombre, antes: f.antes }] }; }); guardar(); return no; }
 export async function metasHistorial() { await base(); return { metas: DB.metas || {} }; }
 export async function bitacora(lid) { await base(); const l = DB.listas[lid], L = [...(l.bit || [])];
   Object.entries(l.marcas || {}).forEach(([i, x]) => (x.h || []).forEach(h => L.push({ ...h, i: +i })));

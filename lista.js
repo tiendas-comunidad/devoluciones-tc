@@ -619,7 +619,7 @@ api.onAuth(async me => {
   const busca = c => { const exacto = ids.find(x => x === c), dentro = ids.filter(x => x.length >= 4 && c.includes(x)).sort((a, b) => b.length - a.length)[0], parcial = ids.find(x => x.includes(c));
     const id = exacto || dentro, te = id ? tallaEtiqueta(c, id) : ''; let ix = ids.indexOf(id || '\u0000'), mal = '';
     // La etiqueta trae talla: se marca el renglón de esa talla; si la lista pide otra, se avisa y no cuenta
-    if (te) { const R = ids.map((x, i) => i).filter(i => ids[i] === id), bien = R.filter(i => mismaTalla(tallaDe(i), te));
+    if (te) { const R = ids.map((x, i) => i).filter(i => ids[i] === id), bien = R.filter(i => mismaTalla(tallaDe(i), te, (D.ta || [])[i]));
       if (bien.length) ix = bien.find(i => window.__lista.rem(i) > 0) ?? bien[0]; else mal = malTalla(R, te); }
     return { ix, q: exacto || dentro || (parcial ? c : ''), te, mal }; };
   const malTalla = (R, te) => `Pide ${[...new Set(R.map(i => tallaVer(tallaDe(i))))].join(' o ')}, escaneaste ${tallaVer(te)}`;
@@ -656,7 +656,7 @@ api.onAuth(async me => {
     const { ix, q, te, mal } = busca(c);
     if (i0 >= 0 && enDetalle() === i0) {
       const L = window.__lista;
-      if (ix >= 0 && ids[ix] === ids[i0] && te && !mismaTalla(tallaDe(i0), te)) { sonido('no'); L.toast(`${malTalla([i0], te)}. No se contó.`); return; }
+      if (ix >= 0 && ids[ix] === ids[i0] && te && !mismaTalla(tallaDe(i0), te, (D.ta || [])[i0])) { sonido('no'); L.toast(`${malTalla([i0], te)}. No se contó.`); return; }
       if (ix >= 0 && ids[ix] === ids[i0]) { if (L.rem(i0) <= 0) { sonido('ya'); L.toast(`${ids[i0]} ya estaba completo`); return; } L.mark(i0, 'U', '+'); sonido('ok'); return; }
       sonido('no'); L.toast(ix >= 0 ? `No es esta pieza: escaneaste ${ids[ix]}. Busca la ${ids[i0]}.` : `El código ${c} no está en esta lista.`); return;
     }

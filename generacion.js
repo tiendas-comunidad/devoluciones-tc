@@ -659,9 +659,11 @@ export function crearGeneracion(cx) {
     // hecho(D) se llama en cuanto cada una queda creada: si la señal se corta a la mitad, al reintentar solo salen las que faltan.
     const mandar = async (p, partes, hecho) => {
       const T = new Map(); partes.forEach(x => { const t = PED ? x.folio : x.tienda; if (!T.has(t)) T.set(t, []); T.get(t).push(x); });
-      let n = 0, ya = 0; for (const [tienda, X] of T) for (const D of await construir(tienda, X, PED)) { const r = await cx.asignar(D, p); r && r.ya ? ya++ : n++; hecho && hecho(D); }
-      return { n, ya };
+      let n = 0, ya = 0; const fin = [];   // fin = las que esa persona ya había terminado: no se repiten y sigue con las demás
+      for (const [tienda, X] of T) for (const D of await construir(tienda, X, PED)) { const r = await cx.asignar(D, p); if (r && r.fin) fin.push([PED ? '' : D.cat, tienda].filter(Boolean).join(' de ')); else if (r && r.ya) ya++; else n++; hecho && hecho(D, !!(r && r.fin)); }
+      return { n, ya, fin };
     };
+    const yaTermino = p => `${p.nombre} ya la terminó. Si hay que repetirla, regrésala a su celular desde Historial.`;
     const faltaMandar = x => x.rows.filter(r => !(x.hecho && x.hecho.has(catK(r.e))));
     // El nombre del archivo no trae la tienda (p. ej. 2056251.xls): se pregunta una vez por archivo, con las tiendas ya cargadas a la mano.
     const preguntaTienda = nombre => new Promise(ok => {
@@ -713,10 +715,12 @@ export function crearGeneracion(cx) {
       // Un folio que ya anda en la calle no se manda dos veces sin preguntar
       const otra = (cx.listas ? cx.listas() : []).filter(l => l.tipo === (PED ? 'ped' : 'rec') && !l.cancelada), en = S.filter(x => !x.hecho).map(x => ({ x, l: otra.find(l => (PED || String(l.tienda || '').toUpperCase() === x.tienda) && (l.folios || []).map(String).includes(x.folio)) })).filter(y => y.l);
       if (en.length && cx.confirmar && !(await cx.confirmar(en.length === 1 ? `${PED ? 'La' : 'El'} ${L1} ${en[0].x.folio} ya se mandó` : `${en.length} ${LS} ya se mandaron`, `${en.slice(0, 5).map(y => `${y.x.folio}${PED ? '' : ' de ' + y.x.tienda} ${PED ? 'la' : 'lo'} tiene ${y.l.asignadoNombre || 'otra persona'}${y.l.estado === 'activa' ? '' : (PED ? ' (terminada)' : ' (terminado)')}`).join('; ')}${en.length > 5 ? '…' : ''}. ¿${PED ? 'Mandarla' : 'Mandarlo'} también a ${p.nombre}?`, 'Mandar de todos modos', false))) return;
-      S.forEach(x => { x.estado = 'env'; x.err = ''; }); pintar();
-      try { const { n, ya } = await mandar(p, S.flatMap(x => faltaMandar(x).map(r => ({ e: r.e, folio: x.folio, q: r.q, tienda: x.tienda }))), D => S.forEach(x => { if ((PED || x.tienda === D.tienda) && D.folios.includes(x.folio)) (x.hecho = x.hecho || new Set()).add(PED ? '' : D.cat); }));
-        S.forEach(x => { x.estado = 'ok'; x.a = 'Asignado a ' + p.nombre; x.sel = false; }); toast(`${n ? `${n} ${pl(n, 'lista mandada', 'listas mandadas')} a ${p.nombre}. Ya le aparecen en su celular.` : ''}${ya ? ` ${ya} ya ${pl(ya, 'estaba mandada', 'estaban mandadas')}: no se ${pl(ya, 'repitió', 'repitieron')}.` : ''}`.trim()); }
-      catch (err) { S.forEach(x => { if (!faltaMandar(x).length) { x.estado = 'ok'; x.a = 'Asignado a ' + p.nombre; x.sel = false; return; } x.estado = ''; x.err = (x.hecho && !PED ? `${[...x.hecho].join(' y ')} ya se mandó; falta lo demás. ` : 'No se mandó. ') + err.message; }); }
+      S.forEach(x => { x.estado = 'env'; x.err = ''; x.fin = new Set(); }); pintar();
+      const cierra = x => { x.sel = false; if (x.fin.size && x.fin.size === x.hecho.size) { x.estado = ''; x.err = 'No se mandó: ' + yaTermino(p); x.hecho = null; return; }   // todo lo suyo ya estaba terminado
+        x.estado = 'ok'; x.a = 'Asignado a ' + p.nombre + (x.fin.size ? `. Ya había terminado ${[...x.fin].join(' y ')}: no se repitió` : ''); };
+      try { const { n, ya, fin } = await mandar(p, S.flatMap(x => faltaMandar(x).map(r => ({ e: r.e, folio: x.folio, q: r.q, tienda: x.tienda }))), (D, f) => S.forEach(x => { if ((PED || x.tienda === D.tienda) && D.folios.includes(x.folio)) { const c = PED ? '' : D.cat; (x.hecho = x.hecho || new Set()).add(c); if (f) x.fin.add(c); } }));
+        S.forEach(cierra); toast(`${n ? `${n} ${pl(n, 'lista mandada', 'listas mandadas')} a ${p.nombre}. Ya le aparecen en su celular.` : ''}${ya ? ` ${ya} ya ${pl(ya, 'estaba mandada', 'estaban mandadas')}: no se ${pl(ya, 'repitió', 'repitieron')}.` : ''}${fin.length ? ` ${p.nombre} ya había terminado ${fin.join(', ')}: no se repitió.` : ''}`.trim()); }
+      catch (err) { S.forEach(x => { if (!faltaMandar(x).length) return cierra(x); x.estado = ''; x.err = (x.hecho && !PED ? `${[...x.hecho].join(' y ')} ya se mandó; falta lo demás. ` : 'No se mandó. ') + err.message; }); }
       pintar();
     };
     function dialogoDividir(fo) {
@@ -741,9 +745,10 @@ export function crearGeneracion(cx) {
         if (e.target.closest('#dvx')) { d.close(); d.onclick = null; d.oninput = null; return; }
         if (e.target.closest('#dvok')) {
           const partes = dividir(fo, sel.map(u => +pct[u])); $('dvok').disabled = true; $('dvok').textContent = 'Mandando…';
-          try { const nombres = [];
-            for (let i = 0; i < sel.length; i++) { const p = gente.find(x => x.uid === sel[i]); if (!partes[i].length) continue; await mandar(p, partes[i].filter(x => !V.hechos.has(i + '|' + catK(x.e))).map(x => ({ ...x, tienda: fo.tienda })), D => { V.sel = sel; V.pct = pct; V.hechos.add(i + '|' + (PED ? '' : D.cat)); fo.div = V; }); nombres.push(`${p.nombre.split(' ')[0]} ${pct[sel[i]]}% (${nf(partes[i].reduce((a, x) => a + x.q, 0))} pz)`); }
-            fo.estado = 'ok'; fo.sel = false; fo.a = 'Dividido: ' + nombres.join(' · '); d.close(); d.onclick = null; d.oninput = null; toast(PED ? 'Lista dividida y mandada.' : 'Folio dividido y mandado.'); pintar(); }
+          try { const nombres = [], F = []; let N = V.hechos.size;
+            for (let i = 0; i < sel.length; i++) { const p = gente.find(x => x.uid === sel[i]); if (!partes[i].length) continue; const r = await mandar(p, partes[i].filter(x => !V.hechos.has(i + '|' + catK(x.e))).map(x => ({ ...x, tienda: fo.tienda })), D => { V.sel = sel; V.pct = pct; V.hechos.add(i + '|' + (PED ? '' : D.cat)); fo.div = V; }); N += r.n + r.ya; F.push(...r.fin.map(x => `${p.nombre} ya había terminado ${x}: no se repitió.`)); nombres.push(`${p.nombre.split(' ')[0]} ${pct[sel[i]]}% (${nf(partes[i].reduce((a, x) => a + x.q, 0))} pz)`); }
+            if (F.length && !N) { V.hechos.clear(); fo.div = null; throw new Error(`${F.join(' ')} Si hay que repetirla, regrésala a su celular desde Historial.`); }
+            fo.estado = 'ok'; fo.sel = false; fo.a = 'Dividido: ' + nombres.join(' · '); d.close(); d.onclick = null; d.oninput = null; toast([PED ? 'Lista dividida y mandada.' : 'Folio dividido y mandado.', ...F].join(' ')); pintar(); }
           catch (err) { pinta(); $('dve').textContent = 'No se terminó de mandar: ' + err.message; if (fijo()) { fo.sel = false; pintar(); } }
         }
       };
