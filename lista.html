@@ -659,7 +659,8 @@ body.app:not(.jefe) #rs{display:none}
 @keyframes gg{to{transform:rotate(360deg)}}@keyframes cap{from{opacity:0}}
 .carga a{display:inline-flex;align-items:center;min-height:46px;padding:0 18px;border-radius:12px;background:var(--blk);color:#fff;text-decoration:none;font-weight:700}
 .aviso{position:sticky;top:0;z-index:40;background:var(--N);color:#fff;padding:10px 14px;font-weight:600;text-align:center}
-@media print{.abar,.sync,.aviso{display:none!important}}
+.nog{position:sticky;top:0;z-index:41;display:flex;flex-direction:column;align-items:center;gap:8px;background:#C73434;color:#fff;padding:10px 14px;font-weight:600;font-size:14.5px;line-height:1.35;text-align:center}.nog[hidden]{display:none}.nog button{min-height:44px;padding:0 20px;border:0;border-radius:12px;background:#fff;color:#A32020;font:inherit;font-weight:700}
+@media print{.abar,.sync,.aviso,.nog{display:none!important}}
 /* Modo oscuro: textos que casi no se leían */
 @media(prefers-color-scheme:dark){.sync[data-s=ok]{color:#5CD093}.pill.ste,button[data-k][aria-pressed=true],.share .term,.finc .fin1,.gp>.gh span.ok,.sync[data-s=err],.aviso{--S:#17803F;--N:#C73434}.rdb{color:#F29A9A!important}}
 /* Área para tocar: se ve igual, pero responde en 44 px */
@@ -674,6 +675,7 @@ body.app:not(.jefe) #rs{display:none}
 <body class="app">
 <div class="carga" id="carga"><span class="sp" aria-hidden="true"></span><span id="cmsg">Abriendo la lista…</span></div>
 <div class="aviso" id="aviso" role="alert" hidden></div>
+<div class="nog" id="nog" role="alert" hidden></div>
 <div id="v1">
 <div class="abar"><a class="aback" id="aback" href="./"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span id="abl">Mis listas</span></a><span class="aw" id="aw"></span></div>
 <header class="sheet">

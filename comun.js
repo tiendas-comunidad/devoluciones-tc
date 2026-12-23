@@ -309,6 +309,27 @@ export async function unGzB64(t) {
   const b = Uint8Array.from(atob(t), c => c.charCodeAt(0));
   return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
 }
+// Guardado de una pantalla (lista o Circuito): cuenta los cambios que faltan por subir y conserva los que el servidor rechazó hasta que queden.
+// sube(claves, promesa, otra): si se rechaza, otra(claves que siguen mal) los vuelve a mandar. previos: los que ya esperaban al abrir la pantalla.
+export function guardado(pinta) {
+  const mal = new Map(); let n = 0, previos = 0;
+  return {
+    pinta: () => pinta(),
+    sube(claves, p, otra) {
+      n++; pinta();
+      return p.then(() => { n--; claves.forEach(k => mal.delete(k)); pinta(); }, e => { n--; const x = { m: e.message, otra }; claves.forEach(k => mal.set(k, x)); pinta(); });
+    },
+    previos(k, p) { if (!k) return; previos += k; pinta(); p.then(() => { previos -= k; pinta(); }); },
+    get falta() { return n + previos; }, get mal() { return [...mal.keys()]; },
+    get s() { return mal.size ? 'err' : navigator.onLine === false ? 'off' : n + previos ? 'sync' : 'ok'; },
+    get txt() { const f = n + previos; return { ok: 'Guardado ✓', sync: f > 1 ? `Guardando ${f}…` : 'Guardando…', off: f ? `Sin señal · ${f} por subir` : 'Sin señal · guardado en el celular', err: `Sin guardar: ${mal.size}` }[this.s]; },
+    olvida(f) { [...mal.keys()].filter(f).forEach(k => mal.delete(k)); },
+    // Barra roja: se queda hasta que se resuelva. nombre(clave) = cómo se llama la pieza
+    barra(nombre) { if (!mal.size) return ''; const N = [...new Set([...mal.keys()].map(nombre))];
+      return `<span>No se guardó ${esc(N.slice(0, 3).join(', '))}${N.length > 3 ? ` y ${N.length - 3} más` : ''}. ${esc([...mal.values()][0].m)}</span><button type="button" data-otra>Volver a intentar</button>`; },
+    otraVez() { const L = new Map(); mal.forEach((x, k) => L.set(x, [...(L.get(x) || []), k])); mal.clear(); pinta(); L.forEach((ks, x) => x.otra(ks)); }
+  };
+}
 // Guardado local de bases ya descargadas (IndexedDB), para no bajarlas cada vez.
 function idbB() { return new Promise((res, rej) => { const r = indexedDB.open('tc-bases', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }
 export async function cacheGet(k) { try { const d = await idbB(); return await new Promise(res => { const r = d.transaction('kv').objectStore('kv').get(k); r.onsuccess = () => res(r.result || null); r.onerror = () => res(null); }); } catch (e) { return null; } }

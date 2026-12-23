@@ -442,7 +442,8 @@ async function nativoListo() {
 }
 async function salir() {
   if (RECIB.some(x => x.estado === 'nueva') && !(await confirmarApp('Tienes listas recibidas sin mandar', '¿Salir de todos modos? Esas listas se pierden.', 'Salir'))) return;
-  if (api.pendientesLocales && (await api.pendientesLocales()) > 0 && !(await confirmarApp('Hay cosas sin subir', 'Tienes avisos o fotos guardados sin señal que todavía no se mandan. Si sales, se mandan cuando vuelvas a entrar en este celular.', 'Salir'))) return;
+  const faltan = api.pendientesLocales ? await api.pendientesLocales() : 0, marcas = api.sincronizado ? await Promise.race([api.sincronizado().then(() => false, () => false), new Promise(r => setTimeout(() => r(true), 1500))]) : false;
+  if ((faltan > 0 || marcas) && !(await confirmarApp('Hay cosas sin subir', `Tienes ${[marcas && 'marcas', faltan > 0 && 'avisos o fotos'].filter(Boolean).join(' y ')} en este celular que todavía no se mandan. Si sales, se mandan cuando vuelvas a entrar tú en este celular.`, 'Salir'))) return;
   if (window.tcNativa && api.cerrarSesionNativa) api.cerrarSesionNativa();
   try { sessionStorage.removeItem('tc:mon'); } catch (e) {}
   await api.logout();

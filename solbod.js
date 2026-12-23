@@ -53,9 +53,9 @@ export function cuerpoAviso({ id, talla, q, marca, modelo, color, bodega, defect
   const t = [tienda, folio ? (ref || 'Folio') + ' ' + folio : ''].filter(Boolean).join(' · '); if (t) L.push(t);
   L.push((quien || 'Solicita') + ': ' + (nombre || '')); return L.join('\n');
 }
-export async function solicitar(api, { lid, i, b, q, id, talla, tienda, folio, pn, marca, modelo, color, ref }) {
-  await api.extraMarca(lid, i, 'sol', { b, q, t: Date.now(), pn: pn || '' });
-  await api.avisoJefes({ tipo: 'sol', lid, i, titulo: `Solicitud a ${b}: ID ${id}${talla ? ' talla ' + tallaVer(talla) : ''}`,
+// Regresa la promesa del servidor: sin señal se queda esperando (ya guardado en el celular) y se rechaza si no se aceptó.
+export function solicitar(api, { lid, i, b, q, id, talla, tienda, folio, pn, marca, modelo, color, ref }) {
+  return api.extraConAviso(lid, i, 'sol', { b, q, t: Date.now(), pn: pn || '' }, { tipo: 'sol', lid, i, titulo: `Solicitud a ${b}: ID ${id}${talla ? ' talla ' + tallaVer(talla) : ''}`,
     cuerpo: cuerpoAviso({ id, talla, q, marca, modelo, color, bodega: b, tienda, folio, ref, nombre: pn }) });
 }
 

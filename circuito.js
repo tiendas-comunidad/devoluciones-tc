@@ -2,7 +2,7 @@
 // Cada pieza dice de qué tienda y folio es. Si varias tiendas piden el mismo ID y talla, el colaborador reparte las que sí
 // encontró con el "+" de cada tienda. Las marcas se guardan en la lista de cada tienda con el mismo api.marcar de siempre,
 // así que la tarjeta por tienda y el Circuito siempre muestran lo mismo (también sin señal).
-import { resumen, limpio, trabajadas, esc, nf, pl, rd, tallaVer, ratoActivo, tallaEtiqueta, mismaTalla } from './comun.js';
+import { resumen, limpio, trabajadas, esc, nf, pl, rd, tallaVer, ratoActivo, tallaEtiqueta, mismaTalla, guardado } from './comun.js';
 import { escanear, sonido, ICONO_ESCANER } from './escaner.js';
 import { bodegasCon, ventanaBodega, solicitar, pedirDefecto, ventanaNegar, cuerpoAviso } from './solbod.js';
 
@@ -16,7 +16,7 @@ const ms = t => (t && t.toMillis ? t.toMillis() : +t || 0);
 
 export function crearCircuito({ api, $, toast, yo, listas, linkLista }) {
   const S = new Map();            // id de lista -> { meta, D, M (marcas), c (columnas), TM, un (cancelar escucha), listo }
-  let host = null, psel = null, estado = 'ok', pendN = 0, qtxt = '';
+  let host = null, psel = null, qtxt = '';
   let modo = 'pen';               // pestaña: 'pen' (pendientes), 'lis' (ya listo), 'tda' (tiendas)
   const fijas = new Map();        // renglones recién tocados: se quedan en su sección hasta que salen de la vista, para que la lista no brinque bajo el dedo
 
@@ -40,7 +40,7 @@ export function crearCircuito({ api, $, toast, yo, listas, linkLista }) {
   // ---- escuchar las listas activas del colaborador (se suman y se quitan solas) ----
   function sincroniza() {
     const act = new Map(misListas().map(l => [l.id, l]));
-    for (const [id, s] of S) if (!act.has(id)) { if (s.un) s.un(); S.delete(id); }
+    for (const [id, s] of S) if (!act.has(id)) { if (s.un) s.un(); S.delete(id); GU.olvida(k => k.replace(/^s/, '').split('|')[0] === id || k.split('|')[0] === id); }
     for (const [id, meta] of act) {
       const s = S.get(id);
       if (s) { s.meta = meta; continue; }
@@ -49,7 +49,7 @@ export function crearCircuito({ api, $, toast, yo, listas, linkLista }) {
         if (n.gone || !S.has(id)) return;
         n.D = D; n.c = colsDe(D); n.meta = { ...n.meta, ...m2 };
         const m = n.meta; n.TM = m.t0 ? { t0: ms(m.t0), t1: ms(m.t1) || ms(m.t0), act: m.act || 0 } : null;
-        n.un = api.watchMarcas(id, (M, info) => { n.M = M || {}; n.SOL = (info && info.sol) || {}; n.DEF = (info && info.def) || {}; n.listo = true; pinta(); }, () => { n.listo = true; pinta(); });
+        n.un = api.watchMarcas(id, (M, info) => { if (!n.listo) GU.previos((info && info.porSubir) || 0, api.sincronizado()); n.M = M || {}; n.SOL = (info && info.sol) || {}; n.DEF = (info && info.def) || {}; n.listo = true; pinta(); }, () => { n.listo = true; pinta(); });
       }).catch(() => { n.listo = true; n.err = true; pinta(); });
     }
   }
@@ -73,17 +73,30 @@ export function crearCircuito({ api, $, toast, yo, listas, linkLista }) {
     else if (a === 'b2n') { if (m.B < 1) return; m.N = rd(m.N + m.B); m.B = 0; }   // la bodega no lo tiene -> no encontrado
     else if (a === 'n2b') { const c = Math.min(+ex || 0, m.N); if (c <= 0) return; m.N = rd(m.N - c); m.B = rd(m.B + c); }   // no encontrado -> solicitado a bodega
     else return;
-    const S2 = { ...s.M, [i]: m }, now = limpio(S2), suma = o => trabajadas(o, true);
-    s.M = now;
-    try { if (navigator.vibrate && (!window.tcVibrar || window.tcVibrar())) navigator.vibrate(18); } catch (e) {}
-    const rs = resumen(s.D, now), tm = tic(s);
-    pendN++; estado = 'sync'; pinta();
-    api.marcar(lid, { [i]: now[i] || {} }, rs, tm, { pz: suma(m) - suma(m0), act: tm.rato, tipo: 'bou' })
-      .catch(e => { estado = 'err'; toast('No se guardó la última marca: ' + e.message); pinta(); });
-    api.sincronizado().then(() => { if (--pendN <= 0) { pendN = 0; estado = navigator.onLine === false ? 'off' : 'ok'; pinta(); } });
+    pon(lid, i, m);
     if (a === 'n+') { const mk = lid + '|' + i, mo = MOT.get(mk); MOT.delete(mk); if (mo !== 'ex0' && mo !== 'def') ofreceBodega(lid, i, pend); }
     if ((a === 'b2u' || a === 'b2n') && api.extraMarca) api.extraMarca(lid, i, 'sol', null).catch(() => {});
   }
+  // Deja el renglón en m y lo manda; si el servidor no lo acepta, la pieza vuelve a como estaba y la barra roja ofrece mandarla otra vez
+  function pon(lid, i, m) {
+    const s = S.get(lid); if (!s || !s.D) return;
+    const x = s.M[i] || {}, m0 = { U: +x.U || 0, B: +x.B || 0, N: +x.N || 0 }, ig = (a, b) => ['U', 'B', 'N'].every(k => (+(a || {})[k] || 0) === (+(b || {})[k] || 0));
+    const now = limpio({ ...s.M, [i]: m }), suma = o => trabajadas(o, true); s.M = now;
+    try { if (navigator.vibrate && (!window.tcVibrar || window.tcVibrar())) navigator.vibrate(18); } catch (e) {}
+    const tm = tic(s);
+    GU.sube([lid + '|' + i], api.marcar(lid, { [i]: now[i] || {} }, resumen(s.D, now), tm, { pz: suma(m) - suma(m0), act: tm.rato, tipo: 'bou' })
+      .catch(e => { if (ig(s.M[i], m)) s.M = limpio({ ...s.M, [i]: m0 }); throw e; }), () => cuando(lid, () => pon(lid, i, m)));
+  }
+  // Al reintentar, la lista puede venir cargando apenas (se entró otra vez al Circuito): se espera a que esté
+  const cuando = (lid, f, n = 0) => { const s = S.get(lid); if (s && s.D) f(); else if (s && n < 40) setTimeout(() => cuando(lid, f, n + 1), 250); };
+  const GU = guardado(() => pinta());
+  function pide(lid, i, b, q) {
+    const s = S.get(lid); if (!s || !s.D || !(+(s.M[i] || {}).B > 0)) return;
+    const p = solicitar(api, { lid, i, b, q, id: cel(s, i, 'id'), talla: cel(s, i, 'ta') || String((s.D.ta || [])[i] ?? '').trim(), tienda: s.meta.tienda || '', folio: cel(s, i, 'pe'), pn: (yo() || {}).nombre, marca: cel(s, i, 'ma'), modelo: cel(s, i, 'mo'), color: cel(s, i, 'co'), ref: s.meta.tipo === 'ped' ? 'Pedido' : 'Folio' });
+    GU.sube(['s' + lid + '|' + i], p, () => cuando(lid, () => pide(lid, i, b, q)));
+    Promise.race([p, new Promise(r => setTimeout(r, 1500))]).then(() => toast('Solicitado a ' + b), () => {});
+  }
+  const nomPieza = k => { const [lid, i] = k.split('|'), s = S.get(lid) || S.get(lid.slice(1)); return s && s.D ? `el ID ${cel(s, +i, 'id')} (${s.meta.tienda || '—'})` : 'un cambio'; };
   const SIN_SENAL = [], MOT = new Map();   // MOT: motivo elegido al negar (existencia 0 y defecto no ofrecen bodega)
   addEventListener('online', () => SIN_SENAL.splice(0).forEach(([l, i, q]) => ofreceBodega(l, i, q).catch(() => {})));
   // Al marcar No encontrado: si el inventario dice que una bodega tiene esa talla, se ofrece solicitarla (y se avisa al encargado)
@@ -95,8 +108,7 @@ export function crearCircuito({ api, $, toast, yo, listas, linkLista }) {
     { const m = (S.get(lid) || { M: {} }).M[i] || {}; if (!(+m.N > 0)) return; }
     const b = await ventanaBodega({ id, talla: ta, q, tienda, folio, bodegas: bod }); if (!b) return;
     marca(lid, i, 'n2b', q);
-    try { await solicitar(api, { lid, i, b, q, id, talla: ta, tienda, folio, pn: (yo() || {}).nombre, marca: cel(s, i, 'ma'), modelo: cel(s, i, 'mo'), color: cel(s, i, 'co'), ref: s.meta.tipo === 'ped' ? 'Pedido' : 'Folio' }); toast('Solicitado a ' + b); }
-    catch (e) { toast('No se pudo avisar la solicitud: ' + e.message); }
+    pide(lid, i, b, q);
   }
   // Reportar defecto (foto + motivo): igual que en la pantalla de la pieza
   async function defecto(lid, i) {
@@ -191,7 +203,6 @@ export function crearCircuito({ api, $, toast, yo, listas, linkLista }) {
   // Pie: cada tienda con lo que le falta; cuando ya no falta nada, entrar a su lista para finalizarla
   const tiendasPie = () => { const T = [...S].filter(([, s]) => s.D).map(([lid, s]) => ({ lid, t: s.meta.tienda || '—', p: rd(pendientesDe2(lid)), b: rd(enBodega(lid)) })).sort((a, b) => !a.p - !b.p || !a.b - !b.b || nat.compare(a.t, b.t)); if (!T.length) return '';
     return `<section class="ctp"><b>Tus tiendas</b>${T.map(x => `<a href="${esc(linkLista(x.lid))}" class="${x.p || x.b ? '' : 'ok'}"><span>${esc(x.t)}</span><small>${x.p ? `faltan ${nf(x.p)} ${pl(x.p, 'pieza', 'piezas')}` : x.b ? `${nf(x.b)} ${pl(x.b, 'espera', 'esperan')} a bodega` : 'lista · Finalizar'} ›</small></a>`).join('')}</section>`; };
-  const TXT = { ok: 'Guardado ✓', sync: 'Guardando…', off: 'Sin señal · guardado en el celular', err: 'No se guardó' };
   function pinta() {
     if (!host || !host.isConnected) return;
     sincroniza();
@@ -214,7 +225,7 @@ export function crearCircuito({ api, $, toast, yo, listas, linkLista }) {
     $('ctab').querySelectorAll('[data-m]').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === modo));
     $('ctn').textContent = A.pendT ? nf(A.pendT) : '';
     $('crt').innerHTML = !f && modo !== 'tda' && conAlgo.length > 1 ? `<button type="button" class="crp${psel === null ? ' cur' : ''}" data-p="">Todos</button>` + conAlgo.map(p => `<button type="button" class="crp${p.pend === 0 ? ' ok' : ''}${psel === p.pk ? ' cur' : ''}" data-p="${esc(p.pk)}" aria-label="${esc(plab(p.pk))}${p.pend ? `, faltan ${nf(p.pend)}` : ''}">${esc(pcorto(p.pk))}${p.pend ? `<i>${nf(p.pend)}</i>` : ''}</button>`).join('') : '';
-    $('csy').textContent = TXT[estado] || '';
+    $('csy').textContent = GU.txt; { const n = $('cnog'), h = GU.barra(nomPieza); n.hidden = !h; if (n.innerHTML !== h) n.innerHTML = h; }
     if (!S.size) { g.innerHTML = '<div class="vacio"><b>No tienes listas de Boutique por ahora.</b>Cuando el encargado te mande una, aparece aquí sola.</div>'; return; }
     if (!hay) { g.innerHTML = cargando ? '<div class="vacio"><b>Cargando tus listas…</b></div>' : '<div class="vacio"><b>No hay piezas pendientes.</b>Ya terminaste lo de tus listas de Boutique.</div>'; return; }
     const mas = cargando ? '<p class="sub">Cargando más listas…</p>' : '';
@@ -235,12 +246,12 @@ export function crearCircuito({ api, $, toast, yo, listas, linkLista }) {
 
   function montar(main) {
     host = main;
-    main.innerHTML = `<section class="wrap circ"><a class="lk" href="#recoleccion">‹ Recolección</a><h1>Circuito</h1><p class="cfal" id="cfal"></p><p class="sub" id="cres"></p><div class="cbar" id="cbar" hidden><i></i></div>
+    main.innerHTML = `<section class="wrap circ"><a class="lk" href="#recoleccion">‹ Recolección</a><h1>Circuito</h1><p class="cfal" id="cfal"></p><p class="sub" id="cres"></p><div class="cbar" id="cbar" hidden><i></i></div><div class="nog" id="cnog" role="alert" hidden></div>
       <div class="csr"><input id="cq" type="search" placeholder="Buscar ID, tienda o folio" aria-label="Buscar ID, tienda o folio" autocomplete="off" inputmode="search"><button type="button" class="cscan" id="cesc" aria-label="Escanear código de barras">${ICONO_ESCANER}</button></div>
       <div class="ctab" id="ctab" role="group" aria-label="Qué mostrar" hidden><button type="button" data-m="pen"><span>Pendientes</span><i id="ctn"></i></button><button type="button" data-m="lis">Listo</button><button type="button" data-m="tda">Tiendas</button></div>
       <div class="cruta" id="crt" role="navigation" aria-label="Pasillos"></div><div id="cgr" class="cgr"></div><p class="mas" id="csy" role="status"></p></section>`;
     $('cq').oninput = () => { qtxt = $('cq').value; pinta(); };
-    $('cesc').onclick = escaneo;
+    $('cesc').onclick = escaneo; $('cnog').onclick = e => { if (e.target.closest('[data-otra]')) GU.otraVez(); };
     $('crt').onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; psel = b.dataset.p === '' ? null : b.dataset.p; cambia(); };
     $('ctab').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; modo = b.dataset.m; psel = null; cambia(); };
     $('cgr').onclick = e => { const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; const a = b.dataset.a;
@@ -251,6 +262,6 @@ export function crearCircuito({ api, $, toast, yo, listas, linkLista }) {
       marca(b.dataset.l, +b.dataset.i, a); };
     pinta();
   }
-  function salir() { for (const s of S.values()) { s.gone = true; if (s.un) s.un(); } S.clear(); host = null; psel = null; estado = 'ok'; pendN = 0; qtxt = ''; modo = 'pen'; tocada = ''; fijas.clear(); }
+  function salir() { for (const s of S.values()) { s.gone = true; if (s.un) s.un(); } S.clear(); host = null; psel = null; qtxt = ''; modo = 'pen'; tocada = ''; fijas.clear(); }
   return { montar, pintar: pinta, salir };
 }

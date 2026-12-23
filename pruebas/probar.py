@@ -592,12 +592,12 @@ const pon = (r, d, op = {}) => { const a = DOCS[r.ruta] || {};
   if (op.mergeFields) { const o = { ...a }; for (const k of op.mergeFields) { if (!(k in d)) throw new Error('mergeFields pide un campo que no viene: ' + k); o[k] = valor(d[k]); } DOCS[r.ruta] = o; }
   else DOCS[r.ruta] = op.merge ? mezcla(a, d) : mezcla({}, d); };
 const cambia = (r, d) => { const o = { ...(DOCS[r.ruta] || {}) }; for (const [k, v] of Object.entries(d)) o[k] = valor(v, o[k]); DOCS[r.ruta] = o; };
-export const doc = (_, ...p) => ({ ruta: p.join('/') }), collection = doc, arrayUnion = (...v) => ({ __op: 'union', v }), increment = v => ({ __op: 'inc', v }), serverTimestamp = () => ({ __op: 'hora' });
+export const doc = (c, ...p) => ({ ruta: p.length ? p.join('/') : c.ruta + '/n' + (globalThis.__nd = (globalThis.__nd || 0) + 1) }), collection = doc, addDoc = async (c, d) => pon(doc(c), d), arrayUnion = (...v) => ({ __op: 'union', v }), increment = v => ({ __op: 'inc', v }), serverTimestamp = () => ({ __op: 'hora' });
 const foto = r => ({ id: r.ruta.split('/').pop(), exists: () => r.ruta in DOCS, data: () => DOCS[r.ruta] });
 export const getDocs = async r => ({ forEach: f => Object.keys(DOCS).filter(k => k.startsWith(r.ruta + '/')).forEach(k => f(foto({ ruta: k }))) });
 export const runTransaction = async (_, f) => { const L = []; await f({ get: async r => foto(r), set: (...a) => L.push(() => pon(...a)), update: (...a) => L.push(() => cambia(...a)) }); L.forEach(x => x()); };
 export const setDoc = async (r, d, op) => pon(r, d, op), updateDoc = async (r, d) => cambia(r, d);
-export const writeBatch = () => { const L = []; return { set: (...a) => L.push(() => pon(...a)), update: (...a) => L.push(() => cambia(...a)), delete: r => L.push(() => { delete DOCS[r.ruta]; }), commit: async () => L.forEach(f => f()) }; };
+export const writeBatch = () => { const L = []; return { set: (...a) => L.push(() => pon(...a)), update: (...a) => L.push(() => cambia(...a)), delete: r => L.push(() => { delete DOCS[r.ruta]; }), commit: async () => { if (globalThis.__rechaza) throw Object.assign(new Error('x'), { code: 'permission-denied' }); L.forEach(f => f()); } }; };
 """
 
 async def guardadoReal(b):
@@ -613,7 +613,7 @@ async def guardadoReal(b):
         for n in [x.strip() for x in nombres.split(',') if x.strip()]:
             if not re.search(r'\b' + n + r' = ', cuerpo): cuerpo += f'export const {n} = () => ({{}});\n'
         await pg.route(modulo, responde(cuerpo))
-    await pg.route('**/api-firebase.js*', responde(fuente + "\nME = { uid: 'ana', nombre: 'Ana' };\n"))
+    await pg.route('**/api-firebase.js*', responde(fuente + "\nME = { uid: 'ana', nombre: 'Ana' }; auth.currentUser = { uid: 'ana', getIdToken: async () => 't' };\n"))
     await pg.goto(BASE + 'version.json')
     casos = [
         ('No ubicado a Bodega', [{'N': 2}, {'B': 2}]),
@@ -643,6 +643,24 @@ async def guardadoReal(b):
       const k = Object.keys(D).filter(x => x.startsWith('prod/')), a = k.map(x => [x.split('_')[0], D[x].pz, D[x].ped]);
       k.forEach(x => delete D[x]); const m0 = new Date().setHours(0, 0, 0, 0), rc = await api.calcularDia({ L: [{ id: 'P', tipo: 'ped' }], ropaIds: [], nombres: { Juan: 'juan' }, ini: m0, fin: m0 + 864e5 }); await api.guardarDia('hoy', Object.entries(rc.R).map(([uid, q]) => ({ uid, n: '', antes: {}, queda: q })));
       return [a, Object.keys(D).filter(x => x.startsWith('prod/')).map(x => [x.split('_')[0], D[x].pz, D[x].ped]), D['listas/P'].res]; }""")
+    # la solicitud y su aviso van juntos: rechazada no queda ninguno; aceptada quedan los dos
+    e = await pg.evaluate("""async () => { const api = await import('/api-firebase.js'), D = globalThis.__docs; for (const k in D) delete D[k];
+      const ve = () => [(D['listas/L/marcas/3'] || {}).sol?.b || '', Object.keys(D).filter(k => k.startsWith('avisosbod/')).length], va = () => api.extraConAviso('L', 3, 'sol', { b: 'TAPANCO', q: 1 }, { tipo: 'sol', lid: 'L', i: 3, titulo: 'Solicitud' });
+      globalThis.__rechaza = true; const x = await va().then(() => 'aceptada', () => 'rechazada'), a = ve(); globalThis.__rechaza = false; await va(); return [x, a, ve()]; }""")
+    if e != ['rechazada', ['', 0], ['TAPANCO', 1]]: falla('guardado', f'la solicitud y su aviso no van juntos: {e}')
+    # celular compartido: lo que dejó Beto en espera no sale con la sesión de Ana, y al entrar él sí
+    mandados = []
+    async def servicio(ruta):
+        r = ruta.request.url.split('/')[-1].split('?')[0]
+        if ruta.request.method == 'POST': mandados.append((r, ruta.request.post_data_json.get('titulo') if r == 'aviso-jefes' else ''))
+        await ruta.fulfill(json={'id': 'f'}, headers={'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, content-type'})
+    push = re.search(r"https://[^'\"]+", open(os.path.join(raiz, 'avisos.js'), encoding='utf-8').read())[0]; await pg.route(push + '/**', servicio)
+    c = await pg.evaluate("""async () => { const api = await import('/api-firebase.js'), { cachePut, cacheGet } = await import('/comun.js'), D = globalThis.__docs; for (const k in D) delete D[k];
+      const av = (u, t) => ({ ruta: '/aviso-jefes', cuerpo: { titulo: t }, t: Date.now(), u, k: t }), df = (u, i) => ({ lid: 'L', i, blob: new Blob(['x']), info: { t: 1, pn: u, titulo: 'Defecto de ' + u, cuerpo: '' }, u, k: 'd' + i });
+      localStorage.setItem('tc:cola', JSON.stringify([av('ana', 'de Ana'), av('beto', 'de Beto')])); await cachePut('cola:def', [df('beto', 1), df('ana', 2)]); await cachePut('cola:chat', []);
+      const n = await api.pendientesLocales(); await api.procesarPendientes();
+      return [n, await api.pendientesLocales(), JSON.parse(localStorage.getItem('tc:cola')).map(x => x.u), (await cacheGet('cola:def')).map(x => x.u), Object.values(D).filter(x => x.tipo === 'def').map(x => x.titulo)]; }""")
+    if c != [2, 0, ['beto'], ['beto'], ['Defecto de ana']] or any('Beto' in (t or '') for _, t in mandados) or ('aviso-jefes', 'de Ana') not in mandados: falla('guardado', f'lo que espera en el celular no respeta de quién es: {c} {mandados}')
     if p != [[['prod/juan', 2, 2]], [['prod/juan', 2, 2]], {'tot': 3, 'U': 2, 'B': 1, 'N': 0, 'pend': 0}]: falla('guardado', f'solicitud resuelta por el jefe: productividad mal sumada: {p}')
     await ctx.close()
 
@@ -685,6 +703,54 @@ async def listaRetirada(b):
     if not await pg.evaluate("document.body.classList.contains('ro') && !document.querySelector('#term:not([hidden])')"): falla(quien, 'los botones siguen encendidos')
     await pg.click('.quitada a'); await pg.wait_for_timeout(900)
     if 'index.html' not in pg.url: falla(quien, 'Ir a mis listas no regresa a las listas')
+    if errs: falla(quien, 'error JS: ' + errs[0])
+    await ctx.close()
+
+# «Guardado» solo si de verdad quedó: lo rechazado se queda en rojo hasta resolverlo, se cuenta lo que falta y la solicitud va junto con su aviso
+async def guardadoHonesto(b):
+    quien = 'guardado honesto'
+    fuente = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'api-demo.js'), encoding='utf-8').read()
+    for m in ('export async function marcar(id, cambios, res, tm, pr) {', 'export async function extraConAviso(lid, i, campo, v, av) {'):
+        if fuente.count(m) != 1: falla(quien, 'cambió api-demo.js: hay que ajustar esta prueba'); return
+        fuente = fuente.replace(m, m + " if (globalThis.__puerta) await globalThis.__puerta();")
+    async def conPuerta(ruta): await ruta.fulfill(body=fuente, content_type='text/javascript')
+    NO = "throw new Error('No tienes permiso.')"; CIERRA = "globalThis.__puerta = async () => { " + NO + "; }; 0"; ABRE = "globalThis.__puerta = null"
+    ctx, pg, errs = await abre(b, 'juan'); await ctx.route(re.compile(r'/api-demo\.js'), conPuerta); await pg.evaluate(INYECTA)
+    await cambia(pg, "d.avisosbod = {}; d.listas.l_martinez.marcas = {}")
+    await pg.goto(LISTA('l_martinez')); await pg.wait_for_timeout(1500)
+    ve = "[document.querySelector('#sync').dataset.s, document.querySelector('#sync').textContent, !document.querySelector('#nog').hidden, window.__lista.pend(), (document.querySelector('#nog span') || {}).textContent || '']"
+    p0 = (await pg.evaluate(ve))[3]
+    async def marca(i): await pg.evaluate("i => window.__lista.mark(i, 'U', 'all')", i); await pg.wait_for_timeout(350)
+    await pg.evaluate(CIERRA); await marca(0); r = await pg.evaluate(ve)
+    if r[:4] != ['err', 'Sin guardar: 1', True, p0] or 'el ID ' not in r[4] or 'permiso' not in r[4]: falla(quien, f'lo rechazado debía verse en rojo y la pieza regresar a pendiente (eran {p0}): {r}')
+    await pg.evaluate(ABRE); await marca(1); r = await pg.evaluate(ve)
+    if r[:3] != ['err', 'Sin guardar: 1', True] or r[3] >= p0: falla(quien, f'otro guardado bueno no debía borrar el error: {r}')
+    p1 = r[3]; await pg.click('#nog [data-otra]'); await pg.wait_for_timeout(400); r = await pg.evaluate(ve)
+    if r[:3] != ['ok', 'Guardado ✓', False] or r[3] >= p1: falla(quien, f'al volver a intentar debía quedar guardado: {r}')
+    h = await cambia(pg, "return [0, 1].map(i => (d.listas.l_martinez.marcas[i].h || []).length)")
+    if h != [1, 1]: falla(quien, f'las dos marcas debían quedar guardadas una sola vez: {h}')
+    # contador: tres cambios que el servidor no contesta todavía
+    await pg.evaluate("globalThis.__sueltan = []; globalThis.__puerta = () => new Promise(r => globalThis.__sueltan.push(r)); 0")
+    for i in (2, 3, 4): await marca(i)
+    r = await pg.evaluate(ve); await ctx.set_offline(True); await pg.wait_for_timeout(200); s = await pg.evaluate(ve); await ctx.set_offline(False)
+    if r[1] != 'Guardando 3…' or s[1] != 'Sin señal · 3 por subir': falla(quien, f'debía contar 3 cambios: {r[1]} / {s[1]}')
+    await pg.evaluate("globalThis.__puerta = null; globalThis.__sueltan.forEach(f => f())"); await pg.wait_for_timeout(400)
+    if (await pg.evaluate(ve))[0] != 'ok': falla(quien, 'al contestar el servidor debía decir Guardado')
+    # solicitud a bodega: si el servidor la rechaza no queda ni la solicitud ni el aviso; al reintentar quedan los dos, una vez
+    q = "return [((d.listas.l_t1.marcas[0] || {}).sol || {}).b || '', Object.values(d.avisosbod).filter(a => a.lid === 'l_t1' && a.i === 0).length]"
+    for circ in (False, True):
+        await cambia(pg, "d.listas.l_t1.marcas = {}; d.avisosbod = {}")
+        await pg.goto(DEMO + '#circuito' if circ else LISTA('l_t1') + '#0'); await pg.reload(); await pg.wait_for_timeout(1800)
+        if circ: await pg.evaluate("document.querySelector('[data-a=\"n+\"][data-l=l_t1][data-i=\"0\"]').click()")
+        else: await pg.locator('#v2 button:visible', has_text='Negar').first.click()
+        await pg.wait_for_timeout(500); await pg.click('.sbv [data-m=nf]'); await pg.wait_for_selector('.sbv .sbo button', timeout=6000)
+        # pasa la marca (Solicitado) y se rechaza la solicitud con su aviso
+        await pg.evaluate("globalThis.__van = 0; globalThis.__puerta = async () => { if (++globalThis.__van < 2) return; " + NO + "; }; 0")
+        await pg.locator('.sbv .sbo button').first.click(); await pg.wait_for_timeout(600)
+        nog = '#cnog' if circ else '#nog'; a = await cambia(pg, q)
+        if a != ['', 0] or not await pg.is_visible(nog): falla(quien, f'circuito={circ}: rechazada, no debía quedar solicitud ni aviso, y debía avisar: {a}'); continue
+        await pg.evaluate(ABRE); await pg.click(nog + ' [data-otra]'); await pg.wait_for_timeout(600); a = await cambia(pg, q)
+        if not a[0] or a[1] != 1 or await pg.is_visible(nog): falla(quien, f'circuito={circ}: al reintentar debían quedar la solicitud y un aviso: {a}')
     if errs: falla(quien, 'error JS: ' + errs[0])
     await ctx.close()
 
@@ -871,7 +937,7 @@ async def main():
         print('· escáner, metas, lista retirada, tiempo, historial y recalcular'); await escanerTalla(b); await metasLimites(b); await listaRetirada(b); await tiempoUnaVez(b); await historialIgual(b); await recalcular(b)
         print('· generación'); await generacionSegura(b); await generacionPedidos(b)
         print('· pasillos'); await pasillosJuntos(b)
-        print('· guardado real'); await guardadoReal(b)
+        print('· guardado real'); await guardadoReal(b); await guardadoHonesto(b)
         await b.close()
     print('\nRESULTADO:', 'TODO BIEN ✓' if not FALLAS else f'{len(FALLAS)} falla(s)')
     for f in FALLAS: print(' -', f)

@@ -6,7 +6,7 @@ import { escanear, sonido, ICONO_ESCANER } from './escaner.js';
 import { ventanaBodega, solicitar, bodegasCon as bodegasConT, ventanaNegar, defectoFoto, cuerpoAviso } from './solbod.js';
 import { resumen, canon, limpio, trabajadas, esc, ms, tiempoDe, existenciaDe } from './comun.js';
 import { iniciarSalud, reportar } from './salud.js';
-import { ratoActivo, PAUSA, tallaEtiqueta, mismaTalla, tallaVer } from './comun.js';
+import { ratoActivo, PAUSA, tallaEtiqueta, mismaTalla, tallaVer, guardado } from './comun.js';
 
 const $ = id => document.getElementById(id);
 // Página preparada: la app la carga escondida desde antes (con Firebase ya encendido) y aquí espera a que le digan qué lista abrir
@@ -69,7 +69,7 @@ if (window.visualViewport) visualViewport.addEventListener('resize', () => setTi
 addEventListener('resize', () => { const de = document.documentElement; de.style.width = de.style.maxWidth = document.body.style.maxWidth = ''; setTimeout(guardaAncho, 60); });
 [300, 1200, 3000, 6000].forEach(t => setTimeout(guardaAncho, t));
 
-let ME = null, D = null, SY = null, last = {}, listo = false, pend = 0, soloVer = false, estado0 = '', EVM = {}, SOLM = {}, DEFM = {}, META = null, HM = {};
+let ME = null, D = null, SY = null, last = {}, listo = false, soloVer = false, estado0 = '', EVM = {}, SOLM = {}, DEFM = {}, META = null, HM = {};
 const st = document.createElement('style');
 st.textContent = `.escfab{position:fixed;right:16px;bottom:calc(18px + env(safe-area-inset-bottom));z-index:40;display:grid;place-items:center;width:62px;height:62px;padding:0;border:0;border-radius:50%;background:var(--blk);color:#fff;box-shadow:0 10px 26px rgba(1,27,81,.38);transition:transform .18s cubic-bezier(.34,1.56,.64,1),background .25s;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .escfab svg{width:26px;height:26px}.escfab span{display:none}
@@ -218,12 +218,13 @@ function falla(m) {
   $('carga').hidden = false;
   $('carga').innerHTML = `<b style="color:var(--tx);font-size:18px">No se pudo abrir la lista</b><span>${esc(m)}</span><a href="${inicio}">Regresar</a>`;
 }
-const TXT = { ok: 'Guardado ✓', sync: 'Guardando…', off: 'Sin señal · guardado en el celular', err: 'No se guardó' };
-function estado(s, det) {
-  const e = $('sync'); if (!e) return;
-  if (s === 'sync' && navigator.onLine === false) s = 'off';
-  e.dataset.s = s; e.textContent = TXT[s]; e.title = det || '';
-}
+// Estado del guardado: cuántos cambios faltan por subir y, si el servidor rechazó algo, una barra que se queda hasta resolverlo.
+const GU = guardado(() => {
+  const e = $('sync'), b = $('nog'), h = GU.barra(k => 'el ID ' + celda(+k.replace(/^s/, ''), 'id')); if (!e) return;
+  e.dataset.s = GU.s; e.textContent = GU.txt; const q = document.querySelector('.quitada span'); b.hidden = !h || !!q; b.innerHTML = h; if (q) q.textContent = txtQuitada();
+});
+const txtQuitada = () => 'Ya no se puede marcar. ' + (GU.mal.length ? 'Lo último que marcaste no alcanzó a guardarse.' : GU.falta ? 'Lo último que marcaste todavía se está subiendo.' : 'Lo que marcaste antes ya está guardado.');
+$('nog').onclick = e => { if (e.target.closest('[data-otra]')) GU.otraVez(); };
 function aviso(m) { const a = $('aviso'); a.textContent = m; a.hidden = !m; }
 
 // Tiempo de trabajo (solo lo ve el encargado): t0 = primera pieza marcada, t1 = última, act = tiempo activo
@@ -248,20 +249,29 @@ function guardar(S) {
   // Recolección: renglones donde subió "No encontrado" en este cambio (para ofrecer la bodega si tiene existencia)
   const subioN = REC() && !soloVer && ME && !ME.jefe ? Object.keys(cambios).map(k => [+k, Math.round(((+(now[k] || {}).N || 0) - (+(last[k] || {}).N || 0)) * 100) / 100]).filter(([, d]) => d > 0) : [];
   const subioB = REC() && !soloVer && ME && !ME.jefe ? Object.keys(cambios).map(k => [+k, Math.round(((+(now[k] || {}).B || 0) - (+(last[k] || {}).B || 0)) * 100) / 100]).filter(([k, d]) => d > 0 && BSEL[k]) : [];
-  last = now; pend++;
+  const antes = last; last = now;
   try { if (navigator.vibrate && (!window.tcVibrar || window.tcVibrar())) navigator.vibrate(18); } catch (e) {}   // se siente que quedó marcada
   botonTerminar();
-  estado('sync');
   const rs = resumen(D, now);
   if (ME && !ME.jefe && api.actividad) api.actividad(lid, document.title.replace(/ · .*$/, ''), ME.nombre, rs.pend);
   const tm = tic(), tipoP = META && META.tipo === 'rec' ? 'bou' : META && META.tipo === 'ped' ? 'ped' : 'cal';
-  api.marcar(lid, cambios, rs, tm, tm ? { pz: dPz, act: tm.rato, tipo: tipoP } : null).catch(e => { estado('err', e.message); aviso('No se guardó la última marca: ' + e.message); });
-  api.sincronizado().then(() => { if (--pend <= 0) { pend = 0; estado(navigator.onLine === false ? 'off' : 'ok'); } });
+  GU.sube(Object.keys(cambios), api.marcar(lid, cambios, rs, tm, tm ? { pz: dPz, act: tm.rato, tipo: tipoP } : null).catch(e => { regresa(cambios, antes); throw e; }),
+    ks => { const nm = clon(last); ks.forEach(k => { nm[k] = cambios[k]; }); if (SY && SY.remoto) SY.remoto(clon(nm)); guardar(nm); });
   setTimeout(() => { if (window.__vigilar) window.__vigilar(); }, 5000);
   subioN.forEach(([i, q]) => ofreceBodega(i, q).catch(() => {}));
-  subioB.forEach(([i, q]) => { const b = BSEL[i]; delete BSEL[i];
-    solicitar(api, { lid, i, b, q, id: celda(i, 'id'), talla: celda(i, 'talla') || String((D.ta || [])[i] ?? '').trim(), tienda: D.tienda || celda(i, 'tienda'), folio: celda(i, 'pedido'), pn: ME ? ME.nombre : '', marca: celda(i, 'marca'), modelo: celda(i, 'modelo'), color: celda(i, 'color'), ref: META && META.tipo === 'ped' ? 'Pedido' : 'Folio' })
-      .then(() => window.__lista.toast('Solicitado a ' + b)).catch(e => aviso('No se pudo avisar la solicitud: ' + e.message)); });
+  subioB.forEach(([i, q]) => { const b = BSEL[i]; delete BSEL[i]; pide(i, b, q); });
+}
+// El servidor no aceptó el cambio: la pieza vuelve a como estaba, para que la pantalla no diga algo que no quedó.
+function regresa(cambios, antes) {
+  const nm = clon(last), K = Object.keys(cambios).filter(k => canon(last[k] || {}) === canon(cambios[k])); if (!K.length) return;
+  K.forEach(k => { nm[k] = antes[k] || {}; }); last = limpio(nm); if (SY && SY.remoto) SY.remoto(clon(last)); botonTerminar();
+}
+// Solicita a una bodega las piezas del renglón i (solo si siguen en Solicitado); el aviso al jefe va junto.
+function pide(i, b, q) {
+  if (!(+(last[i] || last[String(i)] || {}).B > 0)) return;
+  const p = solicitar(api, { lid, i, b, q, id: celda(i, 'id'), talla: celda(i, 'talla') || String((D.ta || [])[i] ?? '').trim(), tienda: D.tienda || celda(i, 'tienda'), folio: celda(i, 'pedido'), pn: ME ? ME.nombre : '', marca: celda(i, 'marca'), modelo: celda(i, 'modelo'), color: celda(i, 'color'), ref: META && META.tipo === 'ped' ? 'Pedido' : 'Folio' });
+  GU.sube(['s' + i], p, () => pide(i, b, q));
+  Promise.race([p, new Promise(r => setTimeout(r, 1500))]).then(() => window.__lista.toast('Solicitado a ' + b), () => {});
 }
 const SIN_SENAL = [];
 addEventListener('online', () => SIN_SENAL.splice(0).forEach(([i, q]) => ofreceBodega(i, q).catch(() => {})));
@@ -290,13 +300,11 @@ async function ofreceBodega(i, q) {
   const nm = clon(last), m = { ...(nm[i] || {}) }, c = Math.min(q, +m.N || 0); if (c <= 0) return;
   m.N = Math.round((m.N - c) * 100) / 100; m.B = Math.round(((+m.B || 0) + c) * 100) / 100; nm[i] = m;
   if (SY && SY.remoto) SY.remoto(clon(nm)); guardar(nm);
-  try { await solicitar(api, { lid, i, b, q: c, id, talla: ta, tienda, folio, pn: ME ? ME.nombre : '', marca: celda(i, 'marca'), modelo: celda(i, 'modelo'), color: celda(i, 'color'), ref: META && META.tipo === 'ped' ? 'Pedido' : 'Folio' }); window.__lista.toast('Solicitado a ' + b); }
-  catch (e) { aviso('No se pudo avisar la solicitud: ' + e.message); }
+  pide(i, b, c);
 }
 
-addEventListener('offline', () => estado('off'));
 addEventListener('online', () => { if (api.procesarPendientes) api.procesarPendientes(); });
-addEventListener('online', () => { estado(pend ? 'sync' : 'ok'); if (pend) api.sincronizado().then(() => { pend = 0; estado('ok'); }); });
+['offline', 'online'].forEach(ev => addEventListener(ev, () => GU.pinta()));
 
 // ---------- Foto de evidencia de Bodega ----------
 const DIAS_EV = 3;
@@ -426,11 +434,8 @@ async function pintaRec() {
     const b = e.target.closest('[data-b],[data-r]'); if (!b) return; recErr = '';
     const dp = datoPieza(i);
     if (b.dataset.b) {
-      const q = Number((last[i] || last[String(i)] || {}).B) || 1; b.disabled = true;
-      try { await api.extraMarca(lid, i, 'sol', { b: b.dataset.b, q, t: Date.now(), pn: ME ? ME.nombre : '' });
-        await api.avisoJefes({ tipo: 'sol', lid, i, titulo: `Solicitud a ${b.dataset.b}`, cuerpo: REC() ? cuerpoAviso({ ...dp.f, q, bodega: b.dataset.b, nombre: ME ? ME.nombre : '' }) : `${dp.txt}\nSolicita: ${q} pz · ${ME ? ME.nombre : ''}` });
-        if (navigator.onLine === false) { aviso('Sin señal: la solicitud quedó guardada y se manda sola al volver la señal.'); setTimeout(() => aviso(''), 5000); } }
-      catch (x) { recErr = x.message; pintaRec(); }
+      b.disabled = true; pide(i, b.dataset.b, Number((last[i] || last[String(i)] || {}).B) || 1);
+      if (navigator.onLine === false) { aviso('Sin señal: la solicitud quedó guardada y se manda sola al volver la señal.'); setTimeout(() => aviso(''), 5000); }
       return;
     }
     if (b.dataset.r === 'cambiar') { try { await api.extraMarca(lid, i, 'sol', null); } catch (x) { recErr = x.message; pintaRec(); } return; }
@@ -516,14 +521,14 @@ api.onAuth(async me => {
   $('abl').textContent = me.jefe ? 'Monitor' : 'Mis listas';
   if (!lid) { falla('Falta el número de la lista.'); return; }
   // Marcas y datos se piden al mismo tiempo; la lista se muestra cuando llegan los dos.
-  let M0 = null, avisar = null, T0 = [];
+  let M0 = null, avisar = null, T0 = [], NP = 0;
   const primeras = new Promise(r => { avisar = r; });
   let meta = null;
   api.watchMarcas(lid, (M, info) => {
     const M2 = limpio(M);
     if (info && info.ev && canon(info.ev) !== canon(EVM)) { EVM = info.ev; if (listo) pintaEv(); }
     if (info && (canon(info.sol || {}) !== canon(SOLM) || canon(info.def || {}) !== canon(DEFM) || canon(info.h || {}) !== canon(HM))) { SOLM = info.sol || {}; DEFM = info.def || {}; HM = info.h || {}; if (listo) pintaRec(); }
-    if (!listo) { M0 = M2; T0 = (info && info.tiempos) || []; avisar(); return; }
+    if (!listo) { M0 = M2; T0 = (info && info.tiempos) || []; NP = (info && info.porSubir) || 0; avisar(); return; }
     // cambios que vienen de otro teléfono o del tablero
     if (canon(M2) !== canon(last)) { last = M2; if (SY.remoto) SY.remoto(clon(M2)); botonTerminar(); pintaRec(); }
   }, err => { if (!listo) falla(err); else aviso(err); });
@@ -655,7 +660,7 @@ api.onAuth(async me => {
   const fl = new URLSearchParams(location.search).get('f');
   if (fl && /^[UBN]$/.test(fl)) { const t = document.querySelector(`#chips [data-f="${fl}"]`); if (t && t.getAttribute('aria-pressed') !== 'true') t.click(); }
   $('carga').hidden = true; if (window.tcBarras) window.tcBarras();
-  estado(navigator.onLine === false ? 'off' : 'ok');
+  GU.previos(NP, api.sincronizado()); GU.pinta();
   botonTerminar(); setTimeout(guardaAncho, 50);
   // Las fotos llegan después, sin detener la lista.
   if (meta.nfotos || meta.nf) api.cargarFotos(lid, meta.nf).then(im => Object.assign(window.__IMGS, im)).catch(() => {});
@@ -664,11 +669,10 @@ api.onAuth(async me => {
   let quitada = false;
   const retirada = () => {
     if (quitada || soloVer) return; quitada = true;
-    const falta = pend > 0;
     soloVer = true; SY.save = () => {}; document.body.classList.add('ro'); if (term) term.hidden = true;
     const n = document.createElement('div'); n.className = 'ronote quitada'; n.setAttribute('role', 'alert');
-    n.innerHTML = `<b>Tu jefe quitó esta lista de tu celular</b><span>${falta ? 'Ya no se puede marcar. Lo último que marcaste todavía se está subiendo.' : 'Ya no se puede marcar. Lo que marcaste antes ya está guardado.'}</span><a class="btn pri" href="${esc(inicio)}">Ir a mis listas</a>`;
-    document.querySelector('.ctl').after(n); aviso(''); sonido('no'); window.scrollTo({ top: 0 }); if (!$('v2').hidden) history.back();
+    n.innerHTML = `<b>Tu jefe quitó esta lista de tu celular</b><span>${txtQuitada()}</span><a class="btn pri" href="${esc(inicio)}">Ir a mis listas</a>`;
+    document.querySelector('.ctl').after(n); aviso(''); GU.pinta(); sonido('no'); window.scrollTo({ top: 0 }); if (!$('v2').hidden) history.back();
   };
   api.watchLista(lid, m => {
     if (m && m.t0 && ms(m.t1) > ((TM && TM.t1) || 0)) TM = { t0: Math.min(ms(m.t0), (TM && TM.t0) || Infinity), t1: ms(m.t1), act: Math.max(m.act || 0, (TM && TM.act) || 0) };   // marcó desde otro teléfono

@@ -206,6 +206,7 @@ export async function resolverSolicitud(lid, i, accion, motivo) {
 export async function extraMarca(lid, i, campo, v) { await base(); const l = DB.listas[lid]; l.marcas[i] = { m: {}, ...(l.marcas[i] || {}), [campo]: v || null }; guardar(); }
 const avb = () => { if (!DB.avisosbod) DB.avisosbod = {}; return DB.avisosbod; };
 export async function avisoJefes(x) { await base(); avb()['a' + uid()] = { ...x, de: ME.uid, deNombre: ME.nombre, t: Date.now(), visto: false }; guardar(); }
+export async function extraConAviso(lid, i, campo, v, av) { await extraMarca(lid, i, campo, v); await avisoJefes(av); }
 export function watchAvisosVistos(cb) { return watch(() => Object.entries(avb()).filter(([, a]) => a.visto).map(([id, a]) => ({ id, ...a })), cb); }
 export function watchAvisosBod(cb) { return watch(() => Object.entries(avb()).filter(([, a]) => !a.visto).map(([id, a]) => ({ id, ...a })), cb); }
 export async function vistoAvisoBod(id, est) { await base(); if (avb()[id]) Object.assign(avb()[id], { visto: true, ...(est ? { est } : {}) }); guardar(); }
@@ -335,8 +336,7 @@ export async function espacioFotos() { return { bytes: 0, n: 0 }; }
 // ---- Lo guardado sin señal (en el modo de prueba todo es local) ----
 export async function reportarDefecto(lid, i, blob, info) {
   const r = await subirFoto(blob);
-  await extraMarca(lid, i, 'def', { id: r.id, t: Date.now(), pn: info.pn || '', nota: info.nota || '' });
-  await avisoJefes({ tipo: 'def', lid, i, foto: r.id, titulo: info.titulo, cuerpo: info.cuerpo });
+  await extraConAviso(lid, i, 'def', { id: r.id, t: Date.now(), pn: info.pn || '', nota: info.nota || '' }, { tipo: 'def', lid, i, foto: r.id, titulo: info.titulo, cuerpo: info.cuerpo });
   return { ok: true };
 }
 export async function procesarPendientes() {}

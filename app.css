@@ -2764,6 +2764,7 @@ dialog{overscroll-behavior:contain}
 @media(min-width:901px){.mon.msel:not(.monn) .monh,.mon.msel:not(.monn) .monr{grid-template-columns:28px minmax(0,1.9fr) minmax(0,1fr) minmax(0,1.2fr) 82px 48px 80px 60px 60px}.mon.msel:not(.monn) .mc i{flex:0 1 auto;max-width:100%;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:11px;padding:2px 7px}}
 /* Circuito: lo que falta, arriba y a la vista */
 .circ .cfal{margin:4px 0 0;font-size:24px;line-height:1.2;font-weight:800;color:var(--ink)}.circ .cfal:empty,.circ [hidden]{display:none}
+.nog{position:sticky;top:8px;margin:0 0 12px;border-radius:14px;z-index:41;display:flex;flex-direction:column;align-items:center;gap:8px;background:#C73434;color:#fff;padding:10px 14px;font-weight:600;font-size:14.5px;line-height:1.35;text-align:center}.nog[hidden]{display:none}.nog button{min-height:44px;padding:0 20px;border:0;border-radius:12px;background:#fff;color:#A32020;font:inherit;font-weight:700}
 .cbar{height:8px;border-radius:8px;background:var(--bd2);overflow:hidden;margin:0 0 12px}.cbar i{display:block;height:100%;border-radius:8px;background:var(--S)}
 .ctab{display:grid;grid-template-columns:1.5fr 1fr 1fr;gap:4px;padding:4px;margin:0 0 12px;border-radius:14px;background:var(--bd2)}
 .ctab button{min-height:44px;border:0;border-radius:11px;background:none;color:var(--tx);font:700 15px/1 var(--txt);display:flex;align-items:center;justify-content:center;gap:7px}

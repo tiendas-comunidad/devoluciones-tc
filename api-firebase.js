@@ -268,7 +268,7 @@ export function watchMarcas(id, cb, err) {
     const M = {}, EV = {}, SOL = {}, DEF = {}, H = {};
     const T = [];
     s.forEach(d => { const x = d.data(); if (x.ev && x.ev.id) EV[d.id] = x.ev; if (x.sol && x.sol.b) SOL[d.id] = x.sol; if (x.def && x.def.t) DEF[d.id] = x.def; if (x.h) H[d.id] = x.h; if (x.m && Object.keys(x.m).length) { M[d.id] = x.m; const t = x.t && x.t.toMillis ? x.t.toMillis() : 0; if (t) T.push(t); } });
-    cb(M, { cache: s.metadata.fromCache, pend: s.metadata.hasPendingWrites, tiempos: T, ev: EV, sol: SOL, def: DEF, h: H });
+    cb(M, { cache: s.metadata.fromCache, pend: s.metadata.hasPendingWrites, porSubir: s.docs.filter(d => d.metadata.hasPendingWrites).length, tiempos: T, ev: EV, sol: SOL, def: DEF, h: H });
   }, e => err && err(errTxt(e)));
 }
 // Guarda cambios de marcas {renglón: {U,B,N}} y el resumen de avance (sin señal se guardan en el teléfono y se suben solos).
@@ -397,7 +397,17 @@ export async function resolverSolicitud(lid, i, accion, motivo) {
 // Avisos para el jefe y los administradores (solicitudes a bodega y defectos): quedan en la app y llegan como notificación.
 export async function avisoJefes(x) {
   try { await rapido(addDoc(collection(db, 'avisosbod'), { ...x, de: ME.uid, deNombre: ME.nombre, t: serverTimestamp(), visto: false })); } catch (e) { falla(e); }
-  llamar('/aviso-jefes', { titulo: x.titulo || 'Aviso', cuerpo: x.cuerpo || '', tag: 'ab-' + Date.now(), url: './#avisosbod' }).catch(() => {});
+  notificaJefes(x);
+}
+const notificaJefes = x => llamar('/aviso-jefes', { titulo: x.titulo || 'Aviso', cuerpo: x.cuerpo || '', tag: 'ab-' + Date.now(), url: './#avisosbod' }).catch(() => {});
+// Solicitud a bodega o defecto de una pieza junto con su aviso para el jefe: van en una sola escritura, así que quedan los dos o ninguno.
+export function extraConAviso(lid, i, campo, v, av) {
+  const b = writeBatch(db);
+  b.set(doc(db, 'listas', lid, 'marcas', String(i)), { [campo]: v, por: ME.uid }, { mergeFields: [campo, 'por'] });
+  b.set(doc(collection(db, 'avisosbod')), { ...av, de: ME.uid, deNombre: ME.nombre, t: serverTimestamp(), visto: false });
+  const p = b.commit().catch(e => { throw new Error(errTxt(e)); });
+  rapido(p).then(() => notificaJefes(av), () => {});
+  return p;
 }
 // Aviso al jefe y administradores cuando un colaborador termina su devolución de ropa (solo notificación)
 export function avisoRopaFin(titulo, cuerpo) { llamar('/aviso-jefes', { titulo, cuerpo, tag: 'rf-' + Date.now(), url: './#' }).catch(() => {}); }
@@ -638,13 +648,15 @@ export async function cambiarUsuario(uid, usuario) {
   if (ME && uid === ME.uid) { ME.usuario = r.usuario; }
 }
 // Avisos al servicio que no se pudieron mandar (sin señal): se guardan y se mandan al volver la señal.
+// Todo lo que espera en el celular lleva su dueño (u) y solo se manda cuando esa persona tiene su sesión abierta.
 const COLA = 'tc:cola';
 const colaG = () => { try { return JSON.parse(localStorage.getItem(COLA) || '[]'); } catch (e) { return []; } };
 const colaS = L => { try { localStorage.setItem(COLA, JSON.stringify(L.slice(-50))); } catch (e) {} };
+const miUid = () => (auth.currentUser || {}).uid || '', esMio = x => !x.u || x.u === miUid();
 const ENCOLAR = ['/aviso-jefes', '/avisar', '/fin', '/mensaje'];
 async function llamar(ruta, cuerpo) {
   try { return await llamar0(ruta, cuerpo); }
-  catch (e) { if (ENCOLAR.includes(ruta)) colaS([...colaG(), { ruta, cuerpo, t: Date.now() }]); throw e; }
+  catch (e) { if (ENCOLAR.includes(ruta)) colaS([...colaG(), { ruta, cuerpo, t: Date.now(), u: miUid(), k: Math.random().toString(36).slice(2) }]); throw e; }
 }
 async function llamar0(ruta, cuerpo) {
   if (!PUSH || !auth.currentUser) return null;
@@ -828,36 +840,37 @@ export async function espacioFotos() { return llamar('/espacio', {}); }
 
 // ---- Lo guardado sin señal ----
 // Defectos con foto: la foto necesita internet; sin señal se guarda en el celular (IndexedDB) y se manda al volver.
+const esRed = e => /internet|conexi|fetch|network|subir/i.test(String(e && e.message));
+const avisoDef = (lid, i, r, info) => [{ id: r.id, t: info.t || Date.now(), pn: info.pn || '', nota: info.nota || '' }, { tipo: 'def', lid, i, foto: r.id, titulo: info.titulo, cuerpo: info.cuerpo }];
 export async function reportarDefecto(lid, i, blob, info) {
-  const mandar = async () => {
-    const r = await subirFoto(blob, { dias: 30 });
-    await extraMarca(lid, i, 'def', { id: r.id, t: info.t || Date.now(), pn: info.pn || '', nota: info.nota || '' });
-    await avisoJefes({ tipo: 'def', lid, i, foto: r.id, titulo: info.titulo, cuerpo: info.cuerpo });
-  };
-  if (!sinSenal()) { try { await mandar(); return { ok: true }; } catch (e) { if (!/internet|conexi|fetch|network/i.test(String(e && e.message))) throw e; } }
+  if (!sinSenal()) { try { const r = await subirFoto(blob, { dias: 30 }); await rapido(extraConAviso(lid, i, 'def', ...avisoDef(lid, i, r, info))); return { ok: true }; } catch (e) { if (!esRed(e)) throw e; } }
   const L = (await cacheGet('cola:def')) || [];
-  L.push({ lid, i, blob, info: { ...info, t: info.t || Date.now() }, k: Date.now() + '-' + i });
+  L.push({ lid, i, blob, info: { ...info, t: info.t || Date.now() }, u: miUid(), k: Date.now() + '-' + i });
   await cachePut('cola:def', L);
   return { enCola: true };
 }
+// Un defecto guardado antes de llevar dueño se reconoce por el nombre de quien lo reportó
+const defMio = x => x.u ? esMio(x) : !x.info.pn || !ME || x.info.pn === ME.nombre;
+const quitaDe = async (cola, k) => cachePut(cola, ((await cacheGet(cola)) || []).filter(y => y.k !== k));
 let procesando = false;
 export async function procesarPendientes() {
   if (procesando || sinSenal() || !auth.currentUser) return; procesando = true;
   try {
     await procesarChat();
-    let L = (await cacheGet('cola:def')) || [];
-    for (const x of [...L]) {
-      try { const r = await subirFoto(x.blob, { dias: 30 });
-        await extraMarca(x.lid, x.i, 'def', { id: r.id, t: x.info.t, pn: x.info.pn || '', nota: x.info.nota || '' });
-        await avisoJefes({ tipo: 'def', lid: x.lid, i: x.i, foto: r.id, titulo: x.info.titulo, cuerpo: x.info.cuerpo });
-        L = L.filter(y => y.k !== x.k); await cachePut('cola:def', L);
-      } catch (e) { break; }
+    for (const x of ((await cacheGet('cola:def')) || []).filter(defMio)) {
+      try { const r = await subirFoto(x.blob, { dias: 30 }), [v, av] = avisoDef(x.lid, x.i, r, x.info);
+        // si la lista ya se cerró, la pieza no se puede cambiar: el aviso con su foto le llega de todos modos al jefe
+        try { await rapido(extraConAviso(x.lid, x.i, 'def', v, av)); } catch (e) { if (esRed(e)) throw e; await avisoJefes(av); }
+        await quitaDe('cola:def', x.k);
+      } catch (e) { if (esRed(e)) break; }
     }
-    const C = colaG(); colaS([]);
-    for (const x of C) { if (Date.now() - x.t > 3 * 86400e3) continue; try { await llamar0(x.ruta, x.cuerpo); } catch (e) { colaS([...colaG(), x]); } }
+    for (const x of colaG().filter(esMio)) {
+      if (Date.now() - x.t <= 3 * 86400e3) try { await llamar0(x.ruta, x.cuerpo); } catch (e) { continue; }
+      colaS(colaG().filter(y => x.k ? y.k !== x.k : y.t !== x.t || y.ruta !== x.ruta));
+    }
   } finally { procesando = false; }
 }
-export async function pendientesLocales() { const L = (await cacheGet('cola:def')) || [], M = (await cacheGet('cola:chat')) || []; return L.length + M.length + colaG().length; }
+export async function pendientesLocales() { const L = (await cacheGet('cola:def')) || [], M = (await cacheGet('cola:chat')) || []; return L.filter(defMio).length + M.filter(esMio).length + colaG().filter(esMio).length; }
 // Guarda en el celular los renglones de una lista para poder abrirla sin señal (una vez por lista).
 export async function precargar(id) {
   const k = 'tc:pre:' + id; try { if (localStorage.getItem(k)) return; } catch (e) {}
@@ -904,16 +917,14 @@ export async function mandarArchivo(cid, blob, x) {
     catch (e) { if (!/internet|conexi|fetch|network|subir/i.test(String(e && e.message))) throw e; }
   }
   const L = (await cacheGet('cola:chat')) || [];
-  L.push({ cid, blob, x, k: Date.now() + '-' + Math.random().toString(36).slice(2, 6) });
+  L.push({ cid, blob, x, u: miUid(), k: Date.now() + '-' + Math.random().toString(36).slice(2, 6) });
   await cachePut('cola:chat', L);
   return { enCola: true };
 }
-export async function pendientesChat(cid) { return ((await cacheGet('cola:chat')) || []).filter(y => !cid || y.cid === cid).map(y => ({ k: y.k, tipo: y.x.tipo, nombre: y.x.nombre || '', texto: y.x.texto || '' })); }
+export async function pendientesChat(cid) { return ((await cacheGet('cola:chat')) || []).filter(y => esMio(y) && (!cid || y.cid === cid)).map(y => ({ k: y.k, tipo: y.x.tipo, nombre: y.x.nombre || '', texto: y.x.texto || '' })); }
 async function procesarChat() {
-  let L = (await cacheGet('cola:chat')) || [];
-  for (const y of [...L]) {
-    try { const r = await subirFoto(y.blob, nombreDe(y.x)); await enviarMsg(y.cid, msgCon(y.x, r, y.blob.size));
-      L = L.filter(z => z.k !== y.k); await cachePut('cola:chat', L); } catch (e) { break; }
+  for (const y of ((await cacheGet('cola:chat')) || []).filter(esMio)) {
+    try { const r = await subirFoto(y.blob, nombreDe(y.x)); await enviarMsg(y.cid, msgCon(y.x, r, y.blob.size)); await quitaDe('cola:chat', y.k); } catch (e) { if (esRed(e)) break; }
   }
 }
 
