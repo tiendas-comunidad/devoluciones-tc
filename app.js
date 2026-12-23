@@ -328,7 +328,6 @@ function render() {
   const r = ruta();
   if (r === 'chat') { const cid = decodeURIComponent(location.hash.split('=')[1] || ''); return cid ? ver('conv:' + cid, () => chat.vConv(cid), () => chat.dConv(cid)) : ver('chats', chat.vChats, chat.dChats); }
   if (r === 'avisosbod') { history.replaceState(null, '', location.pathname + location.search + '#'); if (ME.jefe) setTimeout(verAvb, 300); return render(); }
-  if (r === 'solicitudes') { history.replaceState(null, '', location.pathname + location.search + '#'); revisarSols(true); return render(); }
   if (r === 'clave') return ver('clave', vClave);
   if (r === 'ropa') return ver('ropa', () => ROPA.montar(main), () => ROPA.pintar());
   if (r === 'circuito' && !ME.jefe) return ver('circuito', () => CIRC.montar(main), () => CIRC.pintar());
@@ -336,6 +335,7 @@ function render() {
   if (ME.jefe) {
     if (r === 'personas') return ver('personas', vPersonas, dPersonas);
     if (r === 'agregar') return ver('agregar', vAgregar);
+    if (r === 'solicitudes') return ver('solicitudes', vSolicitudes, dSolicitudes);
     if (r === 'persona') { const uid = location.hash.split('=')[1] || ''; return ver('persona:' + uid, () => vPersona(uid), () => dPersona(uid)); }
     if (r === 'recibir') return ver('recibir', vRecibir, dRecibir);
     if (r === 'archivadas') return ver('archivadas', vArchivadas);
@@ -390,7 +390,7 @@ function top() {
   const nND = ME.jefe ? 0 : nuevas().filter(l => tipoL(l) === 'dev').length, nNR = ME.jefe ? 0 : nN - nND;
   if (nC > nChatAnt && ruta() !== 'chat') try { navigator.vibrate && navigator.vibrate(40); } catch (e) {}
   nChatAnt = nC;
-  const act = h => r === h || (h === 'recoleccion' && r === 'circuito') || (h === 'finalizadas' && (r === 'terminadas' || (ME.jefe && (r === 'reportes' || r === 'productividad')))) || (h === 'tablero' && (r === 'archivadas' || r === 'ropa')) || (h === 'perfil' && r === 'clave') || (h === 'personas' && ['agregar', 'persona', 'est'].includes(r));
+  const act = h => r === h || (h === 'recoleccion' && r === 'circuito') || (h === 'finalizadas' && (r === 'terminadas' || (ME.jefe && (r === 'reportes' || r === 'productividad')))) || (h === 'tablero' && (r === 'archivadas' || r === 'ropa')) || (h === 'perfil' && r === 'clave') || (h === 'personas' && ['agregar', 'persona', 'est', 'solicitudes'].includes(r));
   const its = ME.jefe
     ? [['tablero', 'Monitor', 'Monitor', 'gestion', nS ? `<span class="dot am" title="Listas sin avance">${nS}</span>` : 0], ['finalizadas', 'Historial', 'Historial', 'fin', nT], ['recibir', 'Generar', 'Generación', 'asignar'], ['personas', 'Equipo', 'Colaboradores', 'equipo'], ['chat', 'Chat', 'Chat', 'chat', nC], ['buscar', 'Buscar', 'Buscar', 'buscar']]
     : [['tablero', 'Devolución', 'Devolución', 'listas', nND], ['recoleccion', 'Recolección', 'Recolección', 'recol', nNR], ['finalizadas', 'Mis Procesos', 'Mis Procesos', 'fin'], ['chat', 'Chat', 'Chat', 'chat', nC], ['perfil', 'Mi perfil', 'Mi perfil', 'perfil']];
@@ -482,11 +482,13 @@ function vLogin() {
 }
 // ---------- Solicitudes de contraseña (jefe) ----------
 let SOLS = [], AVB = [], AVV = [], AVTAB = 'n', AVKIND = 'todo', PROD = null, METAS = {}, ERRS = [], DISP = [];
-const SOLV = new Set();
+// CLAVH: historial (vencidas, autorizadas y rechazadas); null mientras el servicio de avisos no lo mande. CLAVE: si la última consulta falló.
+const SOLV = new Set(); let CLAVH = null, CLAVE = '', CLAVL = false, CLAVT = 'p';
+const clavVenc = () => (CLAVH || []).filter(x => x.estado === 'vencida');
 async function revisarSols(abrir) {
   if (!ME || !ME.jefe) return;
-  SOLS = await api.solicitudes().catch(() => SOLS);
-  if (vista === 'tablero') dTablero();
+  try { const r = await api.solicitudes(); SOLS = r.sols; CLAVH = r.hist; CLAVE = ''; CLAVL = true; } catch (e) { CLAVE = e.message || 'No se pudieron consultar las solicitudes.'; }
+  if (vista === 'tablero') dTablero(); else if (vista === 'personas') dClavR(); else if (vista === 'solicitudes') return dSolicitudes();   // en su pantalla se contestan ahí mismo, sin ventana
   const n = SOLS.find(x => abrir || !SOLV.has(x.id));
   if (n && !$('dlg').open) autorizarSol(n);
 }
@@ -506,6 +508,53 @@ function autorizarSol(x) {
     catch (e) { $('sle').textContent = e.message; $('slsi').disabled = $('slno').disabled = false; }
     revisarSols(); };
   $('slsi').onclick = () => resp(true); $('slno').onclick = () => resp(false); $('sldes').onclick = () => d.close();
+}
+// Equipo: renglón fijo que abre las solicitudes, haya o no
+function dClavR() {
+  const b = $('clavr'); if (!b) return;
+  const p = SOLS.length, v = clavVenc().length;
+  const t = CLAVE ? 'No se pudo revisar. Toca para intentar otra vez' : !CLAVL ? 'Revisando…' : [p ? `${nf(p)} por autorizar` : '', v ? `${nf(v)} ${pl(v, 'vencida', 'vencidas')}` : ''].filter(Boolean).join(' · ') || 'Ninguna por atender';
+  const h = `<a class="mrow${p + v || CLAVE ? ' am' : ''}" href="#solicitudes"><span class="mi">${pic('clave')}</span><span class="mt"><b>Solicitudes de contraseña</b><small>${t}</small></span>${p + v ? `<span class="cnt">${nf(p + v)}</span>` : ''}<span class="chev" aria-hidden="true">›</span></a>`;
+  if (b.dataset.h !== h) { b.innerHTML = h; b.dataset.h = h; }
+}
+function vSolicitudes() {
+  CLAVT = 'p';
+  main.innerHTML = `<section class="wrap narrow"><a class="atras" href="#personas">‹ Equipo</a><h1>Solicitudes de contraseña</h1><div id="clav"></div></section>`;
+  $('clav').onclick = async e => {
+    const t = e.target.closest('[data-clt]'), b = e.target.closest('[data-cla]');
+    if (t) { CLAVT = t.dataset.clt; return dSolicitudes(); }
+    if (e.target.closest('#clre')) { e.target.closest('#clre').disabled = true; return revisarSols(); }
+    if (!b) return;
+    const { cla, id } = b.dataset, x = [...SOLS, ...(CLAVH || [])].find(s => s.id === id); if (!x) return;
+    if (cla === 'nueva') { const u = (USU || []).find(p => p.uid === x.uid); return u ? claveColab(u) : toast('No encontré a esta persona en tu equipo.'); }
+    b.parentElement.querySelectorAll('button').forEach(z => { z.disabled = true; });
+    try {
+      if (cla === 'fin') { await api.cerrarSol(id, 'descartada'); toast('Solicitud descartada.'); }
+      else { await api.responderSol(id, cla === 'si'); toast(cla === 'si' ? `Autorizado: ${x.nombre.split(' ')[0]} ya puede poner su contraseña nueva.` : 'Solicitud rechazada.'); }
+    } catch (err) { toast(err.message); b.parentElement.querySelectorAll('button').forEach(z => { z.disabled = false; }); }
+    revisarSols();
+  };
+  revisarSols();
+}
+function dSolicitudes() {
+  const box = $('clav'); if (!box) return;
+  SOLS.forEach(x => SOLV.add(x.id));
+  const V = clavVenc(), n = SOLS.length + V.length, H = (CLAVH || []).filter(x => x.estado !== 'vencida');
+  const cuando = t => { const d = new Date(t), h = d.toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' }); return (d.toDateString() === new Date().toDateString() ? 'Hoy' : d.toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })) + ' · ' + h; };
+  const por = x => x.por ? ' por ' + esc(x.por) : '';
+  const EST = { usada: x => ['ok', `Autorizada${por(x)} · ya la cambió`], aprobada: x => ['am', `Autorizada${por(x)} · falta que la cambie`], sincambio: x => ['mal', `Autorizada${por(x)} · no la cambió a tiempo`], rechazada: x => ['mal', `No autorizada${por(x)}`], descartada: x => ['', `Venció · descartada${por(x)}`], puesta: x => ['ok', `Venció · contraseña nueva puesta${por(x)}`] };
+  const bt = (k, x, c, t) => `<button class="btn ${c}" type="button" data-cla="${k}" data-id="${esc(x.id)}">${t}</button>`;
+  const tar = (x, c, t, bs) => `<article class="clv"><div class="clvp">${avatar((USU || []).find(u => u.uid === x.uid || u.usuario === x.usuario) || { nombre: x.nombre }, 46)}<span><b>${esc(x.nombre)}</b><small>Usuario: ${esc(String(x.usuario).toUpperCase())}</small><small>${cuando(x.creado)}</small></span></div><p class="clve ${c}">${t}</p>${bs ? `<div class="acc">${bs}</div>` : ''}</article>`;
+  const pend = SOLS.map(x => tar(x, 'am', `Por autorizar · vence en ${Math.max(1, Math.ceil((x.creado + 30 * 6e4 - Date.now()) / 6e4))} min`, bt('no', x, 'dan', 'No autorizar') + bt('si', x, 'pri', 'Sí, autorizar'))).join('')
+    + V.map(x => tar(x, 'mal', 'Venció sin respuesta', bt('fin', x, '', 'Descartar') + bt('nueva', x, 'pri', 'Ponerle una nueva'))).join('');
+  const vacio = (a, b) => `<div class="vacio"><b>${a}</b>${b}</div>`;
+  const cuerpo = !CLAVL ? (CLAVE ? '' : SKEL())
+    : CLAVT === 'p' ? (pend || vacio('Ninguna por atender.', 'Cuando alguien toque «¿Olvidaste tu contraseña?», aparece aquí.'))
+    : !CLAVH ? vacio('El historial todavía no está disponible.', 'Falta actualizar el servicio de avisos.')
+    : H.map(x => { const [c, t] = (EST[x.estado] || (() => ['', esc(x.estado)]))(x); return tar(x, c, t, ''); }).join('') || vacio('Todavía no hay historial.', 'Aquí quedan las de los últimos 30 días.');
+  const h = (CLAVE ? `<div class="aviso err clvr" role="alert"><span>${esc(CLAVE)} Puede haber solicitudes que no se ven.</span><button class="btn sm" type="button" id="clre">Reintentar</button></div>` : '')
+    + `<div class="avtabs" role="tablist">${[['p', 'Por atender' + (n ? ` · ${nf(n)}` : '')], ['h', 'Historial']].map(([k, t]) => `<button type="button" role="tab" data-clt="${k}" aria-selected="${CLAVT === k}" class="${CLAVT === k ? 'on' : ''}">${t}</button>`).join('')}</div>${cuerpo}`;
+  if (box.dataset.h !== h || box.querySelector(':disabled')) { box.innerHTML = h; box.dataset.h = h; }
 }
 // ---------- Avisos de recolección (jefe y administradores) ----------
 const AVABR = new Map();
@@ -1899,12 +1948,12 @@ function vPersonas() {
     <div class="thead"><div><h1>Equipo</h1></div>
     <div class="acc"><a class="btn pri" href="#agregar">+ Agregar</a></div></div>
     <div class="srch" style="margin:0 0 14px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="pq" type="search" placeholder="Buscar persona" aria-label="Buscar colaborador" autocomplete="off"></div>
-    <div id="pl"></div></section>`;
+    <nav class="menu clavr" id="clavr" aria-label="Solicitudes de contraseña"></nav><div id="pl"></div></section>`;
   $('pq').oninput = dPersonas;
   $('pl').onclick = e => { const b = e.target.closest('[data-msg]'); if (b) { e.preventDefault(); chat.escribirA(b.dataset.msg).catch(err => toast(err.message)); } };
 }
 function dPersonas() {
-  $('perr').innerHTML = errBox();
+  $('perr').innerHTML = errBox(); dClavR();
   if (!USU) { $('pl').innerHTML = SKEL(); return; }
   const n = uid => (LISTAS || []).filter(l => l.asignado === uid).length;
   const q = buscable($('pq') && $('pq').value);
@@ -2038,7 +2087,8 @@ function claveColab(u) {
     const c = $('ecl').value.trim();
     if (c.length < 6) { $('ece').textContent = 'La contraseña debe tener al menos 6 caracteres.'; return; }
     $('ecb').disabled = true; $('ece').textContent = '';
-    try { await api.restablecerClave(u.uid, c); d.close(); toast(`Listo: ${u.nombre} ya puede entrar con la contraseña nueva.`); }
+    try { await api.restablecerClave(u.uid, c); d.close(); toast(`Listo: ${u.nombre} ya puede entrar con la contraseña nueva.`);
+      const V = clavVenc().filter(x => x.uid === u.uid); if (V.length) Promise.all(V.map(x => api.cerrarSol(x.id, 'puesta').catch(() => {}))).then(() => revisarSols()); }   // sus solicitudes vencidas quedan atendidas
     catch (err) { $('ece').textContent = err.message; $('ecb').disabled = false; }
   };
 }

@@ -2833,3 +2833,12 @@ body.connav:not(.enconv)::before{content:'';position:fixed;top:0;left:0;right:0;
 .svc .svac{margin-top:10px}.svc .svac button{white-space:nowrap;padding-left:6px;padding-right:6px}.svac svg{width:15px;height:15px;margin-right:4px;vertical-align:-3px}
 .svli{display:flex;justify-content:space-between;gap:10px;margin-top:4px}.svli>*{min-height:36px;display:inline-flex;align-items:center;padding:0 4px;border:0;background:none;color:var(--ac,#1e4fa3);font:600 13.5px var(--lab);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 @media(min-width:900px){#dlg.svw:has(#svl){width:min(800px,calc(100% - 24px))}.svgr{grid-template-columns:1fr 1fr;align-items:start}}
+
+/* Solicitudes de contraseña: renglón en Equipo y su pantalla */
+.clavr{margin:0 0 14px}.clavr .cnt{flex:none}.clavr .mrow.am .mi{background:var(--Bt,#fdf0cf)}
+.clv{background:var(--card);border-radius:var(--r-card,16px);box-shadow:var(--sh1);padding:14px;margin:0 0 10px}
+.clvp{display:flex;gap:12px;align-items:center}.clvp>span:last-child{min-width:0;flex:1}.clvp b,.clvp small{display:block;overflow-wrap:anywhere}.clvp small{color:var(--mu)}
+.clve{margin:10px 0 0;font-weight:700;font-size:14px}.clve.am{color:var(--B2,#8a5a00)}.clve.mal{color:var(--N,#b3261e)}.clve.ok{color:var(--S)}
+.clv .acc{display:flex;gap:8px;margin-top:10px}.clv .acc .btn{flex:1;min-width:0}
+.clvr{display:flex;align-items:center;gap:10px;margin:0 0 12px;border-radius:12px;text-align:left}.clvr span{flex:1}
+#clav .avtabs{margin-top:14px}

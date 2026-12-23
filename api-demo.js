@@ -127,12 +127,17 @@ const sols = () => { if (!DB.sols) DB.sols = {}; return DB.sols; };
 export async function olvide(usuario) {
   await base(); await espera(300); const u = String(usuario).trim().toLowerCase(), hit = Object.entries(DB.usuarios).find(([, x]) => x.usuario === u);
   if (!hit || !hit[1].activo) return { id: '-', tok: '' };
+  Object.values(sols()).forEach(s => { if (s.uid === hit[0] && s.estado === 'pendiente') s.estado = 'reemplazada'; });
   const id = 's' + uid(), tok = uid() + uid(); sols()[id] = { tok, uid: hit[0], usuario: u, nombre: hit[1].nombre, estado: 'pendiente', creado: Date.now() }; guardar();
   return { id, tok, nombre: hit[1].nombre };
 }
 export async function estadoOlvide(id, tok) { await base(); const s = sols()[id]; if (!s || s.tok !== tok) return { estado: 'no existe' }; return { estado: s.estado === 'pendiente' && Date.now() - s.creado > 30 * 60000 ? 'vencida' : s.estado, por: s.por || '', nombre: s.nombre }; }
 export async function cambiarOlvide(id, tok, clave) { await base(); await espera(300); const s = sols()[id]; if (!s || s.tok !== tok || s.estado !== 'aprobada') throw new Error('No se pudo cambiar la contraseña.'); DB.usuarios[s.uid].clave = clave; s.estado = 'usada'; guardar(); return { ok: true, usuario: s.usuario }; }
-export async function solicitudes() { await base(); return Object.entries(sols()).filter(([, s]) => s.estado === 'pendiente' && Date.now() - s.creado < 30 * 60000).map(([id, s]) => ({ id, nombre: s.nombre, usuario: s.usuario, creado: s.creado })); }
+export async function solicitudes() {
+  await base(); const lim = Date.now() - 30 * 60000, L = Object.entries(sols()).map(([id, s]) => ({ id, uid: s.uid, nombre: s.nombre, usuario: s.usuario, creado: s.creado, por: s.por || '', estado: s.creado > lim ? s.estado : s.estado === 'pendiente' ? 'vencida' : s.estado === 'aprobada' ? 'sincambio' : s.estado }));
+  return { sols: L.filter(s => s.estado === 'pendiente').sort((a, b) => a.creado - b.creado), hist: L.filter(s => !['pendiente', 'reemplazada'].includes(s.estado) && s.creado > Date.now() - 30 * 864e5).sort((a, b) => b.creado - a.creado) };
+}
+export async function cerrarSol(id, cierre) { await base(); const s = sols()[id]; if (!s || s.estado !== 'pendiente') throw new Error('Esa solicitud ya se atendió.'); s.estado = cierre; s.por = ME.nombre; guardar(); }
 export async function responderSol(id, si) { await base(); const s = sols()[id]; if (!s || s.estado !== 'pendiente') throw new Error('Esa solicitud ya no está pendiente.'); s.estado = si ? 'aprobada' : 'rechazada'; s.por = ME.nombre; guardar(); }
 export async function cambiarUsuario(id, usuario) { await base(); await espera(300); const u = String(usuario).trim().toLowerCase(); if ([...Object.values(DB.usuarios), ...Object.values(DB.jefes)].some(x => x.usuario === u)) throw new Error('Ese usuario ya lo tiene otra persona.'); if (DB.usuarios[id]) DB.usuarios[id].usuario = u; if (ME && ME.uid === id) ME.usuario = u; if (DB.jefes[id]) DB.jefes[id].usuario = u; guardar(); }
 export async function restablecerClave(id, clave) { await base(); await espera(400); DB.usuarios[id].clave = clave; guardar(); }

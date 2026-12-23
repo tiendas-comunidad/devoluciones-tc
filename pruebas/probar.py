@@ -26,7 +26,7 @@ ENCIMADOS = """() => { const r = [];
   }); return r.slice(0, 5); }"""
 
 RUTAS = {
-  'encargado': ['', '#recibir', '#personas', '#reportes', '#productividad', '#finalizadas', '#chat', '#ropa', '#salud', '#perfil', '#buscar'],
+  'encargado': ['', '#recibir', '#personas', '#solicitudes', '#reportes', '#productividad', '#finalizadas', '#chat', '#ropa', '#salud', '#perfil', '#buscar'],
   'juan': ['', '#recoleccion', '#circuito', '#ropa', '#finalizadas', '#chat', '#perfil'],
   'ana': ['', '#recoleccion', '#ropa', '#chat'],
 }
@@ -1509,6 +1509,40 @@ async def actualizacionCompleta(b):
         await ctx.close(); srv.shutdown()
 
 
+# Solicitudes de contraseña: renglón fijo en Equipo, pendientes y vencidas por atender, historial y aviso si falla la conexión
+async def solicitudesClave(b):
+    for ancho in (390, 1300):
+        q = f'solicitudes de contraseña {ancho}px'; movil = ancho < 600
+        ctx = await b.new_context(viewport={'width': ancho, 'height': 860}, is_mobile=movil, has_touch=movil); pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+        await entrar(pg, 'encargado'); await pg.goto(DEMO + '#personas'); await pg.wait_for_timeout(1200)
+        if 'Ninguna por atender' not in await pg.inner_text('#clavr'): falla(q, 'el renglón de Equipo no sale cuando no hay ninguna: ' + await pg.inner_text('#clavr'))
+        await pg.evaluate("() => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)), M = 6e4, p = (u, estado, h, por) => ({ tok: 't', uid: 'u_' + u, usuario: u, nombre: d.usuarios['u_' + u].nombre, estado, creado: Date.now() - h * M, por }); d.sols = { a: p('juan', 'pendiente', 4), b: p('ana', 'pendiente', 90), c: p('pedro', 'usada', 1500, 'Encargado') }; localStorage.setItem(K, JSON.stringify(d)); }")
+        await pg.reload(); await pg.wait_for_timeout(2000)
+        if await pg.is_visible('#sldes'): await pg.click('#sldes')
+        if '1 por autorizar · 1 vencida' not in await pg.inner_text('#clavr'): falla(q, 'el renglón no cuenta las pendientes y vencidas: ' + await pg.inner_text('#clavr'))
+        await pg.click('#clavr a'); await pg.wait_for_timeout(900); t = await pg.inner_text('#clav')
+        if 'Juan Pérez' not in t or 'vence en 26 min' not in t or 'Venció sin respuesta' not in t or 'Pedro' in t: falla(q, 'Por atender no muestra lo que debe: ' + t)
+        enc = await pg.evaluate(ENCIMADOS)
+        if enc: falla(q, 'texto encimado: ' + ', '.join(enc))
+        await pg.click('[data-cla=si]'); await pg.wait_for_timeout(700)
+        await pg.click('[data-cla=nueva]'); await pg.wait_for_timeout(300); await pg.fill('#ecl', 'nueva123'); await pg.click('#ecb'); await pg.wait_for_timeout(1200)
+        if 'Ninguna por atender' not in await pg.inner_text('#clav'): falla(q, 'al contestarlas siguen por atender: ' + await pg.inner_text('#clav'))
+        await pg.click('[data-clt=h]'); await pg.wait_for_timeout(300); t = await pg.inner_text('#clav')
+        for x in ('Autorizada por Encargado · falta que la cambie', 'Venció · contraseña nueva puesta por Encargado', 'Autorizada por Encargado · ya la cambió'):
+            if x not in t: falla(q, f'el historial no dice «{x}»: ' + t)
+        if errs: falla(q, 'error JS: ' + errs[0])
+        await ctx.close()
+        # si el servicio falla se dice, no parece que no haya solicitudes; y con el servicio anterior (sin historial) sirven las pendientes
+        for cuerpo, espera in (("throw new Error('No hay conexión con el servicio.');", 'No hay conexión'), ("return { sols: [], hist: null };", 'todavía no está disponible')):
+            ctx = await b.new_context(viewport={'width': ancho, 'height': 860}, service_workers='block'); pg = await ctx.new_page()
+            async def cambia(r):
+                x = await (await r.fetch()).text(); await r.fulfill(content_type='text/javascript', body=x.replace('export async function solicitudes() {', 'export async function solicitudes() { ' + cuerpo, 1))
+            await pg.route('**/api-demo.js*', cambia); await entrar(pg, 'encargado'); await pg.goto(DEMO + '#solicitudes'); await pg.wait_for_timeout(1200)
+            if await pg.locator('[data-clt=h]').count(): await pg.click('[data-clt=h]'); await pg.wait_for_timeout(200)
+            t = await pg.inner_text('main')
+            if espera not in t: falla(q, f'no avisa «{espera}»: ' + t)
+            await ctx.close()
+
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch()
@@ -1520,7 +1554,7 @@ async def main():
         print('· fecha con teclado'); await fechaTeclado(b)
         print('· barra de estado'); await barraEstado(b)
         print('· monitor en celular'); await monitorCelular(b); await monitorOrden(b)
-        print('· solicitudes'); await solicitudes(b); await avisosClics(b); await solicitudColaborador(b); await compartirSol(b); await compartirTodas(b); await solicitarExistencia(b)
+        print('· solicitudes'); await solicitudes(b); await solicitudesClave(b); await avisosClics(b); await solicitudColaborador(b); await compartirSol(b); await compartirTodas(b); await solicitarExistencia(b)
         print('· totales y textos'); await totalesYTextos(b)
         print('· doble toque al terminar'); await dobleToque(b)
         print('· lista encima de la app'); await listaEncima(b)
