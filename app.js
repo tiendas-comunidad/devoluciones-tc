@@ -168,6 +168,8 @@ const listasParaCompartir = () => [...(LISTAS || []).map(l => ({ id: l.id, titul
 const chat = crearChat({ api, $, esc, avatar, toast, ms, main, ME: () => ME, USU: () => USU, linkLista: id => linkLista(id), listasParaCompartir, notificar: (...x) => notificar(...x) });
 const ROPA = crearRopa({ api, $, toast, yo: () => ME, confirmar: (t, x, si, d) => confirmarApp(t, x, si, d), avatar: (u, z) => avatar(u, z) });
 const CIRC = crearCircuito({ api, $, toast, yo: () => ME, listas: () => LISTAS, linkLista });
+// Lo que espera a bodega en Boutique y Pedidos: solo se leen las marcas de las listas que tienen algo solicitado
+const ESPB = crearCircuito({ api, $, toast, yo: () => ME, listas: () => LISTAS, linkLista, quiere: l => tipoL(l) !== 'dev' && solB(l) > 0, avisa: () => { pintaEsp(); pintaEspD(); }, visible: () => !!$('espb') });
 const GEN = crearGeneracion({ api, $, toast, ic: (k, z) => ic(k, z), agregar: (D, origen) => agregar(D, origen), paso: n => pasoGen(n),
   usuarios: () => (USU || []).filter(u => u.activo).sort((a, b) => a.nombre.localeCompare(b.nombre)),
   confirmar: (t, x, si, d) => confirmarApp(t, x, si, d), listas: () => [...(LISTAS || []), ...(TERM || [])],
@@ -229,7 +231,7 @@ try { const tact = matchMedia('(pointer: coarse)').matches, orig = HTMLDialogEle
 const guardaMon = () => { if (!ME || !ME.jefe || !LISTAS || !USU) return; try { sessionStorage.setItem('tc:mon', JSON.stringify({ uid: ME.uid, L: LISTAS, U: USU }, function (k, v) { const o = this[k]; return o && typeof o.toMillis === 'function' ? o.toMillis() : v; })); } catch (e) {} };
 const copiaMon = uid => { try { const c = JSON.parse(sessionStorage.getItem('tc:mon') || 'null'); return c && c.uid === uid ? c : null; } catch (e) { return null; } };
 api.onAuth(me => {
-  stop.forEach(f => f()); stop = []; CIRC.salir(); quitaPrep(); LISTAS = null; USU = null; TERM = null; MIST = null; ERR = ''; vista = ''; CONS = null;
+  stop.forEach(f => f()); stop = []; CIRC.salir(); ESPB.salir(); quitaPrep(); LISTAS = null; USU = null; TERM = null; MIST = null; ERR = ''; vista = ''; CONS = null;
   ME = me;
   if (me) { aplicarTema(me.color); avisarVersion(); }
   if (me && api.procesarPendientes) setTimeout(() => api.procesarPendientes(), 2000);
@@ -312,7 +314,7 @@ document.addEventListener('keydown', e => {
 addEventListener('online', red); addEventListener('offline', red);
 function red() { $('net').hidden = enLinea(); }
 red();
-setInterval(() => { if (!document.hidden && (vista === 'tablero' || vista === 'mias')) pintar(); }, 30000);   // también actualiza "Transcurrido"
+setInterval(() => { if (!document.hidden && (vista === 'tablero' || vista.startsWith('mias'))) pintar(); }, 30000);   // también actualiza "Transcurrido"
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); instalar = e; pintar(); });
 
 // ---------- dibujar ----------
@@ -350,7 +352,7 @@ function render() {
 }
 // Arma la página una vez (esqueleto) y en cada cambio solo actualiza los datos, para no borrar lo que se escribe.
 function ver(k, esqueleto, datos) {
-  if (vista !== k) { const antes = vista; if (antes) SCR.set(antes, scrollY); if (vista.startsWith('conv:')) chat.alSalirConv(); if (vista === 'ropa') ROPA.salir(); if (vista === 'circuito') CIRC.salir(); vista = k; main.innerHTML = ''; esqueleto(); window.scrollTo(0, 0); entrada(antes, k);
+  if (vista !== k) { const antes = vista; if (antes) SCR.set(antes, scrollY); if (vista.startsWith('conv:')) chat.alSalirConv(); if (vista === 'ropa') ROPA.salir(); if (vista === 'circuito') CIRC.salir(); if (vista.startsWith('mias')) ESPB.salir(); vista = k; main.innerHTML = ''; esqueleto(); window.scrollTo(0, 0); entrada(antes, k);
     if (VOLVER && SCR.get(k)) { const y = SCR.get(k); setTimeout(() => window.scrollTo(0, y), 60); setTimeout(() => window.scrollTo(0, y), 400); } }
   VOLVER = false;
   if (datos) datos();
@@ -686,10 +688,11 @@ let MT = (() => { try { return localStorage.getItem('tc:mias:tab') || ''; } catc
 function vMias(modo) {
   MMOD = modo === 'rec' ? 'rec' : 'dev'; if (MMOD === 'dev') MT = 'dev'; else if (!['bou', 'ped'].includes(MT)) MT = '';
   main.innerHTML = `<section class="wrap">${errBox()}<h1>${MMOD === 'dev' ? 'Devolución' : 'Recolección'}</h1><p class="sub sal" translate="no">${salFig(saludo(llamame()))}</p>
-    <div class="gtabs mtabs" id="mtabs" role="tablist" aria-label="Tipo de lista"></div><div id="miprod"></div>
+    <div class="gtabs mtabs" id="mtabs" role="tablist" aria-label="Tipo de lista"></div><div id="espb" class="espb" hidden></div><div class="nog" id="espm" role="alert" hidden></div><div id="miprod"></div>
     <div class="srch">${ic('buscar', 18)}<input id="bq" type="search" placeholder="Buscar por nombre o movimiento" aria-label="Buscar lista" autocomplete="off"></div>
     <div id="mias"></div><div id="inst"></div></section>`;
-  $('bq').oninput = dMias;
+  $('bq').oninput = dMias; $('espb').onclick = e => { if (e.target.closest('[data-esp]')) esperanDlg(); };
+  $('espm').onclick = e => { if (e.target.closest('[data-otra]')) ESPB.otraVez(); };
   $('mtabs').onclick = e => { const b = e.target.closest('[data-mt]'); if (!b) return; if (b.dataset.mt === 'ropa') { location.hash = 'ropa'; return; } MT = b.dataset.mt; try { localStorage.setItem('tc:mias:tab', MT); } catch (x) {} dMias(); };
   $('mias').onclick = e => {
     const c = e.target.closest('[data-tf]'); if (c) { MTF = c.dataset.tf; dMias(); return; }
@@ -697,6 +700,31 @@ function vMias(modo) {
   };
 }
 let MTF = '';   // filtro por tienda en Recolección · Boutique ('' = todas)
+// Recolección: lo que falta por buscar y lo que espera a bodega, en dos cifras. Las cuentas salen del resumen de cada lista; la hora, de la solicitud más vieja
+const ESPM = { b2u: 'Ya llegó: cuenta como surtida', b2n: 'No la tienen: quedó como negada' };
+function pintaEsp() {
+  const c = $('espb'); if (!c || !LISTAS) return; const L = MMOD === 'rec' ? LISTAS.filter(l => l.tipo === (MT === 'ped' ? 'ped' : 'rec')) : [];
+  const nog = ESPB.barra(), m = $('espm'); m.hidden = !nog; if (m.innerHTML !== nog) m.innerHTML = nog;
+  c.hidden = !L.length; if (!L.length) return;
+  const P = L.filter(l => l.res?.pend > 0), pz = P.reduce((a, l) => a + l.res.pend, 0), nt = new Set(P.map(l => l.tienda || l.id)).size, b = L.reduce((a, l) => a + solB(l), 0), v = b ? ESPB.esperan().find(x => !x.hecho && x.t && (x.tipo === 'ped') === (MT === 'ped')) : null;
+  const sP = pz ? (MT === 'ped' ? `en ${nf(P.length)} ${pl(P.length, 'lista', 'listas')}` : `en ${nf(nt)} ${pl(nt, 'tienda', 'tiendas')}`) : 'Ya recorriste todo', sB = !b ? 'Nada pendiente' : v ? `Más vieja: ${dur(Date.now() - v.t)}` : 'Ver cuáles';
+  const ir = MT !== 'ped' ? '#circuito' : P.length === 1 ? linkLista(P[0].id) : '', dP = `<small>Por buscar</small><b>${nf(pz)}</b><span>${sP}</span>`;
+  const h = `${ir && pz ? `<a href="${esc(ir)}">${dP}</a>` : `<div>${dP}</div>`}<button type="button" data-esp class="${b ? 'am' : ''}"${b ? '' : ' disabled'}><small>Esperan a bodega</small><b>${nf(b)}</b><span>${sB}</span></button>`;
+  if (c.dataset.h !== h) { c.innerHTML = h; c.dataset.h = h; }
+}
+function esperanDlg() {
+  const d = $('dlg'); d.innerHTML = `<div class="dh"><h2>Esperan a bodega</h2><p class="sub" id="esps"></p></div><div class="db"><div class="nog" id="espn" role="alert" hidden></div><div id="espl" class="espl"></div><button class="btn" type="button" id="espx" style="width:100%;margin-top:12px">Cerrar</button></div>`;
+  $('espn').onclick = $('espm').onclick; pintaEspD(); d.showModal(); $('espx').onclick = () => d.close(); d.addEventListener('close', () => { ESPB.olvidaHechas(); if (vista.startsWith('mias')) dMias(); }, { once: true });
+  $('espl').onclick = e => { const b = e.target.closest('[data-ec]'); if (b) ESPB.contesta(b.dataset.k, b.dataset.ec); };
+}
+function pintaEspD() {
+  const c = $('espl'); if (!c) return; const R = ESPB.esperan().filter(x => (x.tipo === 'ped') === (MT === 'ped')), V = R.filter(x => !x.hecho), pz = V.reduce((a, x) => a + x.q, 0), ids = new Set(V.map(x => x.id)).size, nog = ESPB.barra();
+  $('esps').textContent = V.length ? `${nf(pz)} ${pl(pz, 'pieza', 'piezas')} de ${nf(ids)} ${pl(ids, 'ID', 'IDs')}, primero lo más viejo` : ESPB.cargando() ? 'Cargando…' : 'Ya no espera nada.';
+  $('espn').hidden = !nog; if ($('espn').innerHTML !== nog) $('espn').innerHTML = nog;
+  const h = R.map(x => `<div class="espc${x.hecho ? ' he' : ''}"><div class="espi"><b>${esc(x.id)}</b>${x.ta ? `<span class="ctl">T ${esc(tallaVer(x.ta))}</span>` : ''}<span>${nf(x.q)} pz</span></div>${x.tienda || x.pe ? `<p>${[x.tienda && esc(x.tienda), x.pe && `${x.tipo === 'ped' ? 'Pedido' : 'Folio'} ${esc(x.pe)}`].filter(Boolean).join(' · ')}</p>` : ''}<p>${x.b ? `<b>${esc(x.b)}</b>` : 'Bodega'}${x.t ? ` · pedida hace ${dur(Date.now() - x.t)}` : ''}</p>${x.hecho ? `<div class="espr"><span>${ESPM[x.hecho]}</span><button type="button" class="btn sm" data-ec="des" data-k="${esc(x.k)}">Deshacer</button></div>`
+    : `<span class="espe${x.jefe ? ' ok' : ''}">${x.jefe ? 'Tu jefe ya la pidió' : 'Sin respuesta todavía'}</span><div class="espa"><button type="button" class="si" data-ec="b2u" data-k="${esc(x.k)}">Ya llegó</button><button type="button" class="no" data-ec="b2n" data-k="${esc(x.k)}">No la tienen</button></div>`}</div>`).join('');
+  if (c.dataset.h !== h) { c.innerHTML = h; c.dataset.h = h; }
+}
 function dMias() {
   const box = $('mias'); if (!box) return;
   if ($('miprod')) { const h = prodColab(); if ($('miprod').dataset.h !== h) { $('miprod').innerHTML = h; $('miprod').dataset.h = h; } }
@@ -724,6 +752,7 @@ function dMias() {
     if (!TT.some(([k]) => k === MT)) MT = (TT.find(([k]) => cuenta(k)) || TT[0])[0];   // la primera vez: la sección que tenga listas
     $('mtabs').innerHTML = TT.map(([k, t]) => `<button type="button" role="tab" data-mt="${k}" aria-selected="${MT === k}">${t}${cuenta(k) ? ` <span class="mtn${nuevasDe(k) ? ' nv' : ''}">${cuenta(k)}</span>` : ''}</button>`).join('');
   }
+  ESPB.pintar();
   const LT = L.filter(l => tipoDe(l) === MT);
   const sub = (t, X) => X.length ? `<div class="mcat"><div class="q2">${esc(t)}</div><div class="grid">${X.map(carta).join('')}</div></div>` : '';
   const vacioT = { dev: 'No tienes listas de devolución por ahora.', bou: 'No tienes listas de recolección de Boutique por ahora.', ped: 'No tienes listas de recolección de pedidos por ahora.' }[MT];

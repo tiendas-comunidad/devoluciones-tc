@@ -2,7 +2,7 @@
 // Cada pieza dice de qué tienda y folio es. Si varias tiendas piden el mismo ID y talla, el colaborador reparte las que sí
 // encontró con el "+" de cada tienda. Las marcas se guardan en la lista de cada tienda con el mismo api.marcar de siempre,
 // así que la tarjeta por tienda y el Circuito siempre muestran lo mismo (también sin señal).
-import { resumen, limpio, trabajadas, esc, nf, pl, rd, tallaVer, ratoActivo, tallaEtiqueta, mismaTalla, guardado } from './comun.js';
+import { resumen, limpio, trabajadas, esc, nf, pl, rd, tallaVer, ratoActivo, tallaEtiqueta, mismaTalla, guardado, hace } from './comun.js';
 import { escanear, sonido, ICONO_ESCANER } from './escaner.js';
 import { bodegasCon, ventanaBodega, solicitar, pedirDefecto, ventanaNegar, cuerpoAviso } from './solbod.js';
 
@@ -14,13 +14,14 @@ const plab = k => { const [n, p] = String(k || '').includes('|') ? String(k).spl
 const pcorto = k => { const [n, p] = String(k || '').includes('|') ? String(k).split('|') : ['', k]; return (n ? nvc(n) + '·' : '') + (p || '—'); };
 const ms = t => (t && t.toMillis ? t.toMillis() : +t || 0);
 
-export function crearCircuito({ api, $, toast, yo, listas, linkLista }) {
+// quiere = qué listas junta (por omisión, las de Boutique). avisa = sin pantalla propia: solo lleva la cuenta de lo que espera a bodega y avisa cuando cambia
+export function crearCircuito({ api, $, toast, yo, listas, linkLista, quiere = l => l.tipo === 'rec', avisa = null, visible = () => true }) {
   const S = new Map();            // id de lista -> { meta, D, M (marcas), c (columnas), TM, un (cancelar escucha), listo }
   let host = null, psel = null, qtxt = '';
   let modo = 'pen';               // pestaña: 'pen' (pendientes), 'lis' (ya listo), 'tda' (tiendas)
   const fijas = new Map();        // renglones recién tocados: se quedan en su sección hasta que salen de la vista, para que la lista no brinque bajo el dedo
 
-  const misListas = () => (listas() || []).filter(l => l.tipo === 'rec' && (l.estado || 'activa') === 'activa');
+  const misListas = () => (listas() || []).filter(l => (quiere(l) || (avisa && S.has(l.id))) && (l.estado || 'activa') === 'activa');
   const colsDe = D => { const nm = n => (D.c || []).findIndex(c => norm(c) === n); return { id: nm('id'), ta: nm('talla'), q: nm('piezas'), pe: nm('pedido'), ma: nm('marca'), mo: nm('modelo'), co: nm('color'), pa: nm('pasillo'), ca: nm('cara'), tr: nm('tramo'), ni: nm('nivel') }; };
   const qty = (s, i) => (s.c.q >= 0 ? parseFloat(s.D.r[i][s.c.q]) || 0 : 1);
   const cel = (s, i, k) => (s.c[k] >= 0 ? String(s.D.r[i][s.c[k]] ?? '').trim() : '');
@@ -84,7 +85,7 @@ export function crearCircuito({ api, $, toast, yo, listas, linkLista }) {
     const now = limpio({ ...s.M, [i]: m }), suma = o => trabajadas(o, true); s.M = now;
     try { if (navigator.vibrate && (!window.tcVibrar || window.tcVibrar())) navigator.vibrate(18); } catch (e) {}
     const tm = tic(s);
-    GU.sube([lid + '|' + i], api.marcar(lid, { [i]: now[i] || {} }, resumen(s.D, now), tm, { pz: suma(m) - suma(m0), act: tm.rato, tipo: 'bou' })
+    GU.sube([lid + '|' + i], api.marcar(lid, { [i]: now[i] || {} }, resumen(s.D, now), tm, { pz: suma(m) - suma(m0), act: tm.rato, tipo: s.meta.tipo === 'ped' ? 'ped' : 'bou' })
       .catch(e => { if (ig(s.M[i], m)) s.M = limpio({ ...s.M, [i]: m0 }); throw e; }), () => cuando(lid, () => pon(lid, i, m)));
   }
   // Al reintentar, la lista puede venir cargando apenas (se entró otra vez al Circuito): se espera a que esté
@@ -178,7 +179,7 @@ export function crearCircuito({ api, $, toast, yo, listas, linkLista }) {
         const L = loc(s, i), pk = varias ? naveDe(L) + '|' + L[0] : L[0], k = norm(cel(s, i, 'id')) + '|' + norm(cel(s, i, 'ta'));
         let g = P.get(pk); if (!g) P.set(pk, g = new Map());
         let it = g.get(k); if (!it) g.set(k, it = { key: pk + '|' + k, pk, id: cel(s, i, 'id'), ta: cel(s, i, 'ta'), desc: [cel(s, i, 'ma'), cel(s, i, 'mo')].filter(Boolean).join(' ') + (cel(s, i, 'co') ? ', ' + cel(s, i, 'co') : ''), L, more: otras(s, i), rows: [] });
-        it.rows.push({ def: s.DEF[i] || null, sol: (s.SOL[i] || {}).b || '', lid, i, tienda: s.meta.tienda || '—', cat: s.meta.cat || '', pe: cel(s, i, 'pe'), q, u, b, n, pend }); pendT += pend; totT += q;
+        it.rows.push({ def: s.DEF[i] || null, sol: (s.SOL[i] || {}).b || '', st: ms((s.SOL[i] || {}).t), lid, i, tienda: s.meta.tienda || '—', cat: s.meta.cat || '', pe: cel(s, i, 'pe'), q, u, b, n, pend }); pendT += pend; totT += q;
       });
     }
     const pas = [...P.keys()].sort((a, b) => (!a ? 1 : !b ? -1 : nat.compare(a, b))).map(pk => {
@@ -193,7 +194,7 @@ export function crearCircuito({ api, $, toast, yo, listas, linkLista }) {
 
   const fila = r => `<div class="crw${r.pend === 0 ? ' lis' : ''}"><a class="cn" href="${linkLista(r.lid)}#${r.i}"><b>${esc(r.tienda)}</b><small>${esc(r.cat)}${r.cat ? ' · ' : ''}${r.pe ? esc(r.pe) + ' · ' : ''}pide ${nf(r.q)}</small></a>
     <div class="csp"><button type="button" data-a="u-" data-l="${esc(r.lid)}" data-i="${r.i}" aria-label="Quitar una surtida de ${esc(r.tienda)}"${r.u < 1 ? ' disabled' : ''}>−</button><span class="cv"><b>${nf(r.u)}</b><small>${pl(r.u, 'surtida', 'surtidas')}</small></span><button type="button" data-a="u+" data-l="${esc(r.lid)}" data-i="${r.i}" aria-label="Surtir una a ${esc(r.tienda)}"${r.pend < 1 ? ' disabled' : ''}>+</button></div>
-    ${r.b || r.n || r.pend > 0 || r.def ? `<div class="cex">${r.def ? `<span class="cnn">Defecto${r.def.nota ? ': ' + esc(r.def.nota) : ''} <button type="button" data-a="qdef" data-l="${esc(r.lid)}" data-i="${r.i}">Quitar</button></span>` : `<button type="button" class="cbb no" data-a="def" data-l="${esc(r.lid)}" data-i="${r.i}">Defecto</button>`}${r.b ? `<span class="cb">Solicitado a ${esc(r.sol || 'bodega')} ${nf(r.b)}</span><button type="button" class="cbb" data-a="b2u" data-l="${esc(r.lid)}" data-i="${r.i}">Ya llegó</button><button type="button" class="cbb no" data-a="b2n" data-l="${esc(r.lid)}" data-i="${r.i}">No lo tiene</button>` : ''}${r.n ? `<span class="cnn">Negado ${nf(r.n)} <button type="button" data-a="n0" data-l="${esc(r.lid)}" data-i="${r.i}">Quitar</button></span>` : ''}${r.pend > 0 ? `<button type="button" class="cnb" data-a="n+" data-l="${esc(r.lid)}" data-i="${r.i}">${r.u ? 'El resto' : 'Todas'}, negar${r.pend > 1 ? ' (' + nf(r.pend) + ')' : ''}</button>` : ''}</div>` : ''}</div>`;
+    ${r.b || r.n || r.pend > 0 || r.def ? `<div class="cex">${r.def ? `<span class="cnn">Defecto${r.def.nota ? ': ' + esc(r.def.nota) : ''} <button type="button" data-a="qdef" data-l="${esc(r.lid)}" data-i="${r.i}">Quitar</button></span>` : `<button type="button" class="cbb no" data-a="def" data-l="${esc(r.lid)}" data-i="${r.i}">Defecto</button>`}${r.b ? `<span class="cb">Solicitado a ${esc(r.sol || 'bodega')} ${nf(r.b)}${r.st ? ' · ' + hace(r.st) : ''}</span><button type="button" class="cbb" data-a="b2u" data-l="${esc(r.lid)}" data-i="${r.i}">Ya llegó</button><button type="button" class="cbb no" data-a="b2n" data-l="${esc(r.lid)}" data-i="${r.i}">No lo tiene</button>` : ''}${r.n ? `<span class="cnn">Negado ${nf(r.n)} <button type="button" data-a="n0" data-l="${esc(r.lid)}" data-i="${r.i}">Quitar</button></span>` : ''}${r.pend > 0 ? `<button type="button" class="cnb" data-a="n+" data-l="${esc(r.lid)}" data-i="${r.i}">${r.u ? 'El resto' : 'Todas'}, negar${r.pend > 1 ? ' (' + nf(r.pend) + ')' : ''}</button>` : ''}</div>` : ''}</div>`;
   const carta = (it, conPas) => { const tot = it.rows.reduce((a, r) => a + r.q, 0), pen = it.rows.reduce((a, r) => a + r.pend, 0), su = it.rows.reduce((a, r) => a + r.u, 0), [, ca, tr, ni, nv] = it.L;
     const ub = [conPas === true && plab(it.pk).split(' · ').pop(), ca && 'Cara ' + ca, tr && 'Tramo ' + tr, ni && 'Nivel ' + ni, nv && (/^nave\b/i.test(nv) ? nv : 'Nave ' + nv)].filter(Boolean).join(' · ');
     const r0 = it.rows.find(r => r.pend > 0) || it.rows[0];
@@ -204,6 +205,7 @@ export function crearCircuito({ api, $, toast, yo, listas, linkLista }) {
   const tiendasPie = () => { const T = [...S].filter(([, s]) => s.D).map(([lid, s]) => ({ lid, t: s.meta.tienda || '—', p: rd(pendientesDe2(lid)), b: rd(enBodega(lid)) })).sort((a, b) => !a.p - !b.p || !a.b - !b.b || nat.compare(a.t, b.t)); if (!T.length) return '';
     return `<section class="ctp"><b>Tus tiendas</b>${T.map(x => `<a href="${esc(linkLista(x.lid))}" class="${x.p || x.b ? '' : 'ok'}"><span>${esc(x.t)}</span><small>${x.p ? `faltan ${nf(x.p)} ${pl(x.p, 'pieza', 'piezas')}` : x.b ? `${nf(x.b)} ${pl(x.b, 'espera', 'esperan')} a bodega` : 'lista · Finalizar'} ›</small></a>`).join('')}</section>`; };
   function pinta() {
+    if (avisa) { if (visible()) { sincroniza(); avisa(); } return; }
     if (!host || !host.isConnected) return;
     sincroniza();
     const g = $('cgr'); if (!g) return;
@@ -263,5 +265,20 @@ export function crearCircuito({ api, $, toast, yo, listas, linkLista }) {
     pinta();
   }
   function salir() { for (const s of S.values()) { s.gone = true; if (s.un) s.un(); } S.clear(); host = null; psel = null; qtxt = ''; modo = 'pen'; tocada = ''; fijas.clear(); }
-  return { montar, pintar: pinta, salir };
+  // ---- lo que espera a bodega, de la más vieja a la más nueva ----
+  const HEC = new Map();          // recién contestadas: se quedan en su lugar, con «Deshacer», hasta que se cierra la ventana
+  function esperan() {
+    const R = [];
+    for (const [lid, s] of S) if (s.D) s.D.r.forEach((_, i) => { const k = lid + '|' + i, b = +(s.M[i] || {}).B || 0; if (b) HEC.delete(k); const h = HEC.get(k); if (!b && !h) return; const so = (h && h.sol) || s.SOL[i] || {};
+      R.push({ k, lid, i, tipo: s.meta.tipo, tienda: s.meta.tienda || '', pe: cel(s, i, 'pe'), id: cel(s, i, 'id'), ta: cel(s, i, 'ta') || String((s.D.ta || [])[i] ?? '').trim(), q: h ? h.q : b, b: so.b || '', t: ms(so.t), jefe: so.est === 'sol', hecho: h ? h.a : '' }); });
+    return R.sort((a, b) => (a.t || Infinity) - (b.t || Infinity) || nat.compare(a.id, b.id));
+  }
+  function contesta(k, a) {
+    const [lid, i] = k.split('|'), s = S.get(lid); if (!s || !s.D) return; const h = HEC.get(k);
+    if (a === 'des') { if (!h) return; HEC.delete(k); const m = s.M[i] || {}, c = h.a === 'b2u' ? 'U' : 'N', q = Math.min(h.q, +m[c] || 0); if (!q) { pinta(); return; }
+      pon(lid, +i, { U: +m.U || 0, N: +m.N || 0, [c]: rd((+m[c] || 0) - q), B: rd((+m.B || 0) + q) }); if (h.sol && api.extraMarca) api.extraMarca(lid, +i, 'sol', h.sol).catch(() => {}); return; }
+    const q = +(s.M[i] || {}).B || 0; if (!q || h) return;
+    HEC.set(k, { a, q, sol: s.SOL[i] || null }); marca(lid, +i, a);
+  }
+  return { montar, pintar: pinta, salir, esperan, contesta, olvidaHechas: () => HEC.clear(), cargando: () => [...S.values()].some(s => !s.listo), barra: () => GU.barra(nomPieza), otraVez: () => GU.otraVez() };
 }

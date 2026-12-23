@@ -537,6 +537,40 @@ async def monitorOrden(b):
     if errs: falla('monitor celular', 'error JS: ' + errs[0])
     await ctx.close()
 
+# Recolección: dos cifras (por buscar y esperan a bodega) y la ventana con cada pieza, de la más vieja a la más nueva, con respuesta y Deshacer
+async def esperanBodega(b):
+    ctx = await b.new_context(viewport={'width': 390, 'height': 860}, is_mobile=True, has_touch=True); pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); q = 'esperan a bodega'
+    await entrar(pg, 'juan'); await pg.evaluate(INYECTA)
+    await pg.evaluate("""() => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)), t = Date.now(), so = (b, q, m, x) => ({ b, q, t: t - m * 6e4, pn: 'Juan Pérez', ...x });
+      d.listas.l_t1.marcas = { 0: { m: { U: 0, B: 2, N: 0 }, sol: so('Tapanco', 2, 15) } }; d.listas.l_t1.res = { ...d.listas.l_t1.res, B: 2, pend: 1 };
+      d.listas.l_t2.marcas = { 0: { m: { U: 0, B: 1, N: 0 }, sol: so('Recepción', 1, 99, { est: 'sol' }) } }; d.listas.l_t2.res = { ...d.listas.l_t2.res, B: 1, pend: 0 };
+      d.listas.l_p = JSON.parse(JSON.stringify(d.listas.l_t2)); Object.assign(d.listas.l_p, { tipo: 'ped', tienda: '', marcas: { 0: { m: { U: 0, B: 1, N: 0 }, sol: so('Bodega 3', 1, 5) } } }); localStorage.setItem(K, JSON.stringify(d)); }""")
+    await pg.goto(DEMO + '#recoleccion'); await pg.reload(); await pg.wait_for_timeout(1800); await pg.click('[data-mt=bou]'); await pg.wait_for_timeout(500)
+    txt = lambda s: pg.evaluate("s => document.querySelector(s).innerText.replace(/\\s+/g, ' ').trim()", s)
+    datos = lambda: pg.evaluate("() => { const L = JSON.parse(localStorage.getItem('tcdemo:v2')).listas; return ['l_t1', 'l_t2', 'l_p'].map(k => { const m = L[k].marcas[0]; return [m.m.U || 0, m.m.B || 0, m.m.N || 0, L[k].res.B || 0, m.sol ? m.sol.b : '']; }); }")
+    c = await txt('#espb')
+    if c != 'Por buscar 1 en 1 tienda Esperan a bodega 3 Más vieja: 1 h 39 min': falla(q, 'las dos cifras dicen: ' + c)
+    await pg.click('[data-esp]'); await pg.wait_for_timeout(300)
+    F = await pg.evaluate("[...document.querySelectorAll('.espc')].map(x => x.innerText.replace(/\\s+/g, ' '))")
+    if len(F) != 2 or 'CELAYA' not in F[0] or 'Tu jefe ya la pidió' not in F[0] or 'MERIDA' not in F[1] or 'Sin respuesta todavía' not in F[1]: falla(q, 'la ventana debe traer las dos de Boutique, primero la más vieja: ' + str(F)); await ctx.close(); return
+    h0 = await pg.evaluate(HECHAS_JUAN)
+    await pg.click('.espc >> nth=0 >> [data-ec=b2u]'); await pg.wait_for_timeout(300); await pg.click('.espc >> nth=1 >> [data-ec=b2n]'); await pg.wait_for_timeout(500); d = await datos()
+    if d[1] != [1, 0, 0, 0, ''] or d[0] != [0, 0, 2, 0, '']: falla(q, 'Ya llegó o No la tienen no se guardó: ' + str(d))
+    if await pg.evaluate(HECHAS_JUAN) - h0 != 3: falla(q, 'las tres piezas resueltas deben contar en su productividad')
+    if await pg.locator('.espc').count() != 2 or await txt('#esps') != 'Ya no espera nada.': falla(q, 'lo contestado debe quedarse en su lugar con Deshacer')
+    await pg.click('.espc >> nth=1 >> [data-ec=des]'); await pg.wait_for_timeout(500); d = await datos()
+    if d[0] != [0, 2, 0, 2, 'Tapanco'] or await pg.evaluate(HECHAS_JUAN) - h0 != 1: falla(q, 'Deshacer no la regresó a esperar a bodega: ' + str(d))
+    await pg.click('#espx'); await pg.wait_for_timeout(300)
+    if 'Esperan a bodega 2 Más vieja: 15 min' not in await txt('#espb'): falla(q, 'al cerrar no se actualizan las cifras: ' + await txt('#espb'))
+    await pg.click('[data-mt=ped]'); await pg.wait_for_timeout(300)
+    if 'Esperan a bodega 1' not in await txt('#espb'): falla(q, 'Pedidos lleva su propia cuenta: ' + await txt('#espb'))
+    await pg.click('[data-esp]'); await pg.wait_for_timeout(300); await pg.click('[data-ec=b2u]'); await pg.wait_for_timeout(500)
+    if (await datos())[2][:2] != [1, 0] or await pg.evaluate(HECHAS_JUAN) - h0 != 1: falla(q, 'en Pedidos no se guarda o se suma a Boutique')
+    await pg.click('#espx'); await pg.wait_for_timeout(200); await pg.click('[data-mt=bou]'); await pg.click('#espb a'); await pg.wait_for_timeout(600)
+    if not await pg.is_visible('.circ'): falla(q, 'Por buscar no lleva al Circuito')
+    if errs: falla(q, 'error JS: ' + errs[0])
+    await ctx.close()
+
 # Circuito: al abrir solo sale lo pendiente; lo ya listo y las tiendas van en su pestaña, y la tarjeta recién marcada no brinca
 async def circuitoPendientes(b):
     ctx = await b.new_context(viewport={'width': 390, 'height': 860}, is_mobile=True, has_touch=True)
@@ -1031,7 +1065,7 @@ async def main():
             for ancho in (390, 1300):
                 print('·', u, ancho); await pantallas(b, u, ancho)
         print('· flujos'); await flujos(b)
-        print('· circuito'); await circuito(b); await circuitoPendientes(b)
+        print('· circuito'); await circuito(b); await circuitoPendientes(b); await esperanBodega(b)
         print('· barra de estado'); await barraEstado(b)
         print('· monitor en celular'); await monitorCelular(b); await monitorOrden(b)
         print('· solicitudes'); await solicitudes(b); await avisosClics(b); await solicitudColaborador(b); await compartirSol(b)
