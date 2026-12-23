@@ -5,11 +5,11 @@ import { crearChat } from './chat.js';
 import { crearGeneracion } from './generacion.js';
 import { crearRopa } from './ropa.js';
 import { crearCircuito } from './circuito.js';
-import { compartirSolicitud } from './solbod.js';
+import { compartirSolicitudes, porBodega } from './solbod.js';
 import { iniciarSelector, abrirSelector } from './selector.js';
 import { fig, figPre, sinEmoji } from './figuras.js';
 import { iniciarSalud, avisarVersion, reportar, buscarActualizacion, APPV } from './salud.js';
-import { esc, nf, pl, hace, fechaCorta, ms, leerListaHTML, validarLista, TEMAS, aplicarTema, fotoChica, avatar, leerInventario, tallasDe, existenciaDe, tallaVer, buscable } from './comun.js';
+import { claveEnvio, esc, nf, pl, hace, fechaCorta, ms, leerListaHTML, validarLista, TEMAS, aplicarTema, fotoChica, avatar, leerInventario, tallasDe, existenciaDe, tallaVer, buscable, trabajadas } from './comun.js';
 
 const $ = id => document.getElementById(id);
 const main = $('main');
@@ -168,9 +168,21 @@ const listasParaCompartir = () => [...(LISTAS || []).map(l => ({ id: l.id, titul
 const chat = crearChat({ api, $, esc, avatar, toast, ms, main, ME: () => ME, USU: () => USU, linkLista: id => linkLista(id), listasParaCompartir, notificar: (...x) => notificar(...x) });
 const ROPA = crearRopa({ api, $, toast, yo: () => ME, confirmar: (t, x, si, d) => confirmarApp(t, x, si, d), avatar: (u, z) => avatar(u, z) });
 const CIRC = crearCircuito({ api, $, toast, yo: () => ME, listas: () => LISTAS, linkLista });
+// Lo que espera a bodega en Boutique y Pedidos: solo se leen las marcas de las listas que tienen algo solicitado
+const ESPB = crearCircuito({ api, $, toast, yo: () => ME, listas: () => LISTAS, linkLista, quiere: l => tipoL(l) !== 'dev' && (solB(l) > 0 || l.res?.pend > 0), avisa: () => { pintaEsp(); pintaEspD(); }, visible: () => !!$('espb') });
 const GEN = crearGeneracion({ api, $, toast, ic: (k, z) => ic(k, z), agregar: (D, origen) => agregar(D, origen), paso: n => pasoGen(n),
   usuarios: () => (USU || []).filter(u => u.activo).sort((a, b) => a.nombre.localeCompare(b.nombre)),
-  asignar: async (D, p) => { if (!enLinea()) throw new Error('Sin internet: conéctate para mandar la lista.'); const nid = await api.crearLista(D, { uid: p.uid, nombre: p.nombre }); api.avisarPush(p.uid, 'Lista nueva', `${D.b} · ${nf(D.r.length)} IDs`, 'nueva-' + nid); return nid; } });
+  confirmar: (t, x, si, d) => confirmarApp(t, x, si, d), listas: () => [...(LISTAS || []), ...(TERM || [])],
+  asignar: (D, p) => mandaLista(D, p) });
+// Manda una lista a una persona. El mismo envío (mismos renglones, misma persona) no se crea dos veces: si un intento anterior
+// sí llegó, se reconoce y no se repite. Regresa {id, ya: true si ya estaba mandada, fin: si además ya la terminó}.
+async function mandaLista(D, p, avance) {
+  if (!enLinea()) throw new Error('Sin internet: conéctate para mandar la lista.');
+  const e = await api.listaEnviada(await claveEnvio([p.uid, D.t || '', D.b || '', D.tienda || '', D.cat || '', ...(D.modo === 'rec' ? [(D.folios || []).slice().sort(), D.r.map(r => ['ID', 'TALLA', 'PIEZAS', 'PEDIDO', 'TIENDA'].map(c => r[D.c.indexOf(c)]).join('|')).sort()] : [new Date().toLocaleDateString('en-CA'), D.c, D.r])]));   // un folio de surtido no se repite nunca; una devolución, no el mismo día
+  if (e.ya) return { id: e.id, ya: true, fin: e.ya.estado !== 'activa' };
+  const id = await api.crearLista(D, { uid: p.uid, nombre: p.nombre }, avance, null, e.id);
+  api.avisarPush(p.uid, 'Lista nueva', `${D.b || D.t || 'Lista'} · ${nf(D.r.length)} IDs`, 'nueva-' + id); return { id };
+}
 let nChatAnt = 0;
 const vivo = l => ms(l.ult) && Date.now() - ms(l.ult) < 10 * 60000;
 const deQuien = l => (l.origenes || []).filter(o => o.uid !== l.asignado).map(o => (o.nombre || '').split(' ')[0]).filter(Boolean);
@@ -219,7 +231,7 @@ try { const tact = matchMedia('(pointer: coarse)').matches, orig = HTMLDialogEle
 const guardaMon = () => { if (!ME || !ME.jefe || !LISTAS || !USU) return; try { sessionStorage.setItem('tc:mon', JSON.stringify({ uid: ME.uid, L: LISTAS, U: USU }, function (k, v) { const o = this[k]; return o && typeof o.toMillis === 'function' ? o.toMillis() : v; })); } catch (e) {} };
 const copiaMon = uid => { try { const c = JSON.parse(sessionStorage.getItem('tc:mon') || 'null'); return c && c.uid === uid ? c : null; } catch (e) { return null; } };
 api.onAuth(me => {
-  stop.forEach(f => f()); stop = []; CIRC.salir(); quitaPrep(); LISTAS = null; USU = null; TERM = null; MIST = null; ERR = ''; vista = ''; CONS = null;
+  stop.forEach(f => f()); stop = []; CIRC.salir(); ESPB.salir(); quitaPrep(); LISTAS = null; USU = null; TERM = null; MIST = null; ERR = ''; vista = ''; CONS = null;
   ME = me;
   if (me) { aplicarTema(me.color); avisarVersion(); }
   if (me && api.procesarPendientes) setTimeout(() => api.procesarPendientes(), 2000);
@@ -302,7 +314,7 @@ document.addEventListener('keydown', e => {
 addEventListener('online', red); addEventListener('offline', red);
 function red() { $('net').hidden = enLinea(); }
 red();
-setInterval(() => { if (!document.hidden && (vista === 'tablero' || vista === 'mias')) pintar(); }, 30000);   // también actualiza "Transcurrido"
+setInterval(() => { if (!document.hidden && (vista === 'tablero' || vista.startsWith('mias'))) pintar(); }, 30000);   // también actualiza "Transcurrido"
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); instalar = e; pintar(); });
 
 // ---------- dibujar ----------
@@ -329,7 +341,7 @@ function render() {
     if (r === 'reportes') return ver('reportes', vReportes);
     if (r === 'productividad') return ver('productividad', vProductividad, pintaPrd);
     if (r === 'salud') return ver('salud', vSalud, dSalud);
-    if (r === 'buscar') return ver('buscar', vBuscar);
+    if (r === 'buscar') return ver('buscar', vBuscar, dBuscar);
     if (r === 'est') { const uid = location.hash.split('=')[1] || ''; return ver('est:' + uid, () => vEstColab(uid)); }
     if (r === 'finalizadas' || r === 'terminadas') return ver('finalizadas', vFinalizadas, dFinalizadas);
     return ver('tablero', vTablero, dTablero);
@@ -340,7 +352,7 @@ function render() {
 }
 // Arma la página una vez (esqueleto) y en cada cambio solo actualiza los datos, para no borrar lo que se escribe.
 function ver(k, esqueleto, datos) {
-  if (vista !== k) { const antes = vista; if (antes) SCR.set(antes, scrollY); if (vista.startsWith('conv:')) chat.alSalirConv(); if (vista === 'ropa') ROPA.salir(); if (vista === 'circuito') CIRC.salir(); vista = k; main.innerHTML = ''; esqueleto(); window.scrollTo(0, 0); entrada(antes, k);
+  if (vista !== k) { const antes = vista; if (antes) SCR.set(antes, scrollY); if (vista.startsWith('conv:')) chat.alSalirConv(); if (vista === 'ropa') ROPA.salir(); if (vista === 'circuito') CIRC.salir(); if (vista.startsWith('mias')) ESPB.salir(); vista = k; main.innerHTML = ''; esqueleto(); window.scrollTo(0, 0); entrada(antes, k);
     if (VOLVER && SCR.get(k)) { const y = SCR.get(k); setTimeout(() => window.scrollTo(0, y), 60); setTimeout(() => window.scrollTo(0, y), 400); } }
   VOLVER = false;
   if (datos) datos();
@@ -379,13 +391,13 @@ function top() {
   nChatAnt = nC;
   const act = h => r === h || (h === 'recoleccion' && r === 'circuito') || (h === 'finalizadas' && (r === 'terminadas' || (ME.jefe && (r === 'reportes' || r === 'productividad')))) || (h === 'tablero' && (r === 'archivadas' || r === 'ropa')) || (h === 'perfil' && r === 'clave') || (h === 'personas' && ['agregar', 'persona', 'est'].includes(r));
   const its = ME.jefe
-    ? [['tablero', 'Monitor', 'Monitor', 'gestion', nS ? `<span class="dot am" title="Listas sin avance">${nS}</span>` : 0], ['finalizadas', 'Historial', 'Historial', 'fin', nT], ['recibir', 'Generar', 'Generación', 'asignar'], ['personas', 'Equipo', 'Colaboradores', 'equipo'], ['chat', 'Chat', 'Chat', 'chat', nC], ['buscar', 'Buscar', 'Buscar ID', 'buscar']]
+    ? [['tablero', 'Monitor', 'Monitor', 'gestion', nS ? `<span class="dot am" title="Listas sin avance">${nS}</span>` : 0], ['finalizadas', 'Historial', 'Historial', 'fin', nT], ['recibir', 'Generar', 'Generación', 'asignar'], ['personas', 'Equipo', 'Colaboradores', 'equipo'], ['chat', 'Chat', 'Chat', 'chat', nC], ['buscar', 'Buscar', 'Buscar', 'buscar']]
     : [['tablero', 'Devolución', 'Devolución', 'listas', nND], ['recoleccion', 'Recolección', 'Recolección', 'recol', nNR], ['finalizadas', 'Mis Procesos', 'Mis Procesos', 'fin'], ['chat', 'Chat', 'Chat', 'chat', nC], ['perfil', 'Mi perfil', 'Mi perfil', 'perfil']];
   const modoBtn = id => `<button class="lk mo" type="button" id="${id}" title="${oscuro() ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}" aria-label="${oscuro() ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}">${oscuro() ? SOL : LUNA}</button>`;
   const html = `<div class="tr"><a class="brand" href="#" aria-label="Inicio"><img src="logo.svg" alt=""><span class="bn"><span>TIENDAS</span><span>COMUNIDAD</span></span></a>` +
-    `<div class="who">${ME.jefe ? saludIc() : ''}${ME.jefe ? `<a class="lk mo" href="#buscar" title="Buscar un ID en todas las listas" aria-label="Buscar un ID en todas las listas">${nic('buscar')}</a>` : ''}${modoBtn('modo')}<a class="me" href="#perfil" title="Mi perfil" aria-label="Mi perfil">${avatar(ME, 36)}</a></div></div>`;
+    `<div class="who">${ME.jefe ? saludIc() : ''}${ME.jefe ? `<a class="lk mo" href="#buscar" title="Buscar" aria-label="Buscar un ID, folio, tienda o persona">${nic('buscar')}</a>` : ''}${modoBtn('modo')}<a class="me" href="#perfil" title="Mi perfil" aria-label="Mi perfil">${avatar(ME, 36)}</a></div></div>`;
   const nav = `<a class="sbl" href="#" aria-label="Inicio"><img src="logo.svg" alt=""><span class="bn"><span>TIENDAS</span><span>COMUNIDAD</span></span></a>` +
-    `<div class="nis">${its.map(([h, l, ll, k, n]) => `<a class="nit" href="#${h === 'tablero' ? '' : h}"${act(h) ? ' aria-current="page"' : ''}><span class="nic">${nic(k)}${n ? (typeof n === 'string' ? n : `<span class="dot">${n}</span>`) : ''}</span><span class="nl">${l}</span><span class="nll">${ll}</span></a>`).join('')}</div>` +
+    `<div class="nis">${its.map(([h, l, ll, k, n]) => `<a class="nit" aria-label="${l}${typeof n === 'number' && n ? `: ${n} por ver` : ''}" href="#${h === 'tablero' ? '' : h}"${act(h) ? ' aria-current="page"' : ''}><span class="nic">${nic(k)}${n ? (typeof n === 'string' ? n : `<span class="dot">${n}</span>`) : ''}</span><span class="nl">${l}</span><span class="nll">${ll}</span></a>`).join('')}</div>` +
     `<div class="sbf"><a class="sbme${act('perfil') ? ' on' : ''}" href="#perfil">${avatar(ME, 36)}<span><b>${esc(ME.nombre)}</b><small>${esc(ME.puesto || (ME.delegado ? 'Administrador' : ME.jefe ? 'Jefe Operativo' : 'Colaborador'))} · Mi perfil</small></span></a>` +
     `<div class="sbb">${ME.jefe ? saludIc() : ''}${modoBtn('modo2')}<button class="lk sbs" type="button" id="salir2">${nic('salir')}Salir</button></div></div>`;
   if (t.dataset.h !== html) { t.innerHTML = html; t.dataset.h = html; $('modo').onclick = () => cambiarModo(oscuro() ? 'claro' : 'oscuro'); }
@@ -432,7 +444,8 @@ async function nativoListo() {
 }
 async function salir() {
   if (RECIB.some(x => x.estado === 'nueva') && !(await confirmarApp('Tienes listas recibidas sin mandar', '¿Salir de todos modos? Esas listas se pierden.', 'Salir'))) return;
-  if (api.pendientesLocales && (await api.pendientesLocales()) > 0 && !(await confirmarApp('Hay cosas sin subir', 'Tienes avisos o fotos guardados sin señal que todavía no se mandan. Si sales, se mandan cuando vuelvas a entrar en este celular.', 'Salir'))) return;
+  const faltan = api.pendientesLocales ? await api.pendientesLocales() : 0, marcas = api.sincronizado ? await Promise.race([api.sincronizado().then(() => false, () => false), new Promise(r => setTimeout(() => r(true), 1500))]) : false;
+  if ((faltan > 0 || marcas) && !(await confirmarApp('Hay cosas sin subir', `Tienes ${[marcas && 'marcas', faltan > 0 && 'avisos o fotos'].filter(Boolean).join(' y ')} en este celular que todavía no se mandan. Si sales, se mandan cuando vuelvas a entrar tú en este celular.`, 'Salir'))) return;
   if (window.tcNativa && api.cerrarSesionNativa) api.cerrarSesionNativa();
   try { sessionStorage.removeItem('tc:mon'); } catch (e) {}
   await api.logout();
@@ -502,7 +515,7 @@ const claveAv = a => (a.tipo === 'sol' && a.lid && a.i != null ? a.lid + '|' + a
 const ultimoAv = k => [...AVB, ...AVV].filter(x => claveAv(x) === k).sort((a, b) => ms(b.t) - ms(a.t))[0];
 function estAv(a) {
   const k = claveAv(a); if (!k) return ''; if (a.est === 'ent' || a.est === 'neg') return a.est;
-  if (ultimoAv(k) !== a) return a.visto ? '' : 'rep';
+  if (ultimoAv(k) !== a) return 'rep';
   const l = listaAv(a); return l && l.res && !solB(l) ? 'res' : a.est || '';
 }
 const EST_AV = { sol: 'Solicitada', ent: 'Entregada', neg: 'Negada', res: 'Resuelta', rep: 'Reemplazada' };
@@ -529,7 +542,7 @@ function pintaAvb() {
   const box = $('avbl'); if (!box) return;
   const SV = (d, w = 20) => `<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
   const PLANE = '<path d="M10 14 21 3"/><path d="M21 3l-6.5 18a.55.55 0 0 1-1 0L10 14l-7-3.5a.55.55 0 0 1 0-1z"/>', ALERTA = '<path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4.5M12 17.4v.1"/>', TIENDA = '<path d="M3 9l1.5-5h15L21 9M3 9v1a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0V9M5 13v7h14v-7"/>', FLECHA = '<path d="m6 9 6 6 6-6"/>';
-  const fk = a => AVKIND === 'todo' || (avDe(a, GT) && esRep(a) === (AVKIND === 'rep')), nN = avNuevos().filter(fk).length, LA = (AVTAB === 'v' ? avVistos() : avNuevos()).filter(fk), tabs = $('avtabs'), nsol = (LISTAS || []).reduce((s, l) => s + solB(l), 0), bs = $('avsolb');
+  const fk = a => AVKIND === 'todo' || ((AVTODAS || avDe(a, GT)) && esRep(a) === (AVKIND === 'rep')), nN = avNuevos().filter(fk).length, LA = (AVTAB === 'v' ? avVistos() : avNuevos()).filter(fk), tabs = $('avtabs'), nsol = (LISTAS || []).reduce((s, l) => s + solB(l), 0), bs = $('avsolb');
   if (tabs) tabs.innerHTML = `<button type="button" data-avtab="n"${AVTAB === 'n' ? ' class="on"' : ''}>Nuevos${nN ? ' (' + nN + ')' : ''}</button><button type="button" data-avtab="v"${AVTAB === 'v' ? ' class="on"' : ''}>Vistos</button>`;
   if (bs) { bs.hidden = !nsol; bs.textContent = `Ver solicitudes pendientes · ${nf(nsol)} pz`; }
   box.innerHTML = LA.length ? LA.map((a, n) => {
@@ -547,17 +560,20 @@ function pintaAvb() {
       else resto.push(x); });
     const cl = def ? 'rj' : 'am', abr = AVABR.has(a.id) ? AVABR.get(a.id) : n === 0, ident = [dato.Marca, dato.Modelo, dato.Color].filter(Boolean);
     const caja = (l, v, c) => `<span class="avx${c ? ' ' + c : ''}"><i>${l}</i><b>${esc(v)}</b></span>`;
-    const ficha = id ? `<div class="avf"><div class="avxs">${caja('ID', id, 'pr')}${talla ? caja('Talla', tallaVer(talla)) : ''}${pz ? caja('Pzas', pz.replace(/\D+/g, '')) : ''}</div>${ident.length ? `<p class="avm">${dato.Marca ? `<b>${esc(dato.Marca)}</b>` : ''}${[dato.Modelo, dato.Color].filter(Boolean).map(x => ' · ' + esc(x)).join('')}</p>` : ''}${defe ? `<p class="avd">Defecto: ${esc(defe)}</p>` : ''}</div>` : '';
+    const ficha = id ? `<div class="avf"><div class="avxs">${caja('ID', id, 'pr')}${talla ? caja('Talla', tallaCorta(talla)) : ''}${pz ? caja('Pzas', pz.replace(/\D+/g, '')) : ''}</div>${ident.length ? `<p class="avm">${dato.Marca ? `<b>${esc(dato.Marca)}</b>` : ''}${[dato.Modelo, dato.Color].filter(Boolean).map(x => ' · ' + esc(x)).join('')}</p>` : ''}${defe ? `<p class="avd">Defecto: ${esc(defe)}</p>` : ''}</div>` : '';
     return `<div class="avc ${cl}${abr ? ' ab' : ''}"><button type="button" class="avh" data-avt="${esc(a.id)}" aria-expanded="${abr}"><span class="avi">${SV(def ? ALERTA : PLANE, 18)}</span><span class="avtx"><small>${tipo}${cuando ? ' · ' + esc(cuando) : ''}${EST_AV[estAv(a)] ? ` · <span class="ave">${EST_AV[estAv(a)]}</span>` : ''}</small><b>${figPre(esc(prin))}</b></span>${id ? `<span class="avs">ID ${esc(id)}</span>` : ''}<span class="avfl">${SV(FLECHA, 18)}</span></button>
       <div class="avcb">${ficha}${resto.length ? `<p class="avr">${figPre(esc(resto.join('\n')))}</p>` : ''}
         ${pie ? `<p class="avti">${SV(TIENDA, 16)}<span>${esc(pie)}</span></p>` : ''}
         ${a.foto ? `<a href="${esc(api.urlFoto(a.foto))}" target="_blank" rel="noopener"><img src="${esc(api.urlFoto(a.foto))}" alt="Foto del defecto"></a>` : ''}
         ${pide ? `<p class="avp">${esc(pide)}</p>` : ''}
-        <div class="ava">${a.tipo === 'sol' ? `<button class="btn pri ges" type="button" data-avg="${esc(a.id)}">Gestionar solicitud</button>` : ''}${a.visto ? '' : `<button class="btn" type="button" data-avv="${esc(a.id)}">Visto</button>`}${a.lid ? `<a class="btn pri" href="${linkLista(a.lid)}${a.i != null ? '#' + esc(a.i) : ''}">Abrir la lista</a>` : ''}</div></div></div>`;
+        <div class="ava">${a.tipo === 'sol' && !['ent', 'neg', 'rep'].includes(estAv(a)) ? `<button class="btn${estAv(a) === 'res' ? '' : ' pri ges'}" type="button" data-avg="${esc(a.id)}">${estAv(a) === 'res' ? 'Ver cómo quedó' : 'Gestionar solicitud'}</button>` : ''}${a.visto ? '' : `<button class="btn" type="button" data-avv="${esc(a.id)}">Visto</button>`}${a.lid ? `<a class="btn pri" href="${linkLista(a.lid)}${a.i != null ? '#' + esc(a.i) : ''}">Abrir la lista</a>` : ''}</div></div></div>`;
   }).join('')
     : `<p class="nota">${AVTAB === 'v' ? 'Todavía no hay avisos vistos.' : 'No hay avisos pendientes.'}</p>`;
 }
-function verAvb(kind) {
+// todas = los de los cuatro procesos (el renglón de pendientes del celular), no solo los del proceso que se está viendo
+let AVTODAS = false;
+function verAvb(kind, todas) {
+  AVTODAS = todas === true;
   const d = $('dlg'); AVKIND = kind === 'rep' || kind === 'avi' ? kind : 'todo';
   d.innerHTML = `<div class="dh"><h2>${fig('tienda')} ${AVKIND === 'rep' ? 'Reportes de defecto' : AVKIND === 'avi' ? 'Avisos' : 'Avisos e incidencias'}</h2><p class="sub">${AVKIND === 'rep' ? 'Piezas con defecto reportadas con foto.' : AVKIND === 'avi' ? 'Solicitudes a bodega y otros avisos.' : 'Solicitudes a bodega, defectos e incidencias con foto.'}</p></div><div class="db"><div id="avtabs" class="avtabs"></div><div id="avbl" class="avbl"></div>
     <button class="btn" type="button" id="avsolb" hidden style="width:100%;margin-top:10px"></button><div class="sep"></div><button class="btn" type="button" id="avbx" style="width:100%">Cerrar</button></div>`;
@@ -581,17 +597,17 @@ function vOlvide() {
     $('olf').onsubmit = async e => {
       e.preventDefault(); const u = $('olu').value.trim(); if (!u) { $('ole').textContent = 'Escribe tu usuario.'; return; }
       $('olb').disabled = true; $('olb').textContent = 'Mandando…'; $('ole').textContent = '';
-      try { const r = await api.olvide(u); solS({ id: r.id, tok: r.tok, usuario: u.toLowerCase(), nombre: r.nombre, t: Date.now() }); vOlvide(); }
+      try { const r = await api.olvide(u); solS({ id: r.id, tok: r.tok, usuario: u.toLowerCase(), t: Date.now() }); vOlvide(); }
       catch (err) { $('ole').textContent = err.message; $('olb').disabled = false; $('olb').textContent = 'Pedir autorización'; }
     };
     return;
   }
   const otra = () => { solS(null); vOlvide(); };
   const revisa = async () => {
-    let r; try { r = await api.estadoOlvide(S.id, S.tok); } catch (e) { r = { estado: 'sinred' }; }
+    let r; try { r = S.id === '-' ? { estado: Date.now() - S.t > 30 * 6e4 ? 'vencida' : 'pendiente' } : await api.estadoOlvide(S.id, S.tok); } catch (e) { r = { estado: 'sinred' }; }
     if (ruta() !== 'olvide' || ME) return;
     if (r.estado === 'pendiente' || r.estado === 'sinred') {
-      if (!$('olw')) pinta(`<div class="olcard" id="olw"><span class="spin"></span><div><b>Esperando a tu jefe…</b><p>Le avisamos que ${esc(String(S.nombre || '').split(' ')[0] || 'tú')} quiere restablecer su contraseña. Deja esta pantalla abierta: en cuanto autorice, aquí te sale.</p></div></div>
+      if (!$('olw')) pinta(`<div class="olcard" id="olw"><span class="spin"></span><div><b>Si el usuario existe, le avisamos a tu jefe</b><p>Pediste el cambio con el usuario «${esc(String(S.usuario || '').toUpperCase())}». Deja esta pantalla abierta: en cuanto tu jefe autorice, aquí te sale. Si lo escribiste mal, cancela y pídelo otra vez.</p></div></div>
         <p class="nota" id="olr"></p><button class="btn" type="button" id="olc" style="width:100%;margin-top:12px">Cancelar solicitud</button>`), $('olc').onclick = otra;
       $('olr').textContent = r.estado === 'sinred' ? 'Sin internet: revisando otra vez en unos segundos…' : `Pedida a las ${new Date(S.t).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' })}. Dura 30 minutos.`;
       solT = setTimeout(revisa, 4000); return;
@@ -672,10 +688,11 @@ let MT = (() => { try { return localStorage.getItem('tc:mias:tab') || ''; } catc
 function vMias(modo) {
   MMOD = modo === 'rec' ? 'rec' : 'dev'; if (MMOD === 'dev') MT = 'dev'; else if (!['bou', 'ped'].includes(MT)) MT = '';
   main.innerHTML = `<section class="wrap">${errBox()}<h1>${MMOD === 'dev' ? 'Devolución' : 'Recolección'}</h1><p class="sub sal" translate="no">${salFig(saludo(llamame()))}</p>
-    <div class="gtabs mtabs" id="mtabs" role="tablist" aria-label="Tipo de lista"></div><div id="miprod"></div>
+    <div class="gtabs mtabs" id="mtabs" role="tablist" aria-label="Tipo de lista"></div><div id="espb" class="espb" hidden></div><div class="nog" id="espm" role="alert" hidden></div><div id="miprod"></div>
     <div class="srch">${ic('buscar', 18)}<input id="bq" type="search" placeholder="Buscar por nombre o movimiento" aria-label="Buscar lista" autocomplete="off"></div>
     <div id="mias"></div><div id="inst"></div></section>`;
-  $('bq').oninput = dMias;
+  $('bq').oninput = dMias; $('espb').onclick = e => { if (e.target.closest('[data-esp]')) esperanDlg(); };
+  $('espm').onclick = e => { if (e.target.closest('[data-otra]')) ESPB.otraVez(); };
   $('mtabs').onclick = e => { const b = e.target.closest('[data-mt]'); if (!b) return; if (b.dataset.mt === 'ropa') { location.hash = 'ropa'; return; } MT = b.dataset.mt; try { localStorage.setItem('tc:mias:tab', MT); } catch (x) {} dMias(); };
   $('mias').onclick = e => {
     const c = e.target.closest('[data-tf]'); if (c) { MTF = c.dataset.tf; dMias(); return; }
@@ -683,6 +700,32 @@ function vMias(modo) {
   };
 }
 let MTF = '';   // filtro por tienda en Recolección · Boutique ('' = todas)
+// Recolección: lo que falta por buscar y lo que espera a bodega, en dos cifras. Las cuentas salen del resumen de cada lista; la hora, de la solicitud más vieja
+const ESPM = { b2u: 'Ya llegó: cuenta como surtida', b2n: 'No la tienen: quedó como negada' };
+function pintaEsp() {
+  const c = $('espb'); if (!c || !LISTAS) return; const L = MMOD === 'rec' ? LISTAS.filter(l => l.tipo === (MT === 'ped' ? 'ped' : 'rec')) : [];
+  const nog = ESPB.barra(), m = $('espm'); m.hidden = !nog; if (m.innerHTML !== nog) m.innerHTML = nog;
+  c.hidden = !L.length; if (!L.length) return;
+  const P = L.filter(l => l.res?.pend > 0), pz = P.reduce((a, l) => a + l.res.pend, 0), nt = new Set(P.map(l => l.tienda || l.id)).size, b = L.reduce((a, l) => a + solB(l), 0), v = b ? ESPB.esperan().find(x => !x.hecho && x.t && (x.tipo === 'ped') === (MT === 'ped')) : null;
+  const np = pz && MT !== 'ped' ? ESPB.pasillos(l => l.tipo === 'rec') : 0;   // mientras abren las listas dice en cuántas tiendas
+  const sP = pz ? (MT === 'ped' ? `en ${nf(P.length)} ${pl(P.length, 'lista', 'listas')}` : np ? `en ${nf(np)} ${pl(np, 'pasillo', 'pasillos')}` : `en ${nf(nt)} ${pl(nt, 'tienda', 'tiendas')}`) : 'Ya recorriste todo', sB = !b ? 'Nada pendiente' : v ? `Más vieja: ${dur(Date.now() - v.t)}` : 'Ver cuáles';
+  const ir = MT !== 'ped' ? '#circuito' : P.length === 1 ? linkLista(P[0].id) : '', dP = `<small>Por buscar</small><b>${nf(pz)}</b><span>${sP}</span>`;
+  const h = `${ir && pz ? `<a href="${esc(ir)}">${dP}</a>` : `<div>${dP}</div>`}<button type="button" data-esp class="${b ? 'am' : ''}"${b ? '' : ' disabled'}><small>Esperan a bodega</small><b>${nf(b)}</b><span>${sB}</span></button>`;
+  if (c.dataset.h !== h) { c.innerHTML = h; c.dataset.h = h; }
+}
+function esperanDlg() {
+  const d = $('dlg'); d.innerHTML = `<div class="dh"><h2>Esperan a bodega</h2><p class="sub" id="esps"></p></div><div class="db"><div class="nog" id="espn" role="alert" hidden></div><div id="espl" class="espl"></div><button class="btn" type="button" id="espx" style="width:100%;margin-top:12px">Cerrar</button></div>`;
+  $('espn').onclick = $('espm').onclick; pintaEspD(); d.showModal(); $('espx').onclick = () => d.close(); d.addEventListener('close', () => { ESPB.olvidaHechas(); if (vista.startsWith('mias')) dMias(); }, { once: true });
+  $('espl').onclick = e => { const b = e.target.closest('[data-ec]'); if (b) ESPB.contesta(b.dataset.k, b.dataset.ec); };
+}
+function pintaEspD() {
+  const c = $('espl'); if (!c) return; const R = ESPB.esperan().filter(x => (x.tipo === 'ped') === (MT === 'ped')), V = R.filter(x => !x.hecho), pz = V.reduce((a, x) => a + x.q, 0), ids = new Set(V.map(x => x.id)).size, nog = ESPB.barra();
+  $('esps').textContent = V.length ? `${nf(pz)} ${pl(pz, 'pieza', 'piezas')} de ${nf(ids)} ${pl(ids, 'ID', 'IDs')}, primero lo más viejo` : ESPB.cargando() ? 'Cargando…' : 'Ya no espera nada.';
+  $('espn').hidden = !nog; if ($('espn').innerHTML !== nog) $('espn').innerHTML = nog;
+  const h = R.map(x => `<div class="espc${x.hecho ? ' he' : ''}"><div class="espi"><b>${esc(x.id)}</b>${x.ta ? `<span class="ctl">T ${esc(tallaVer(x.ta))}</span>` : ''}<span>${nf(x.q)} pz</span></div>${x.tienda || x.pe ? `<p>${[x.tienda && esc(x.tienda), x.pe && `${x.tipo === 'ped' ? 'Pedido' : 'Folio'} ${esc(x.pe)}`].filter(Boolean).join(' · ')}</p>` : ''}<p>${x.b ? `<b>${esc(x.b)}</b>` : 'Bodega'}${x.t ? ` · pedida hace ${dur(Date.now() - x.t)}` : ''}</p>${x.hecho ? `<div class="espr"><span>${ESPM[x.hecho]}</span><button type="button" class="btn sm" data-ec="des" data-k="${esc(x.k)}">Deshacer</button></div>`
+    : `<span class="espe${x.jefe ? ' ok' : ''}">${x.jefe ? 'Tu jefe ya la pidió' : 'Sin respuesta todavía'}</span><div class="espa"><button type="button" class="si" data-ec="b2u" data-k="${esc(x.k)}">Ya llegó</button><button type="button" class="no" data-ec="b2n" data-k="${esc(x.k)}">No la tienen</button></div>`}</div>`).join('');
+  if (c.dataset.h !== h) { c.innerHTML = h; c.dataset.h = h; }
+}
 function dMias() {
   const box = $('mias'); if (!box) return;
   if ($('miprod')) { const h = prodColab(); if ($('miprod').dataset.h !== h) { $('miprod').innerHTML = h; $('miprod').dataset.h = h; } }
@@ -710,6 +753,7 @@ function dMias() {
     if (!TT.some(([k]) => k === MT)) MT = (TT.find(([k]) => cuenta(k)) || TT[0])[0];   // la primera vez: la sección que tenga listas
     $('mtabs').innerHTML = TT.map(([k, t]) => `<button type="button" role="tab" data-mt="${k}" aria-selected="${MT === k}">${t}${cuenta(k) ? ` <span class="mtn${nuevasDe(k) ? ' nv' : ''}">${cuenta(k)}</span>` : ''}</button>`).join('');
   }
+  ESPB.pintar();
   const LT = L.filter(l => tipoDe(l) === MT);
   const sub = (t, X) => X.length ? `<div class="mcat"><div class="q2">${esc(t)}</div><div class="grid">${X.map(carta).join('')}</div></div>` : '';
   const vacioT = { dev: 'No tienes listas de devolución por ahora.', bou: 'No tienes listas de recolección de Boutique por ahora.', ped: 'No tienes listas de recolección de pedidos por ahora.' }[MT];
@@ -747,7 +791,7 @@ function barraMeta(pz, meta) { const p = meta ? Math.min(100, Math.round(pz / me
 function prodColab() {
   if (!PROD) return ''; const x = PROD[0] || { pz: 0, act: 0 }, meta = metaDe(ME.uid), h = pzh(x);
   if (!x.pz && !meta) return '';
-  return `<div class="mprod"><div><small>Hoy llevas</small><b>${nf(Math.max(0, x.pz))} pz</b>${meta ? `<span>de ${nf(meta)} · ${Math.min(999, Math.round(Math.max(0, x.pz) / meta * 100))}%</span>` : ''}</div>${h ? `<div class="mph"><b>${nf(h)}</b><small>pz por hora</small></div>` : ''}${barraMeta(Math.max(0, x.pz), meta)}</div>`;
+  return `<div class="mprod"><div><small>Hoy llevas</small><b>${nf(Math.max(0, x.pz))} pz</b>${meta ? `<span>de ${nf(meta)} · ${Math.min(999, Math.round(Math.max(0, x.pz) / meta * 100))}%</span>` : ''}</div>${h ? `<div class="mph"><b>${nf(h)}</b><small>procesadas por hora</small></div>` : ''}${barraMeta(Math.max(0, x.pz), meta)}</div>`;
 }
 // Colaboradores para productividad y metas: nunca jefes ni administradores
 // Estado de cada colaborador para el selector "Asignar a": libre, con piezas por surtir o sin avance
@@ -767,8 +811,11 @@ const cargaOpt = u => { const L = (LISTAS || []).filter(l => l.asignado === u.ui
   return ` data-sub="${esc(par ? `Sin avance hace ${hace(ult).replace(/^hace\s+/i, '')}` : `${nf(L.length)} ${pl(L.length, 'lista activa', 'listas activas')} · ${nf(pz)} pz`)}" data-est="${par ? 'mal' : 'am'}"`; };
 const soloColabs = () => (USU || []).filter(u => u.activo !== false && !u.jefe && !ADM.includes(u.uid) && !(ME && u.uid === ME.uid));
 // Historial: también quienes ya están inactivos, para que sus piezas de días pasados no desaparezcan (para asignar trabajo se usa soloColabs)
-const colabsHist = () => (USU || []).filter(u => !u.jefe && !ADM.includes(u.uid) && !(ME && u.uid === ME.uid));
-const tagIna = u => u && u.activo === false ? ' <span class="tg ina">Inactivo</span>' : '';
+// y quienes pasaron a administrador, mientras tengan piezas de cuando eran colaboradores
+const esAdm = u => !!u && (!!u.jefe || ADM.includes(u.uid));
+const conPiezas = uid => (PRD.D || []).some(x => x.uid === uid && +x.pz > 0) || [...(TERM || []), ...(REP.L || [])].some(l => l.asignado === uid && l.estado === 'finalizada');
+const colabsHist = () => (USU || []).filter(u => !(esAdm(u) || (ME && u.uid === ME.uid)) || conPiezas(u.uid));
+const tagIna = u => !u ? '' : u.activo === false ? ' <span class="tg ina">Inactivo</span>' : esAdm(u) ? ' <span class="tg ina">Administrador</span>' : '';
 const NPROC = { cal: 'Calzado', ropa: 'Ropa', bou: 'Boutique', ped: 'Pedidos' };
 // Productividad general: todo lo que hace una persona en el día (de cualquier proceso) suma a su meta diaria
 function prodJefe() {
@@ -777,25 +824,105 @@ function prodJefe() {
   const filas = col.map(u => ({ u, x: P.get(u.uid) || { pz: 0, act: 0 }, meta: metaDe(u.uid) })).sort((a, b) => b.x.pz - a.x.pz);
   const tot = filas.reduce((a, f) => a + Math.max(0, f.x.pz), 0), metaT = filas.reduce((a, f) => a + f.meta, 0);
   const abierto = (() => { try { return localStorage.getItem('tc:prodg') === '1'; } catch (e) { return false; } })();
-  return `<details class="prodg"${abierto ? ' open' : ''}><summary><span><b>Equipo hoy</b><small>${nf(tot)} pz en todos los procesos${metaT ? ` · ${Math.round(tot / metaT * 100)}% de la meta de ${nf(metaT)}` : ''}</small></span></summary>
+  if ($('mhoy')) { const h = `<b>${nf(tot)}${metaT ? ' de ' + nf(metaT) : ''} pz</b> hoy <i aria-hidden="true">›</i>`; if ($('mhoy').dataset.h !== h) { $('mhoy').innerHTML = h; $('mhoy').dataset.h = h; $('mhoy').setAttribute('aria-label', `Equipo hoy: ${nf(tot)}${metaT ? ' de ' + nf(metaT) : ''} piezas. Ver el equipo y las metas`); } }
+  return `<details class="prodg"${abierto ? ' open' : ''}><summary><span><b>Equipo hoy</b><small>${nf(tot)} pz en todos los procesos${metaT ? ` · ${Math.round(tot / metaT * 100)}% de ${nf(metaT)}, la meta de todos los activos` : ''}</small></span></summary>
     ${metaT ? barraMeta(tot, metaT) : ''}
     <div class="prl">${filas.map(({ u, x, meta }) => { const pz = Math.max(0, x.pz), h = pzh(x), p = meta ? Math.round(pz / meta * 100) : 0;
       const det = Object.keys(NPROC).filter(k => +x[k] > 0).map(k => `${NPROC[k]} ${nf(x[k])}`).join(' · ');
-      return `<div class="prr"><span class="pra">${avatar(u, 30)}</span><span class="prn"><b>${esc(String(u.nombre).split(' ')[0])}</b><small>${pz ? esc(det) + (h ? ` · ${nf(h)} pz/h` : '') : 'sin piezas hoy'}</small>${barraMeta(pz, meta)}</span><span class="prv"><b>${nf(pz)}</b><small>${meta ? p + '% de ' + nf(meta) : 'pz'}</small></span></div>`; }).join('') || '<p class="nota">Sin colaboradores activos.</p>'}</div><p class="mas" style="margin:10px 0 0"><button type="button" class="btn sm" id="prcalc">Recalcular hoy</button></p></details>`;
+      return `<div class="prr"><span class="pra">${avatar(u, 30)}</span><span class="prn"><b>${esc(String(u.nombre).split(' ')[0])}</b><small>${pz ? esc(det) + (h ? ` · ${nf(h)} pz/h` : '') : 'sin piezas hoy'}</small>${barraMeta(pz, meta)}</span><span class="prv"><b>${nf(pz)}</b><small>${meta ? p + '% de ' + nf(meta) : 'pz'}</small></span></div>`; }).join('') || '<p class="nota">Sin colaboradores activos.</p>'}</div><p class="mas" style="margin:10px 0 0"><button type="button" class="btn sm" data-rcd>Recalcular un día</button></p></details>`;
+}
+// Celular: lo del equipo se abre desde las piezas de hoy, arriba a la derecha (en la computadora va en la página)
+function equipoDlg() {
+  const d = $('dlg'); d.innerHTML = `<div class="dh"><h2>Equipo hoy</h2></div><div class="db"><div id="eqh"></div><button class="btn pri" type="button" id="eqm" style="width:100%;margin-top:12px">Metas</button><button class="btn" type="button" id="eqx" style="width:100%;margin-top:8px">Cerrar</button></div>`;
+  pintaEquipo(); d.showModal(); $('eqx').onclick = () => d.close(); $('eqm').onclick = () => { d.close(); metasDlg(); };
+  $('eqh').onclick = e => { if (e.target.closest('[data-rcd]')) { d.close(); recalcDlg(); } };
+}
+const pintaEquipo = () => { if (!$('eqh')) return; const h = prodJefe().replace(/^<details[^>]*><summary>([\s\S]*?)<\/summary>/, '<div class="eqt">$1</div>').replace(/<\/details>$/, ''); if ($('eqh') && $('eqh').dataset.h !== h) { $('eqh').innerHTML = h; $('eqh').dataset.h = h; } };
+// Celular: todo lo que espera una respuesta del jefe, junto y con su cuenta, en un solo renglón
+function atender() {
+  const R = (LISTAS || []).filter(l => tipoL(l) !== 'dev'), pz = R.reduce((a, l) => a + solB(l), 0), fol = R.filter(l => solB(l) > 0).length, cz = solCerr(true).reduce((a, l) => a + solB(l), 0);
+  const N = avNuevos(), V = avVistos(), nR = N.filter(esRep).length, nA = N.length - nR, vR = V.filter(esRep).length, nT = (TERM || []).filter(l => l.porConsolidar).length;
+  return [
+    { k: 'sol', n: pz, r: `<b>${nf(pz)} pz</b> por resolver`, t: 'Solicitudes a bodega', s: pz ? `${nf(pz)} pz en ${nf(fol)} ${pl(fol, 'lista', 'listas')}` : cz ? `${nf(cz)} pz en listas cerradas` : 'Nada pendiente' },
+    { k: 'avi', n: nA, r: `<b>${nf(nA)}</b> ${pl(nA, 'aviso', 'avisos')}`, t: 'Avisos', s: nA ? `${nf(nA)} ${pl(nA, 'nuevo', 'nuevos')}` : `${nf(V.length - vR)} vistos` },
+    { k: 'rep', n: nR, r: `<b>${nf(nR)}</b> ${pl(nR, 'defecto', 'defectos')}`, t: 'Reportes de defecto', s: nR ? `${nf(nR)} ${pl(nR, 'nuevo', 'nuevos')}` : `${nf(vR)} vistos` },
+    ...(SOLS.length ? [{ k: 'cla', n: SOLS.length, r: `<b>${nf(SOLS.length)}</b> ${pl(SOLS.length, 'contraseña', 'contraseñas')}`, t: 'Restablecer contraseña', s: `${nf(SOLS.length)} ${pl(SOLS.length, 'solicitud', 'solicitudes')}` }] : []),
+    ...(nT ? [{ k: 'con', n: nT, r: `<b>${nf(nT)}</b> por consolidar`, t: 'Bodegas por consolidar', s: `${nf(nT)} ${pl(nT, 'lista finalizada', 'listas finalizadas')}` }] : []),
+  ];
+}
+function pintaMav() {
+  const b = $('mav'); if (!b) return; const A = atender().filter(x => x.n > 0), h = `<span>${A.length ? A.map(x => x.r).join(' · ') : 'Nada por atender'}</span><i>Ver ›</i>`;
+  b.classList.toggle('am', A.length > 0); if (b.dataset.h !== h) { b.innerHTML = h; b.dataset.h = h; }
+}
+function porAtender() {
+  const ir = { sol: () => verSolicitadas(true), avi: () => verAvb('avi', true), rep: () => verAvb('rep', true), cla: () => revisarSols(true), con: () => { location.hash = 'finalizadas'; } }, T = atender(), A = T.filter(x => x.n > 0);
+  if (A.length === 1) { ir[A[0].k](); return; }
+  const d = $('dlg'); d.innerHTML = `<div class="dh"><h2>Por atender</h2></div><div class="db"><div class="patl">${T.map(x => `<button type="button" data-at="${x.k}" class="${x.n ? 'am' : ''}"><span><b>${x.t}</b><small>${x.s}</small></span><i aria-hidden="true">›</i></button>`).join('')}</div><button class="btn" type="button" id="patx" style="width:100%;margin-top:12px">Cerrar</button></div>`;
+  d.showModal(); $('patx').onclick = () => d.close();
+  d.querySelector('.patl').onclick = e => { const b = e.target.closest('[data-at]'); if (b) { d.close(); ir[b.dataset.at](); } };
 }
 function metasDlg() {
   const d = $('dlg'), col = soloColabs().sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es')), por = { ...(METAS.por || {}) }, g0 = +METAS.general || 0;
   d.innerHTML = `<div class="dh"><h2>${fig('meta')} Metas del día</h2><p class="sub">Se guardan para hoy y siguen igual los días siguientes hasta que las cambies.</p></div><div class="db mtd">
-    <div class="mtg"><span>Meta general</span><label><input id="mtg" type="number" min="0" step="10" inputmode="numeric" value="${g0 || ''}" placeholder="0" aria-label="Meta general"><small>pz</small></label></div>
-    <div class="mtl">${col.map(u => `<div class="mtr">${avatar(u, 36)}<span><b>${esc(nomCorto(u.nombre))}</b><small data-ms="${esc(u.uid)}">${+por[u.uid] > 0 ? 'Meta propia' : 'Usa la general'}</small></span><label><input type="number" min="0" step="10" inputmode="numeric" data-mu="${esc(u.uid)}" value="${+por[u.uid] || ''}" placeholder="${g0 || '—'}" aria-label="Meta de ${esc(u.nombre)}"><small>pz</small></label></div>`).join('') || '<p class="nota">No hay colaboradores activos.</p>'}</div>
-    <div class="row2 mtb"><button class="btn" type="button" id="mtx">Cerrar</button><button class="btn pri" type="button" id="mtok">Guardar</button></div></div>`;
+    <div class="mtg"><span>Meta general</span><label><input id="mtg" type="number" min="1" max="5000" step="1" inputmode="numeric" value="${g0 || ''}" placeholder="0" aria-label="Meta general"><small>pz</small></label></div>
+    <div class="mtl">${col.map(u => `<div class="mtr">${avatar(u, 36)}<span><b>${esc(nomCorto(u.nombre))}</b><small data-ms="${esc(u.uid)}">${+por[u.uid] > 0 ? 'Meta propia' : 'Usa la general'}</small></span><label><input type="number" min="1" max="5000" step="1" inputmode="numeric" data-mu="${esc(u.uid)}" value="${+por[u.uid] || ''}" placeholder="${g0 || '—'}" aria-label="Meta de ${esc(u.nombre)}"><small>pz</small></label></div>`).join('') || '<p class="nota">No hay colaboradores activos.</p>'}</div>
+    <p class="avmal" id="mterr" role="alert" hidden></p><div class="row2 mtb"><button class="btn" type="button" id="mtx">Cerrar</button><button class="btn pri" type="button" id="mtok">Guardar</button></div></div>`;
   d.oninput = e => { const t = e.target; if (t.id === 'mtg') d.querySelectorAll('[data-mu]').forEach(i => { i.placeholder = +t.value || '—'; }); else if (t.dataset && t.dataset.mu) { const m = d.querySelector(`[data-ms="${CSS.escape(t.dataset.mu)}"]`); if (m) m.textContent = +t.value > 0 ? 'Meta propia' : 'Usa la general'; } };
   d.showModal(); $('mtx').onclick = () => d.close();
   $('mtok').onclick = async () => {
+    // Solo enteros de 1 a 5,000, o vacío (sin meta). Un número mal escrito se señala en vez de guardarse o cambiarse solo.
+    const mal = [...d.querySelectorAll('#mtg,[data-mu]')].filter(i => { const b = !i.validity.valid && i.validity.badInput || (i.value !== '' && !(/^\d+$/.test(i.value) && +i.value >= 1 && +i.value <= 5000)); i.classList.toggle('mal', b); i.setAttribute('aria-invalid', b); return b; });
+    $('mterr').hidden = !mal.length;
+    if (mal.length) { $('mterr').textContent = `Revisa ${pl(mal.length, 'la meta marcada', 'las metas marcadas')}: escribe un número entero del 1 al 5,000, o deja vacío si no hay meta.`; mal[0].focus(); return; }
     const x = { general: Math.max(0, +$('mtg').value || 0), por: {} };
     d.querySelectorAll('[data-mu]').forEach(i => { if (+i.value > 0) x.por[i.dataset.mu] = +i.value; });
     try { await api.guardarMetas(x); d.close(); toast('Metas guardadas.'); } catch (e) { toast(e.message); }
   };
+}
+// Recalcular un día: vuelve a contar las piezas y el tiempo desde las marcas guardadas. Primero enseña antes y después; solo cambia a quien
+// el jefe deje marcado, y queda registro de quién lo hizo y lo que decía antes.
+function recalcDlg() {
+  const d = $('dlg'), hoy = new Date().toLocaleDateString('en-CA');
+  d.innerHTML = `<div class="dh"><h2>${fig('actualizar')} Recalcular un día</h2><p class="sub">Vuelve a contar piezas y tiempo con las marcas que ya están guardadas. Nada cambia hasta que toques Guardar.</p></div><div class="db">
+    <div class="rcdia"><label class="f"><span>Día</span><input type="date" id="rcd" value="${hoy}" max="${hoy}"></label><label class="f"><span>Colaborador</span><select id="rcu"><option value="">Todos</option>${(USU || []).filter(u => !esAdm(u)).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es')).map(u => `<option value="${esc(u.uid)}">${esc(u.nombre)}${u.activo === false ? ' (inactivo)' : ''}</option>`).join('')}</select></label></div>
+    <div id="rcr"></div><div class="row2 mtb"><button class="btn" type="button" id="rcx">Cerrar</button><button class="btn pri" type="button" id="rcok">Calcular</button></div></div>`;
+  let F = null, dia = '';
+  const limpia = () => { F = null; $('rcr').innerHTML = ''; $('rcok').textContent = 'Calcular'; $('rcok').disabled = false; };
+  $('rcd').onchange = $('rcu').onchange = limpia; $('rcx').onclick = () => d.close(); if (!d.open) d.showModal();
+  const calcula = async () => {
+    const v = $('rcd').value, ini = v ? +new Date(v + 'T00:00:00') : NaN; if (!(ini <= Date.now())) { $('rcr').innerHTML = '<p class="avmal" role="alert">Elige un día de hoy hacia atrás.</p>'; return; }
+    const fin = +new Date(new Date(ini).setDate(new Date(ini).getDate() + 1)), solo = $('rcu').value; dia = v.replace(/-/g, '');
+    if (!enLinea()) { $('rcr').innerHTML = '<p class="avmal" role="alert">Sin internet no se puede calcular: faltarían las piezas más recientes.</p>'; return; }
+    $('rcok').disabled = true; $('rcok').textContent = 'Calculando…'; $('rcr').innerHTML = SKEL(2);
+    try {
+      const [V, A, S, P] = await Promise.all([api.todasListas(ini, true), api.listasArchivadas ? api.listasArchivadas(true) : [], api.ropaDesde ? api.ropaDesde(ini - 14 * 864e5, true) : (RSES || []), api.prodRango(dia, true)]);   // true = del servidor, no de la copia de este equipo
+      const act = l => Math.max(ms(l.t1), ms(l.ult), ms(l.terminada)), L = [...new Map([...(V || []), ...(A || []), ...(LISTAS || []), ...(TERM || [])].map(l => [l.id, l])).values()].filter(l => act(l) >= ini && (ms(l.t0) || ms(l.creada) || 0) < fin);
+      const ses = [...new Map([...(S || []), ...(RSES || [])].map(s => [s.id, s])).values()].filter(s => ms(s.creada) < fin && Math.max(ms(s.act), ms(s.fin), ms(s.creada)) >= ini);
+      const prev = new Map((P || []).filter(x => String(x.d) === dia).map(x => [x.uid, x])), nombres = {};
+      // Las correcciones de un jefe no son piezas suyas; quien hoy es administrador pero ese día tuvo piezas sí cuenta
+      (USU || []).forEach(u => { nombres[u.nombre] = esAdm(u) && !(+(prev.get(u.uid) || {}).pz > 0) ? '' : u.uid; });
+      const r = await api.calcularDia({ L: L.map(l => ({ id: l.id, tipo: tipoL(l) === 'dev' ? 'cal' : tipoL(l) })), ropaIds: ses.map(s => s.id), nombres, ini, fin });
+      if (!$('rcr')) return;
+      const K = ['cal', 'bou', 'ped', 'ropa'], nada = { cal: 0, bou: 0, ped: 0, ropa: 0, act: 0, pz: 0 };
+      F = [...new Set([...prev.keys(), ...Object.keys(r.R)])].filter(u => !solo || u === solo).map(uid => { const p = prev.get(uid) || {}, q = r.R[uid] || nada, u = (USU || []).find(x => x.uid === uid) || { uid, nombre: p.n || '?' };
+        const antes = Object.fromEntries([...K, 'act', 'pz'].map(k => [k, +p[k] || 0]));
+        return { uid, u, n: p.n || u.nombre, antes, queda: q, rec: p.rec || [], cambia: [...K, 'pz'].some(k => antes[k] !== q[k]) || Math.abs(antes.act - q.act) >= 6e4 }; }).sort((a, b) => b.cambia - a.cambia || b.queda.pz - a.queda.pz);
+      const cam = F.filter(f => f.cambia), sin = Object.entries(r.sin);
+      $('rcr').innerHTML = (F.length ? `<div class="rcl">${F.map((f, i) => { const u = f.rec[f.rec.length - 1];
+        return `<label class="rcp${f.cambia ? '' : ' ig'}">${f.cambia ? `<input type="checkbox" data-rc="${i}" checked>` : '<i></i>'}<span><b>${esc(nomCorto(f.u.nombre))}</b>${u ? `<small>Ya se recalculó el ${new Date(u.t).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })} por ${esc(nomCorto(u.pn || ''))}: decía ${nf((u.antes || {}).pz)} pz</small>` : ''}</span>${f.cambia
+          ? `<span class="rcn"><small>Decía</small>${nf(f.antes.pz)} pz<em>${dur(f.antes.act)}</em></span><span class="rcn q"><small>Queda</small>${nf(f.queda.pz)} pz<em>${dur(f.queda.act)}</em></span>` : `<span class="rcn q"><small>Sin cambio</small>${nf(f.queda.pz)} pz</span>`}</label>`; }).join('')}</div>` : '<p class="nota">No encontré piezas ni registros de ese día.</p>')
+        + (sin.length ? `<p class="nota">Marcas de personas que ya no están con ese nombre, no se pueden asignar: ${sin.map(([n, q]) => `${esc(n)} (${nf(q)} pz)`).join(', ')}.</p>` : '')
+        + (cam.some(f => f.queda.pz < f.antes.pz) ? '<p class="nota">Si ese día se borró una lista, sus piezas ya no se pueden contar: revisa antes de bajar un número.</p>' : '');
+      $('rcok').disabled = !cam.length; $('rcok').textContent = cam.length ? `Guardar ${nf(cam.length)} ${pl(cam.length, 'cambio', 'cambios')}` : 'Todo está bien'; if (!cam.length) F = null;
+    } catch (e) { if ($('rcr')) { limpia(); $('rcr').innerHTML = `<p class="avmal" role="alert">No se pudo calcular: ${esc(e.message)}</p>`; } }
+  };
+  $('rcr').onchange = () => { const n = d.querySelectorAll('[data-rc]:checked').length; $('rcok').disabled = !n; $('rcok').textContent = `Guardar ${nf(n)} ${pl(n, 'cambio', 'cambios')}`; };
+  $('rcok').onclick = async () => { if (!F) return calcula();
+    const X = [...d.querySelectorAll('[data-rc]:checked')].map(i => F[+i.dataset.rc]).map(({ uid, n, antes, queda }) => ({ uid, n, antes, queda })); if (!X.length) return;
+    $('rcok').disabled = true; $('rcok').textContent = 'Guardando…';
+    try { const no = (await api.guardarDia(dia, X)) || [], ok = X.length - no.length; if (ok) { PRD.D = null; toast(`Listo: ${nf(ok)} ${pl(ok, 'persona actualizada', 'personas actualizadas')}.`); if (vista === 'productividad') pintar(); }
+      if (!no.length) return d.close();
+      const q = no.map(u => nomCorto((F.find(f => f.uid === u) || {}).u?.nombre || '')).join(', '); limpia(); $('rcr').innerHTML = `<p class="avmal" role="alert">${esc(q)}: entraron piezas nuevas mientras veías esto, así que no se cambió nada suyo. Vuelve a calcular.</p>`; } catch (e) { $('rcok').disabled = false; $('rcok').textContent = 'Guardar'; toast('No se guardó: ' + e.message); } };
 }
 // ---------- salud de la app (jefe): errores de los celulares y versión de cada uno ----------
 // Aparatos de cada persona: uno por tipo (celular / compu). Los registros viejos traían un solo aparato sin clasificar.
@@ -826,20 +953,24 @@ function dSalud() {
 // ---------- tablero (encargado) ----------
 function vTablero() {
   main.innerHTML = `<section class="wrap"><div id="terr"></div>
-    <div class="thead"><div><h1>Monitor</h1><p class="sub sal">${salFig(saludo(llamame()))}</p></div><button type="button" class="btn sm metasb" id="metasb">${fig('meta')} Metas</button></div>
+    <div class="thead"><div><h1>Monitor</h1><p class="sub sal">${salFig(saludo(llamame()))}</p></div><button type="button" class="btn sm metasb" id="metasb">${fig('meta')} Metas</button><button type="button" class="mhoy" id="mhoy"></button></div>
     <div class="gaten"><div id="tgen"></div></div><div id="prodg"></div>
-    <div class="gproc"><div class="gcats" id="gmod" role="tablist" aria-label="Categoría del Monitor"></div><div id="acc3" class="acc3" hidden></div>
-    <div id="mfil" class="mfil" hidden><div class="gtabs mfe" id="mfe" role="tablist" aria-label="Estatus de la lista">${[['act', 'Activas'], ['cer', 'Cerradas'], ['can', 'Canceladas'], ['todas', 'Todas']].map(([k, t]) => `<button type="button" role="tab" data-me="${k}"><span>${t}</span> <span class="mtn" data-c></span></button>`).join('')}</div>
+    <div class="gproc"><div class="gcats" id="gmod" role="tablist" aria-label="Categoría del Monitor"></div><button type="button" class="mav" id="mav"></button><div id="acc3" class="acc3" hidden></div>
+    <div id="mfil" class="mfil" hidden><div class="mb3"><button type="button" id="mbe" aria-haspopup="listbox"></button><button type="button" id="mbq" aria-controls="mfq">Buscar</button><button type="button" id="mbf" aria-controls="mfp">Filtros</button></div><div class="gtabs mfe" id="mfe" role="tablist" aria-label="Estatus de la lista">${[['act', 'Activas'], ['cer', 'Cerradas'], ['can', 'Canceladas'], ['todas', 'Todas']].map(([k, t]) => `<button type="button" role="tab" data-me="${k}"><span>${t}</span> <span class="mtn" data-c></span></button>`).join('')}</div>
       <div class="mfrow"><input id="mfq" class="mfq" type="search" placeholder="Buscar movimiento o colaborador" autocomplete="off" inputmode="search" aria-label="Buscar movimiento o colaborador"><button type="button" class="chip mfb" id="mfb" aria-expanded="false" aria-controls="mfp">Filtros</button></div>
-      <div class="mfp" id="mfp" hidden><div class="mfd"><label>Desde<input type="date" id="mfd0"></label><label>Hasta<input type="date" id="mfd1"></label></div>
+      <div class="mfp" id="mfp" hidden><div class="mfd"><label>Desde<input type="date" id="mfd0" max="2099-12-31"></label><label>Hasta<input type="date" id="mfd1" max="2099-12-31"></label></div>
       <div class="mfc" id="mfs" role="group" aria-label="Estatus del folio">${[['', 'Todos los movimientos'], ['sin', 'Sin avance'], ['proc', 'En proceso'], ['rev', 'Por revisar']].map(([k, t]) => `<button type="button" class="chip" data-fs="${k}">${t}</button>`).join('')}</div></div></div>
     <details class="resg" id="resg" hidden><summary id="resgs"></summary><div id="tlink"></div><div id="kpis" class="kpis"></div></details><div id="grupos" class="grupos"></div></div>
     <p class="mas" id="gpie"></p></section>`;
-  $('metasb').onclick = () => metasDlg();
-  $('mfe').onclick = e => { const b = e.target.closest('[data-me]'); if (!b) return; MF.est = b.dataset.me; if (MF.est !== 'act' && MF.est !== 'todas') MF.fs = ''; if (MF.est === 'can' || MF.est === 'todas') cargaArch(); dTablero(); };
+  $('metasb').onclick = () => metasDlg(); $('mhoy').onclick = equipoDlg; $('mav').onclick = porAtender;
+  const estado = k => { MF.est = k; if (MF.est !== 'act' && MF.est !== 'todas') MF.fs = ''; if (MF.est === 'can' || MF.est === 'todas') cargaArch(); dTablero(); };
+  $('mfe').onclick = e => { const b = e.target.closest('[data-me]'); if (b) estado(b.dataset.me); };
+  // Celular: estatus, buscar y filtros en un renglón; cada uno abre lo suyo
+  $('mbe').onclick = () => { const s = document.createElement('select'); s.setAttribute('aria-label', 'Estatus de la lista'); s.innerHTML = Object.entries(ESTM).map(([k, t]) => `<option value="${k}"${MF.est === k ? ' selected' : ''}>${t}</option>`).join(''); s.onchange = () => estado(s.value); abrirSelector(s, $('mbe')); };
+  $('mbq').onclick = () => { const f = $('mfil'), on = f.classList.toggle('busca'); if (on) $('mfq').focus(); else if (MF.q) { MF.q = ''; dTablero(); } pintaBtnFiltros(); };
   $('mfs').onclick = e => { const b = e.target.closest('[data-fs]'); if (!b) return; MF.fs = b.dataset.fs; dTablero(); };
   $('mfq').oninput = e => { MF.q = e.target.value; dTablero(); };
-  $('mfb').onclick = () => { $('mfp').hidden = !$('mfp').hidden; pintaBtnFiltros(); };
+  $('mfb').onclick = $('mbf').onclick = () => { $('mfp').hidden = !$('mfp').hidden; if (!$('mfp').hidden) FYR = true; dTablero(); };
   { const rd = $('resg'); try { rd.open = localStorage.getItem('tc:resg') === '1'; } catch (e) {}
     rd.addEventListener('toggle', () => { try { localStorage.setItem('tc:resg', rd.open ? '1' : '0'); } catch (e) {} });
     // el resumen se esconde si no tiene nada y avisa en su título cuántas listas llevan rato sin avance
@@ -848,20 +979,19 @@ function vTablero() {
     new MutationObserver(rs).observe($('kpis'), { childList: true }); new MutationObserver(rs).observe($('tlink'), { childList: true }); rs(); }
   $('grupos').addEventListener('change', e => { const t = e.target;
     if (t.dataset.mxe) { MF.est = t.dataset.mxe; if (MF.est !== 'act' && MF.est !== 'todas') MF.fs = ''; if (MF.est === 'can' || MF.est === 'todas') cargaArch(); dTablero(); }
-    else if (t.dataset.mxd) { MF[t.dataset.mxd] = t.value; if (t.dataset.mxd === 'd0') cargaViejas(); dTablero(); }
+    else if (t.dataset.mxd) ponFecha(t.dataset.mxd, t.value);
     else if ('mxu' in t.dataset) { MF.u = t.value; dTablero(); }
     else if (t.dataset.mxs) { MF[t.dataset.mxs] = t.value; dTablero(); }
     else if (t.dataset.mxn) { MF[t.dataset.mxn] = t.value.replace(/\D/g, ''); dTablero(); }
     else if ('mxk' in t.dataset) { const u = t.dataset.mxk; MF.us = t.checked ? [...MF.us, u] : MF.us.filter(x => x !== u); dTablero(); } });
   $('grupos').addEventListener('toggle', e => { if (e.target.id === 'fyr') FYR = e.target.open; }, true);
   $('grupos').addEventListener('click', e => { const b = e.target.closest('[data-mxx]'); if (!b) return; const k = b.dataset.mxx; if (k === 'fil') { Object.assign(MF, MF0()); dTablero(); } else if (k === 'exp') exportaMon(); else if (k === 'imp') window.print(); else limpiaMon(); });
-  $('mfd0').onchange = e => { MF.d0 = e.target.value; cargaViejas(); dTablero(); };
-  $('mfd1').onchange = e => { MF.d1 = e.target.value; dTablero(); };
-  $('prodg').onclick = async e => { const b = e.target.closest('#prcalc'); if (!b) return; e.preventDefault(); if (!api.recalcularProd) { toast('No disponible en el modo de prueba.'); return; }
-    b.disabled = true; b.textContent = 'Recalculando…'; const t0 = new Date().setHours(0, 0, 0, 0), hoy = l => ms(l.t1) >= t0 || ms(l.ult) >= t0 || ms(l.terminada) >= t0;
-    try { const L = [...new Map([...(LISTAS || []), ...(TERM || [])].filter(hoy).map(l => [l.id, l])).values()].map(l => ({ id: l.id, tipo: tipoL(l) === 'dev' ? 'cal' : tipoL(l) })), nom = {}; soloColabs().forEach(u => { nom[u.nombre] = u.uid; });
-      const r = await api.recalcularProd(L, (RSES || []).filter(s => ms(s.act) >= t0 || hoyR(s.creada)).map(s => s.id), nom, PROD || []); toast(r.personas ? `Recalculado: ${nf(r.piezas)} pz de ${r.personas} ${pl(r.personas, 'persona', 'personas')}.` : 'No encontré piezas marcadas hoy.'); } catch (x) { toast(x.message); }
-    b.disabled = false; b.textContent = 'Recalcular hoy'; };
+  $('mfd0').onchange = e => ponFecha('d0', e.target.value);
+  $('mfd1').onchange = e => ponFecha('d1', e.target.value);
+  // si dejan el año a medias, al salir vuelve la fecha que sí está filtrando
+  $('grupos').addEventListener('focusout', e => { const k = e.target.dataset.mxd; if (k && e.target.value !== MF[k]) e.target.value = MF[k]; });
+  ['d0', 'd1'].forEach(k => { $('mf' + k).onblur = e => { if (e.target.value !== MF[k]) e.target.value = MF[k]; }; });
+  $('prodg').onclick = e => { const b = e.target.closest('[data-rcd]'); if (b) { e.preventDefault(); recalcDlg(); } };
   $('prodg').addEventListener('toggle', e => { try { localStorage.setItem('tc:prodg', e.target.open ? '1' : '0'); } catch (x) {} }, true);
   $('gmod').onclick = e => { const b = e.target.closest('[data-gm],[data-gsb]'); if (!b) return;
     if (b.dataset.gsb) { GT = 'dev'; GS = b.dataset.gsb; lsGes('tc:ges:sub', GS); } else GT = b.dataset.gm;
@@ -884,6 +1014,9 @@ const modAct = () => GT === 'dev' ? GS : GT;
 const MF0 = () => ({ f0: '', f1: '', us: [], su: '', ti: '', ta: '' });   // solo Boutique y Pedidos
 const MF = { est: 'act', q: '', d0: '', d1: '', fs: '', u: '', ...MF0() };
 let MN = null, MOPC = { ti: [], ta: [] }, FYR = false;
+// Al escribir la fecha con el teclado el navegador avisa desde la primera cifra del año (0002): se filtra hasta que el año está completo
+const fechaOk = v => !v || (v.length === 10 && v >= '2000');
+function ponFecha(k, v) { if (!fechaOk(v) || MF[k] === v) return; MF[k] = v; if (k === 'd0') cargaViejas(); dTablero(); }
 const esRec = () => modAct() === 'bou' || modAct() === 'ped';
 const folioMon = l => l.folios && l.folios.length ? l.folios.map(String) : [titulo(l)];
 // Pedido = lo solicitado; sin existencia = lo negado; total real = pedido menos sin existencia.
@@ -893,13 +1026,22 @@ const cifras = l => { const x = l.res || {}, ped = x.tot || 0, neg = x.N || 0, r
 let ARCH = null, VIEJAS = [], VIEJAS_D = Infinity, MONX = [], MONV = [], MUS = [];
 async function cargaArch() { if (ARCH !== null || !api.listasArchivadas) return; ARCH = []; try { ARCH = (await api.listasArchivadas()) || []; } catch (e) { ARCH = []; } if (vista === 'tablero') dTablero(); }
 async function cargaViejas() { const d = MF.d0 ? new Date(MF.d0 + 'T00:00:00').getTime() : 0; if (!d || d >= Date.now() - 55 * 86400e3 || d >= VIEJAS_D) return; VIEJAS_D = d; try { VIEJAS = (await api.todasListas(d)) || []; } catch (e) { VIEJAS = []; } if (vista === 'tablero') dTablero(); }
+// Activa, con piezas pendientes y sin una sola marca en el tiempo que avisa el Monitor (20 min si no se cambió)
+const sinMov = l => l.estado === 'activa' && l.res?.pend > 0 && !!ms(l.ult) && Date.now() - ms(l.ult) > minSinAvance() * 60000;
+// Tiempo del folio (general = de la primera marca a ahora o al cierre; activo = trabajando) y piezas por hora: procesadas (surtidas + negadas) y solo surtidas
+function ritmoL(l) {
+  const r = l.res || {}, t0 = ms(l.t0), u = ms(l.estado === 'activa' ? 0 : l.estado === 'archivada' ? l.archivada : l.terminada) || (l.estado === 'activa' ? Date.now() : ms(l.ult)), gen = t0 ? Math.max(0, u - t0) : 0, act = l.act || 0;
+  const bs = act >= 6e5 ? act : gen >= 6e5 ? gen : 0, h = n => bs && n ? Math.round(n / (bs / 36e5)) : 0;
+  return { gen, act, proc: h(trabajadas(r, true)), sur: h(r.U || 0) };
+}
 const etMon = l => l.estado === 'archivada' ? { t: 'Cancelada', c: 'ca' } : porRev(l) ? { t: 'Procesada, por revisar', c: 'rv' } : l.estado === 'finalizada' ? { t: 'Cerrada', c: 'ce' } : null;
 const fechaMon = l => ms(l.estado === 'archivada' ? (l.archivada || l.creada) : l.estado === 'finalizada' ? (l.terminada || l.creada) : l.creada) || 0;
 function listasMon(m) {
   const A = (LISTAS || []).filter(l => modDe(l) === m), rev = (TERM || []).filter(l => porRev(l) && modDe(l) === m);
   const cer = [...new Map([...(TERM || []), ...VIEJAS].filter(l => l.estado === 'finalizada' && !porRev(l) && modDe(l) === m).map(l => [l.id, l])).values()].sort((a, b) => ms(b.terminada) - ms(a.terminada));
   const can = (ARCH || []).filter(l => l.cancelada && modDe(l) === m).sort((a, b) => ms(b.archivada) - ms(a.archivada));
-  const act = [...rev, ...[...A].sort((a, b) => (b.res?.pend || 0) - (a.res?.pend || 0))];
+  // primero quien lleva rato sin avanzar (el más detenido arriba), luego lo procesado por revisar y al final lo demás
+  const act = [...A.filter(sinMov).sort((a, b) => ms(a.ult) - ms(b.ult)), ...rev, ...A.filter(l => !sinMov(l)).sort((a, b) => (b.res?.pend || 0) - (a.res?.pend || 0))];
   const n = { act: act.length, cer: cer.length, can: can.length };
   let R = MF.est === 'act' ? act : MF.est === 'cer' ? cer : MF.est === 'can' ? can : [...act, ...cer, ...can];
   MUS = [...new Map(R.map(l => [l.asignado || '', (USU || []).find(x => x.uid === l.asignado)?.nombre || l.asignadoNombre || 'Sin asignar'])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
@@ -921,9 +1063,16 @@ function listasMon(m) {
   if (MF.fs) R = R.filter(l => { const r = l.res || {}; return MF.fs === 'rev' ? porRev(l) : l.estado === 'activa' && (MF.fs === 'sin' ? r.pend >= r.tot : r.pend < r.tot); });
   return { R, n };
 }
+const ESTM = { act: 'Activas', cer: 'Cerradas', can: 'Canceladas', todas: 'Todas' };
+const nFyr = () => (MF.f0 ? 1 : 0) + (MF.f1 ? 1 : 0) + MF.us.length + (MF.su ? 1 : 0) + (MF.ti ? 1 : 0) + (MF.ta ? 1 : 0);
 function pintaBtnFiltros() {
   const b = $('mfb'); if (!b) return; const c = (MF.d0 ? 1 : 0) + (MF.d1 ? 1 : 0) + (MF.fs ? 1 : 0), T = window.tcT || (x => x), ab = !$('mfp').hidden;
   b.textContent = T('Filtros') + (c ? ' · ' + c : ''); b.setAttribute('aria-pressed', String(c > 0 || ab)); b.setAttribute('aria-expanded', String(ab));
+  // los tres botones del celular dicen lo mismo que las pestañas y el panel
+  const e = $('mbe'), n = MN && MF.est !== 'todas' && !(MF.est === 'can' && ARCH === null && modAct() !== 'ropa') ? MN[MF.est] : MN && MF.est === 'todas' ? MN.act + MN.cer + MN.can : '', x = $('mbf'), y = $('mbq'), cx = c + (esRec() ? nFyr() : 0), bq = $('mfil').classList.contains('busca') || !!MF.q;
+  if (MF.q) $('mfil').classList.add('busca');
+  e.textContent = T(ESTM[MF.est]) + (n === '' ? '' : ' ' + nf(n)); x.textContent = T('Filtros') + (cx ? ' · ' + cx : ''); x.setAttribute('aria-pressed', String(cx > 0 || ab)); x.setAttribute('aria-expanded', String(ab)); y.setAttribute('aria-pressed', String(bq));
+  document.querySelector('.gproc').classList.toggle('fab3', ab);
 }
 function pintaFiltrosMon(n, m) {
   const f = $('mfil'); if (!f) return; f.hidden = false;
@@ -935,7 +1084,7 @@ function pintaFiltrosMon(n, m) {
   f.querySelectorAll('[data-fs]').forEach(b => { b.setAttribute('aria-pressed', b.dataset.fs === MF.fs); b.hidden = MF.est === 'cer' || MF.est === 'can' || (m === 'ropa' && b.dataset.fs === 'rev'); });
   if ($('mfq').value !== MF.q) $('mfq').value = MF.q;
   pintaBtnFiltros();
-  if ($('mfd0').value !== MF.d0) $('mfd0').value = MF.d0; if ($('mfd1').value !== MF.d1) $('mfd1').value = MF.d1;
+  ['d0', 'd1'].forEach(k => { const i = $('mf' + k); if (i.value !== MF[k] && (i !== document.activeElement || fechaOk(i.value))) i.value = MF[k]; });
 }
 let RSES = null, RW = null;
 const hoyR = t => new Date(ms(t)).toDateString() === new Date().toDateString();
@@ -962,7 +1111,7 @@ function dTablero() {
     + (SOLS.length ? `<button type="button" class="avt am solb" id="solb">${fig('llave')} <b>${SOLS.length}</b> ${pl(SOLS.length, 'solicitud', 'solicitudes')} para restablecer contraseña · Ver</button>` : '')
     + (avNuevos().length ? `<button type="button" class="avt am solb" id="avbb">${fig('tienda')} <b>${avNuevos().length}</b> ${pl(avNuevos().length, 'aviso', 'avisos')} e incidencias (bodega, defectos, piezas con problema) · Ver</button>` : '');
   { const h = prodJefe(); if ($('prodg').dataset.h !== h) { $('prodg').innerHTML = h; $('prodg').dataset.h = h; } };
-  pintaAcc3(); gTabs();
+  pintaEquipo(); pintaMav(); pintaAcc3(); gTabs();
   const m = modAct();
   if (m === 'ropa') return dRopaG();
   $('gpie').innerHTML = '<a href="#reportes" data-rhoy>Ver reporte de hoy</a> · <a href="#archivadas">Ver listas archivadas</a>';
@@ -983,87 +1132,32 @@ function dTablero() {
   if (MF.est !== 'act') { $('kpis').innerHTML = ''; $('tlink').innerHTML = ''; }
   if (!X.length) { const f = MF.q || MF.d0 || MF.d1 || MF.fs || MF.u || MF.f0 || MF.f1 || MF.us.length || MF.su || MF.ti || MF.ta; pintaGr(`<div class="vacio"><b>${f ? 'No encontré listas con esos filtros.' : MF.est === 'act' ? `No hay listas activas ${nomMod}.` : MF.est === 'cer' ? 'Todavía no hay listas cerradas.' : MF.est === 'can' ? (ARCH === null ? 'Cargando…' : 'No hay listas canceladas.') : 'No hay listas.'}</b>${!f && MF.est === 'act' ? 'Créalas en <a href="#recibir">Generación</a>.' : ''}</div>`, m); return; }
   if (m === 'bou' || m === 'ped') { pintaGr(monitorB(X, m === 'ped')); return; }
-  $('grupos').innerHTML = monitor(X.map(l => { const r = l.res || {}, et = etMon(l), ce = l.estado !== 'activa', u = ms(ce ? (l.estado === 'archivada' ? l.archivada : l.terminada) : l.ult) || 0;
+  pintaGr(monitor(X.map(l => { const r = l.res || {}, et = etMon(l), ce = l.estado !== 'activa', u = ms(ce ? (l.estado === 'archivada' ? l.archivada : l.terminada) : l.ult) || 0;
     return { uid: l.asignado || '', nombre: (USU || []).find(x => x.uid === l.asignado)?.nombre || l.asignadoNombre || 'Sin asignar', lista: titulo(l), alta: l.creada, tot: r.tot || 0, pend: r.pend || 0, u, gen: (ms(l.t0) ? Math.max(0, (ce ? u : Date.now()) - ms(l.t0)) : 0), actv: l.act || 0,
-      on: !ce && !!u && Date.now() - u < 10 * 60000, para: !ce && r.pend > 0 && !!u && Date.now() - u > minSinAvance() * 60000, et, g: et ? (et.c === 'rv' ? 0 : et.c === 'ce' ? 2 : 3) : 1, attr: 'data-det', id: l.id, mas: true }; }));
+      on: !ce && !!u && Date.now() - u < 10 * 60000, para: !ce && r.pend > 0 && !!u && Date.now() - u > minSinAvance() * 60000, et, g: et ? (et.c === 'rv' ? 0 : et.c === 'ce' ? 2 : 3) : 1, attr: 'data-det', id: l.id, mas: true }; })));
 }
 // Si no hay renglones el panel de filtros se queda, para poder quitarlos. Si alguien escribe en un filtro, conserva lo escrito.
 function pintaGr(h, vacio) {
   if (vacio) h = `<div class="mxw"><div>${vacio === 'bou' || vacio === 'ped' ? fyr() : ''}${h}</div>${accMon()}</div>`;
-  const a = document.activeElement, k = a && a.dataset && a.dataset.mxn && $('grupos').contains(a) ? a.dataset.mxn : '', v = k ? a.value : '', fy = k && !!a.closest('#fyr');
+  const a = document.activeElement;
+  if (a && a.dataset && a.dataset.mxd && $('grupos').contains(a) && pintaSinFecha(h, a)) return;
+  const k = a && a.dataset && a.dataset.mxn && $('grupos').contains(a) ? a.dataset.mxn : '', v = k ? a.value : '', fy = k && !!a.closest('#fyr');
   $('grupos').innerHTML = h;
   if (k) { const n = $('grupos').querySelector(`${fy ? '#fyr' : '.mxp'} [data-mxn="${k}"]`); if (n) { n.value = v; n.focus(); } }
 }
-const fyr = () => { const c = (MF.f0 ? 1 : 0) + (MF.f1 ? 1 : 0) + MF.us.length + (MF.su ? 1 : 0) + (MF.ti ? 1 : 0) + (MF.ta ? 1 : 0); return `<details class="fyr" id="fyr"${FYR ? ' open' : ''}><summary>Folio y recolectores${c ? ` · ${c}` : ''}</summary><div>${filRec()}<button type="button" class="mxb" data-mxx="fil">Limpiar</button></div></details>`; };
-// ---- Pendientes de recolección boutique: lo marcado como No encontrado, por tienda y folio; se manda como lista a alguien ----
-let PEND = null, PCARGA = false; const PSEL = new Set();
-async function cargarPend() {
-  if (PCARGA || !api.pendientesRec) return; PCARGA = true;
-  try { PEND = await api.pendientesRec(); } catch (e) { PEND = { listas: [], resueltos: {}, err: e.message }; }
-  PCARGA = false; if (vista === 'tablero') dTablero();
+// Mientras escriben una fecha se cambia todo menos su recuadro: si se vuelve a crear, se pierde el cursor y lo que va escrito
+function pintaSinFecha(h, a) {
+  const t = document.createElement('template'); t.innerHTML = h;
+  const pasos = ['.mxw', '.mxp', 'fieldset'], n = t.content.querySelector('.mxp [data-mxd]'); if (!n) return false;
+  let v = $('grupos'), w = t.content;
+  for (const s of pasos) { const hv = a.closest(s), hn = n.closest(s);
+    [...v.childNodes].forEach(x => { if (x !== hv) x.remove(); });
+    let antes = true; [...w.childNodes].forEach(x => { if (x === hn) antes = false; else if (antes) hv.before(x); else v.append(x); });
+    v = hv; w = hn; }
+  v.querySelectorAll('[data-mxd]').forEach(i => { const f = MF[i.dataset.mxd]; if (i.value !== f && (i !== a || fechaOk(i.value))) i.value = f; });
+  return true;
 }
-function itemsPend() {
-  if (!PEND || !PEND.listas) return [];
-  const R = PEND.resueltos || {}, out = [];
-  PEND.listas.forEach(({ lid, meta, D, N }) => {
-    const C = (D.c || []).map(c => String(c).trim().toUpperCase()), ix = n => C.indexOf(n), v = (r, n) => (ix(n) >= 0 ? String(r[ix(n)] ?? '').trim() : '');
-    Object.entries(N || {}).forEach(([i, x]) => {
-      const k = lid + '_' + i; if (R[k]) return; const r = (D.r || [])[+i]; if (!r) return;
-      const L0 = ((D.l || [])[+i] || [])[0], ubi = Array.isArray(L0) ? L0.filter(Boolean).join(' · ') : '';
-      out.push({ k, lid, i: +i, id: String(r[0] ?? ''), talla: v(r, 'TALLA'), tienda: v(r, 'TIENDA') || meta.tienda || D.tienda || '', folio: v(r, 'PEDIDO'),
-        desc: [v(r, 'MARCA'), v(r, 'MODELO'), v(r, 'COLOR')].filter(Boolean).join(' · '), ubi, n: +x.n || 0, pn: x.pn || '', t: x.t || 0, D });
-    });
-  });
-  return out.sort((a, b) => a.tienda.localeCompare(b.tienda) || a.folio.localeCompare(b.folio) || b.t - a.t);
-}
-function dPend() {
-  $('tlink').innerHTML = ''; $('gpie').innerHTML = '';
-  $('kpis').innerHTML = `<p class="sub" style="margin:0;grid-column:1/-1">No encontrados de los folios boutique. Elige cuáles y mándalos como lista para volver a buscarlos. <button type="button" class="lk" id="pref">Actualizar</button></p>`;
-  if (!PEND) { $('grupos').innerHTML = SKEL(); return; }
-  if (PEND.err) { $('grupos').innerHTML = `<div class="aviso err">${esc(PEND.err)}</div>`; return; }
-  const I = itemsPend(); [...PSEL].forEach(k => { if (!I.some(x => x.k === k)) PSEL.delete(k); });
-  if (!I.length) { $('grupos').innerHTML = `<div class="vacio"><b>No hay pendientes.</b>Las piezas marcadas como No encontrado en los folios boutique aparecen aquí.</div>`; return; }
-  const G = new Map(); I.forEach(x => { const g = x.tienda + '|' + x.folio; if (!G.has(g)) G.set(g, []); G.get(g).push(x); });
-  const hr = t => t ? `${hoyR(t) ? 'Hoy' : new Date(t).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })} · ${new Date(t).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' })}` : '';
-  const sel = I.filter(x => PSEL.has(x.k)), nps = sel.reduce((a, x) => a + x.n, 0), nf2 = new Set(sel.map(x => x.folio)).size, nt = new Set(sel.map(x => x.tienda)).size;
-  $('grupos').innerHTML = `<div class="pqw"><div class="pq">${[...G.entries()].map(([g, X]) => { const todo = X.every(x => PSEL.has(x.k)), [t, f] = g.split('|');
-      return `<div class="pqh"><label class="pqc"><input type="checkbox" data-pg="${esc(g)}"${todo ? ' checked' : ''} aria-label="Elegir todo ${esc(t)} folio ${esc(f)}"></label><b>${esc(t || 'Sin tienda')}</b>${f ? `<span class="pqf">Folio ${esc(f)}</span>` : ''}<small>${X.length} ${pl(X.length, 'ID', 'IDs')} · ${nf(X.reduce((a, x) => a + x.n, 0))} pz</small></div>` +
-        X.map(x => `<div class="pqr"><label class="pqc"><input type="checkbox" data-pk="${esc(x.k)}"${PSEL.has(x.k) ? ' checked' : ''} aria-label="Elegir ${esc(x.id)}"></label>
-          <div><span class="pqi">${esc(x.id)}</span>${x.talla ? `<span class="pqt">T ${esc(x.talla)}</span>` : ''}</div>
-          <div class="c3">${esc(x.desc || '—')}<small>${esc(x.ubi || 'Sin ubicación')}</small></div>
-          <div class="c4">Marcó ${esc(String(x.pn || '').split(' ')[0] || '—')}<small>${hr(x.t)}</small></div>
-          <div class="pqn">${nf(x.n)} pz</div><div class="c6"><button class="btn sm" type="button" data-penc="${esc(x.k)}">Ya se encontró</button></div></div>`).join(''); }).join('')}</div>
-    <div class="pbar"><span><b>${nps ? `${nf(nps)} ${pl(nps, 'pieza seleccionada', 'piezas seleccionadas')}` : 'Nada seleccionado'}</b><small>${nps ? `de ${nf2} ${pl(nf2, 'folio', 'folios')} · ${nt} ${pl(nt, 'tienda', 'tiendas')}` : 'Marca las piezas que quieres mandar'}</small></span>
-      <select id="pasig" aria-label="Asignar a"><option value="">Asignar a…</option>${soloColabs().map(u => `<option value="${esc(u.uid)}"${cargaOpt(u)}>${esc(u.nombre)}</option>`).join('')}</select>
-      <button class="btn" type="button" id="pmand"${nps ? '' : ' disabled'}>Mandar como lista</button></div></div>`;
-  const gr = $('grupos');
-  gr.onchange = e => { const c = e.target; if (c.dataset.pk) { c.checked ? PSEL.add(c.dataset.pk) : PSEL.delete(c.dataset.pk); dPend(); } else if (c.dataset.pg) { G.get(c.dataset.pg).forEach(x => c.checked ? PSEL.add(x.k) : PSEL.delete(x.k)); dPend(); } };
-  gr.onclick = async e => {
-    const b = e.target.closest('[data-penc]'); if (b) { b.disabled = true; await api.resolverPend([b.dataset.penc], { e: 'enc' }); PEND.resueltos[b.dataset.penc] = { e: 'enc' }; PSEL.delete(b.dataset.penc); toast('Quitada de pendientes.'); gTabs(); dPend(); return; }
-    if (e.target.closest('#pmand')) mandarPend(I.filter(x => PSEL.has(x.k)));
-  };
-  $('kpis').onclick = e => { if (e.target.closest('#pref')) { PEND = null; cargarPend(); dPend(); } };
-}
-async function mandarPend(S) {
-  const uid = $('pasig') && $('pasig').value, p = (USU || []).find(u => u.uid === uid);
-  if (!S.length) return; if (!p) { toast('Elige a quién se la mandas.'); $('pasig').focus(); return; }
-  if (!enLinea()) { toast('Sin internet: conéctate para mandar la lista.'); return; }
-  const b = $('pmand'); b.disabled = true; b.textContent = 'Mandando…';
-  try {
-    const base = S[0].D, C = base.c, tiendas = [...new Set(S.map(x => x.tienda).filter(Boolean))], T = tiendas.length === 1 ? tiendas[0] : 'VARIAS TIENDAS';
-    const col = (D, n) => (D.c || []).findIndex(c => String(c).trim().toUpperCase() === String(n).trim().toUpperCase());
-    const D2 = { t: 'RECOLECCIÓN BOUTIQUE', modo: 'rec', tienda: T, cat: base.cat || 'Ropa', folios: [...new Set(S.map(x => x.folio).filter(Boolean))], key: `Pendientes ${T}`, b: `PENDIENTES · ${T}`, arch: T, c: C,
-      r: [], f: [], s: [], u: [], l: [], cv: [], cvf: base.cvf, ta: [], im: {}, d: new Date().toISOString() };
-    S.forEach(x => { const D = x.D, r = D.r[x.i];
-      D2.r.push(C.map(c => /^PIEZAS$/i.test(String(c).trim()) ? String(x.n) : String((col(D, c) >= 0 ? r[col(D, c)] : '') ?? '')));
-      ['f', 's', 'u', 'l', 'cv', 'ta'].forEach(k => D2[k].push(Array.isArray(D[k]) ? D[k][x.i] : (k === 'l' ? [] : ''))); });
-    const nid = await api.crearLista(D2, { uid: p.uid, nombre: p.nombre });
-    api.avisarPush(p.uid, 'Lista nueva', `${D2.b} · ${nf(D2.r.length)} IDs`, 'nueva-' + nid);
-    await api.resolverPend(S.map(x => x.k), { e: 'asig', l: nid, a: p.nombre });
-    S.forEach(x => { PEND.resueltos[x.k] = { e: 'asig' }; PSEL.delete(x.k); });
-    toast(`Lista de pendientes mandada a ${p.nombre}.`); gTabs(); dPend();
-  } catch (e) { toast(e.message); b.disabled = false; b.textContent = 'Mandar como lista'; }
-}
+const fyr = () => { const c = nFyr(); return `<details class="fyr" id="fyr"${FYR ? ' open' : ''}><summary>Folio y recolectores${c ? ` · ${c}` : ''}</summary><div>${filRec()}<button type="button" class="mxb" data-mxx="fil">Limpiar</button></div></details>`; };
 // Indicadores iguales en calzado y ropa: procesado, procesado hoy, ritmo y lo más viejo sin procesar
 function kpisG(k, tot, pend, t0, t1, vj, okLoc, X = {}) {
   const ok = tot - pend, P = (PROD || []).filter(x => +x[k] > 0), sum = P.reduce((a, x) => a + (+x[k] || 0), 0), okH = sum || okLoc || 0;
@@ -1079,13 +1173,13 @@ function kpisG(k, tot, pend, t0, t1, vj, okLoc, X = {}) {
 const MSEL = new Set();
 const selLs = () => [...MSEL].map(listaMon).filter(Boolean);
 const hdSel = ids => { const k = ids.filter(i => MSEL.has(i)).length, t = ids.length; return `<button type="button" class="mxrad mxall${t && k === t ? ' on' : k ? ' part' : ''}" data-selall aria-label="Elegir todos" aria-pressed="${t > 0 && k === t}"></button>`; };
-const barSel = ids => { const k = ids.filter(i => MSEL.has(i)).length; return `<div class="mxsa">${hdSel(ids)}<span>Elegir todos</span><i>${k} de ${ids.length}</i></div>`; };
+const barSel = ids => { const k = ids.filter(i => MSEL.has(i)).length; return `<div class="mxsa${k ? ' con' : ''}">${hdSel(ids)}<span>Elegir todos</span><i>${k} de ${ids.length}</i></div>`; };
 const palL = l => l && l.tipo === 'rec' ? 'folio' : 'lista';
 const mxFil = () => {
   const E = [['act', 'Activas'], ['cer', 'Cerradas'], ['can', 'Canceladas'], ['todas', 'Todas']], us = MF.u && !MUS.some(x => x[0] === MF.u) ? [[MF.u, 'Seleccionado'], ...MUS] : MUS;
   const cn = k => !MN ? '' : k === 'todas' || (k === 'can' && ARCH === null) ? '' : nf(MN[k] || 0);
   return `<fieldset class="mxf"><legend>Estatus</legend>${E.map(([k, t]) => `<label class="mxr"><input type="radio" name="mxe" data-mxe="${k}"${MF.est === k ? ' checked' : ''}><span>${t}</span><b>${cn(k)}</b></label>`).join('')}</fieldset>`
-    + `<fieldset class="mxf"><legend>Fechas de alta</legend><label class="mxd">Desde<input type="date" data-mxd="d0" value="${esc(MF.d0)}"></label><label class="mxd">Hasta<input type="date" data-mxd="d1" value="${esc(MF.d1)}"></label></fieldset>`
+    + `<fieldset class="mxf"><legend>Fechas de alta</legend><label class="mxd">Desde<input type="date" data-mxd="d0" max="2099-12-31" value="${esc(MF.d0)}"></label><label class="mxd">Hasta<input type="date" data-mxd="d1" max="2099-12-31" value="${esc(MF.d1)}"></label></fieldset>`
     + (esRec() ? filRec() : `<fieldset class="mxf"><legend>${modAct() === 'cal' || modAct() === 'ropa' ? 'Colaborador' : 'Recolector'}</legend><select data-mxu aria-label="Recolector"><option value="">Todos</option>${us.map(([u, n]) => `<option value="${esc(u)}"${MF.u === u ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></fieldset>`);
 };
 // Filtros de Recolección: rango de folio, surtido, tienda destino y tipo de artículo (Boutique) y varios recolectores a la vez
@@ -1099,11 +1193,12 @@ function filRec() {
 }
 function exportaMon() {
   const f = t => { const d = new Date(ms(t)); return ms(t) ? `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` : ''; }, q = v => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`;
-  if (!MONV.length) { toast('No hay listas que exportar.'); return; }
+  if (!MONV.length) { toast(modAct() === 'ropa' ? 'No hay devoluciones que exportar.' : 'No hay listas que exportar.'); return; }
   const nomU = l => (USU || []).find(x => x.uid === l.asignado)?.nombre || l.asignadoNombre || 'Sin asignar', rec = esRec(), bou = modAct() === 'bou';
   const L = [['Lista', 'Colaborador', 'Fecha de alta', 'Estatus', 'Piezas', 'Procesadas', 'Pendientes', '% Procesado'].map(q).join(',')];
-  if (rec) { L[0] = ['Folio', 'Fecha y hora', ...(bou ? ['Tienda destino'] : []), 'Recolector', 'Estatus', ...(bou ? ['Pedido', 'Sin existencia', 'Total real'] : ['Solicitados', 'Negadas', 'Total real']), 'Surtido', '% Surtido', 'Sin surtir', '% Sin surtir', ...(bou ? ['Tipo de artículo'] : [])].map(q).join(',');
-    MONV.forEach(l => { const c = cifras(l), e = etMon(l); L.push([folioMon(l).join(' '), f(l.creada), ...(bou ? [l.tienda || ''] : []), nomU(l), e ? e.t : 'Por surtir', c.ped, c.neg, c.real, c.sur, c.p + '%', c.sin, c.ps + '%', ...(bou ? [l.cat || ''] : [])].map(q).join(',')); }); }
+  if (rec) { L[0] = ['Folio', 'Fecha y hora', ...(bou ? ['Tienda destino'] : []), 'Recolector', 'Estatus', ...(bou ? ['Pedido', 'Sin existencia', 'Total real'] : ['Solicitados', 'Negadas', 'Total real']), 'Surtido', '% Surtido', 'Sin surtir', '% Sin surtir', 'Tiempo general (min)', 'Tiempo activo (min)', 'Procesadas por hora', 'Surtidas por hora', ...(bou ? ['Tipo de artículo'] : [])].map(q).join(',');
+    MONV.forEach(l => { const c = cifras(l), e = etMon(l), rt = ritmoL(l), mi = t => t ? Math.round(t / 6e4) : ''; L.push([folioMon(l).join(' '), f(l.creada), ...(bou ? [l.tienda || ''] : []), nomU(l), e ? e.t : 'Por surtir', c.ped, c.neg, c.real, c.sur, c.p + '%', c.sin, c.ps + '%', mi(rt.gen), mi(rt.act), rt.proc || '', rt.sur || '', ...(bou ? [l.cat || ''] : [])].map(q).join(',')); }); }
+  else if (modAct() === 'ropa') { L[0] = ['Colaborador', 'Fecha de alta', 'Estatus', 'Escaneadas', 'Procesadas', 'Faltan', '% Procesado'].map(q).join(','); MONV.forEach(x => { const t = x.n || 0, h = x.ok || 0, e = ropaEst(x); L.push([(USU || []).find(u => u.uid === x.de)?.nombre || x.deNombre || '', f(x.creada), e === 'can' ? 'Cancelada' : e === 'cer' ? 'Cerrada' : 'Activa', t, h, t - h, t ? Math.round(h / t * 100) + '%' : '0%'].map(q).join(',')); }); }
   else MONV.forEach(l => { const r = l.res || {}, t = r.tot || 0, p = r.pend || 0, e = etMon(l); L.push([titulo(l), (USU || []).find(x => x.uid === l.asignado)?.nombre || l.asignadoNombre || 'Sin asignar', f(l.creada), e ? e.t : 'Activa', t, t - p, p, t ? Math.round((t - p) / t * 100) + '%' : '0%'].map(q).join(',')); });
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + L.join('\r\n')], { type: 'text/csv;charset=utf-8' })); a.download = `monitor-${fISO(Date.now())}.csv`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
@@ -1166,58 +1261,73 @@ function confirmaAcc(l, a) {
   $('acc-si').onclick = async () => { $('acc-si').disabled = true; d.close(); try { if (cer && porRev(l)) await api.cerrarRevisada(l.id); else if (cer) await api.cerrarLista(l.id, l.tipo, l.res || {}); else await api.cancelarLista(l.id); MSEL.clear(); toast(cer ? `${w === 'folio' ? 'Folio cerrado' : 'Lista cerrada'}.` : `${w === 'folio' ? 'Folio cancelado' : 'Lista cancelada'}.`); if (vista === 'tablero') dTablero(); } catch (e) { toast(e.message); } };
 }
 // Qué piezas se pidieron a bodega, a cuál y quién las pidió (lo que está en "Solicitado a bodega" del Monitor)
-const marcasUna = id => new Promise(ok => { let u = null, hecho = false; u = api.watchMarcas(id, (M, info) => { if (hecho) return; hecho = true; ok({ M: M || {}, sol: (info && info.sol) || {} }); setTimeout(() => { try { u && u(); } catch (e) {} }, 0); }, () => ok({ M: {}, sol: {} })); });
 // La copia del aparato puede venir atrasada justo después de tocar un botón: lo recién hecho manda sobre lo leído.
 const SOLH = new Map();
 const MOTN = { inv: 'Error de inventario', nf: 'No encontrado', def: 'Defecto' };
 // `una` = { lid, i }: solo esa solicitud (desde su aviso). Si ya se resolvió, dice cómo terminó.
 // `cer`: las que quedaron sin resolver en folios ya cerrados.
-const solCerr = todas => (TERM || []).filter(l => (todas || modDe(l) === modAct()) && solB(l) > 0);
+// SVACIO: folios cerrados que ya se revisaron y no tenían nada solicitado, aunque su contador diga que sí.
+const SVACIO = new Set();
+const solCerr = todas => (TERM || []).filter(l => (todas || modDe(l) === modAct()) && solB(l) > 0 && !SVACIO.has(l.id));
+const tallaCorta = t => tallaVer(String(t ?? '').trim().replace(/^(\d+)[.,]0+$/, '$1'));   // 27.0 se ve como 27
 const ICO_COMP = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.5 6.8-4M8.6 13.5l6.8 4"/></svg>';
-async function verSolicitadas(todas, una, cer, sy) {
-  const d = $('dlg'), LS = una ? [[...(LISTAS || []), ...(TERM || [])].find(l => l.id === una.lid) || { id: una.lid }] : cer ? solCerr(todas) : (LISTAS || []).filter(l => (todas || modDe(l) === modAct()) && solB(l) > 0);
+async function verSolicitadas(todas, una, cer, sy, hecho) {
+  const d = $('dlg'); d.classList.toggle('svw', !una); const LS = una ? [[...(LISTAS || []), ...(TERM || [])].find(l => l.id === una.lid) || { id: una.lid }] : cer ? solCerr(todas) : (LISTAS || []).filter(l => (todas || modDe(l) === modAct()) && solB(l) > 0);
   const nc = una || cer ? 0 : solCerr(todas).reduce((a, l) => a + solB(l), 0);
-  d.innerHTML = `<div class="dh"><h2>Solicitado a bodega</h2><p class="sub">${una ? 'La solicitud de este aviso.' : cer ? 'Quedaron sin resolver en folios ya cerrados.' : 'Piezas que el colaborador pidió y siguen sin entregarse.'}</p></div><div class="db"><div id="svl" class="avbl"><p class="nota">Cargando…</p></div><div class="sep"></div>${una || cer ? '<button class="btn" type="button" id="svt" style="width:100%;margin-bottom:8px">Ver todas las pendientes</button>' : ''}${nc ? `<button class="btn" type="button" id="svc" style="width:100%;margin-bottom:8px">En folios cerrados · ${nf(nc)} pz</button>` : ''}<button class="btn" type="button" id="svx" style="width:100%">Cerrar</button></div>`;
+  d.innerHTML = `<div class="dh"><h2>Solicitado a bodega</h2><p class="sub">${una ? 'La solicitud de este aviso.' : cer ? 'Quedaron sin resolver en folios ya cerrados.' : 'Piezas que el colaborador pidió y siguen sin entregarse.'}</p></div><div class="db"><div id="svall"></div><div id="svl" class="avbl svl"><p class="nota">Cargando…</p></div><div class="sep"></div>${una || cer ? '<button class="btn" type="button" id="svt" style="width:100%;margin-bottom:8px">Ver todas las pendientes</button>' : ''}${nc ? `<button class="btn" type="button" id="svc" style="width:100%;margin-bottom:8px">En folios cerrados · ${nf(nc)} pz</button>` : ''}<button class="btn" type="button" id="svx" style="width:100%">Cerrar</button></div>`;
   d.showModal(); $('svx').onclick = () => d.close(); if (una || cer) $('svt').onclick = () => verSolicitadas(una ? true : todas); if (nc) $('svc').onclick = () => verSolicitadas(todas, null, true);
-  const filas = [], caja = $('svl'); let fin = '';
+  const filas = [], caja = $('svl'); let fin = '', atras = false;
   await Promise.all(LS.map(async l => { try {
-    const [{ D, meta }, { M, sol }] = await Promise.all([api.cargarLista(l.id), marcasUna(l.id)]);
-    if (una) l = { ...(meta || {}), ...l };
+    const [{ D, meta }, { M, sol, fresca }] = await Promise.all([api.cargarLista(l.id), api.marcasDe(l.id)]);
+    if (!fresca) atras = true; if (una) l = { ...(meta || {}), ...l };
+    if (cer && fresca && !Object.values(M).some(m => +m.B > 0)) SVACIO.add(l.id);
     const ix = n => (D.c || []).findIndex(c => String(c).trim().toLowerCase() === n), cel = (i, n) => { const k = ix(n); return k >= 0 ? String((D.r[i] || [])[k] ?? '').trim() : ''; };
     if (una) { const m = M[una.i] || {}, x = sol[una.i] || {}, hz = SOLH.get(una.lid + '|' + una.i), e = hz && !(x.t > hz.t) && hz.a !== 'sol' ? hz.a : +m.B > 0 ? '' : ['ent', 'neg'].includes(x.est) ? x.est : +m.U > 0 ? 'ent' : +m.N > 0 ? 'neg' : 'no';
       const mot = MOTN[x.mot] ? ` Motivo: ${MOTN[x.mot]}.` : '';
       if (e) fin = `<p class="nota"><b>ID ${esc(cel(una.i, 'id'))}${l.tienda ? ' · ' + esc(l.tienda) : ''}</b><br>${e === 'ent' ? 'Ya se resolvió: quedó como surtida.' : e === 'neg' ? 'Ya se resolvió: quedó como negada.' + mot : 'Esta pieza ya no está solicitada a bodega.'}</p>`; }
     Object.entries(M).filter(([i, m]) => +m.B > 0 && (!una || i === una.i)).forEach(([i, m]) => { const x = sol[i] || null, hz = SOLH.get(l.id + '|' + i), h = hz && !(x && x.t > hz.t) ? hz.a : ''; if (h === 'ent' || h === 'neg') return;
-      filas.push({ l, i, fo: cel(i, 'pedido'), est: h || (x ? x.est || '' : ''), id: cel(i, 'id') || String((D.r[i] || [])[0] ?? ''), prod: [cel(i, 'marca'), cel(i, 'modelo'), cel(i, 'color')].filter(Boolean).join(' · '), talla: tallaVer(cel(i, 'talla') || (D.ta || [])[i]), q: +m.B, b: x ? x.b : '', quien: x ? x.pn : l.asignadoNombre, t: x ? x.t : 0 }); });
-  } catch (e) {} }));
+      filas.push({ l, i, fo: cel(i, 'pedido'), est: h === 'pen' ? '' : h || (x ? x.est || '' : ''), id: cel(i, 'id') || String((D.r[i] || [])[0] ?? ''), prod: [cel(i, 'marca'), cel(i, 'modelo'), cel(i, 'color')].filter(Boolean).join(' · '), talla: tallaCorta(cel(i, 'talla') || (D.ta || [])[i]), q: +m.B, b: (x && x.b) || '', quien: (x && x.pn) || l.asignadoNombre, t: (x && x.t) || 0 }); });
+  } catch (e) { atras = true; } }));
   if ($('svl') !== caja || !d.open) return;   // mientras cargaba se cerró o se abrió otra ventana
   filas.sort((a, b) => (b.t || 0) - (a.t || 0));
+  const pzs = L => L.reduce((a, f) => a + f.q, 0), nPz = n => `${nf(n)} ${pl(n, 'pieza', 'piezas')}`, pend = filas.filter(f => f.est !== 'sol'), manda = L => { const P = L.filter(f => f.est !== 'sol'); return P.length ? P : L; }, bods = porBodega(filas), forma = () => (localStorage.getItem('tc:solforma') === 'txt' ? 'txt' : 'img');
+  $('svall').innerHTML = (hecho && hecho.length ? `<div class="svhe" role="status"><span>${nf(hecho.length)} ${pl(hecho.length, 'solicitud quedó como solicitada', 'solicitudes quedaron como solicitadas')}.</span><button type="button" id="svun">Deshacer</button></div>` : '')
+    + (!una && filas.length > 1 ? `<button type="button" class="btn ${pend.length ? 'pri ' : ''}svsh" id="svta">${ICO_COMP}${pend.length ? `Compartir todo · ${nPz(pzs(pend))}` : `Volver a compartir todo · ${nPz(pzs(filas))}`}</button>` : '')
+    + (filas.length ? `<div class="svfo" role="group" aria-label="Cómo se manda"><span>Mandar como</span>${[['img', 'Imagen'], ['txt', 'Solo texto']].map(([k, t]) => `<button type="button" data-svf="${k}" aria-pressed="${forma() === k}">${t}</button>`).join('')}</div>` : '')
+    + (atras ? '<p class="nota svat">Sin conexión con el servidor: puede faltar lo más reciente.</p>' : '');
   const PLN = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14 21 3"/><path d="M21 3l-6.5 18a.55.55 0 0 1-1 0L10 14l-7-3.5a.55.55 0 0 1 0-1z"/></svg>';
-  const cj = (l, v, c) => `<span class="avx${c ? ' ' + c : ''}"><i>${l}</i><b>${esc(String(v))}</b></span>`;
-  $('svl').innerHTML = filas.length ? filas.map(f => { const k = `${esc(f.l.id)}|${f.i}`, fol = f.fo ? `${tipoL(f.l) === 'ped' ? 'Pedido' : 'Folio'} ${f.fo}` : f.l.folios && f.l.folios.length ? `Folio ${f.l.folios.slice(0, 3).join(', ')}${f.l.folios.length > 3 ? ` +${f.l.folios.length - 3}` : ''}` : '';
-    return `<div class="avc am ab svc"><div class="avh"><span class="avi">${PLN}</span><span class="avtx"><small>PEDIDA A BODEGA${f.t ? ' · ' + esc(hace(f.t)) : ''}</small><b${f.b ? '' : ' class="avnb"'}>${esc(f.b || 'Sin bodega asignada')}</b></span><span class="avs">ID ${esc(f.id)}</span></div>
-      <div class="avcb"><div class="avf"><div class="avxs">${cj('ID', f.id, 'pr')}${String(f.talla) ? cj('Talla', f.talla) : ''}${cj('Pzas', f.q)}</div>${f.prod ? `<p class="avm">${esc(f.prod)}</p>` : ''}</div>
-        <p class="avti"><span>${esc([f.l.tienda, fol].filter(Boolean).join(' · ') || titulo(f.l))}</span></p>
-        <p class="avp">Pide: ${esc(nomCorto(f.quien || ''))}</p>
-        <div class="svst"><span${f.est === 'sol' ? '' : ' class="on"'}>Pendiente</span><span${f.est === 'sol' ? ' class="on"' : ''}>Solicitada</span></div>
-        <div class="svac"><button type="button" data-svs="sol" data-k="${k}"${f.est === 'sol' ? ' disabled' : ''}>Solicitada</button><button type="button" class="svok" data-svs="ent" data-k="${k}">Entregado</button><button type="button" class="svno" data-svs="neg" data-k="${k}">Negado</button></div>
-        <div class="svmo" hidden><button type="button" data-svm="inv" data-k="${k}">Error de inventario</button><button type="button" data-svm="nf" data-k="${k}">No encontrado</button><button type="button" data-svm="def" data-k="${k}">Defecto</button></div>
-        <button type="button" class="btn svsh" data-svp="${k}">${ICO_COMP}Compartir</button>
-        <a class="btn pri" href="${linkLista(f.l.id)}#${f.i}" style="margin-top:10px;width:100%;text-align:center">Abrir la lista</a></div></div>`; }).join('')
-    : fin || (una ? '<p class="nota">No se pudo abrir esta solicitud. Puede que su lista ya no exista.</p>' : `<p class="nota">No encontré piezas solicitadas en las listas ${cer ? 'cerradas' : 'activas'}.</p>`);
+  const tarj = f => { const k = `${esc(f.l.id)}|${f.i}`, so = f.est === 'sol', fol = f.fo ? `${tipoL(f.l) === 'ped' ? 'Pedido' : 'Folio'} ${f.fo}` : f.l.folios && f.l.folios.length ? `Folio ${f.l.folios.slice(0, 3).join(', ')}${f.l.folios.length > 3 ? ` +${f.l.folios.length - 3}` : ''}` : '';
+    return `<div class="svc"><div class="svh"><b class="svid">${esc(f.id)}</b><span class="sves${so ? ' on' : ''}">${so ? 'Solicitada' : 'Pendiente'}</span></div>
+      <p class="svd"><b>${[String(f.talla) ? 'Talla ' + esc(f.talla) : '', nPz(f.q)].filter(Boolean).join(' · ')}</b>${f.prod ? `<br>${esc(f.prod)}` : ''}</p>
+      <p class="svm">${esc([f.l.tienda, fol].filter(Boolean).join(' · ') || titulo(f.l))}<br>Pide ${esc(nomCorto(f.quien || ''))}${f.t ? ' · ' + esc(hace(f.t)) : ''}</p>
+      <div class="svac"><button type="button" data-svp="${k}">${ICO_COMP}Compartir</button><button type="button" class="svok" data-svs="ent" data-k="${k}">Entregado</button><button type="button" class="svno" data-svs="neg" data-k="${k}">Negado</button></div>
+      <div class="svmo" hidden><button type="button" data-svm="inv" data-k="${k}">Error de inventario</button><button type="button" data-svm="nf" data-k="${k}">No encontrado</button><button type="button" data-svm="def" data-k="${k}">Defecto</button></div>
+      <div class="svli"><button type="button" data-svs="${so ? 'pen' : 'sol'}" data-k="${k}">${so ? 'Regresar a pendiente' : 'Marcar solicitada'}</button><a href="${linkLista(f.l.id)}#${f.i}">Abrir la lista</a></div></div>`; };
+  $('svl').innerHTML = filas.length ? bods.map(([b, L], n) => `<section class="svgp"><h3><span class="avi">${PLN}</span><b${b ? '' : ' class="avnb"'}>${esc(b || 'Sin bodega asignada')}<small>${nPz(pzs(L))}</small></b>${bods.length > 1 ? `<button type="button" data-svb="${n}">${ICO_COMP}${L.some(f => f.est !== 'sol') ? 'Compartir bodega' : 'Volver a compartir'}</button>` : ''}</h3><div class="svgr">${L.map(tarj).join('')}</div></section>`).join('')
+    : fin || (una ? '<p class="nota">No se pudo abrir esta solicitud. Puede que su lista ya no exista.</p>' : `<p class="nota">${cer ? 'Ya no hay piezas solicitadas en folios cerrados: el contador estaba atrasado.' : 'No hay piezas solicitadas a bodega en este momento.'}</p>`);
   if (sy) caja.scrollTop = sy;   // después de tocar un botón, se queda en el mismo lugar
+  // Compartir marca como solicitadas las que seguían pendientes; si se cancela el menú, no marca nada. Se quedan así hasta marcar Entregado o Negado.
+  const marcaVarias = async (L, acc) => { const ok = [], cola = [...L]; let mal = '';
+    await Promise.all([1, 2, 3, 4].map(async () => { for (let f; (f = cola.shift());) try { await api.resolverSolicitud(f.l.id, f.i, acc); SOLH.set(f.l.id + '|' + f.i, { a: acc, t: Date.now() }); avisoGestionado(f.l.id, f.i, acc); ok.push(f); } catch (err) { mal = err.message; } }));
+    if (mal) toast(`No se pudo cambiar ${nf(L.length - ok.length)} de ${nf(L.length)}: ${mal}`); return ok; };
+  const manda1 = async (L, bt) => { bt.disabled = true;
+    try { const r = await compartirSolicitudes(L.map(f => ({ id: f.id, talla: String(f.talla || ''), q: f.q, prod: f.prod, b: f.b })), forma());
+      if (r === 'copiada') toast('Imagen copiada: pégala en el chat de WhatsApp.'); else if (r === 'descargada') toast(porBodega(L).length > 1 || L.length > 9 ? 'Imágenes descargadas: adjúntalas en el chat de WhatsApp.' : 'Imagen descargada: adjúntala en el chat de WhatsApp.');
+      const ya = r ? await marcaVarias(L.filter(f => f.est !== 'sol'), 'sol') : [];
+      if (ya.length && d.open && $('svl') === caja) return verSolicitadas(todas, una, cer, caja.scrollTop, ya); }
+    catch (err) { toast('No se pudo compartir: ' + err.message); }
+    bt.disabled = false; };
+  $('svall').onclick = async e => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'svta') return manda1(manda(filas), b);
+    if (b.dataset.svf) { localStorage.setItem('tc:solforma', b.dataset.svf); $('svall').querySelectorAll('[data-svf]').forEach(x => x.setAttribute('aria-pressed', x === b)); return; }
+    b.disabled = true; await marcaVarias(hecho, 'pen'); if (d.open && $('svl') === caja) verSolicitadas(todas, una, cer, caja.scrollTop); };
   $('svl').onclick = async e => {
-    const cp = e.target.closest('[data-svp]');
-    if (cp) { const f = filas.find(x => x.l.id + '|' + x.i === cp.dataset.svp); if (!f) return; cp.disabled = true;
-      try { const r = await compartirSolicitud({ id: f.id, talla: String(f.talla || ''), q: f.q, prod: f.prod, b: f.b });
-        if (r === 'copiada') toast('Imagen copiada: pégala en el chat de WhatsApp.'); else if (r === 'descargada') toast('Imagen descargada: adjúntala en el chat de WhatsApp.'); }
-      catch (err) { toast('No se pudo compartir: ' + err.message); }
-      cp.disabled = false; return; }
+    const cb = e.target.closest('[data-svb]'); if (cb) return manda1(manda(bods[+cb.dataset.svb][1]), cb);
+    const cp = e.target.closest('[data-svp]'); if (cp) { const f = filas.find(x => x.l.id + '|' + x.i === cp.dataset.svp); if (f) manda1([f], cp); return; }
     const s = e.target.closest('[data-svs]'), mo = e.target.closest('[data-svm]'); if (!s && !mo) return;
     const b = s || mo, [lid, i] = b.dataset.k.split('|');
     if (s && s.dataset.svs === 'neg') { const p = s.closest('.svc').querySelector('.svmo'); p.hidden = !p.hidden; return; }
     const acc = s ? s.dataset.svs : 'neg'; b.disabled = true;
-    try { await api.resolverSolicitud(lid, i, acc, mo ? mo.dataset.svm : ''); SOLH.set(lid + '|' + i, { a: acc, t: Date.now() }); avisoGestionado(lid, i, acc); toast(acc === 'sol' ? 'Marcada como solicitada.' : acc === 'ent' ? 'Entregado: ya cuenta como surtido.' : 'Negado.'); if (d.open && $('svl') === caja) verSolicitadas(todas, una, cer, caja.scrollTop); } catch (err) { toast(err.message); b.disabled = false; }
+    try { await api.resolverSolicitud(lid, i, acc, mo ? mo.dataset.svm : ''); SOLH.set(lid + '|' + i, { a: acc, t: Date.now() }); avisoGestionado(lid, i, acc); toast(acc === 'sol' ? 'Marcada como solicitada.' : acc === 'pen' ? 'Regresó a pendiente.' : acc === 'ent' ? 'Entregado: ya cuenta como surtido.' : 'Negado.'); if (d.open && $('svl') === caja) verSolicitadas(todas, una, cer, caja.scrollTop); } catch (err) { toast(err.message); b.disabled = false; }
   };
 }
 function confirmaReg(l) {
@@ -1233,7 +1343,7 @@ const durMin = m => m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} mi
 function kpisB(L, viv, con, k = 'bou') {
   const R = l => l.res || {}, sum = f => L.reduce((a, l) => a + (f(l) || 0), 0), tot = sum(l => R(l).tot), pend = sum(faltan), ok = sum(l => R(l).U);
   const H = L.filter(l => ms(l.ult) && hoyR(l.ult)), d0 = new Date().setHours(0, 0, 0, 0);
-  const P = (PROD || []).filter(x => +x[k] > 0), okP = P.reduce((a, x) => a + (+x[k] || 0), 0), okH = okP || H.reduce((a, l) => a + (R(l).U || 0), 0);
+  const P = (PROD || []).filter(x => +x[k] > 0), okP = P.reduce((a, x) => a + (+x[k] || 0), 0), okH = okP || H.reduce((a, l) => a + trabajadas(R(l), true), 0), surH = H.reduce((a, l) => a + (R(l).U || 0), 0);
   const neg = H.reduce((a, l) => a + (R(l).N || 0), 0), sol = sum(l => R(l).B);
   const t0 = Math.min(...H.map(l => Math.max(d0, ms(l.t0) || ms(l.creada) || d0))), t1 = Math.max(...H.map(l => ms(l.ult)));
   const hrs = isFinite(t0) && t1 > t0 ? (t1 - t0) / 36e5 : 0, ritmo = hrs >= 1 / 6 ? Math.round(okH / hrs) : 0;
@@ -1241,9 +1351,9 @@ function kpisB(L, viv, con, k = 'bou') {
   const kp = (t, v, s, cl = '', at = '') => `<div class="kpi ${cl}"${at}><small>${t}</small><b>${v}</b>${s ? `<span>${s}</span>` : ''}</div>`;
   $('kpis').onclick = e => { if (e.target.closest('[data-vsol]')) verSolicitadas(); };
   $('kpis').innerHTML = kp('Por surtir', `${nf(pend)} pz`, `${nf(L.length)} ${pl(L.length, 'folio activo', 'folios activos')} · ${nf(tot)} solicitadas${tot ? `<br>${Math.round((tot - pend) / tot * 100)}% de avance · ${(ok / tot * 100).toFixed(2)}% surtido` : ''}`)
-    + kp('Surtido hoy', `${nf(okH)} pz`, okP ? `${nf(P.length)} ${pl(P.length, 'colaborador', 'colaboradores')}` : `${nf(viv)} procesando ahora`, 'ok')
+    + kp('Procesado hoy', `${nf(okH)} pz`, okP ? `${nf(P.length)} ${pl(P.length, 'colaborador', 'colaboradores')}` : `${nf(viv)} procesando ahora`, 'ok')
     + kp('Solicitado a bodega', `${nf(sol)} pz`, sol ? 'esperando entrega · toca para ver cuál' : 'Nada por entregar', sol ? 'am' : '', sol ? ' data-vsol role="button" tabindex="0" style="cursor:pointer"' : '')
-    + kp('Negadas hoy', `${nf(neg)} pz`, neg ? `Negado${okH + neg ? ' · ' + Math.round(neg / (okH + neg) * 100) + '%' : ''}` : 'Negado', neg ? 'mal' : '')
+    + kp('Negadas hoy', `${nf(neg)} pz`, neg ? `Negado${surH + neg ? ' · ' + Math.round(neg / (surH + neg) * 100) + '%' : ''}` : 'Negado', neg ? 'mal' : '')
     + kp('Ritmo de hoy', ritmo ? `${nf(ritmo)} pz/h` : '—', ritmo ? 'promedio del equipo' : 'Se calcula con 10 min de trabajo')
     + kp('Tiempo por folio', tp ? durMin(tp) : '—', tp ? 'promedio de hoy' : 'Sin folios con avance');
 }
@@ -1252,39 +1362,45 @@ function monitorB(R, ped) {
   const T = R.map(cifras).reduce((a, c) => { ['ped', 'neg', 'real', 'sur', 'sin'].forEach(k => { a[k] += c[k]; }); return a; }, { ped: 0, neg: 0, real: 0, sur: 0, sin: 0 });
   const tt = (t, v) => `<div><small>${t}</small><b>${v}</b></div>`;
   const tot = `<div class="mtot" role="group" aria-label="Totales">${tt('Folios', nf(R.length))}${tt(ped ? 'Solicitados' : 'Total pedido', nf(T.ped))}${tt(ped ? 'Negadas' : 'Sin existencia', nf(T.neg))}${ped ? '' : tt('Total real', nf(T.real))}${tt('Surtido', `${nf(T.sur)} · ${pctPed(T.sur, T.ped)}%`)}${tt(ped ? 'Pendientes' : 'Sin surtir', `${nf(T.sin)} · ${pctPed(T.sin, T.ped)}%`)}</div>`;
-  const H = ped ? ['Folio', 'Fecha y hora', 'Recolector', 'Estatus', 'Solicit.', 'Negadas', 'Surtido', '% Surtido', 'Pend.'] : ['Folio', 'Fecha y hora', 'Tienda destino', 'Recolector', 'Estatus', 'Pedido', 'Sin exist.', 'Total real', 'Surtido', '% Surtido', 'Sin surtir', '% Sin surtir', 'Tipo artículo'];
+  const H = [ped ? 'Lista' : 'Folio', 'Recolector', 'Avance', ped ? 'Solicit.' : 'Pedido', 'Surtido', ped ? 'Pend.' : 'Sin surtir', 'Tiempo', 'Por hora'];
   const fila = l => {
     const r = l.res || {}, c = cifras(l), u = ms(l.ult) || 0, nom = (USU || []).find(x => x.uid === l.asignado)?.nombre || l.asignadoNombre || 'Sin asignar', pu = (USU || []).find(x => x.uid === l.asignado) || { nombre: nom };
-    const et = etMon(l), ce = l.estado !== 'activa', on = !ce && !!u && Date.now() - u < 10 * 60000, para = !ce && r.pend > 0 && !!u && Date.now() - u > minSinAvance() * 60000, sel = MSEL.has(l.id);
-    const es = et ? `<i class="mon-${et.c}">${et.t}</i>` : `<i class="mon-pa">${c.sin ? 'Por surtir' : 'Surtido'}</i>`;
-    const sub = r.B > 0 ? `<em class="pa">${nf(r.B)} en bodega</em>` : on ? '<em class="on">Procesando</em>' : para ? `<em class="pa">Sin avance ${dur(Date.now() - u)}</em>` : '';
+    const et = etMon(l), ce = l.estado !== 'activa', on = !ce && !!u && Date.now() - u < 10 * 60000, para = sinMov(l), sel = MSEL.has(l.id), rt = ritmoL(l);
+    const sub = r.B > 0 ? `<em class="pa">${nf(r.B)} en bodega</em>` : '';
     const F = folioMon(l), fol = F.length > 3 ? `${F.slice(0, 3).join(', ')} +${F.length - 3}` : F.join(', '), t = ms(l.creada), d = t ? new Date(t) : null, fe = d ? `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}` : '—', ho = d ? `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` : '', cat = l.cat || '—';
-    const D = [`<b>${esc(fol)}</b>`, `${fe}<br>${ho}`, ...(ped ? [] : [esc(l.tienda || '—')]), `<span class="mre">${avatar(pu, 30)}<b>${esc(nomCorto(nom))}</b></span>`, es + sub, nf(c.ped), nf(c.neg), ...(ped ? [] : [nf(c.real)]), `<b class="su">${nf(c.sur)}</b>`, c.p + '%', `<b class="${c.sin ? 'si' : ''}">${nf(c.sin)}</b>`, ...(ped ? [] : [c.ps + '%', esc(cat)])];
-    return `<div class="monr${para ? ' para' : ''}${et && et.c === 'rv' ? ' rev' : ''}${sel ? ' sel' : ''}" role="row"><a class="cov" href="${linkLista(l.id)}" aria-label="Abrir ${esc(titulo(l))} de ${esc(nom)}"></a><button type="button" class="mxrad${sel ? ' on' : ''}" data-sel="${esc(l.id)}" aria-label="Elegir ${esc(titulo(l))}" aria-pressed="${sel}"></button>${D.map((x, k) => `<span class="d${k === 0 ? ' fo' : ''}">${x}</span>`).join('')}${tarjMon({ pu, nom, fol, fe, ho, es, sub, c, ped, tienda: l.tienda, cat })}</div>`; };
+    // El estatus va debajo del nombre: lo que pide atención primero (sin avance), y aparte lo que espera a bodega
+    const es = et ? `<i class="mon-${et.c}">${et.t}</i>` : para ? `<em class="pa">Sin avance ${dur(Date.now() - u)}</em>` : on ? '<em class="on">Procesando</em>' : `<em class="pa">${!c.sin ? 'Surtido' : u ? 'Por surtir' : 'Sin empezar'}</em>`, chico = (a, b) => `${a}<small>${b}</small>`;
+    const D = [chico(`<b>${esc(fol)}</b>`, `${ped ? '' : esc(l.tienda || '—') + '<br>'}${fe} ${ho}`), `<span class="mre">${avatar(pu, 30)}<span><b>${esc(nomCorto(nom))}</b><span class="mes">${es}</span></span></span>`,
+      `${barB(c)}${sub}`, chico(`<b>${nf(c.ped)}</b>`, ped ? '' : esc(cat)),
+      chico(`<b class="su">${nf(c.sur)}</b>`, c.p + '%'), chico(`<b class="${c.sin ? 'si' : ''}">${nf(c.sin)}</b>`, c.ps + '%'), rt.act || rt.gen ? chico(`<b>${durC(rt.act || rt.gen)}</b>`, rt.act ? `de ${durC(rt.gen)}` : 'en total') : '—', rt.proc ? chico(`<b>${nf(rt.proc)}</b> proc.`, `${nf(rt.sur)} surtidas`) : '—'];
+    return `<div class="monr${para ? ' para' : ''}${et && et.c === 'rv' ? ' rev' : ''}${sel ? ' sel' : ''}" role="row"><a class="cov" href="${linkLista(l.id)}" aria-label="Abrir ${esc(titulo(l))} de ${esc(nom)}"></a><button type="button" class="mxrad${sel ? ' on' : ''}" data-sel="${esc(l.id)}" aria-label="Elegir ${esc(titulo(l))}" aria-pressed="${sel}"></button>${D.map((x, k) => `<span class="d${k === 0 ? ' fo' : ''}">${x}</span>`).join('')}${tarjMon({ pu, nom, fol, fe, ho, es, sub, c, ped, tienda: l.tienda, cat, rt })}</div>`; };
   return `<div class="mxw"><div class="monw">${fyr()}${tot}<div class="monx"><div class="mon monn${ped ? ' mped' : ''}" role="table" aria-label="Monitor ${ped ? 'Pedidos' : 'Boutique'}"><div class="monh" role="row">${hdSel(R.map(l => l.id))}${H.map(x => `<span>${x}</span>`).join('')}</div>${barSel(R.map(l => l.id))}${R.map(fila).join('')}</div></div></div>${accMon()}</div>`;
 }
 // Tarjeta compacta del celular: barra con lo surtido (verde), lo que falta (rosa) y lo negado (gris al final), y abajo los demás datos
+// Barra de avance: verde lo surtido, gris lo negado y rosa lo que falta
+const barB = c => `<div class="tb" role="img" aria-label="Surtido ${c.p}%, falta ${c.ps}%"><i style="width:${c.p}%"></i><i class="ng" style="width:${pctPed(c.neg, c.ped)}%"></i></div>`;
 function tarjMon(x) {
   const { c, ped } = x;
   const L = [ped ? 'Solicit.' : 'Pedido', ped ? 'Negadas' : 'Sin exist.', ped ? 'Pend.' : 'Sin surtir'];
   const cab = `<div class="tc1">${avatar(x.pu, 28)}<b>${esc(nomCorto(x.nom))}</b><span class="tce">${x.sub}${x.es}</span></div><div class="tc2"><b>${esc(x.fol)}</b>${!ped && x.tienda ? `<b>${esc(x.tienda)}</b>` : ''}<span>${x.fe} ${x.ho}</span>${ped ? '' : `<span>${esc(x.cat)}</span>`}</div>`;
-  const cu = `<div class="tb"><i style="width:${c.p}%"></i><i class="ng" style="width:${pctPed(c.neg, c.ped)}%"></i></div><div class="tc4"><span class="su">Surtido <b>${nf(c.sur)}</b> · ${c.p}%</span><span class="si">${L[2]} <b>${nf(c.sin)}</b> · ${c.ps}%</span></div><div class="tc5"><span>${L[0]} <b>${nf(c.ped)}</b></span><span>${L[1]} <b>${nf(c.neg)}</b></span><span>Real <b>${nf(c.real)}</b></span></div>`;
+  const cu = `${barB(c)}<div class="tc4"><span class="su">Surtido <b>${nf(c.sur)}</b> · ${c.p}%</span><span class="si">${L[2]} <b>${nf(c.sin)}</b> · ${c.ps}%</span></div><div class="tc5"><span>${L[0]} <b>${nf(c.ped)}</b></span><span>${L[1]} <b>${nf(c.neg)}</b></span><span>Real <b>${nf(c.real)}</b></span></div>${x.rt.proc ? `<div class="tc5 tc6"><span>${x.rt.act ? 'Activo' : 'Tiempo'} <b>${durC(x.rt.act || x.rt.gen)}</b></span><span>Por hora <b>${nf(x.rt.proc)}</b> proc.</span><span><b>${nf(x.rt.sur)}</b> surt.</span></div>` : ''}`;
   return `<div class="tarj">${cab}${cu}</div>`;
 }
 // Monitor de Gestión (como el monitor de listas del sistema): un renglón por lista o sesión con su avance, y totales al final
 function monitor(R) {
   const hr = t => new Date(ms(t)).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' });
-  R.sort((a, b) => (a.g || 0) - (b.g || 0) || b.para - a.para || b.on - a.on || b.u - a.u || a.nombre.localeCompare(b.nombre));
+  R.sort((a, b) => b.para - a.para || (a.para ? a.u - b.u : 0) || (a.g || 0) - (b.g || 0) || b.on - a.on || b.u - a.u || a.nombre.localeCompare(b.nombre));   // primero quien lleva rato sin avanzar
   const tot = R.reduce((a, r) => a + r.tot, 0), pend = R.reduce((a, r) => a + r.pend, 0), hechas = tot - pend;
   const RO = !!R[0] && R[0].attr === 'data-rses', SEL = !!R[0] && (R[0].attr === 'data-det' || RO); if (SEL) [...MSEL].forEach(k => { if (!R.some(r => r.id === k)) MSEL.delete(k); });
-  const tb = `<div class="mon${SEL ? ' msel' : ''}" role="table" aria-label="Monitor"><div class="monh" role="row">${SEL ? hdSel(R.map(r => r.id)) : ''}<span>Colaborador</span><span>Lista</span><span>Avance</span><span class="n">Procesadas</span><span class="n">Faltan</span><span class="n">General</span><span class="n">Activo</span><span class="n">Ritmo</span></div>${SEL ? barSel(R.map(r => r.id)) : ''}
+  const cuando = r => `${hoyR(r.alta) ? 'Hoy' : esc(new Date(ms(r.alta)).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }))} · ${hr(r.alta)}`;
+  const tb = `<div class="mon${SEL ? ' msel' : ''}${RO ? ' mropa' : ''}" role="table" aria-label="Monitor"><div class="monh" role="row">${SEL ? hdSel(R.map(r => r.id)) : ''}<span>Colaborador</span>${RO ? '' : '<span>Lista</span>'}<span>Avance</span>${RO ? '<span class="n">Escaneadas</span>' : ''}<span class="n">Procesadas</span><span class="n">Faltan</span><span class="n">General</span><span class="n">Activo</span><span class="n">Ritmo</span></div>${SEL ? barSel(R.map(r => r.id)) : ''}
     ${R.map(r => { const pc = r.tot ? Math.round((r.tot - r.pend) / r.tot * 100) : 0, pu = (USU || []).find(u => u.uid === r.uid) || { nombre: r.nombre };
       return `<div class="monr${r.para ? ' para' : ''}${SEL && MSEL.has(r.id) ? ' sel' : ''}" role="row">${SEL ? `${RO ? `<button type="button" class="cov" data-rses="${esc(r.id)}" aria-label="Ver ${esc(r.lista)} de ${esc(r.nombre)}"></button>` : `<a class="cov" href="${linkLista(r.id)}" aria-label="Abrir ${esc(r.lista)} de ${esc(r.nombre)}"></a>`}<button type="button" class="mxrad${MSEL.has(r.id) ? ' on' : ''}" data-sel="${esc(r.id)}" aria-label="Elegir ${esc(r.lista)}" aria-pressed="${MSEL.has(r.id)}"></button>` : `<button type="button" class="cov" ${r.attr}="${esc(r.id)}" aria-label="Ver ${esc(r.lista)} de ${esc(r.nombre)}"></button>`}
-        <span class="mc">${avatar(pu, 30)}<b>${esc(nomCorto(r.nombre))}</b>${r.et ? `<i class="mon-${r.et.c}">${r.et.t}</i>` : r.on ? '<i class="mon-on">Procesando</i>' : r.para ? `<i class="mon-pa">Sin avance ${dur(Date.now() - r.u)}</i>` : ''}</span>
-        <span class="ml"><b>${esc(r.lista)}</b><small>${hoyR(r.alta) ? 'Hoy' : esc(new Date(ms(r.alta)).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }))} · ${hr(r.alta)}</small></span>
+        <span class="mc">${avatar(pu, 30)}<b>${esc(nomCorto(r.nombre))}</b>${r.et ? `<i class="mon-${r.et.c}">${r.et.t}</i>` : r.on ? '<i class="mon-on">Procesando</i>' : r.para ? `<i class="mon-pa">Sin avance ${dur(Date.now() - r.u)}</i>` : ''}${RO ? `<small>${cuando(r)}</small>` : ''}</span>
+        ${RO ? '' : `<span class="ml"><b>${esc(r.lista)}</b><small>${cuando(r)}</small></span>`}
         <span class="ma"><span class="mbar"><i style="width:${pc}%"></i></span><b>${pc}%</b></span>
-        <span class="n mf mh"><small>Procesadas</small><b>${nf(r.tot - r.pend)}</b></span><span class="n mf"><b>${nf(r.pend)}</b><small>de ${nf(r.tot)}</small></span><span class="n mf mg"><small>General</small><b>${r.gen ? durC(r.gen) : '—'}</b></span><span class="n mf ma2"><small>Activo</small><b>${r.actv ? durC(r.actv) : '—'}</b></span><span class="n mf mr"><small>Ritmo</small><b>${(() => { const bs = r.actv >= 6e5 ? r.actv : r.gen >= 6e5 ? r.gen : 0, h = r.tot - r.pend; return bs && h ? `${nf(Math.round(h / (bs / 36e5)))} pz/h` : '—'; })()}</b></span></div>`; }).join('')}
-    <div class="mont mfin" role="row"><span>${nf(R.length)} ${pl(R.length, R[0] && R[0].attr === 'data-rses' ? 'devolución' : 'lista', R[0] && R[0].attr === 'data-rses' ? 'devoluciones' : 'listas')}</span><span>Piezas <b>${nf(tot)}</b></span><span>Procesadas <b>${nf(hechas)}</b></span><span>Faltan <b>${nf(pend)}</b></span><span>Avance <b>${tot ? Math.round(hechas / tot * 100) : 0}%</b></span></div>${SEL && !RO ? mxTot(R.length, tot, pend) : ''}</div>`;
+        ${RO ? `<span class="n mf mk"><small>Escaneadas</small><b>${nf(r.tot)}</b></span>` : ''}<span class="n mf mh"><small>Procesadas</small><b>${nf(r.tot - r.pend)}</b></span>${RO ? `<span class="n mf mfa"><small>Faltan</small><b class="${r.pend ? 'si' : ''}">${nf(r.pend)}</b></span>` : `<span class="n mf"><b>${nf(r.pend)}</b><small>de ${nf(r.tot)}</small></span>`}<span class="n mf mg"><small>General</small><b>${r.gen ? durC(r.gen) : '—'}</b></span><span class="n mf ma2"><small>Activo</small><b>${r.actv ? durC(r.actv) : '—'}</b></span><span class="n mf mr"><small>Ritmo</small><b>${(() => { const bs = r.actv >= 6e5 ? r.actv : r.gen >= 6e5 ? r.gen : 0, h = r.tot - r.pend; return bs && h ? `${nf(Math.round(h / (bs / 36e5)))} pz/h` : '—'; })()}</b></span></div>`; }).join('')}
+    <div class="mont mfin" role="row"><span>${nf(R.length)} ${pl(R.length, R[0] && R[0].attr === 'data-rses' ? 'devolución' : 'lista', R[0] && R[0].attr === 'data-rses' ? 'devoluciones' : 'listas')}</span><span>${RO ? 'Escaneadas' : 'Piezas'} <b>${nf(tot)}</b></span><span>Procesadas <b>${nf(hechas)}</b></span><span>Faltan <b>${nf(pend)}</b></span><span>Avance <b>${tot ? Math.round(hechas / tot * 100) : 0}%</b></span></div>${SEL && !RO ? mxTot(R.length, tot, pend) : ''}</div>`;
   return SEL ? `<div class="mxw">${tb}${RO ? accRopa() : accMon()}</div>` : tb;
 }
 // Ropa en Gestión: mismos indicadores que calzado, con las sesiones de escaneo de cada colaborador
@@ -1306,9 +1422,12 @@ async function hojaRopa(id) {
     const q = x => h.querySelector('#' + x), hecho = async (f, m) => { try { await f(); toast(m); cierra(); } catch (e) { toast(e.message); } };
     q('hr-ab').onclick = () => { cierra(); location.hash = 'ropa=' + id; };
     q('hr-bit').onclick = () => { cierra(); bitacoraRopa(s, pu, E); };
-    q('hr-ter').onclick = () => hecho(() => api.ropaTerminar(id, s.estado !== 'terminada'), s.estado === 'terminada' ? 'Sesión reabierta' : 'Sesión terminada');
-    q('hr-und').onclick = () => { const u = E.filter(x => x.ok).sort((a, b) => ms(b.ok) - ms(a.ok))[0]; if (u) hecho(() => api.ropaAcomodar(id, [u.eid], false), 'Se deshizo la última acomodada'); };
-    q('hr-esc').onclick = () => { const u = E[E.length - 1]; if (u) hecho(() => api.ropaDeshacer(id, u.eid, !!u.ok), 'Se quitó la última escaneada'); };
+    // Es el conteo de otra persona: se confirma antes de cambiarlo
+    const seg = (tit, txt, si, f, m) => async () => { cierra(); if (!(await confirmarApp(tit, txt, si))) return hojaRopa(id); try { await f(); toast(m); } catch (e) { toast(e.message); } };
+    q('hr-ter').onclick = s.estado !== 'terminada' ? seg('¿Terminar la sesión?', `La sesión de ropa de ${pu.nombre} se cierra${p ? ` con ${nf(p)} ${pl(p, 'pieza', 'piezas')} por procesar` : ''}. Después se puede reabrir.`, 'Terminar sesión', () => api.ropaTerminar(id, true), 'Sesión terminada') : () => hecho(() => api.ropaTerminar(id, s.estado !== 'terminada'), s.estado === 'terminada' ? 'Sesión reabierta' : 'Sesión terminada');
+    { const u = E.filter(x => x.ok).sort((a, b) => ms(b.ok) - ms(a.ok))[0], v = E[E.length - 1], q0 = x => `${x.id || x.c}${x.ta ? ', talla ' + x.ta : ''}`;
+      if (u) q('hr-und').onclick = seg('¿Deshacer la última acomodada?', `${q0(u)} regresa a «por procesar» y se le resta una pieza a ${pu.nombre}.`, 'Deshacer', () => api.ropaAcomodar(id, [u.eid], false), 'Se deshizo la última acomodada');
+      if (v) q('hr-esc').onclick = seg('¿Quitar la última escaneada?', `${q0(v)} se quita de la sesión de ${pu.nombre}. No se puede recuperar: habría que escanearla otra vez.`, 'Quitar', () => api.ropaDeshacer(id, v.eid, !!v.ok), 'Se quitó la última escaneada'); }
     let c = 0; q('hr-del').onclick = e => { if (!c++) { e.target.textContent = 'Toca otra vez: se borra para siempre'; return; } hecho(() => api.ropaBorrarSesion(id), 'Sesión eliminada'); };
   });
 }
@@ -1343,7 +1462,7 @@ function accRopa() {
   const RE = rv ? B('reab', 're', 'Reabrir') : B('reas', 're', 'Reasignar');
   const q = `${RE}${B('cerrar', 'ce', n > 1 ? `Cerrar ${n} devoluciones` : 'Cerrar devolución')}${B('cancel', 'ca', n > 1 ? `Cancelar ${n} devoluciones` : 'Cancelar devolución')}${B('bit', '', 'Bitácora')}`;
   const pista = 'Toca los círculos para elegir una, varias o todas las devoluciones', tit = n > 1 ? `${n} devoluciones elegidas` : s ? esc(nomCorto(s.deNombre || '')) + ' · Ropa' : pista;
-  return `<aside class="mxp"><h4>Opciones</h4><div class="q">${tit}</div>${q}</aside>`
+  return `<aside class="mxp">${mxFil()}<h4>Opciones</h4><div class="q">${tit}</div>${q}<button type="button" class="mxb" data-mxx="exp">Exportar</button><button type="button" class="mxb" data-mxx="imp">Imprimir</button><button type="button" class="mxb" data-mxx="lim">Limpiar</button></aside>`
     + `<div class="mxfix${n ? '' : ' sin'}"><p class="mxh">${tit}</p>${RE}${B('cerrar', 'ce', 'Cerrar')}${B('cancel', 'ca', 'Cancelar')}${B('bit', '', 'Bitácora')}</div>`;
 }
 function accionRopa(a) {
@@ -1405,6 +1524,8 @@ function dRopaG() {
   const nn = { act: LC.act.length, cer: LC.cer.length, can: LC.can.length };
   let RR = MF.est === 'act' ? LC.act : MF.est === 'cer' ? LC.cer : MF.est === 'can' ? LC.can : [...LC.act, ...LC.cer, ...LC.can];
   const nomR = x => (USU || []).find(u => u.uid === x.de)?.nombre || x.deNombre || '?', q = buscable(MF.q), f0 = MF.d0 ? new Date(MF.d0 + 'T00:00:00').getTime() : 0, f1 = MF.d1 ? new Date(MF.d1 + 'T23:59:59').getTime() : 0;
+  MN = nn; MUS = [...new Map(RR.map(x => [x.de || '', nomR(x)])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
+  if (MF.u) RR = RR.filter(x => (x.de || '') === MF.u);
   if (q) RR = RR.filter(x => ['ropa', nomR(x), x.deNombre].some(v => buscable(v).includes(q)));
   if (f0) RR = RR.filter(x => ms(x.creada) >= f0);
   if (f1) RR = RR.filter(x => ms(x.creada) <= f1);
@@ -1412,10 +1533,10 @@ function dRopaG() {
   pintaFiltrosMon(nn, 'ropa');
   if (MF.est !== 'act') { $('kpis').innerHTML = ''; $('tlink').innerHTML = ''; }
   const etR = x => x.cancelada ? { t: 'Cancelada', c: 'ca' } : ropaEst(x) === 'cer' ? { t: 'Cerrada', c: 'ce' } : null;
-  const fil = MF.q || MF.d0 || MF.d1 || MF.fs || MF.u;
-  $('grupos').innerHTML = RR.length ? monitor(RR.map(x => ({ uid: x.de, nombre: nomR(x), lista: 'Ropa', alta: x.creada, tot: x.n, pend: x.n - (x.ok || 0), u: ms(x.act) || 0, gen: ms(x.creada) ? Math.max(0, (x.estado === 'terminada' ? ms(x.fin) || ms(x.act) : Date.now()) - ms(x.creada)) : 0, actv: x.tact || 0,
+  const fil = MF.q || MF.d0 || MF.d1 || MF.fs || MF.u; MONV = RR;
+  pintaGr(RR.length ? monitor(RR.map(x => ({ uid: x.de, nombre: nomR(x), lista: 'Ropa', alta: x.creada, tot: x.n, pend: x.n - (x.ok || 0), u: ms(x.act) || 0, gen: ms(x.creada) ? Math.max(0, (x.estado === 'terminada' ? ms(x.fin) || ms(x.act) : Date.now()) - ms(x.creada)) : 0, actv: x.tact || 0,
       on: ropaEst(x) === 'act' && viv(x), para: ropaEst(x) === 'act' && ropaStall(x), et: etR(x), attr: 'data-rses', id: x.id, mas: false })))
-    : `<div class="vacio"><b>${fil ? 'No encontré devoluciones con esos filtros.' : MF.est === 'cer' ? 'Todavía no hay devoluciones de ropa cerradas.' : MF.est === 'can' ? 'No hay devoluciones de ropa canceladas.' : 'No hay ropa escaneada hoy.'}</b>${!fil && MF.est === 'act' ? 'Cuando un colaborador escanee en Devolución de ropa, aparece aquí en vivo.' : ''}</div>`;
+    : `<div class="mxw"><div class="vacio"><b>${fil ? 'No encontré devoluciones con esos filtros.' : MF.est === 'cer' ? 'Todavía no hay devoluciones de ropa cerradas.' : MF.est === 'can' ? 'No hay devoluciones de ropa canceladas.' : 'No hay ropa escaneada hoy.'}</b>${!fil && MF.est === 'act' ? 'Cuando un colaborador escanee en Devolución de ropa, aparece aquí en vivo.' : ''}</div>${accRopa()}</div>`);
 }
 // Listas sin avance: ya empezaron, les faltan piezas y nadie marca desde hace más de X minutos.
 const minSinAvance = () => { try { return parseInt(localStorage.getItem('tc:sinav') || '20', 10) || 20; } catch (e) { return 20; } };
@@ -1546,14 +1667,14 @@ let FTJ = 'dev', FTC = '';
 let FVIS = (() => { try { return localStorage.getItem('tc:fvis') || 't'; } catch (e) { return 't'; } })();
 // Historial: tres vistas (Terminadas, Por colaborador, Por día) con el mismo filtro de proceso y periodo
 const HPROC = [['cal', 'Calzado'], ['ropa', 'Ropa'], ['gen', 'Calzado y ropa'], ['bou', 'Boutique'], ['ped', 'Pedidos']];
-let HF = (() => { try { const x = JSON.parse(localStorage.getItem('tc:hf') || '{}'); return { pro: HPROC.some(p => p[0] === x.pro) ? x.pro : 'cal', per: ['hoy', 'semana', 'mes', 'todo', 'rango'].includes(x.per) ? x.per : 'semana', d0: +x.d0 || 0, d1: +x.d1 || 0, col: x.col || '' }; } catch (e) { return { pro: 'cal', per: 'semana', d0: 0, d1: 0, col: '' }; } })();
+let HF = (() => { try { const x = JSON.parse(localStorage.getItem('tc:hf') || '{}'); return { pro: HPROC.some(p => p[0] === x.pro) ? x.pro : 'cal', per: ['hoy', 'semana', 'lunes', 'pasada', 'mes', 'todo', 'rango'].includes(x.per) ? x.per : 'semana', d0: +x.d0 || 0, d1: +x.d1 || 0, col: x.col || '' }; } catch (e) { return { pro: 'cal', per: 'semana', d0: 0, d1: 0, col: '' }; } })();
 // Fin del periodo (rango con "Hasta") y filtro de colaborador: se aplican en las tres vistas
-const finPer = () => HF.per === 'rango' && HF.d1 ? HF.d1 + 864e5 : Infinity;
+const finPer = () => HF.per === 'rango' && HF.d1 ? new Date(HF.d1).setHours(24, 0, 0, 0) : HF.per === 'pasada' ? iniPer('lunes') : Infinity;   // las semanas van de lunes a domingo
 const enHF = (t, uid) => (!t || t < finPer()) && (!HF.col || uid === HF.col);
 const fISO = t => { if (!t) return ''; const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 const dISO = v => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || ''); return m ? new Date(+m[1], +m[2] - 1, +m[3]).getTime() : 0; };
 function syncHF() { try { localStorage.setItem('tc:hf', JSON.stringify(HF)); } catch (e) {} REP.per = HF.per; PRD.per = HF.per; REP.tipo = ['bou', 'ped'].includes(HF.pro) ? HF.pro : 'dev'; REP.sub = ['cal', 'ropa', 'gen'].includes(HF.pro) ? HF.pro : 'cal'; FTJ = REP.tipo; }
-const histHead = (k, extra = '') => { const d0 = HF.per === 'rango' ? HF.d0 : iniPer(HF.per), d1 = HF.per === 'rango' ? HF.d1 : (HF.per === 'todo' ? 0 : new Date().setHours(0, 0, 0, 0));
+const histHead = (k, extra = '') => { const d0 = HF.per === 'rango' ? HF.d0 : iniPer(HF.per), d1 = HF.per === 'rango' ? HF.d1 : HF.per === 'pasada' ? new Date(iniPer('lunes')).setDate(new Date(iniPer('lunes')).getDate() - 1) : (HF.per === 'todo' ? 0 : new Date().setHours(0, 0, 0, 0));
   const opt = (v, t, on) => `<option value="${esc(v)}"${on ? ' selected' : ''}>${esc(t)}</option>`, cv = ic('abajo', 14);
   const fc = t => new Date(t).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }).replace('.', '');
   const perT = HF.per !== 'rango' ? (PERS.find(p => p[0] === HF.per) || [, ''])[1] : `${fc(HF.d0)} – ${fc(HF.d1 || Date.now())} ${new Date(HF.d1 || Date.now()).getFullYear()}`;
@@ -1578,17 +1699,17 @@ main.addEventListener('click', e => { const b = e.target.closest('[data-hist]');
 main.addEventListener('change', e => { const f = e.target.closest('[data-hf]'); if (!f || !['finalizadas', 'reportes', 'productividad'].includes(vista)) return; const k = f.dataset.hf, v = f.value;
   if (k === 'pro' || k === 'col') HF[k] = v;
   else if (k === 'per') { HF.per = v; if (v === 'rango' && !HF.d0) { HF.d0 = iniPer('semana'); HF.d1 = new Date().setHours(0, 0, 0, 0); } }
-  else { const t = dISO(v); if (!t) return; if (HF.per !== 'rango') { HF.d0 = iniPer(HF.per); HF.d1 = new Date().setHours(0, 0, 0, 0); } HF.per = 'rango'; HF[k] = t; if (HF.d1 && HF.d0 > HF.d1) [HF.d0, HF.d1] = [HF.d1, HF.d0]; }
+  else { const t = dISO(v); if (!t) return; if (HF.per !== 'rango') { HF.d0 = iniPer(HF.per); HF.d1 = new Date().setHours(0, 0, 0, 0); } HF.per = 'rango'; HF[k] = t; if (HF.d1 && HF.d0 > HF.d1) { [HF.d0, HF.d1] = [HF.d1, HF.d0]; toast('«Desde» era posterior a «Hasta». Acomodé las fechas al revés.'); } }
   syncHF(); reHist(); });
 // Sesiones de ropa del periodo (consulta por fecha, sin el límite de la vista en vivo)
 let HR = null, HRD = -1;
-async function ropaHist(forzar) { const d = iniPer(HF.per); if (!forzar && HR && HRD <= d) return HR; if (!api.ropaDesde) return (HR = RSES || []); HR = (await api.ropaDesde(d)) || []; HRD = d; return HR; }
+async function ropaHist(forzar) { const d = Math.max(0, iniPer(HF.per) - 14 * 864e5); if (!forzar && HR && HRD <= d) return HR; if (!api.ropaDesde) return (HR = RSES || []); HR = (await api.ropaDesde(d)) || []; HRD = d; return HR; }
 function vFinalizadas() {
   main.innerHTML = `<section class="wrap"><div id="terr2"></div>
     ${histHead('f', `<div class="gtabs fvis" role="radiogroup" aria-label="Ver como"><button type="button" role="tab" data-fv="t" aria-selected="${FVIS === 't'}">Tarjetas</button><button type="button" role="tab" data-fv="l" aria-selected="${FVIS === 'l'}">Tabla</button></div>`)}
     <div id="fsum"></div>
     <div id="cons" class="cons"></div><div id="tlist" class="grid"></div>
-    <p class="nota" style="margin:14px 0 0">Las listas terminadas se guardan aquí 60 días (y las que tienen bodegas por consolidar). Las anteriores están en Por colaborador y en Buscar ID.</p></section>`;
+    </section>`; cargaHViejas();
   syncHF(); if (['ropa', 'gen'].includes(HF.pro)) ropaHist().then(() => { if (vista === 'finalizadas') dFinalizadas(); }).catch(() => {});
   document.querySelector('.fvis').onclick = e => { const b = e.target.closest('[data-fv]'); if (!b) return; FVIS = b.dataset.fv; try { localStorage.setItem('tc:fvis', FVIS); } catch (x) {} document.querySelectorAll('.fvis [data-fv]').forEach(x => x.setAttribute('aria-selected', x === b)); dFinalizadas(); };
   $('cons').onclick = e => {
@@ -1627,6 +1748,13 @@ function vFinalizadas() {
 }
 // Listas que entran a la consolidación: todas las que tienen bodegas pendientes, o solo las elegidas.
 const fuentesCons = () => { const PC = (TERM || []).filter(l => l.porConsolidar); return CONS && CONS.sel ? PC.filter(l => CONS.sel.has(l.id)) : PC; };
+// Orden de la tabla de Terminadas (se cambia tocando el encabezado, como en Por colaborador)
+let TORD = { k: 't', d: -1 };
+const VORD = { l: l => titulo(l).toLowerCase(), c: l => (l.asignadoNombre || '').toLowerCase(), p: l => hechasL(l), U: l => l.res?.U || 0, B: l => l.res?.B || 0, N: l => l.res?.N || 0, i: l => ms(l.t0) || 0, t: l => ms(l.terminada) || 0, d: l => ms(l.t0) ? (ms(l.t1) || ms(l.terminada)) - ms(l.t0) : 0 };
+const ordT = (a, b) => { const o = FVIS === 'l' ? TORD : { k: 't', d: -1 }, x = VORD[o.k](a), y = VORD[o.k](b); return (x > y ? 1 : x < y ? -1 : 0) * o.d; };
+// En vivo solo están las terminadas de los últimos 60 días: si el periodo pide más, se consultan aparte para que el total cuadre con Por colaborador.
+let HVIEJAS = null, HVD = Infinity;
+async function cargaHViejas() { const d = iniPer(HF.per); if (d >= Date.now() - 59 * 864e5 || d >= HVD) return; const L = await api.todasListas(d || 0).catch(() => null); if (!L) return; HVIEJAS = L; HVD = d; if (vista === 'finalizadas') dFinalizadas(); }
 function dFinalizadas() {
   $('terr2').innerHTML = errBox();
   const box = $('tlist'), cb = $('cons'); if (!box) return;
@@ -1671,16 +1799,19 @@ function dFinalizadas() {
   }
   cb.hidden = !cb.innerHTML || !['cal', 'gen'].includes(HF.pro);   // consolidar bodegas: solo calzado
   const d0 = iniPer(HF.per), enPro = l => HF.pro === 'gen' ? tipoL(l) === 'dev' : ['bou', 'ped'].includes(HF.pro) ? tipoL(l) === HF.pro : tipoL(l) === 'dev' && modDe(l) === HF.pro;
-  const TV = HF.pro === 'ropa' ? [] : TT.filter(l => enPro(l) && ((ms(l.terminada) >= d0 && enHF(ms(l.terminada), l.asignado)) || (l.porConsolidar && enHF(0, l.asignado))));
-  const RT = ['ropa', 'gen'].includes(HF.pro) ? (HR || []).filter(s => s.n > 0 && ropaFin(s) && ms(s.fin || s.act || s.creada) >= d0 && enHF(ms(s.fin || s.act || s.creada), s.de)) : [];
+  // TP = lo terminado en el periodo (es lo que suma el resumen, igual que Por colaborador). Las que tienen bodegas por consolidar van
+  // en su propio bloque, abajo y de cualquier fecha, para que el periodo muestre solo lo suyo.
+  const TP = HF.pro === 'ropa' ? [] : [...new Map([...(HVIEJAS || []), ...TT].map(l => [l.id, l])).values()].filter(l => enPro(l) && enHist(l)).sort((a, b) => ms(b.terminada) - ms(a.terminada));
+  const TV = TP.filter(l => !l.porConsolidar).sort(ordT), TB = HF.pro === 'ropa' ? [] : PC.filter(l => enPro(l) && enHF(0, l.asignado)).sort(ordT);
+  const RT = ['ropa', 'gen'].includes(HF.pro) ? ropasHist() : [];
   // resumen de los últimos 7 días (tarjetas que se deslizan)
-  { const sem = TV.filter(l => ms(l.terminada) >= d0), rv = sem.filter(porRev).length, rn = RT.reduce((x, s) => x + (s.ok || 0), 0), E = ETQ(FTJ), s = k => sem.reduce((x, l) => x + (l.res?.[k] || 0), 0), pz = s('tot');
-    const quien = new Map(); sem.forEach(l => { const k = (USU || []).find(u => u.uid === l.asignado)?.nombre || l.asignadoNombre || '—', q = quien.get(k) || [0, 0]; quien.set(k, [q[0] + (l.res?.tot || 0), q[1] + 1]); });
+  { const sem = TP, rv = sem.filter(porRev).length, rn = RT.reduce((x, s) => x + (s.ok || 0), 0), E = ETQ(FTJ), s = k => sem.reduce((x, l) => x + (l.res?.[k] || 0), 0), pz = sem.reduce((x, l) => x + hechasL(l), 0), pe = sem.reduce((x, l) => x + pendL(l), 0), base = FTJ === 'dev' ? pz : s('tot');
+    const quien = new Map(); sem.forEach(l => { const k = (USU || []).find(u => u.uid === l.asignado)?.nombre || l.asignadoNombre || '—', q = quien.get(k) || [0, 0]; quien.set(k, [q[0] + hechasL(l), q[1] + 1]); });
     RT.forEach(s => { const k = (USU || []).find(u => u.uid === s.de)?.nombre || s.deNombre || '—', q = quien.get(k) || [0, 0]; quien.set(k, [q[0] + (s.ok || 0), q[1] + 1]); });
-    const top = [...quien.entries()].sort((x, y) => y[1][0] - x[1][0])[0], pc = k => pz ? Math.round(s(k) / pz * 100) : 0, nT = sem.length + RT.length, tx = rn && HF.pro === 'gen' ? `Calzado ${nf(pz)} · Ropa ${nf(rn)}` : rv ? `${nf(rv)} por revisar` : '';
-    const C = nT ? [`<article class="rsc r1"><small>${esc((PERS.find(p => p[0] === HF.per) || [, ''])[1])}</small><b>${nf(nT)}</b><span>${pl(nT, 'lista finalizada', 'listas finalizadas')} · ${nf(pz + rn)} ${pl(pz + rn, 'pieza', 'piezas')}</span>${tx ? `<em>${tx}</em>` : ''}</article>`,
+    const top = [...quien.entries()].sort((x, y) => y[1][0] - x[1][0])[0], pc = k => base ? Math.round(s(k) / base * 100) : 0, nT = sem.length + RT.length, tx = [rn && HF.pro === 'gen' ? `Calzado ${nf(pz)} · Ropa ${nf(rn)}` : '', rv ? `${nf(rv)} por revisar` : '', pe ? `${nf(pe)} ${pl(pe, 'pieza quedó pendiente', 'piezas quedaron pendientes')}` : ''].filter(Boolean).join(' · ');
+    const C = nT ? [`<article class="rsc r1"><small>${esc((PERS.find(p => p[0] === HF.per) || [, ''])[1])}</small><b>${nf(nT)}</b><span>${pl(nT, 'lista finalizada', 'listas finalizadas')} · ${nf(pz + rn)} ${pl(pz + rn, 'pieza procesada', 'piezas procesadas')}</span>${tx ? `<em>${tx}</em>` : ''}</article>`,
       top ? `<article class="rsc r2"><small>Colaborador con más piezas</small><b>${esc(nomCorto(top[0]))}</b><span>${nf(top[1][0])} ${pl(top[1][0], 'pieza', 'piezas')} en ${nf(top[1][1])} ${pl(top[1][1], 'lista terminada', 'listas terminadas')}</span></article>` : '',
-      pz ? `<article class="rsc r4"><small>Cómo quedaron las piezas</small><div class="rscd"><i style="--u:${pc('U')};--b:${pc('B')}"></i><ul><li class="u">${E[0]} <b>${pc('U')}%</b></li><li class="b">${E[1]} <b>${pc('B')}%</b></li><li class="n">${E[2]} <b>${pc('N')}%</b></li></ul></div></article>` : ''].filter(Boolean) : [];
+      base ? `<article class="rsc r4"><small>Cómo quedaron las piezas</small><div class="rscd"><i style="--u:${pc('U')};--b:${pc('B')}"></i><ul><li class="u">${E[0]} <b>${pc('U')}%</b></li><li class="b">${E[1]} <b>${pc('B')}%</b></li><li class="n">${E[2]} <b>${pc('N')}%</b></li></ul></div></article>` : ''].filter(Boolean) : [];
     const fs = $('fsum'); const h = C.length ? `<div class="rsum" id="fsc">${C.join('')}</div><div class="rdots" id="fdots">${C.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : '';
     if (fs.dataset.h !== h) { fs.innerHTML = h; fs.dataset.h = h; const sc = $('fsc'); if (sc) sc.onscroll = () => { const k = Math.round(sc.scrollLeft / (sc.firstElementChild.offsetWidth + 12)); $('fdots').querySelectorAll('i').forEach((x, i) => x.classList.toggle('on', i === k)); }; } }
   box.classList.toggle('grid', FVIS !== 'l');
@@ -1690,20 +1821,23 @@ function dFinalizadas() {
       ${barra({ tot: s.n, pend: s.n - (s.ok || 0), U: s.ok || 0 })}<div class="ln2"><span class="fal"><b>${nf(s.n)}</b> ${pl(s.n, 'pieza', 'piezas')}</span><span class="fe">${nf(s.ok || 0)} procesadas</span></div></article>`; }).join('');
   if (!box.dataset.rr) { box.dataset.rr = '1'; box.addEventListener('click', e => { const r = e.target.closest('[data-rses]'); if (r) hojaRopa(r.dataset.rses); }); }
   if (HF.pro === 'ropa') { box.innerHTML = HR ? (RT.length ? ropaCards() : '<div class="vacio"><b>No hay devoluciones de ropa terminadas en este periodo.</b>Elige otro periodo arriba.</div>') : SKEL(); return; }
-  if (FVIS === 'l' && TV.length && !sel) {
-    const E = ETQ(FTJ);
-    box.innerHTML = `<div class="rtw"><table class="rtb"><thead><tr><th><button type="button">Lista</button></th><th><button type="button">Colaborador</button></th><th><button type="button">Piezas</button></th><th><button type="button">${E[0]}</button></th><th><button type="button">${E[1]}</button></th><th><button type="button">${E[2]}</button></th><th><button type="button">Inicio</button></th><th><button type="button">Terminó</button></th><th><button type="button">Tiempo</button></th></tr></thead><tbody>
-      ${TV.map(l => { const r = l.res || {}; return `<tr data-href="${linkLista(l.id)}"><td><b>${esc(titulo(l))}</b>${l.porConsolidar ? ' <span class="tg pc">Bodegas</span>' : ''}${porRev(l) ? ' <span class="tg pc">Por revisar</span>' : ''}</td><td>${esc(nomCorto(l.asignadoNombre || ''))}</td><td class="num">${nf(r.tot)}</td><td class="num u">${nf(r.U)}</td><td class="num b">${nf(r.B)}</td><td class="num n">${nf(r.N)}</td><td class="num" title="${esc(hace(ms(l.terminada)) || '')}">${fh(ms(l.t0))}</td><td class="num" title="${esc(hace(ms(l.terminada)) || '')}">${fh(ms(l.t1) || ms(l.terminada))}</td><td class="num">${ms(l.t0) ? dur((ms(l.t1) || ms(l.terminada)) - ms(l.t0)) : '—'}</td></tr>`; }).join('')}</tbody></table></div>${RT.length ? `<div class="grid" style="margin-top:14px">${ropaCards()}</div>` : ''}`;
+  const bloque = TB.length ? `<h2 class="h2s hcons">Bodegas por consolidar <small>${nf(TB.length)} ${pl(TB.length, 'lista', 'listas')} de cualquier fecha</small></h2>` : '', nada = '<div class="vacio"><b>No hay nada terminado en este periodo.</b>Elige otro proceso o periodo arriba.</div>';
+  if (FVIS === 'l' && (TV.length || TB.length) && !sel) {
+    const E = ETQ(FTJ), th = (k, t) => `<th><button type="button" data-ordt="${k}" aria-sort="${TORD.k === k ? (TORD.d > 0 ? 'ascending' : 'descending') : 'none'}">${t}${TORD.k === k ? (TORD.d > 0 ? ' ↑' : ' ↓') : ''}</button></th>`;
+    const tabla = L => `<div class="rtw"><table class="rtb"><thead><tr>${th('l', 'Lista')}${th('c', 'Colaborador')}${th('p', 'Piezas')}${th('U', E[0])}${th('B', E[1])}${th('N', E[2])}${th('i', 'Inicio')}${th('t', 'Terminó')}${th('d', 'Tiempo')}</tr></thead><tbody>
+      ${L.map(l => { const r = l.res || {}; return `<tr data-href="${linkLista(l.id)}"><td><b>${esc(titulo(l))}</b>${l.porConsolidar ? ' <span class="tg pc">Bodegas</span>' : ''}${porRev(l) ? ' <span class="tg pc">Por revisar</span>' : ''}</td><td>${esc(nomCorto(l.asignadoNombre || ''))}</td><td class="num">${nf(hechasL(l))}${tdPend(l)}</td><td class="num u">${nf(r.U)}</td><td class="num b">${nf(r.B)}</td><td class="num n">${nf(r.N)}</td><td class="num" title="${esc(hace(ms(l.terminada)) || '')}">${fh(ms(l.t0))}</td><td class="num" title="${esc(hace(ms(l.terminada)) || '')}">${fh(ms(l.t1) || ms(l.terminada))}</td><td class="num">${ms(l.t0) ? dur((ms(l.t1) || ms(l.terminada)) - ms(l.t0)) : '—'}</td></tr>`; }).join('')}</tbody></table></div>`;
+    box.innerHTML = (TV.length ? tabla(TV) : RT.length ? '' : nada) + (RT.length ? `<div class="grid" style="margin-top:14px">${ropaCards()}</div>` : '') + (TB.length ? bloque + tabla(TB) : '');
+    box.querySelectorAll('[data-ordt]').forEach(b => b.onclick = () => { const k = b.dataset.ordt; TORD = { k, d: TORD.k === k ? -TORD.d : (k === 'l' || k === 'c' ? 1 : -1) }; dFinalizadas(); });
     box.querySelectorAll('tr[data-href]').forEach(t => t.onclick = () => { location.href = t.dataset.href; });
     return;
   }
   const estadoB = l => tipoL(l) !== 'dev' ? (porRev(l) ? ' <span class="tg pc">Por revisar</span>' : '') : l.porConsolidar ? '<span class="tg pc">Bodegas por consolidar</span>'
     : l.consolidadaNombre ? `<span class="tg hc">Bodegas en ${esc(l.consolidadaNombre)}</span>` : '<span class="tg hc">Sin bodegas</span>';
-  box.innerHTML = TV.length ? TV.map(l => { const r = l.res || {}, puede = sel && l.porConsolidar, on = puede && CONS.sel.has(l.id); return `<article class="li lc2 lcard est-${l.porConsolidar ? 'para' : 'ok'}${puede ? ' selc' : ''}${on ? ' on' : ''}">${puede ? '' : `<a class="cov" href="${linkLista(l.id)}" aria-label="Abrir ${esc(titulo(l))}"></a>`}
+  const tarj = l => { const r = l.res || {}, puede = sel && l.porConsolidar, on = puede && CONS.sel.has(l.id); return `<article class="li lc2 lcard est-${l.porConsolidar ? 'para' : 'ok'}${puede ? ' selc' : ''}${on ? ' on' : ''}">${puede ? '' : `<a class="cov" href="${linkLista(l.id)}" aria-label="Abrir ${esc(titulo(l))}"></a>`}
       ${puede ? `<label class="selk"><input type="checkbox" data-sel="${esc(l.id)}"${on ? ' checked' : ''}> Juntar sus ${nf(r.B)} ${pl(r.B, 'pieza', 'piezas')} de bodega</label>` : ''}
       <div class="lt"><b>${esc(titulo(l))}</b><span class="fe">${esc((l.asignadoNombre || '').split(' ')[0])} · ${hace(ms(l.terminada)) || ''}</span>${l.consolidada ? '' : `<button class="mas" type="button" data-regm="${esc(l.id)}" aria-label="Más opciones" title="Más opciones">⋯</button>`}</div>${tagApoyo(l)}${estadoB(l)}
-      ${barra(r)}<div class="ln2"><span class="fal"><b>${nf(r.tot)}</b> ${pl(r.tot, 'pieza', 'piezas')}</span>${tiempo(l, true)}</div>${cifrasDe(r, l.id, l.tipo)}</article>`; }).join('') + ropaCards()
-    : ropaCards() || '<div class="vacio"><b>No hay nada terminado en este periodo.</b>Elige otro proceso o periodo arriba.</div>';
+      ${barra(r)}<div class="ln2"><span class="fal"><b>${nf(hechasL(l))}</b> ${pendL(l) ? `procesadas · <b class="tpe">${nf(pendL(l))}</b> ${pl(pendL(l), 'pendiente', 'pendientes')}` : pl(r.tot, 'pieza', 'piezas')}</span>${tiempo(l, true)}</div>${cifrasDe(r, l.id, l.tipo)}</article>`; };
+  box.innerHTML = (TV.map(tarj).join('') + ropaCards() || nada) + (TB.length ? bloque + TB.map(tarj).join('') : '');
 }
 function confirmaUbicadas() {
   const F = fuentesCons(), pz = F.reduce((x, l) => x + (l.res?.B || 0), 0); if (!F.length) return;
@@ -1778,7 +1912,7 @@ function dPersonas() {
     return `<article class="eqc${marc ? ' marca' : ''}"><a class="cov" href="#persona=${esc(u.uid)}" aria-label="Ver a ${esc(u.nombre)}"></a>
       <div class="eqa">${avatar(u, 66)}${on ? '<i class="eqon" title="En línea"></i>' : ''}</div><b>${esc(nomCorto(u.nombre, u))}</b><small>${esc(u.puesto || 'Colaborador')}</small>
       ${ADM.includes(u.uid) ? '<span class="adm">Administrador</span>' : ''}
-      <div class="eqh"><span class="eqr" style="--p:${p}" title="Avance de sus listas"><em>${act.length ? p + '%' : '—'}</em></span><span><b>${nf(hoy)}</b><small>piezas hoy</small></span><span><b>${act.length}</b><small>${pl(act.length, 'lista', 'listas')}</small></span></div>
+      <div class="eqh"><span class="eqr" style="--p:${p}" title="Avance de sus listas"><em>${act.length ? p + '%' : '—'}</em></span><span><b>${nf(hoy)}</b><small>piezas en sus listas</small></span><span><b>${act.length}</b><small>${pl(act.length, 'lista', 'listas')}</small></span></div>
       ${marc ? '<span class="eqm">● En proceso ahora</span>' : ''}<button type="button" class="btn sm eqmsg" data-msg="${esc(u.uid)}">${fig('mensaje')} Mensaje</button></article>`;
   };
   $('pl').innerHTML = !USU.length ? '<div class="vacio"><b>Todavía no hay colaboradores.</b>Toca + Agregar para dar de alta a quienes van a llenar listas.</div>'
@@ -1811,6 +1945,8 @@ function vAgregar() {
     if ((USU || []).some(x => x.nomina === nomina)) { $('ae').textContent = 'Ya hay un colaborador con esa nómina.'; return; }
     if (!/^[a-z0-9._-]+$/.test(usuario)) { $('ae').textContent = 'El usuario solo lleva letras sin acento, números o punto, sin espacios.'; return; }
     if (clave.length < 6) { $('ae').textContent = 'La contraseña debe tener al menos 6 caracteres.'; return; }
+    { const n = x => buscable(x).replace(/\s+/g, ' ').trim(), ya = (USU || []).find(x => n(x.nombre) === n(nombre));
+      if (ya && !(await confirmarApp(`Ya hay una persona llamada ${ya.nombre}`, `Su nómina es ${ya.nomina || 'desconocida'}${ya.puesto ? ` y su puesto ${ya.puesto}` : ''}${ya.activo === false ? '. Está inactiva' : ''}. ¿${nombre} con nómina ${nomina} es otra persona?`, 'Sí, es otra persona', false))) return; }
     $('ab').disabled = true; $('ab').textContent = 'Agregando…'; $('ae').textContent = '';
     try {
       await api.crearUsuario({ nombre, nombres, apellidos, puesto, nomina, usuario, clave });
@@ -1953,7 +2089,6 @@ function editarColab(u) {
 // ---------- recibir listas (encargado) ----------
 function vRecibir() {
   // Pestañas: Devolución (calzado), Recolección Boutique y Recolección Pedidos. Las Bases sirven para todas.
-  const prox = t => `<div class="vacio gprox"><b>Próximamente</b>${t}</div>`;
   main.innerHTML = `<section class="wrap narrow"><h1>Generación</h1>
     <div class="gtabs" role="tablist" aria-label="Tipo de lista">
       <button type="button" role="tab" data-gt="dev">Devolución</button><button type="button" role="tab" data-gt="bou">Recolección Boutique</button><button type="button" role="tab" data-gt="ped">Recolección Pedidos</button></div>
@@ -1966,7 +2101,7 @@ function vRecibir() {
         <label class="drop" id="drop"><input type="file" id="rf" accept=".html,.htm,text/html" multiple hidden>${ic('sub', 26)}<b>Subir lista (HTML)</b><span>o arrástrala aquí</span></label></details></div>
 </div>
     <div class="gpan" id="gp-bou" role="tabpanel" hidden><p class="sub">Listas de surtido de Boutique: del folio se toma el ID, la talla y las piezas; lo demás sale del DOMMY, el portal y el inventario.</p><div id="genR"></div></div>
-    <div class="gpan" id="gp-ped" role="tabpanel" hidden>${prox('Aquí vas a generar las listas de recolección de pedidos.')}</div>
+    <div class="gpan" id="gp-ped" role="tabpanel" hidden><p class="sub">Listas de recolección de Pedidos: del archivo se toma la tienda, el pedido, el ID, la talla y las piezas; lo demás sale del DOMMY, el portal y el inventario.</p><div id="genP"></div></div>
     <div id="rl"></div>
     <details class="gbx" id="gbx"><summary><span>${fig('ajustes')} Bases</span><small>DOMMY, ubicaciones, curvas, fotos e inventario · sirven para todas las pestañas</small></summary>
     <div id="genB"></div>
@@ -1996,6 +2131,7 @@ function vRecibir() {
   $('codb').onclick = revisarCodigos;
   GEN.montar($('genA'), $('genB'));
   GEN.montarRec($('genR'));
+  GEN.montarRec($('genP'), 'ped');
   $('genB').appendChild(main.querySelector('.invc')); $('genB').appendChild($('codc'));
   soltarArchivos($('gbx'));
   const f = $('rf'), d = $('drop');
@@ -2065,8 +2201,7 @@ async function enviar(it) {
   if (!enLinea()) { toast('Sin internet: conéctate para mandar la lista.'); return; }
   it.estado = 'enviando'; it.av = 0; dRecibir();
   try {
-    const nid = await api.crearLista(it.D, { uid: p.uid, nombre: p.nombre }, (n, t) => { it.av = n / t; dRecibir(); });
-    api.avisarPush(p.uid, 'Lista nueva', `${it.D.b || it.D.t || 'Lista'} · ${nf(it.D.r.length)} IDs`, 'nueva-' + nid);
+    const e = await mandaLista(it.D, p, (n, t) => { it.av = n / t; dRecibir(); }); if (e.fin) throw new Error(`Esta lista ya se le había mandado a ${p.nombre} y ya la terminó. Si hay que repetirla, regrésala a su celular desde Historial.`); if (e.ya) toast(`Esa lista ya estaba en el celular de ${p.nombre}: no se mandó otra vez.`);
     it.estado = 'enviada'; it.a = p.nombre; it.D = { ...it.D, im: {} }; pasoGen(4);   // los tres pasos quedan hechos
     if (it.origen === 'artefacto' && window.opener) { try { window.opener.postMessage({ t: 'tc-enviada', id: it.id, a: p.nombre }, '*'); } catch (e) {} }
   } catch (e) { it.estado = 'error'; it.msg = e.message; }
@@ -2102,20 +2237,31 @@ async function leerHash() {
 }
 
 // ---------- cambiar contraseña ----------
-// ---------- Buscar un ID en todas las listas (encargado) ----------
+// ---------- Buscar: personas, folios, listas e IDs (encargado) ----------
 let INDEXADO = false;
+// Personas, folios y listas salen mientras se escribe, con lo que la app ya tiene (activas y terminadas en 60 días); las más viejas se piden aparte
+// para no leer toda la historia en cada búsqueda. El ID de una pieza se busca al tocar Buscar o al escanear.
+const BUS = { q: '', id: null, viejas: null, n: 20 };
 function vBuscar() {
-  main.innerHTML = `<section class="wrap narrow"><h1>Buscar ID</h1><p class="sub">En todas las listas: activas, finalizadas y archivadas.</p>
-    <form class="bus" id="bf"><div class="srch" style="margin:0;flex:1">${ic('buscar', 18)}<input id="bi" type="search" inputmode="numeric" placeholder="ID de pieza" aria-label="ID a buscar" autocomplete="off"></div>
+  main.innerHTML = `<section class="wrap narrow"><h1>Buscar</h1><p class="sub">Los resultados salen mientras escribes.</p>
+    <form class="bus" id="bf"><div class="srch" style="margin:0;flex:1">${ic('buscar', 18)}<input id="bi" type="search" inputmode="search" placeholder="ID, folio, tienda o persona" aria-label="ID, folio, tienda o persona" autocomplete="off"></div>
     <button class="btn pri" type="submit">Buscar</button><button class="btn" type="button" id="besc" aria-label="Escanear código de barras">${ICONO_ESCANER}</button></form>
-    <div id="bprep" class="nota"></div><div id="br" class="grid1"></div></section>`;
+    <div id="bprep" class="nota"></div><div id="br"></div></section>`;
   const buscar = async q => {
-    q = String(q || '').trim(); if (!q) { $('br').innerHTML = '<div class="aviso err">Escribe el ID de la pieza o escanea su etiqueta.</div>'; return; }
-    $('bi').value = q; $('br').innerHTML = '<div class="cargando"><span class="spin"></span>Buscando…</div>';
-    try { pintaBusqueda(q, await api.buscarID(q)); } catch (e) { $('br').innerHTML = `<div class="aviso err">${esc(e.message)}</div>`; }
+    BUS.q = q = String(q || '').trim(); $('bi').value = q; if (!q) { BUS.id = null; $('br').innerHTML = '<div class="aviso err">Escribe qué buscas o escanea la etiqueta de la pieza.</div>'; return; }
+    if (!/^\d{4,}$/.test(q)) { dBuscar(); return; }
+    BUS.id = { q, car: true }; dBuscar();
+    const r = await api.buscarID(q).then(R => ({ q, R }), e => ({ q, err: e.message })); if (BUS.id && BUS.id.q === q) { BUS.id = r; dBuscar(); }
   };
+  $('bi').value = BUS.q; $('bi').oninput = () => { BUS.q = $('bi').value.trim(); BUS.n = 20; if (BUS.id && BUS.id.q !== BUS.q) BUS.id = null; dBuscar(); };
   $('bf').onsubmit = e => { e.preventDefault(); buscar($('bi').value); };
   $('besc').onclick = async () => { const c = await escanear('Apunta al código de barras de la pieza'); if (c) buscar(c); };
+  $('br').onclick = async e => {
+    if (e.target.closest('[data-bid]')) { buscar(BUS.q); return; }
+    if (e.target.closest('[data-bmas]')) { BUS.n += 30; dBuscar(); return; }
+    if (e.target.closest('[data-bvie]') && BUS.viejas !== 'car') { BUS.viejas = 'car'; dBuscar(); try { BUS.viejas = (await api.todasListas()) || []; } catch (err) { BUS.viejas = null; toast('No se pudo buscar en las anteriores: ' + err.message); } if (vista === 'buscar') dBuscar(); }
+  };
+  dBuscar();
   if (!matchMedia('(pointer: coarse)').matches) setTimeout(() => $('bi').focus(), 50);   // en el celular el teclado nunca se abre solo
   // Las listas creadas antes de esta función no tenían índice de IDs: se arma una vez.
   try { if (localStorage.getItem('tc:indexado') === '1') INDEXADO = true; } catch (e) {}
@@ -2127,10 +2273,31 @@ function vBuscar() {
     } catch (e) { if ($('bprep')) $('bprep').textContent = ''; }
   })();
 }
-function pintaBusqueda(q, R) {
+function dBuscar() {
+  const box = $('br'); if (!box) return; const q = buscable(BUS.q), num = /^\d+$/.test(q); if (!q) { box.innerHTML = ''; return; }
+  const tiene = X => X.some(x => buscable(x).includes(q)), vj = Array.isArray(BUS.viejas) ? BUS.viejas : [];
+  const P = (USU || []).filter(u => tiene([u.nombre, u.nomina, u.usuario])).sort((x, y) => (y.activo !== false) - (x.activo !== false) || x.nombre.localeCompare(y.nombre));
+  const orden = l => l.estado === 'activa' ? (sinMov(l) ? 0 : 1) : 2, fin = l => ms(l.terminada) || ms(l.archivada) || ms(l.creada) || 0;
+  const L = [...new Map([...vj, ...(TERM || []), ...(LISTAS || [])].map(l => [l.id, l])).values()].filter(l => tiene([...(l.folios || []), l.tienda, l.mov, l.titulo, l.key, l.asignadoNombre])).sort((x, y) => orden(x) - orden(y) || fin(y) - fin(x));
+  const persona = u => { const A = (LISTAS || []).filter(l => l.asignado === u.uid), s = A.filter(sinMov).length;
+    return `<a class="bfi" href="#persona=${esc(u.uid)}">${avatar(u, 36)}<span><b>${esc(u.nombre)}</b><small>${u.activo === false ? 'Inactivo' : A.length ? `${nf(A.length)} ${pl(A.length, 'lista activa', 'listas activas')}${s ? `, ${nf(s)} sin avance` : ''}` : esc(u.puesto || 'Sin listas activas')}</small></span><em>Ver ›</em></a>`; };
+  const lista = l => { const F = [...new Set((l.folios || []).map(String))].sort((x, y) => y.includes(q) - x.includes(q)), fol = F.length ? F.slice(0, 2).join(', ') + (F.length > 2 ? ` +${F.length - 2}` : '') : '', dev = tipoL(l) === 'dev';
+    const n = dev ? titulo(l) : [l.tipo === 'ped' ? titulo(l) : l.tienda || titulo(l), fol].filter(Boolean).join(' · '), u = ms(l.ult);
+    const e = l.estado === 'archivada' ? 'cancelada o archivada' : l.estado === 'finalizada' ? 'terminó ' + hace(ms(l.terminada)) : porRev(l) ? 'procesada, por revisar' : sinMov(l) ? 'activa, sin avance ' + dur(Date.now() - u) : u ? 'activa' : 'sin empezar';
+    return `<a class="bfi" href="${linkLista(l.id)}"><span><b>${esc(n)}</b><small>${esc(l.asignadoNombre || 'Sin asignar')}, ${esc(e)}${dev ? ' · devolución' : ''}</small></span><em>${dev ? pctL(l) : cifras(l).p}% ›</em></a>`; };
+  const I = BUS.id && buscable(BUS.id.q) === q ? BUS.id : null;
+  const ids = I ? (I.car ? '<div class="cargando"><span class="spin"></span>Buscando…</div>' : I.err ? `<div class="aviso err">${esc(I.err)}</div>` : `<div class="grid1 bid">${htmlBusqueda(I.q, I.R)}</div>`)
+    : num && q.length >= 4 ? `<button type="button" class="bfi" data-bid><span><b>Buscar el ID ${esc(q)}</b><small>En todas las listas: activas, finalizadas y archivadas</small></span><em>›</em></button>` : '<p class="bno">Para buscar una pieza, escribe su ID completo o escanéala.</p>';
+  const mas = L.length > BUS.n ? `<button type="button" class="bfi bmas" data-bmas>Ver más (${nf(L.length - BUS.n)})</button>` : '';
+  const vie = Array.isArray(BUS.viejas) ? '' : BUS.viejas === 'car' ? '<p class="bno">Buscando en las anteriores…</p>' : '<button type="button" class="bfi bmas" data-bvie>Buscar en las de hace más de 60 días</button>';
+  const gFol = `<h2>Folios y listas${L.length ? ' · ' + nf(L.length) : ''}</h2>${!LISTAS || !TERM ? '<p class="bno">Cargando…</p>' : L.length ? L.slice(0, BUS.n).map(lista).join('') : '<p class="bno">Ninguno coincide.</p>'}${mas}${vie}`;
+  const gPer = P.length ? `<h2>Personas</h2>${P.slice(0, 8).map(persona).join('')}${P.length > 8 ? `<a class="bfi bmas" href="#personas">Ver todas en Equipo</a>` : ''}` : '', gId = `<h2>IDs</h2>${ids}`;
+  const h = `<div class="bgr">${I ? gId + gPer + gFol : gPer + gFol + gId}</div>`; if (box.dataset.h !== h) { box.innerHTML = h; box.dataset.h = h; }
+}
+function htmlBusqueda(q, R) {
   const est = l => l.estado === 'finalizada' ? '<span class="tg hc">Finalizada</span>' : l.estado === 'archivada' ? '<span class="tg hc">Archivada</span>' : '<span class="tg bod">Activa</span>';
   const marca = (m, l) => { const E = ETQ(tipoL(l || {})); const p = [['U', 'u', E[0]], ['B', 'b', E[1]], ['N', 'n', E[2]]].filter(([k]) => m[k] > 0).map(([k, c, n]) => `<span class="${c}"><i></i>${n} <b>${nf(m[k])}</b></span>`); return p.length ? p.join('') : '<span class="pd">Sin marcar</span>'; };
-  $('br').innerHTML = R.length ? `<p class="nota">${R.length} ${pl(R.length, 'lista tiene', 'listas tienen')} el ID <b>${esc(q)}</b>.</p>` + R.map(({ l, filas }) => `<article class="li">
+  return R.length ? `<p class="nota">${R.length} ${pl(R.length, 'lista tiene', 'listas tienen')} el ID <b>${esc(q)}</b>.</p>` + R.map(({ l, filas }) => `<article class="li">
       <div class="lt"><b>${esc(titulo(l))}</b><span class="fe">${esc(fechaCorta(l.fecha))}</span></div>${est(l)}
       <div class="ln">${esc(l.asignadoNombre || '')}${l.terminada ? ' · terminó ' + hace(ms(l.terminada)) : ''}</div>
       ${filas.map(f => `<div class="cifras bres">${marca(f.m, l)}${f.pn ? `<span class="pn2">${esc(f.pn)}${f.t ? ' · ' + hace(f.t) : ''}</span>` : ''}</div>`).join('')}
@@ -2168,11 +2335,17 @@ function pintaPrd() {
 }
 // ---------- Reportes (encargado) ----------
 let REP = { per: 'hoy', L: null, tipo: 'dev', sub: 'cal' };
+// Un solo cálculo para Terminadas, Por colaborador, Estadísticas y Excel: procesadas es lo que sí se trabajó; lo que la lista
+// dejó sin trabajar (o sin resolver en bodega) va aparte como pendiente y no cuenta.
+const hechasL = l => { const r = l.res || {}; return Math.round(trabajadas(r, tipoL(l) !== 'dev') * 100) / 100; };
+const pendL = l => Math.max(0, Math.round(((l.res?.tot || 0) - hechasL(l)) * 100) / 100);
+// Listas del Historial en el periodo y con el colaborador elegido. Las canceladas y las que regresaron al celular no cuentan.
+const enHist = l => ms(l.terminada) && (l.estado === 'finalizada' || (l.estado === 'archivada' && !l.cancelada)) && ms(l.terminada) >= iniPer(HF.per) && enHF(ms(l.terminada), l.asignado);
 const okRep = l => REP.tipo === 'dev' ? (REP.sub === 'gen' || modDe(l) === REP.sub) : tipoL(l) === REP.tipo;
 const esRopaRep = () => REP.tipo === 'dev' && REP.sub === 'ropa';
 const esGenRep = () => REP.tipo === 'dev' && REP.sub === 'gen';
-const iniPer = p => { if (p === 'rango') return HF.d0 || 0; const d = new Date(); d.setHours(0, 0, 0, 0); if (p === 'semana') d.setDate(d.getDate() - 6); if (p === 'mes') d.setDate(1); return p === 'todo' ? 0 : d.getTime(); };
-const PERS = [['hoy', 'Hoy'], ['semana', 'Últimos 7 días'], ['mes', 'Este mes'], ['todo', 'Todo']];
+const iniPer = p => { if (p === 'rango') return HF.d0 || 0; const d = new Date(); d.setHours(0, 0, 0, 0); if (p === 'semana') d.setDate(d.getDate() - 6); if (p === 'lunes' || p === 'pasada') d.setDate(d.getDate() - (d.getDay() + 6) % 7 - (p === 'pasada' ? 7 : 0)); if (p === 'mes') d.setDate(1); return p === 'todo' ? 0 : d.getTime(); };
+const PERS = [['hoy', 'Hoy'], ['semana', 'Últimos 7 días'], ['lunes', 'Esta semana'], ['pasada', 'Semana pasada'], ['mes', 'Este mes'], ['todo', 'Todo']];
 // Tipos de lista (para separar Mis listas, Estadísticas y Reportes)
 const TIPOS = [['dev', 'Devolución'], ['bou', 'Boutique'], ['ped', 'Pedidos']];
 const tipoL = l => l.tipo === 'rec' ? 'bou' : l.tipo === 'ped' ? 'ped' : 'dev';
@@ -2190,20 +2363,19 @@ function vReportes() {
   cargar();
 }
 function datosRep() {
-  const desde = iniPer(REP.per);
-  const T = (REP.L || []).filter(l => okRep(l) && ms(l.terminada) && ms(l.terminada) >= desde && enHF(ms(l.terminada), l.asignado)).sort((a, b) => ms(b.terminada) - ms(a.terminada));
+  const T = (REP.L || []).filter(l => okRep(l) && enHist(l)).sort((a, b) => ms(b.terminada) - ms(a.terminada));
   const P = new Map();
   T.forEach(l => {
-    const k = l.asignado || '?', p = P.get(k) || { uid: k, nombre: l.asignadoNombre || '—', n: 0, pz: 0, U: 0, B: 0, N: 0, act: 0, tot: 0, conT: 0 };
-    const r = l.res || {}; p.n++; p.pz += r.tot || 0; p.U += r.U || 0; p.B += r.B || 0; p.N += r.N || 0;
+    const k = l.asignado || '?', p = P.get(k) || { uid: k, nombre: l.asignadoNombre || '—', n: 0, pz: 0, pe: 0, ped: 0, U: 0, B: 0, N: 0, act: 0, tot: 0, conT: 0 };
+    const r = l.res || {}; p.n++; p.pz += hechasL(l); p.pe += pendL(l); p.ped += r.tot || 0; p.U += r.U || 0; p.B += r.B || 0; p.N += r.N || 0;
     const a0 = ms(l.t0) || ms(l.creada), a1 = ms(l.t1) || ms(l.terminada); if (a0 && (!p.ini || a0 < p.ini)) p.ini = a0; if (a1 && a1 > (p.fin || 0)) p.fin = a1;
-    if (ms(l.t0) && l.act > 0) { p.act += l.act; p.tot += Math.max(0, ms(l.t1) - ms(l.t0)); p.conT++; p.pzT = (p.pzT || 0) + (r.tot || 0); }
+    if (ms(l.t0) && l.act > 0) { p.act += l.act; p.tot += Math.max(0, ms(l.t1) - ms(l.t0)); p.conT++; p.pzT = (p.pzT || 0) + hechasL(l); p.suT = (p.suT || 0) + (r.U || 0); }
     P.set(k, p);
   });
-  const per = [...P.values()].map(p => ({ ...p, pzh: p.act > 60000 ? (p.pzT || 0) / (p.act / 3600000) : 0, prom: p.conT ? p.tot / p.conT : 0 })).sort((a, b) => b.pz - a.pz);
+  const per = [...P.values()].map(p => ({ ...p, pzh: p.act > 60000 ? (p.pzT || 0) / (p.act / 3600000) : 0, suh: p.act > 60000 ? (p.suT || 0) / (p.act / 3600000) : 0, prom: p.conT ? p.tot / p.conT : 0 })).sort((a, b) => b.pz - a.pz);
   const sum = k => per.reduce((s, p) => s + (p[k] || 0), 0);
-  const act = sum('act'), pzT = sum('pzT'), conT = sum('conT');
-  return { T, per, tot: { n: T.length, pz: sum('pz'), U: sum('U'), B: sum('B'), N: sum('N'), pzh: act > 60000 ? pzT / (act / 3600000) : 0, prom: conT ? sum('tot') / conT : 0 },
+  const act = sum('act'), pzT = sum('pzT'), suT = sum('suT'), conT = sum('conT');
+  return { T, per, tot: { n: T.length, pz: sum('pz'), pe: sum('pe'), ped: sum('ped'), suh: act > 60000 ? suT / (act / 3600000) : 0, U: sum('U'), B: sum('B'), N: sum('N'), pzh: act > 60000 ? pzT / (act / 3600000) : 0, prom: conT ? sum('tot') / conT : 0 },
     act: (LISTAS || []).filter(okRep) };
 }
 // Reporte general de devolución: calzado + ropa juntos, por colaborador
@@ -2225,20 +2397,22 @@ function pintaGenRep(box) {
       <dl><div><dt>Calzado</dt><dd>${nf(p.cal)}</dd></div><div><dt>Ropa</dt><dd>${nf(p.ropa)}</dd></div><div><dt>Total</dt><dd class="u">${nf(p.tot)}</dd></div></dl></article>`).join('')}</div>`
     : `<div class="vacio"><b>No hay piezas procesadas en este periodo.</b>Elige otro periodo arriba.</div>`;
 }
+// Sesiones de ropa terminadas en el periodo: las mismas en Terminadas y en Por colaborador
+const ropasHist = () => { const t = s => ms(s.fin || s.act || s.creada), d0 = iniPer(HF.per); return (HR || RSES || []).filter(s => s.n > 0 && !s.cancelada && ropaFin(s) && t(s) >= d0 && enHF(t(s), s.de)); };
 // Reporte de ropa: sesiones de escaneo del periodo (las más recientes, hasta 60)
 function datosRopaRep() {
-  const desde = iniPer(REP.per), S = (HR || RSES || []).filter(s => s.n > 0 && ms(s.creada) >= desde && enHF(ms(s.creada), s.de)).sort((a, b) => ms(b.creada) - ms(a.creada)), P = new Map();
+  const S = ropasHist().sort((a, b) => ms(b.creada) - ms(a.creada)), P = new Map();
   S.forEach(s => { const p = P.get(s.de) || { uid: s.de, nombre: s.deNombre || '—', ses: 0, n: 0, ok: 0 }; p.ses++; p.n += s.n; p.ok += s.ok || 0; P.set(s.de, p); });
-  const per = [...P.values()].sort((a, b) => b.n - a.n), n = S.reduce((a, s) => a + s.n, 0), ok = S.reduce((a, s) => a + (s.ok || 0), 0);
+  const per = [...P.values()].sort((a, b) => b.ok - a.ok), n = S.reduce((a, s) => a + s.n, 0), ok = S.reduce((a, s) => a + (s.ok || 0), 0);
   return { S, per, n, ok };
 }
 function pintaRopaRep(box) {
   if (!HR && !RSES) { box.innerHTML = SKEL(); return; }
-  const { S, per, n, ok } = datosRopaRep(), usu = uid => (USU || []).find(u => u.uid === uid), mx = Math.max(1, ...per.map(p => p.n)), pc = n ? Math.round(ok / n * 100) : 0;
-  box.innerHTML = S.length ? `<div class="rsum"><article class="rsc r1"><small>Resumen del periodo</small><b>${nf(n)}</b><span>piezas escaneadas en ${nf(S.length)} ${pl(S.length, 'sesión', 'sesiones')}</span><em>${nf(ok)} procesadas · ${pc}%</em></article></div>
+  const { S, per, n, ok } = datosRopaRep(), usu = uid => (USU || []).find(u => u.uid === uid), mx = Math.max(1, ...per.map(p => p.ok)), pc = n ? Math.round(ok / n * 100) : 0;
+  box.innerHTML = S.length ? `<div class="rsum"><article class="rsc r1"><small>Resumen del periodo</small><b>${nf(ok)}</b><span>piezas procesadas en ${nf(S.length)} ${pl(S.length, 'sesión', 'sesiones')}</span><em>${nf(n)} escaneadas · ${pc}% procesado</em></article></div>
     <h2 class="h2s" style="margin-top:22px">Por colaborador</h2><div class="rtab">${per.map((p, i) => `<article class="rcol" style="--d:${i * 60}ms">
-      <header>${avatar(usu(p.uid) || { nombre: p.nombre }, 40)}<div><b>${esc(p.nombre)}${tagIna(usu(p.uid))}</b><small>${nf(p.ses)} ${pl(p.ses, 'sesión', 'sesiones')} · ${nf(p.n)} piezas</small></div></header>
-      <div class="rbar"><i style="width:${Math.round(p.n / mx * 100)}%"></i></div>
+      <header>${avatar(usu(p.uid) || { nombre: p.nombre }, 40)}<div><b>${esc(p.nombre)}${tagIna(usu(p.uid))}</b><small>${nf(p.ses)} ${pl(p.ses, 'sesión', 'sesiones')} · ${nf(p.ok)} procesadas</small></div></header>
+      <div class="rbar"><i style="width:${Math.round(p.ok / mx * 100)}%"></i></div>
       <dl><div><dt>Escaneadas</dt><dd>${nf(p.n)}</dd></div><div><dt>Procesadas</dt><dd class="u">${nf(p.ok)}</dd></div><div><dt>Por procesar</dt><dd class="b">${nf(p.n - p.ok)}</dd></div></dl></article>`).join('')}</div>
     <h2 class="h2s" style="margin-top:22px">Sesiones del periodo</h2><div class="rtw"><table class="rtb"><thead><tr><th>Colaborador</th><th>Piezas</th><th>Procesadas</th><th>Estado</th><th>Inicio</th><th>Fin</th></tr></thead><tbody>
       ${S.map(s => `<tr data-href="#ropa=${esc(s.id)}"><td><b>${esc(nomCorto(s.deNombre || ''))}</b></td><td class="num">${nf(s.n)}</td><td class="num">${nf(s.ok || 0)}</td><td>${ropaFin(s) ? 'Terminada' : 'En curso'}</td><td class="num">${fh(ms(s.creada))}</td><td class="num">${ropaFin(s) ? fh(ms(s.fin || s.act)) : '—'}</td></tr>`).join('')}</tbody></table></div>`
@@ -2246,6 +2420,7 @@ function pintaRopaRep(box) {
   box.querySelectorAll('tr[data-href]').forEach(t => t.onclick = () => { location.href = t.dataset.href; });
 }
 let REPORD = { k: 't', d: -1 };
+const tdPend = l => pendL(l) ? `<br><small class="tpe">${nf(pendL(l))} pend.</small>` : '';
 function pintaRep() {
   const box = $('rbody'); if (!box) return;
   if (esRopaRep()) return pintaRopaRep(box);
@@ -2254,14 +2429,14 @@ function pintaRep() {
   const { T, per, tot, act } = datosRep(), mx = Math.max(1, ...per.map(p => p.pz));
   const n1 = x => x ? (Math.round(x * 10) / 10).toLocaleString('es-MX') : '—';
   const usu = uid => (USU || []).find(u => u.uid === uid);
-  const E = ETQ(REP.tipo), pc = x => tot.pz ? Math.round(x / tot.pz * 100) : 0;
+  const E = ETQ(REP.tipo), rec = REP.tipo !== 'dev', base = rec ? tot.ped : tot.pz, pc = x => base ? Math.round(x / base * 100) : 0;
   // --- B: resumen en tarjetas que se deslizan ---
   const mejor = per[0], dias = new Map();
-  T.forEach(l => { const d = new Date(ms(l.terminada)); d.setHours(0, 0, 0, 0); dias.set(+d, (dias.get(+d) || 0) + (l.res?.tot || 0)); });
+  T.forEach(l => { const d = new Date(ms(l.terminada)); d.setHours(0, 0, 0, 0); dias.set(+d, (dias.get(+d) || 0) + hechasL(l)); });
   const fuerte = [...dias.entries()].sort((x, y) => y[1] - x[1])[0];
   const cards = [
-    `<article class="rsc r1"><small>Resumen del periodo</small><b>${nf(tot.pz)}</b><span>piezas procesadas en ${nf(tot.n)} ${pl(tot.n, 'lista', 'listas')}</span><em>${n1(tot.pzh)} piezas/hora · ${tot.prom ? dur(tot.prom) : '—'} por lista</em></article>`,
-    mejor ? `<article class="rsc r2"><small>Quién procesó más</small><div class="rscp">${avatar(usu(mejor.uid) || { nombre: mejor.nombre }, 54)}<div><b>${esc(String(mejor.nombre).split(' ')[0])}</b><span>${nf(mejor.pz)} piezas · ${nf(mejor.n)} ${pl(mejor.n, 'lista', 'listas')}</span></div></div><em>${n1(mejor.pzh)} piezas por hora</em></article>` : '',
+    `<article class="rsc r1"><small>Resumen del periodo</small><b>${nf(tot.pz)}</b><span>piezas procesadas en ${nf(tot.n)} ${pl(tot.n, 'lista', 'listas')}${tot.pe ? ` · ${nf(tot.pe)} ${pl(tot.pe, 'quedó pendiente', 'quedaron pendientes')}` : ''}</span><em>${n1(tot.pzh)} procesadas por hora${rec ? ` · ${n1(tot.suh)} surtidas por hora` : ` · ${tot.prom ? dur(tot.prom) : '—'} por lista`}</em></article>`,
+    mejor ? `<article class="rsc r2"><small>Quién procesó más</small><div class="rscp">${avatar(usu(mejor.uid) || { nombre: mejor.nombre }, 54)}<div><b>${esc(String(mejor.nombre).split(' ')[0])}</b><span>${nf(mejor.pz)} piezas · ${nf(mejor.n)} ${pl(mejor.n, 'lista', 'listas')}</span></div></div><em>${n1(mejor.pzh)} procesadas por hora</em></article>` : '',
     fuerte ? `<article class="rsc r3"><small>El día más fuerte</small><b>${new Date(fuerte[0]).toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'short' })}</b><span>${nf(fuerte[1])} piezas procesadas</span></article>` : '',
     tot.pz ? `<article class="rsc r4"><small>Resultado</small><div class="rscd"><i style="--u:${pc(tot.U)};--b:${pc(tot.B)}"></i><ul><li class="u">${E[0]} <b>${pc(tot.U)}%</b></li><li class="b">${E[1]} <b>${pc(tot.B)}%</b></li><li class="n">${E[2]} <b>${pc(tot.N)}%</b></li></ul></div></article>` : '',
   ].filter(Boolean);
@@ -2270,7 +2445,7 @@ function pintaRep() {
   const porHora = REP.per === 'hoy' || Date.now() - ini < 864e5; if (porHora) { const d0 = new Date(); d0.setHours(0, 0, 0, 0); ini = +d0; } else { const d0 = new Date(ini); d0.setHours(0, 0, 0, 0); ini = +d0; }
   const nB = porHora ? 24 : Math.max(2, Math.min(62, Math.ceil((Date.now() - ini) / 864e5)));
   const B = Array(nB).fill(0);
-  T.forEach(l => { const t = ms(l.terminada); const k = porHora ? new Date(t).getHours() : Math.floor((t - ini) / 864e5); if (k >= 0 && k < nB) B[k] += l.res?.tot || 0; });
+  T.forEach(l => { const t = ms(l.terminada); const k = porHora ? new Date(t).getHours() : Math.floor((t - ini) / 864e5); if (k >= 0 && k < nB) B[k] += hechasL(l); });
   const mB = Math.max(1, ...B), W = 320, H = 120, px = i => (i / (nB - 1)) * W, py = v => H - 8 - (v / mB) * (H - 20);
   const lin = B.map((v, i) => `${i ? 'L' : 'M'}${px(i).toFixed(1)},${py(v).toFixed(1)}`).join(' ');
   const etq = i => porHora ? i + ':00' : new Date(ini + i * 864e5).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' });
@@ -2279,7 +2454,7 @@ function pintaRep() {
     <path class="rga" d="${lin} L${W},${H} L0,${H} Z" fill="url(#rgg)"/><path class="rgl" d="${lin}" pathLength="100"/></svg>
     <div class="rgx"><span>${etq(0)}</span><span>${etq(Math.floor((nB - 1) / 2))}</span><span>${etq(nB - 1)}</span></div></div>` : '';
   // --- C: tabla limpia de las listas, se ordena tocando el encabezado ---
-  const val = { l: l => titulo(l).toLowerCase(), c: l => (l.asignadoNombre || '').toLowerCase(), p: l => l.res?.tot || 0, d: l => ms(l.t0) ? ms(l.t1) - ms(l.t0) : 0, t: l => ms(l.terminada), i: l => ms(l.t0) };
+  const val = { l: l => titulo(l).toLowerCase(), c: l => (l.asignadoNombre || '').toLowerCase(), p: hechasL, d: l => ms(l.t0) ? ms(l.t1) - ms(l.t0) : 0, t: l => ms(l.terminada), i: l => ms(l.t0) };
   const TO = [...T].sort((x, y) => { const a1 = val[REPORD.k](x), b1 = val[REPORD.k](y); return (a1 > b1 ? 1 : a1 < b1 ? -1 : 0) * REPORD.d; });
   const th = (k, t) => `<th><button type="button" data-ord="${k}" aria-sort="${REPORD.k === k ? (REPORD.d > 0 ? 'ascending' : 'descending') : 'none'}">${t}${REPORD.k === k ? (REPORD.d > 0 ? ' ↑' : ' ↓') : ''}</button></th>`;
   box.innerHTML = (cards.length ? `<div class="rsum" id="rsum">${cards.join('')}</div><div class="rdots" id="rdots">${cards.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : '')
@@ -2288,13 +2463,14 @@ function pintaRep() {
     + (per.length ? `<div class="rtab">${per.map((p, i) => `<article class="rcol" style="--d:${i * 60}ms">
       <header>${avatar(usu(p.uid) || { nombre: p.nombre }, 40)}<div><b>${esc(p.nombre)}${tagIna(usu(p.uid))}</b><small>${nf(p.n)} ${pl(p.n, 'lista', 'listas')} · ${nf(p.pz)} piezas</small></div></header>
       <div class="rbar"><i style="width:${Math.round(p.pz / mx * 100)}%"></i></div>
-      <dl><div><dt>Piezas/hora</dt><dd>${n1(p.pzh)}</dd></div><div><dt>Promedio por lista</dt><dd>${p.prom ? dur(p.prom) : '—'}</dd></div><div><dt>Tiempo activo</dt><dd>${p.act ? dur(p.act) : '—'}</dd></div>
-      <div><dt>Inicio</dt><dd class="hf">${fh(p.ini)}</dd></div><div><dt>Fin</dt><dd class="hf">${fh(p.fin)}</dd></div><div></div>
+      <dl><div><dt>Procesadas por hora</dt><dd>${n1(p.pzh)}</dd></div>${rec ? `<div><dt>Surtidas por hora</dt><dd>${n1(p.suh)}</dd></div>` : `<div><dt>Promedio por lista</dt><dd>${p.prom ? dur(p.prom) : '—'}</dd></div>`}<div><dt>Tiempo activo</dt><dd>${p.act ? dur(p.act) : '—'}</dd></div>
+      ${rec ? `<div><dt>% Surtido</dt><dd>${pctPed(p.U, p.ped)}%</dd></div><div><dt>Promedio por lista</dt><dd>${p.prom ? dur(p.prom) : '—'}</dd></div><div><dt>Pedidas</dt><dd>${nf(p.ped)}</dd></div>` : ''}
+      <div><dt>Inicio</dt><dd class="hf">${fh(p.ini)}</dd></div><div><dt>Fin</dt><dd class="hf">${fh(p.fin)}</dd></div><div><dt>Pendientes</dt><dd>${nf(p.pe)}</dd></div>
       <div><dt>${E[0]}</dt><dd class="u">${nf(p.U)}</dd></div><div><dt>${E[1]}</dt><dd class="b">${nf(p.B)}</dd></div><div><dt>${E[2]}</dt><dd class="n">${nf(p.N)}</dd></div></dl></article>`).join('')}</div>`
     : `<div class="vacio"><b>No hay listas terminadas en este periodo.</b>Elige otro periodo arriba.</div>`)
     + (act.length ? `<p class="nota mas">En curso ahora: ${act.length} ${pl(act.length, 'lista activa', 'listas activas')} con ${nf(act.reduce((s, l) => s + faltan(l), 0))} piezas por procesar (se cuentan cuando las terminen).</p>` : '')
     + (T.length ? `<h2 class="h2s" style="margin-top:22px">Listas del periodo</h2><div class="rtw"><table class="rtb"><thead><tr>${th('l', 'Lista')}${th('c', 'Colaborador')}${th('p', 'Piezas')}${th('d', 'Tiempo')}${th('i', 'Inicio')}${th('t', 'Terminó')}</tr></thead><tbody>
-      ${TO.map(l => `<tr data-href="${linkLista(l.id)}"><td><b>${esc(titulo(l))}</b></td><td>${esc(nomCorto(l.asignadoNombre || ''))}</td><td class="num">${nf(l.res?.tot)}</td><td class="num">${ms(l.t0) ? dur(ms(l.t1) - ms(l.t0)) : '—'}</td><td class="num">${fh(ms(l.t0))}</td><td class="num">${fh(ms(l.t1) || ms(l.terminada))}</td></tr>`).join('')}</tbody></table></div>` : '');
+      ${TO.map(l => `<tr data-href="${linkLista(l.id)}"><td><b>${esc(titulo(l))}</b></td><td>${esc(nomCorto(l.asignadoNombre || ''))}</td><td class="num">${nf(hechasL(l))}${tdPend(l)}</td><td class="num">${ms(l.t0) ? dur(ms(l.t1) - ms(l.t0)) : '—'}</td><td class="num">${fh(ms(l.t0))}</td><td class="num">${fh(ms(l.t1) || ms(l.terminada))}</td></tr>`).join('')}</tbody></table></div>` : '');
   const rs = $('rsum'); if (rs) rs.onscroll = () => { const k = Math.round(rs.scrollLeft / (rs.firstElementChild.offsetWidth + 12)); $('rdots').querySelectorAll('i').forEach((x, i) => x.classList.toggle('on', i === k)); };
   box.querySelectorAll('[data-ord]').forEach(b => b.onclick = () => { const k = b.dataset.ord; REPORD = { k, d: REPORD.k === k ? -REPORD.d : (k === 'l' || k === 'c' ? 1 : -1) }; pintaRep(); });
   box.querySelectorAll('tr[data-href]').forEach(t => t.onclick = () => { location.href = t.dataset.href; });
@@ -2350,8 +2526,8 @@ async function excel() {
     if (!window.XLSX) await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'libs/xlsx-0.20.3.full.min.js'; s.onload = ok; s.onerror = () => no(new Error('No se pudo cargar el generador de Excel. Revisa el internet.')); document.head.appendChild(s); });
     const GG = esGenRep() ? datosGenRep() : null, RR = esRopaRep() ? datosRopaRep() : null, { T, per } = RR || GG ? { T: [], per: [] } : datosRep(), mn = x => x ? Math.round(x / 60000) : '', f = t => t ? new Date(t).toLocaleString('es-MX') : '';
     const E = ETQ(REP.tipo);
-    const per1 = per.map(p => ({ Colaborador: p.nombre, Listas: p.n, Piezas: p.pz, [E[0]]: p.U, [E[1]]: p.B, [E[2]]: p.N, 'Piezas por hora': p.pzh ? Math.round(p.pzh * 10) / 10 : '', 'Promedio por lista (min)': mn(p.prom), 'Tiempo activo (min)': mn(p.act) }));
-    const lis = T.map(l => { const r = l.res || {}; return { Lista: titulo(l), Colaborador: l.asignadoNombre || '', 'Terminó': f(ms(l.terminada)), 'Inicio (1a pieza)': f(ms(l.t0)), 'Fin (última pieza)': f(ms(l.t1)), 'Total (min)': ms(l.t0) ? mn(ms(l.t1) - ms(l.t0)) : '', 'Activo (min)': mn(l.act), IDs: l.ids || '', Piezas: r.tot || 0, [E[0]]: r.U || 0, [E[1]]: r.B || 0, [E[2]]: r.N || 0, Apoyo: l.apoyo ? 'Sí' : '', 'Bodegas en': l.consolidadaNombre || (r.B ? 'Pendiente' : '') }; });
+    const per1 = per.map(p => ({ Colaborador: p.nombre, Listas: p.n, Procesadas: p.pz, Pendientes: p.pe, [E[0]]: p.U, [E[1]]: p.B, [E[2]]: p.N, 'Procesadas por hora': p.pzh ? Math.round(p.pzh * 10) / 10 : '', ...(REP.tipo !== 'dev' ? { 'Surtidas por hora': p.suh ? Math.round(p.suh * 10) / 10 : '', '% Surtido': pctPed(p.U, p.ped) } : {}), 'Promedio por lista (min)': mn(p.prom), 'Tiempo activo (min)': mn(p.act) }));
+    const lis = T.map(l => { const r = l.res || {}; return { Lista: titulo(l), Colaborador: l.asignadoNombre || '', 'Terminó': f(ms(l.terminada)), 'Inicio (1a pieza)': f(ms(l.t0)), 'Fin (última pieza)': f(ms(l.t1)), 'Total (min)': ms(l.t0) ? mn(ms(l.t1) - ms(l.t0)) : '', 'Activo (min)': mn(l.act), IDs: l.ids || '', Procesadas: hechasL(l), Pendientes: pendL(l), [E[0]]: r.U || 0, [E[1]]: r.B || 0, [E[2]]: r.N || 0, Apoyo: l.apoyo ? 'Sí' : '', 'Bodegas en': l.consolidadaNombre || (r.B ? 'Pendiente' : '') }; });
     const wb = XLSX.utils.book_new();
     if (GG) {
       const g1 = GG.per.map(p => ({ Colaborador: p.nombre, Calzado: p.cal, Ropa: p.ropa, Total: p.tot })), T1 = window.tcT || (x => x);
@@ -2363,7 +2539,7 @@ async function excel() {
     } else {
     const T0 = window.tcT || (x => x), trf = R => R.map(o => Object.fromEntries(Object.entries(o).map(([k, v]) => [T0(k), typeof v === 'string' ? T0(v) : v])));
     const h1 = XLSX.utils.json_to_sheet(trf(per1.length ? per1 : [{ Colaborador: 'Sin listas en el periodo' }])), h2 = XLSX.utils.json_to_sheet(trf(lis.length ? lis : [{ Lista: 'Sin listas en el periodo' }]));
-    h1['!cols'] = [{ wch: 24 }, ...Array(8).fill({ wch: 14 })]; h2['!cols'] = [{ wch: 28 }, { wch: 22 }, { wch: 20 }, { wch: 20 }, { wch: 20 }, ...Array(9).fill({ wch: 12 })];
+    h1['!cols'] = [{ wch: 24 }, ...Array(11).fill({ wch: 14 })]; h2['!cols'] = [{ wch: 28 }, { wch: 22 }, { wch: 20 }, { wch: 20 }, { wch: 20 }, ...Array(10).fill({ wch: 12 })];
     XLSX.utils.book_append_sheet(wb, h1, T0('Por colaborador')); XLSX.utils.book_append_sheet(wb, h2, T0('Listas'));
     }
     const d = new Date(), p2 = n => String(n).padStart(2, '0'), nom = (PERS.find(x => x[0] === REP.per) || [, ''])[1];
@@ -2413,15 +2589,15 @@ async function estadisticas(box, cargar, quien) {
   const pinta = () => {
     const desde = iniPer(EST.per);
     const T = L.filter(l => tipoL(l) === EST.tipo && ms(l.terminada) && l.res && ms(l.terminada) >= desde);
-    const pz = T.reduce((s, l) => s + (l.res.tot || 0), 0), U = T.reduce((s, l) => s + (l.res.U || 0), 0), B = T.reduce((s, l) => s + (l.res.B || 0), 0), N = T.reduce((s, l) => s + (l.res.N || 0), 0);
-    const CT = T.filter(l => ms(l.t0) && ms(l.t1) > ms(l.t0) && l.act > 0).map(l => ({ l, d: ms(l.t1) - ms(l.t0), r: l.act > 120000 ? (l.res.tot || 0) / (l.act / 3600000) : 0 }));
-    const act = CT.reduce((s, x) => s + x.l.act, 0), pzT = CT.reduce((s, x) => s + (x.l.res.tot || 0), 0);
+    const pz = T.reduce((s, l) => s + hechasL(l), 0), pe = T.reduce((s, l) => s + pendL(l), 0), U = T.reduce((s, l) => s + (l.res.U || 0), 0), B = T.reduce((s, l) => s + (l.res.B || 0), 0), N = T.reduce((s, l) => s + (l.res.N || 0), 0);
+    const CT = T.filter(l => ms(l.t0) && ms(l.t1) > ms(l.t0) && l.act > 0).map(l => ({ l, d: ms(l.t1) - ms(l.t0), r: l.act > 120000 ? hechasL(l) / (l.act / 3600000) : 0 }));
+    const act = CT.reduce((s, x) => s + x.l.act, 0), pzT = CT.reduce((s, x) => s + hechasL(x.l), 0), suT = CT.reduce((s, x) => s + (x.l.res.U || 0), 0);
     const prom = CT.length ? CT.reduce((s, x) => s + x.d, 0) / CT.length : 0, pzh = act > 60000 ? pzT / (act / 3600000) : 0;
     // piezas por día (o por mes en "Todo")
     let barras = [];
     if (EST.per !== 'hoy') {
       const porMes = EST.per === 'todo';
-      const M = new Map(); T.forEach(l => { const d = new Date(ms(l.terminada)), k = porMes ? d.getFullYear() + '-' + d.getMonth() : diaK(ms(l.terminada)); M.set(k, (M.get(k) || 0) + (l.res.tot || 0)); });
+      const M = new Map(); T.forEach(l => { const d = new Date(ms(l.terminada)), k = porMes ? d.getFullYear() + '-' + d.getMonth() : diaK(ms(l.terminada)); M.set(k, (M.get(k) || 0) + hechasL(l)); });
       const hoy = new Date(); hoy.setHours(0, 0, 0, 0);
       if (porMes) for (let k = 11; k >= 0; k--) { const d = new Date(hoy.getFullYear(), hoy.getMonth() - k, 1); barras.push({ v: M.get(d.getFullYear() + '-' + d.getMonth()) || 0, x: MESES[d.getMonth()], t: `${MESES[d.getMonth()]} ${d.getFullYear()}` }); }
       else { const ini = new Date(desde); for (let d = new Date(ini); d <= hoy; d.setDate(d.getDate() + 1)) barras.push({ v: M.get(diaK(d)) || 0, x: EST.per === 'semana' ? SEMD[d.getDay()] : String(d.getDate()), t: d.toLocaleDateString('es-MX', { weekday: 'short', day: 'numeric', month: 'short' }) }); }
@@ -2433,27 +2609,27 @@ async function estadisticas(box, cargar, quien) {
       <p class="nota" style="margin:8px 0 0">Toca una barra para ver el número.</p></div>` : '';
     // récords del periodo
     const by = (A, f, mayor) => A.length ? A.reduce((a, b) => (mayor ? f(b) > f(a) : f(b) < f(a)) ? b : a) : null;
-    const rap = by(CT, x => x.d, false), lar = by(CT, x => x.d, true), mas = by(T, l => l.res.tot || 0, true), rit = by(CT.filter(x => x.r), x => x.r, true);
-    const DIA = new Map(); T.forEach(l => { const k = diaK(ms(l.terminada)); const e = DIA.get(k) || { v: 0, t: ms(l.terminada) }; e.v += l.res.tot || 0; DIA.set(k, e); });
+    const rap = by(CT, x => x.d, false), lar = by(CT, x => x.d, true), mas = by(T, hechasL, true), rit = by(CT.filter(x => x.r), x => x.r, true);
+    const DIA = new Map(); T.forEach(l => { const k = diaK(ms(l.terminada)); const e = DIA.get(k) || { v: 0, t: ms(l.terminada) }; e.v += hechasL(l); DIA.set(k, e); });
     const mdia = by([...DIA.values()], e => e.v, true);
     const rec = (ic, tt, val, sub) => `<div class="rec"><span class="ri">${ic}</span><div><small>${tt}</small><b>${val}</b><span>${sub}</span></div></div>`;
     const recs = [
-      rap && rec(fig('rayo'), 'Lista más rápida', dur(rap.d), `${esc(titulo(rap.l))} · ${nf(rap.l.res.tot)} pz`),
-      lar && CT.length > 1 && rec(fig('reloj'), 'Lista más larga', dur(lar.d), `${esc(titulo(lar.l))} · ${nf(lar.l.res.tot)} pz`),
-      mas && rec(fig('caja'), 'Más piezas en una lista', `${nf(mas.res.tot)} pz`, `${esc(titulo(mas))} · ${hora(ms(mas.terminada))}`),
-      rit && rec(fig('subida'), 'Mejor ritmo', `${n1(rit.r)} pz/h`, `${esc(titulo(rit.l))}`),
+      rap && rec(fig('rayo'), 'Lista más rápida', dur(rap.d), `${esc(titulo(rap.l))} · ${nf(hechasL(rap.l))} pz`),
+      lar && CT.length > 1 && rec(fig('reloj'), 'Lista más larga', dur(lar.d), `${esc(titulo(lar.l))} · ${nf(hechasL(lar.l))} pz`),
+      mas && rec(fig('caja'), 'Más piezas en una lista', `${nf(hechasL(mas))} pz`, `${esc(titulo(mas))} · ${hora(ms(mas.terminada))}`),
+      rit && rec(fig('subida'), 'Mejor ritmo', `${n1(rit.r)} procesadas/h`, `${esc(titulo(rit.l))}`),
       mdia && DIA.size > 1 && rec(fig('trofeo'), 'Mejor día', `${nf(mdia.v)} pz`, new Date(mdia.t).toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' })),
     ].filter(Boolean).join('');
     box.innerHTML = tabsTipo('etip', EST.tipo) + `<div class="chips scr" id="eper" role="radiogroup" aria-label="Periodo" style="margin-top:10px">${PERS_E.map(([k, n]) => `<button class="chip" type="button" data-p="${k}" aria-pressed="${EST.per === k}">${n}</button>`).join('')}</div>
       ${T.length ? `<div class="stats st4" style="margin-top:14px">
-        <div><b>${nf(pz)}</b><span>piezas procesadas</span></div>
+        <div><b>${nf(pz)}</b><span>piezas procesadas${pe ? ` · ${nf(pe)} ${pl(pe, 'pendiente', 'pendientes')}` : ''}</span></div>
         <div><b>${nf(T.length)}</b><span>${pl(T.length, 'lista terminada', 'listas terminadas')}</span></div>
-        <div><b>${pzh ? n1(pzh) : '—'}</b><span>piezas por hora</span></div>
+        <div><b>${pzh ? n1(pzh) : '—'}</b><span>procesadas por hora${EST.tipo !== 'dev' && pzh ? ` · ${n1(suT / (act / 3600000))} surtidas` : ''}</span></div>
         <div><b>${prom ? dur(prom) : '—'}</b><span>tiempo promedio por lista</span></div></div>
-      <div class="rres" style="margin:0 0 16px">${barra({ tot: pz, U, B, N })}${cifrasDe({ U, B, N }, '', tipoC(EST.tipo))}</div>
+      <div class="rres" style="margin:0 0 16px">${barra({ tot: pz + pe, U, B, N, pend: Math.max(0, pz + pe - U - B - N) })}${cifrasDe({ U, B, N }, '', tipoC(EST.tipo))}</div>
       ${graf}
       ${recs ? `<div class="pset"><div class="q" style="margin-top:0">Récords ${EST.per === 'todo' ? '' : 'del periodo'}</div><div class="recs">${recs}</div></div>` : ''}
-      <p class="nota">Los tiempos van de la primera a la última pieza marcada de cada lista. "Piezas por hora" usa solo el tiempo activo (sin pausas).</p>`
+      <p class="nota">Los tiempos van de la primera a la última pieza marcada de cada lista. "Procesadas por hora" usa solo el tiempo activo (sin pausas).</p>`
       : `<div class="vacio" style="margin-top:14px"><b>Sin listas terminadas en este periodo.</b>${quien === 'tus' ? 'Cuando termines una lista, aquí verás tus números.' : 'Elige otro periodo arriba.'}</div>`}`;
     $('eper').onclick = e => { const b = e.target.closest('[data-p]'); if (b) { EST.per = b.dataset.p; pinta(); } };
     $('etip').onclick = e => { const b = e.target.closest('[data-tt]'); if (b) { EST.tipo = b.dataset.tt; pinta(); } };
@@ -2479,6 +2655,9 @@ const pic = k => `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" st
 const mrow = (href, k, t, d, extra = '') => `<a class="mrow" href="${href}"><span class="mi">${pic(k)}</span><span class="mt"><b>${t}</b><small>${d}</small></span>${extra}<span class="chev" aria-hidden="true">›</span></a>`;
 const SECP = { estadisticas: ['Mis estadísticas', ''], datos: ['Mis datos', ''], config: ['Configuración', ''], seguridad: ['Seguridad', ''], apariencia: ['Apariencia', 'config'], pantalla: ['Pantalla', 'config'], idioma: ['Idioma · Language', 'config'], chats: ['Chats', 'config'], avisos: ['Avisos', 'config'] };
 // Mi 'Info' del chat (frase con emoji): sale del directorio del equipo
+// Íconos para la Info: [carácter con que se guarda, figura propia, nombre]. En pantalla siempre se ve la figura.
+const INFIC = [['✅', 'ok', 'Disponible'], ['🏬', 'tienda', 'Tienda'], ['📦', 'caja', 'Bodega'], ['👟', 'calzado', 'Calzado'], ['👕', 'ropa', 'Ropa'], ['🕘', 'reloj', 'Horario'], ['⏳', 'espera', 'Espera'], ['🚫', 'prohibido', 'Ocupado'], ['☀️', 'sol', 'Descanso'], ['🌙', 'luna', 'Turno de noche'], ['🩺', 'salud', 'Salud'], ['🎯', 'meta', 'Meta'], ['⚡', 'rayo', 'Con prisa'], ['⭐', 'estrella', 'Estrella'], ['🏆', 'trofeo', 'Trofeo'], ['🎉', 'fiesta', 'Fiesta'], ['📞', 'llamada', 'Llamada'], ['💬', 'mensaje', 'Mensaje']];
+const infoFig = t => (INFIC.find(x => String(t || '').startsWith(x[0])) || [])[1] || '';
 const miInfo = () => (ME && ME.info) || ((chat.persona ? chat.persona(ME.uid) : {}) || {}).info || '';
 function vPerfil(sec) {
   if (!SECP[sec]) sec = '';
@@ -2504,9 +2683,9 @@ function vPerfil(sec) {
         ${mrow('#perfil=config', 'config', 'Configuración', 'Apariencia, pantalla, idioma y avisos')}
         ${mrow('#perfil=seguridad', 'seguridad', 'Seguridad', 'Contraseña y acceso')}</nav>
       <button class="btn dan salirb" type="button" id="psal">${nic('salir')}Cerrar sesión</button>`;
-    else if (sec === 'datos') cuerpo = cab + `<div class="pset"><form id="finf" novalidate><label class="f">Info (la ven tus compañeros en el chat)<span class="infw"><button type="button" class="infe" id="infe" aria-label="Elegir emoji" aria-expanded="false">${((miInfo().match(/^\p{Extended_Pictographic}\uFE0F?/u) || [''])[0]) ? esc(miInfo().match(/^\p{Extended_Pictographic}\uFE0F?/u)[0]) : fig('sticker')}</button><input id="iinf" value="${esc(miInfo())}" maxlength="140" autocomplete="off" placeholder="Disponible"><button type="button" class="infx" id="infx" aria-label="Borrar info">✕</button></span></label>
-        <div class="infem" id="infem" hidden>${['🙂', '😎', '💪', '📦', '👟', '👕', '🏬', '🚚', '☕', '🍽️', '😴', '🏖️', '🤒', '🎉', '⭐', '🔥', '❤️', '🙏'].map(x => `<button type="button" data-e="${x}">${x}</button>`).join('')}</div>
-        <div class="infs"><small>Sugerencias</small>${[['ok', 'Disponible'], ['tienda', 'En el trabajo'], ['caja', 'En bodega'], ['reloj', 'Comiendo, regreso pronto'], ['prohibido', 'Ocupado, solo urgencias'], ['sol', 'De descanso'], ['salud', 'Incapacidad']].map(([f, x]) => `<button type="button" data-s="${x}">${fig(f)}${x}</button>`).join('')}</div>
+    else if (sec === 'datos') cuerpo = cab + `<div class="pset"><form id="finf" novalidate><label class="f">Info (la ven tus compañeros en el chat)<span class="infw"><button type="button" class="infe" id="infe" aria-label="Elegir ícono" aria-expanded="false">${fig(infoFig(miInfo()) || 'sticker')}</button><input id="iinf" value="${esc(sinEmoji(miInfo()))}" maxlength="140" autocomplete="off" placeholder="Disponible"><button type="button" class="infx" id="infx" aria-label="Borrar info">✕</button></span></label>
+        <div class="infem" id="infem" hidden>${INFIC.map(([e, f, t]) => `<button type="button" data-e="${e}" aria-label="${t}" title="${t}">${fig(f)}</button>`).join('')}</div>
+        <div class="infs"><small>Sugerencias</small>${[['ok', 'Disponible'], ['tienda', 'En el trabajo'], ['caja', 'En bodega'], ['reloj', 'Comiendo, regreso pronto'], ['prohibido', 'Ocupado, solo urgencias'], ['sol', 'De descanso'], ['salud', 'Incapacidad']].map(([f, x]) => `<button type="button" data-s="${x}" data-i="${(INFIC.find(y => y[1] === f) || [''])[0]}">${fig(f)}${x}</button>`).join('')}</div>
         <p class="err" id="infer" role="alert"></p><p><button class="btn pri" id="binf">Guardar info</button></p></form></div>
       <div class="pset"><form id="fap" novalidate><label class="f">¿Cómo quieres que te llame la app?<input id="iapo" value="${esc(ME.apodo || '')}" maxlength="30" autocomplete="off" placeholder="${esc(String(ME.nombre || '').split(' ')[0])}"></label>
         <p class="nota">Tu apodo o el nombre que prefieras. Se usa en el saludo de la app; en el equipo y en el chat sigues apareciendo con tu nombre. Déjalo vacío para usar tu primer nombre.</p><p class="err" id="iape" role="alert"></p><p><button class="btn pri" id="bap">Guardar</button></p></form></div>` + (ME.jefe ? ((() => { const p = String(ME.nombre || '').trim().split(/\s+/), nom = ME.nombres || (ME.apellidos ? '' : p.slice(0, Math.max(1, p.length - 2)).join(' ')), ape = ME.apellidos || (ME.nombres ? '' : p.slice(Math.max(1, p.length - 2)).join(' '));
@@ -2553,17 +2732,17 @@ function vPerfil(sec) {
     if ($('pf')) $('pf').onclick = foto; if ($('pf2')) $('pf2').onclick = foto; if ($('psal')) $('psal').onclick = salir;
     if ($('pact')) $('pact').onclick = async () => {
       const b = $('pact'), m = $('pactr'); b.disabled = true; b.textContent = 'Buscando…'; m.hidden = true;
-      const r = await buscarActualizacion(p => { b.textContent = `Descargando ${p}%`; }); if (r === 'nueva') return;
+      const r = await buscarActualizacion(p => { b.textContent = `Descargando ${p}%`; });
       b.disabled = false; b.textContent = 'Buscar actualización'; m.hidden = false; m.textContent = r === 'igual' ? 'Ya tienes la versión más nueva.' : 'Sin señal: intenta otra vez.';
     };
     if ($('finf')) {
-      const ii = $('iinf'), emo = () => { const m = ii.value.match(/^\p{Extended_Pictographic}\uFE0F?/u); if (m) $('infe').textContent = m[0]; else $('infe').innerHTML = fig('sticker'); };
+      const ii = $('iinf'), emo = () => { $('infe').innerHTML = fig(infoFig(EM) || 'sticker'); };
+      let EM = (INFIC.find(x => miInfo().startsWith(x[0])) || [''])[0];   // el ícono se guarda como el primer carácter del texto
       $('infe').onclick = () => { $('infem').hidden = !$('infem').hidden; $('infe').setAttribute('aria-expanded', String(!$('infem').hidden)); };
-      $('infem').onclick = e => { const b = e.target.closest('[data-e]'); if (!b) return; ii.value = b.dataset.e + ' ' + ii.value.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, ''); $('infem').hidden = true; emo(); ii.focus(); };
-      $('finf').querySelector('.infs').onclick = e => { const b = e.target.closest('[data-s]'); if (b) { ii.value = b.dataset.s; emo(); } };
-      $('infx').onclick = () => { ii.value = ''; emo(); ii.focus(); };
-      ii.oninput = emo;
-      $('finf').onsubmit = async e => { e.preventDefault(); $('infer').textContent = ''; try { await api.guardarInfo(ii.value.trim()); ME.info = ii.value.trim(); toast('Info guardada.'); } catch (x) { $('infer').textContent = x.message; } };
+      $('infem').onclick = e => { const b = e.target.closest('[data-e]'); if (!b) return; EM = b.dataset.e; $('infem').hidden = true; $('infe').setAttribute('aria-expanded', 'false'); emo(); };
+      $('finf').querySelector('.infs').onclick = e => { const b = e.target.closest('[data-s]'); if (b) { ii.value = b.dataset.s; EM = b.dataset.i || ''; emo(); } };
+      $('infx').onclick = () => { ii.value = ''; EM = ''; emo(); ii.focus(); };
+      $('finf').onsubmit = async e => { e.preventDefault(); $('infer').textContent = ''; const v = [EM, ii.value.trim()].filter(Boolean).join(' '); try { await api.guardarInfo(v); ME.info = v; toast('Info guardada.'); } catch (x) { $('infer').textContent = x.message; } };
     }
     if ($('fap')) $('fap').onsubmit = async e => {
       e.preventDefault(); const a = $('iapo').value.trim();

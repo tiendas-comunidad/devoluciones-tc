@@ -4,6 +4,10 @@ export const rd = x => Math.round(x * 100) / 100;
 export const pl = (n, a, b) => (n === 1 ? a : b);
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // En recolección la 48 es la talla genérica (bolsas, perfumes, accesorios): se muestra como PZA
+// Talla que trae el código de una etiqueta: ID + talla×2 en 2 dígitos + "$" (131258006$ = talla 3). Vacío si la etiqueta no trae talla.
+export const tallaEtiqueta = (c, id) => { const m = String(c || '').startsWith(id) && String(c).slice(id.length).match(/^(\d{2})\$$/); return m ? String(+m[1] / 2) : ''; };
+// ¿La talla que pide la lista es la de la etiqueta? Acepta la del sistema o su equivalente (M, CH…). Sin talla en la lista, no hay nada que comparar.
+export const mismaTalla = (pide, trae, eq) => { const t = nTa(pide); return !t || t === nTa(trae) || (!!eq && nTa(eq) === nTa(trae)); };
 export const tallaVer = t => { const x = String(t ?? '').trim(); return x === '48' ? 'PZA' : x; };
 export const nf = n => Number(n || 0).toLocaleString('es-MX');
 
@@ -46,8 +50,37 @@ export const limpio = S => {
 export const marcaCompleta = m => Object.keys(m || {}).length ? { U: 0, B: 0, N: 0, ...m } : {};
 // Piezas trabajadas de un renglón, para la productividad. En Devolución, Bodega ya es pieza procesada. En Boutique y Pedidos (rec) lo
 // solicitado a bodega sigue pendiente por surtir: cuenta hasta que se resuelve como Surtido o Negado.
+// Lo que hizo cada persona en un día, desde lo ya guardado. listas: [{tipo:'cal'|'bou'|'ped', H:[historial de cada renglón]}],
+// ropa: piezas de las sesiones, nombres: {nombre: uid}, de ini a fin (ms). Regresa por persona las piezas de cada proceso y act (tiempo:
+// los ratos entre sus marcas de 10 min o menos, una sola vez aunque alterne listas), y sin = piezas de nombres que ya no existen.
+export function sumaDia({ listas, ropa, nombres, ini, fin }) {
+  const R = {}, T = {}, sin = {}, en = t => t >= ini && t < fin;
+  const de = u => (R[u] = R[u] || { cal: 0, bou: 0, ped: 0, ropa: 0, act: 0 }), hora = (u, t) => (T[u] = T[u] || []).push(t);
+  listas.forEach(l => l.H.forEach(h => { let prev = 0;
+    (h || []).slice().sort((a, b) => (a.t || 0) - (b.t || 0)).forEach(e => { const v = trabajadas(e.m, l.tipo !== 'cal'), d = v - prev, u = e.s || nombres[e.pn]; prev = v;
+      if (!en(+e.t || 0)) return;
+      if (u) { de(u)[l.tipo] += d; if (!e.s) hora(u, +e.t); } else if (d > 0 && e.pn && nombres[e.pn] !== '') sin[e.pn] = (sin[e.pn] || 0) + d; }); }));
+  ropa.forEach(x => { const t = ms(x.t), ok = ms(x.ok); if (en(ok) && x.okPor) { de(x.okPor).ropa++; hora(x.okPor, ok); }
+    if (en(t) && x.por) hora(x.por, t); });
+  for (const u in T) { const L = T[u].sort((a, b) => a - b); de(u).act = L.reduce((s, t, i) => s + (i && t - L[i - 1] <= PAUSA ? t - L[i - 1] : 0), 0); }
+  for (const u in R) { const x = R[u]; ['cal', 'bou', 'ped', 'ropa'].forEach(k => { x[k] = Math.max(0, Math.round(x[k])); }); x.pz = x.cal + x.bou + x.ped + x.ropa; }
+  return { R, sin };
+}
 export const trabajadas = (m, rec) => (+(m || {}).U || 0) + (+(m || {}).N || 0) + (rec ? 0 : +(m || {}).B || 0);
 
+// Piezas escritas en un archivo: {q} si es un entero de 0 en adelante; {mal: 'negativas'|'texto'|'decimales'} si no se puede usar tal cual.
+export function leePiezas(v) {
+  const t = String(v ?? '').trim().replace(/\s*(pzs?|pzas?|piezas?)\.?$/i, ''); if (!t || /^[-–]$/.test(t)) return { q: 0 };
+  const n = t.replace(/^\((.*)\)$/, '-$1').replace(/^[−–]/, '-').replace(/,(?=\d{3}(\D|$))/g, '');
+  if (!/^[+-]?\d*\.?\d+$|^[+-]?\d+\.$/.test(n)) return { q: 0, mal: 'texto' };
+  const q = +n; return q < 0 ? { q: 0, mal: 'negativas' } : Number.isInteger(q) ? { q } : { q: 0, mal: 'decimales' };
+}
+// Clave de un envío, hecha con su contenido: el mismo envío siempre da la misma, así un reintento no crea otra lista.
+export async function claveEnvio(partes) {
+  const t = JSON.stringify(partes);
+  try { return 'e' + [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].slice(0, 12).map(b => b.toString(16).padStart(2, '0')).join(''); }
+  catch (e) { let a = 5381, b = 52711; for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); a = (a * 33 ^ c) >>> 0; b = (b * 33 ^ c * 7) >>> 0; } return 'e' + a.toString(16).padStart(8, '0') + b.toString(16).padStart(8, '0') + t.length.toString(16); }
+}
 // Datos de una lista HTML generada por Devoluciones TC (bloque <script id="d">)
 export function leerListaHTML(text) {
   const m = String(text).match(/<script type="application\/json" id="d">([\s\S]*?)<\/script>/);
@@ -58,6 +91,8 @@ export function leerListaHTML(text) {
 }
 export function validarLista(D) {
   if (!D || !Array.isArray(D.r) || !Array.isArray(D.c) || !D.r.length) throw new Error('La lista llegó vacía.');
+  const q = D.c.findIndex(c => String(c ?? '').trim().toLowerCase() === 'piezas'), mal = q < 0 ? [] : D.r.filter(r => leePiezas(r[q]).mal);
+  if (mal.length) throw new Error(`Hay ${mal.length} ${mal.length === 1 ? 'renglón' : 'renglones'} con piezas negativas, con decimales o en texto (ID ${mal.slice(0, 3).map(r => r[0]).join(', ')}${mal.length > 3 ? '…' : ''}). Corrígelo y vuelve a subir la lista.`);
   return D;
 }
 
@@ -177,6 +212,15 @@ export function tiempoDe(T, pausa = 10 * 60000) {
   return { t0: t[0], t1: t[t.length - 1], act };
 }
 
+// Tiempo activo de la persona en el día: cada rato entre dos marcas suyas cuenta una sola vez, aunque alterne listas, tiendas o ropa.
+// Las pausas de más de 10 minutos no cuentan. Regresa los milisegundos desde su marca anterior (de cualquier lista) y apunta la de ahora.
+export const PAUSA = 10 * 60000;
+export function ratoActivo(uid, ahora = Date.now()) {
+  const k = 'tc:marca:' + uid; let antes = 0;
+  try { antes = +localStorage.getItem(k) || 0; localStorage.setItem(k, String(ahora)); } catch (e) {}
+  const g = ahora - antes; return antes && g > 0 && g <= PAUSA ? g : 0;
+}
+
 // ---- Personalización: color y foto de perfil ----
 export const TEMAS = [['azul', 'Azul marino', '#011B51'], ['cielo', 'Azul cielo', '#1E88E5'], ['indigo', 'Índigo', '#3949AB'],
   ['morado', 'Morado', '#5B2BAE'], ['lavanda', 'Lavanda', '#8E6CC9'], ['rosa', 'Rosa', '#B42A6E'], ['cereza', 'Cereza', '#C2185B'],
@@ -264,6 +308,27 @@ export async function gzB64(s) {
 export async function unGzB64(t) {
   const b = Uint8Array.from(atob(t), c => c.charCodeAt(0));
   return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+}
+// Guardado de una pantalla (lista o Circuito): cuenta los cambios que faltan por subir y conserva los que el servidor rechazó hasta que queden.
+// sube(claves, promesa, otra): si se rechaza, otra(claves que siguen mal) los vuelve a mandar. previos: los que ya esperaban al abrir la pantalla.
+export function guardado(pinta) {
+  const mal = new Map(); let n = 0, previos = 0;
+  return {
+    pinta: () => pinta(),
+    sube(claves, p, otra) {
+      n++; pinta();
+      return p.then(() => { n--; claves.forEach(k => mal.delete(k)); pinta(); }, e => { n--; const x = { m: e.message, otra }; claves.forEach(k => mal.set(k, x)); pinta(); });
+    },
+    previos(k, p) { if (!k) return; previos += k; pinta(); p.then(() => { previos -= k; pinta(); }); },
+    get falta() { return n + previos; }, get mal() { return [...mal.keys()]; },
+    get s() { return mal.size ? 'err' : navigator.onLine === false ? 'off' : n + previos ? 'sync' : 'ok'; },
+    get txt() { const f = n + previos; return { ok: 'Guardado ✓', sync: f > 1 ? `Guardando ${f}…` : 'Guardando…', off: f ? `Sin señal · ${f} por subir` : 'Sin señal · guardado en el celular', err: `Sin guardar: ${mal.size}` }[this.s]; },
+    olvida(f) { [...mal.keys()].filter(f).forEach(k => mal.delete(k)); },
+    // Barra roja: se queda hasta que se resuelva. nombre(clave) = cómo se llama la pieza
+    barra(nombre) { if (!mal.size) return ''; const N = [...new Set([...mal.keys()].map(nombre))];
+      return `<span>No se guardó ${esc(N.slice(0, 3).join(', '))}${N.length > 3 ? ` y ${N.length - 3} más` : ''}. ${esc([...mal.values()][0].m)}</span><button type="button" data-otra>Volver a intentar</button>`; },
+    otraVez() { const L = new Map(); mal.forEach((x, k) => L.set(x, [...(L.get(x) || []), k])); mal.clear(); pinta(); L.forEach((ks, x) => x.otra(ks)); }
+  };
 }
 // Guardado local de bases ya descargadas (IndexedDB), para no bajarlas cada vez.
 function idbB() { return new Promise((res, rej) => { const r = indexedDB.open('tc-bases', 1); r.onupgradeneeded = () => r.result.createObjectStore('kv'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); }

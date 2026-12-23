@@ -1,6 +1,6 @@
 // Modo de prueba: mismas funciones que api-firebase.js, con datos de ejemplo guardados en este navegador.
 // Las pestañas abiertas se avisan entre sí, así se puede probar "en vivo" (encargado en una, persona en otra).
-import { tiempoDe, resumen, canon, marcaCompleta, consolidar, nombreBodegas, diaClave, eqDeTxt, mezclaEq } from './comun.js';
+import { tiempoDe, sumaDia, resumen, canon, marcaCompleta, consolidar, nombreBodegas, diaClave, eqDeTxt, mezclaEq } from './comun.js';
 
 export const demo = true;
 const K = 'tcdemo:v2';
@@ -126,8 +126,7 @@ export async function inventario() { await base(); await espera(200); return DB.
 const sols = () => { if (!DB.sols) DB.sols = {}; return DB.sols; };
 export async function olvide(usuario) {
   await base(); await espera(300); const u = String(usuario).trim().toLowerCase(), hit = Object.entries(DB.usuarios).find(([, x]) => x.usuario === u);
-  if (!hit) throw new Error('No encontré ese usuario. Revisa que esté bien escrito.');
-  if (!hit[1].activo) throw new Error('Tu usuario está desactivado. Habla con tu jefe.');
+  if (!hit || !hit[1].activo) return { id: '-', tok: '' };
   const id = 's' + uid(), tok = uid() + uid(); sols()[id] = { tok, uid: hit[0], usuario: u, nombre: hit[1].nombre, estado: 'pendiente', creado: Date.now() }; guardar();
   return { id, tok, nombre: hit[1].nombre };
 }
@@ -152,14 +151,15 @@ export function watchMisListas(cb) {
 }
 export function watchLista(id, cb) { return watch(() => (DB.listas[id] ? { id, ...meta(DB.listas[id]) } : null), cb); }
 
-export async function crearLista(D, persona, avance, extra) {
+export async function listaEnviada(clave) { await base(); for (let k = 1; ; k++) { const id = k > 1 ? clave + '-' + k : clave, l = DB.listas[id]; if (!l) return { id }; if (l.estado !== 'archivada') return { id, ya: { id, ...meta(l) } }; } }
+export async function crearLista(D, persona, avance, extra, idFijo) {
   await base();
   const { im, ...resto } = D;
   for (let k = 1; k <= 3; k++) { await espera(250); if (avance) avance(k, 3); }
-  const id = 'l' + uid();
+  const id = idFijo || 'l' + uid();
   DB.listas[id] = {
     titulo: D.t || 'DEVOLUCIÓN', mov: D.b || '', key: D.key || '', fecha: D.d || '', ids: resto.r.length, idx: resto.r.map(r => String(r[0] ?? '').trim()),
-    res: resumen(resto, {}), nfotos: Object.keys(im || {}).length, np: 1, nf: 1, ...(D.modo === 'rec' ? { tipo: 'rec', tienda: D.tienda || '', cat: D.cat || '', folios: (D.folios || []).map(String).slice(0, 40) } : {}),
+    res: resumen(resto, {}), nfotos: Object.keys(im || {}).length, np: 1, nf: 1, ...(D.modo === 'rec' ? { tipo: D.tipo === 'ped' ? 'ped' : 'rec', tienda: D.tienda || '', cat: D.cat || '', folios: (D.folios || []).map(String).slice(0, 40) } : {}),
     asignado: persona.uid, asignadoNombre: persona.nombre, estado: 'activa', creada: Date.now(), creadaPor: ME.nombre,
     ult: null, ultPor: '', D: resto, im: {}, marcas: {}, ...(extra || {}),
   };
@@ -183,6 +183,7 @@ export async function cargarFotos(id) { await base(); return { ...((DB.listas[id
 export function watchMarcas(id, cb) {
   return watch(() => { const l = DB.listas[id], M = {}, EV = {}; const SOL = {}, DEF = {}, H = {}; if (l) for (const [i, x] of Object.entries(l.marcas)) { if (x.ev) EV[i] = x.ev; if (x.sol) SOL[i] = x.sol; if (x.def) DEF[i] = x.def; if (x.h) H[i] = x.h; if (x.m && Object.keys(x.m).length) M[i] = x.m; } return { M, EV, SOL, DEF, H }; }, ({ M, EV, SOL, DEF, H }) => { const l = DB.listas[id]; cb(M, { ev: EV, sol: SOL, def: DEF, h: H, tiempos: l ? Object.values(l.marcas).filter(x => x.m && Object.keys(x.m).length && x.t).map(x => x.t) : [] }); });
 }
+export async function marcasDe(id) { await base(); const l = DB.listas[id], M = {}, sol = {}; for (const [i, x] of Object.entries((l && l.marcas) || {})) { if (x.m) M[i] = x.m; if (x.sol) sol[i] = x.sol; } return { M, sol, fresca: true }; }
 export async function marcar(id, cambios, res, tm, pr) {
   await base();
   const l = DB.listas[id]; if (!l) throw new Error('Esta lista ya no existe.');
@@ -195,7 +196,7 @@ export const sincronizado = () => espera(250);
 export async function resolverSolicitud(lid, i, accion, motivo) {
   await base(); const l = DB.listas[lid], x = l && l.marcas[i]; if (!x) throw new Error('La pieza ya no existe.');
   const m = x.m || {}, sol = x.sol || {}, b = +m.B || 0, t = Date.now();
-  if (accion === 'sol') { if (sol.est === 'ent' || sol.est === 'neg') return; x.sol = { ...sol, est: 'sol', tj: t, jn: ME.nombre }; guardar(); return; }
+  if (accion === 'sol' || accion === 'pen') { if (b <= 0) throw new Error('Esta solicitud ya se resolvió.'); x.sol = { ...sol, est: accion === 'sol' ? 'sol' : '', tj: t, jn: ME.nombre }; guardar(); return; }
   if (b <= 0) throw new Error('Esta solicitud ya se resolvió.');
   const k = accion === 'ent' ? 'U' : 'N'; x.m = { ...m, B: 0, [k]: (+m[k] || 0) + b }; x.sol = { ...sol, est: accion, tj: t, jn: ME.nombre, ...(accion === 'neg' ? { mot: motivo || '' } : {}) };
   x.t = t; x.pn = ME.nombre; x.h = [...(x.h || []), { m: x.m, pn: ME.nombre, t }];
@@ -206,6 +207,7 @@ export async function resolverSolicitud(lid, i, accion, motivo) {
 export async function extraMarca(lid, i, campo, v) { await base(); const l = DB.listas[lid]; l.marcas[i] = { m: {}, ...(l.marcas[i] || {}), [campo]: v || null }; guardar(); }
 const avb = () => { if (!DB.avisosbod) DB.avisosbod = {}; return DB.avisosbod; };
 export async function avisoJefes(x) { await base(); avb()['a' + uid()] = { ...x, de: ME.uid, deNombre: ME.nombre, t: Date.now(), visto: false }; guardar(); }
+export async function extraConAviso(lid, i, campo, v, av) { await extraMarca(lid, i, campo, v); await avisoJefes(av); }
 export function watchAvisosVistos(cb) { return watch(() => Object.entries(avb()).filter(([, a]) => a.visto).map(([id, a]) => ({ id, ...a })), cb); }
 export function watchAvisosBod(cb) { return watch(() => Object.entries(avb()).filter(([, a]) => !a.visto).map(([id, a]) => ({ id, ...a })), cb); }
 export async function vistoAvisoBod(id, est) { await base(); if (avb()[id]) Object.assign(avb()[id], { visto: true, ...(est ? { est } : {}) }); guardar(); }
@@ -251,15 +253,6 @@ export async function consolidarBodegas(fuentes, persona, avance) {
 
 // ---- Reportes y búsqueda (encargado) ----
 export async function misListasTodas() { await base(); await espera(); return Object.entries(DB.listas).filter(([, l]) => l.asignado === ME.uid).map(([id, l]) => ({ id, ...meta(l) })); }
-export async function pendientesRec() {
-  await base(); await espera(200);
-  const listas = Object.entries(DB.listas).filter(([, l]) => l.tipo === 'rec').map(([lid, l]) => {
-    const N = {}; Object.entries(l.marcas || {}).forEach(([i, x]) => { const n = Number(((x && x.m) || {}).N) || 0; if (n > 0) N[i] = { n, pn: x.pn || l.asignadoNombre || '', t: +x.t || 0 }; });
-    return { lid, meta: { id: lid, ...meta(l) }, D: JSON.parse(JSON.stringify(l.D)), N };
-  }).filter(x => Object.keys(x.N).length);
-  return { listas, resueltos: { ...(DB.pendrec || {}) } };
-}
-export async function resolverPend(keys, val) { await base(); DB.pendrec = DB.pendrec || {}; keys.forEach(k => { DB.pendrec[k] = { ...val, t: Date.now(), p: ME.nombre }; }); guardar(); }
 export async function todasListas() { await base(); await espera(); return Object.entries(DB.listas).map(([id, l]) => ({ id, ...meta(l) })); }
 export async function indexar(id) { await base(); const l = DB.listas[id]; l.idx = l.D.r.map(r => String(r[0] ?? '').trim()); guardar(); return l.idx; }
 export async function buscarID(q) {
@@ -344,8 +337,7 @@ export async function espacioFotos() { return { bytes: 0, n: 0 }; }
 // ---- Lo guardado sin señal (en el modo de prueba todo es local) ----
 export async function reportarDefecto(lid, i, blob, info) {
   const r = await subirFoto(blob);
-  await extraMarca(lid, i, 'def', { id: r.id, t: Date.now(), pn: info.pn || '', nota: info.nota || '' });
-  await avisoJefes({ tipo: 'def', lid, i, foto: r.id, titulo: info.titulo, cuerpo: info.cuerpo });
+  await extraConAviso(lid, i, 'def', { id: r.id, t: Date.now(), pn: info.pn || '', nota: info.nota || '' }, { tipo: 'def', lid, i, foto: r.id, titulo: info.titulo, cuerpo: info.cuerpo });
   return { ok: true };
 }
 export async function procesarPendientes() {}
@@ -405,7 +397,7 @@ export async function ropaNueva() { await base(); const id = 'r' + uid(), t = Da
 let rsec = 0;
 export function ropaEscanear(sid, x) { const r = ropas()[sid]; const id = 'e' + (Date.now() * 100 + (rsec++ % 100)).toString(36); r.esc[id] = { c: x.c, id: x.id, ta: x.ta, tanda: x.tanda, l: JSON.stringify(x.l || []), d: x.d || '', t: Date.now(), por: ME.uid }; r.n++; r.act = Date.now(); guardar(); return id; }
 export async function ropaDeshacer(sid, eid, ok) { const r = ropas()[sid]; if (r.esc[eid]) { delete r.esc[eid]; r.n--; if (ok) r.ok--; } guardar(); }
-export function ropaTiempo(sid, ms) { const r = ropas()[sid]; if (r) { r.tact = (r.tact || 0) + Math.round(ms); guardar(); } }
+export function ropaTiempo(sid, ms, dia = 0) { const r = ropas()[sid]; if (r) r.tact = (r.tact || 0) + Math.round(ms); if (dia > 0 && !ME.jefe) sumaProd(0, Math.round(dia), 'ropa'); guardar(); }
 export async function ropaTanda(sid, n) { ropas()[sid].tanda = n; guardar(); }
 export async function ropaAcomodar(sid, eids, si) { const r = ropas()[sid]; if (!ME.jefe) sumaProd(si ? eids.length : -eids.length, 0, 'ropa'); eids.forEach(e => { if (!r.esc[e]) return; r.esc[e].h = [...(r.esc[e].h || []), { a: si ? 'Ubicado' : 'Deshizo', pn: ME.nombre, t: Date.now() }]; if (si) { r.esc[e].ok = Date.now(); r.esc[e].okPor = ME.uid; } else { delete r.esc[e].ok; delete r.esc[e].okPor; } }); r.ok += si ? eids.length : -eids.length; guardar(); }
 export async function ropaTxt(sid, f) { const r = ropas()[sid]; if (!r) return; r.txt = { t: Date.now(), f }; delete r.txtPide; guardar(); }
@@ -446,6 +438,9 @@ export function watchProd(dia, cb) { return watch(() => Object.entries(col('prod
 export function watchMetas(cb) { return watch(() => DB.metas || {}, cb); }
 export async function guardarMetas(x) { await base(); DB.metas = x; guardar(); }
 export async function prodRango(desde) { await base(); return Object.entries(col('prod')).map(([id, x]) => ({ id, ...x })).filter(x => String(x.d) >= desde); }
+export async function calcularDia({ L, ropaIds, nombres, ini, fin }) { await base(); await espera();
+  return sumaDia({ listas: L.map(l => ({ tipo: l.tipo, H: Object.values((DB.listas[l.id] || {}).marcas || {}).map(x => x.h || []) })), ropa: ropaIds.flatMap(s => Object.values((ropas()[s] || {}).esc || {})), nombres, ini, fin }); }
+export async function guardarDia(dia, filas) { await base(); const no = []; filas.forEach(f => { const k = f.uid + '_' + dia, x = col('prod')[k] || {}; if (Object.keys(f.antes).some(c => (+x[c] || 0) !== f.antes[c])) { no.push(f.uid); return; } col('prod')[k] = { ...x, ...f.queda, uid: f.uid, n: f.n, d: dia, t: Date.now(), rec: [...(x.rec || []), { t: Date.now(), por: ME.uid, pn: ME.nombre, antes: f.antes }] }; }); guardar(); return no; }
 export async function metasHistorial() { await base(); return { metas: DB.metas || {} }; }
 export async function bitacora(lid) { await base(); const l = DB.listas[lid], L = [...(l.bit || [])];
   Object.entries(l.marcas || {}).forEach(([i, x]) => (x.h || []).forEach(h => L.push({ ...h, i: +i })));

@@ -118,6 +118,31 @@
   } catch (e) {}
 })();
 
+// Las fotos sí se acercan con dos dedos (la pantalla no se mueve). En el visor la foto se queda acercada y se arrastra con un dedo;
+// dentro de una lista o un aviso regresa sola a su tamaño al soltarla, para no descuadrar nada.
+(function () {
+  const FOTO = '.gsl img,.imgw img,img.evi,.rdef img,.avc a img', S = new WeakMap(); let g = null;
+  const pon = (im, s) => { if (s.k <= 1.02) { S.delete(im); im.style.transform = im.style.position = im.style.zIndex = ''; return; }
+    const mx = im.offsetWidth * (s.k - 1) / 2, my = im.offsetHeight * (s.k - 1) / 2; s.x = Math.min(mx, Math.max(-mx, s.x)); s.y = Math.min(my, Math.max(-my, s.y));
+    S.set(im, s); im.style.position = 'relative'; im.style.zIndex = 5; im.style.transform = 'translate(' + s.x + 'px,' + s.y + 'px) scale(' + s.k + ')'; };
+  window.tcSinZoom = im => pon(im, { k: 1, x: 0, y: 0 });
+  const med = t => ({ d: Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY), x: (t[0].clientX + t[1].clientX) / 2, y: (t[0].clientY + t[1].clientY) / 2 });
+  document.addEventListener('touchstart', e => {
+    const im = e.target.closest && e.target.closest(FOTO); if (!im || im.closest('.gz')) { g = null; return; }
+    const s = S.get(im) || { k: 1, x: 0, y: 0 };
+    if (e.touches.length === 2) { const m = med(e.touches); g = { im: im, k: s.k, x: s.x, y: s.y, m: m, dos: true }; }
+    else if (e.touches.length === 1 && s.k > 1) g = { im: im, k: s.k, x: s.x, y: s.y, m: { x: e.touches[0].clientX, y: e.touches[0].clientY } };
+    else g = null;
+  }, { passive: true, capture: true });
+  document.addEventListener('touchmove', e => {
+    if (!g || (g.dos && e.touches.length < 2)) return; if (e.cancelable) e.preventDefault(); e.stopPropagation();
+    if (g.dos) { const m = med(e.touches), k = Math.min(4, Math.max(1, g.k * m.d / (g.m.d || 1))); pon(g.im, { k: k, x: g.x * k / g.k + m.x - g.m.x, y: g.y * k / g.k + m.y - g.m.y }); }
+    else pon(g.im, { k: g.k, x: g.x + e.touches[0].clientX - g.m.x, y: g.y + e.touches[0].clientY - g.m.y });
+  }, { passive: false, capture: true });
+  const fin = e => { if (!g) return; const im = g.im; if (e.touches && e.touches.length) return; g = null; e.stopPropagation(); if (!im.closest('.gsl')) pon(im, { k: 1, x: 0, y: 0 }); };
+  document.addEventListener('touchend', fin, { capture: true }); document.addEventListener('touchcancel', fin, { capture: true });
+})();
+
 // Guardar un archivo (Excel, lista, foto). En el navegador se descarga normal; dentro de la app de Android
 // (donde las descargas del navegador no funcionan) se guarda y se abre el menú para mandarlo o guardarlo.
 window.tcNativa = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
@@ -125,10 +150,13 @@ window.tcGuardar = async function (blob, nombre, texto) {
   const P = window.Capacitor && window.Capacitor.Plugins;
   if (window.tcNativa && P && P.Filesystem && P.Share) {
     try {
-      const b64 = await new Promise((ok, mal) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = mal; r.readAsDataURL(blob); });
-      const limpio = String(nombre || 'archivo').replace(/[\\/:*?"<>|]+/g, '-');
-      const w = await P.Filesystem.writeFile({ path: limpio, data: b64, directory: 'CACHE' });
-      await P.Share.share({ title: limpio, files: [w.uri], ...(texto ? { text: texto } : {}), dialogTitle: texto ? 'Compartir' : 'Guardar o mandar' });
+      const uris = []; let limpio = '';
+      for (const [bl, no] of Array.isArray(blob) ? blob : [[blob, nombre]]) {
+        const b64 = await new Promise((ok, mal) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = mal; r.readAsDataURL(bl); });
+        limpio = String(no || 'archivo').replace(/[\\/:*?"<>|]+/g, '-');
+        uris.push((await P.Filesystem.writeFile({ path: limpio, data: b64, directory: 'CACHE' })).uri);
+      }
+      await P.Share.share({ title: limpio || 'Solicitudes', ...(uris.length ? { files: uris } : {}), ...(texto ? { text: texto } : {}), dialogTitle: texto ? 'Compartir' : 'Guardar o mandar' });
       return true;
     } catch (e) { if (!/cancel/i.test(String(e && e.message))) { console.warn('tcGuardar', e); if (texto) throw e; } return false; }
   }
@@ -137,8 +165,8 @@ window.tcGuardar = async function (blob, nombre, texto) {
   return true;
 };
 
-// Compartir una imagen con su mensaje (app de Android): el mismo menú, con el texto ya escrito.
-window.tcCompartir = (blob, nombre, texto) => window.tcGuardar(blob, nombre, texto);
+// Compartir imágenes [[blob, nombre], …] con su mensaje, o solo el mensaje si no hay imágenes (app de Android): el mismo menú, con el texto ya escrito.
+window.tcCompartir = (imgs, texto) => window.tcGuardar(imgs, '', texto);
 
 // Cámara para fotos de evidencia: en la app de Android usa la cámara del celular directo (la foto no se guarda en la galería).
 window.tcAbrirCamara = async function (inp) {

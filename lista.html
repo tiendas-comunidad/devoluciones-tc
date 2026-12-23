@@ -315,6 +315,8 @@ td.bx button[data-k=B][aria-pressed=true]{color:#2a2200}
 .dact .big span{display:block;max-width:100%;text-align:center}.dact .big b{max-width:100%;white-space:nowrap}
 .dact .big b{font:700 24px/1 var(--lab)}
 .dact .tri.uno .big{min-height:62px}
+.bt .sinb,.dact .sinb,td.bx .sinb{background:var(--hd);border-color:var(--bd);border-style:dashed;color:var(--mu)}.bt .sinb .ic,.dact .sinb .ic{color:var(--mu)}
+.bt .sinb .blw small,.dact .sinb .blw small{display:block;margin-top:2px;font-size:11.5px;line-height:1.15}.dact .pm button:disabled{opacity:.4}
 @media(max-width:345px){.dact .tri{gap:6px}.dact .big{font-size:16px;padding:6px 2px}.ab{padding-left:8px}.ab small.cp{font-size:10px;letter-spacing:.02em}}
 .dact .big[aria-pressed=true]{background:var(--c);color:#fff}
 .dact .big[aria-pressed=true] .ic{color:inherit}
@@ -659,7 +661,14 @@ body.app:not(.jefe) #rs{display:none}
 @keyframes gg{to{transform:rotate(360deg)}}@keyframes cap{from{opacity:0}}
 .carga a{display:inline-flex;align-items:center;min-height:46px;padding:0 18px;border-radius:12px;background:var(--blk);color:#fff;text-decoration:none;font-weight:700}
 .aviso{position:sticky;top:0;z-index:40;background:var(--N);color:#fff;padding:10px 14px;font-weight:600;text-align:center}
-@media print{.abar,.sync,.aviso{display:none!important}}
+.nog{position:sticky;top:0;z-index:41;display:flex;flex-direction:column;align-items:center;gap:8px;background:#C73434;color:#fff;padding:10px 14px;font-weight:600;font-size:14.5px;line-height:1.35;text-align:center}.nog[hidden]{display:none}.nog button{min-height:44px;padding:0 20px;border:0;border-radius:12px;background:#fff;color:#A32020;font:inherit;font-weight:700}
+@media print{.abar,.sync,.aviso,.nog{display:none!important}}
+/* Modo oscuro: textos que casi no se leían */
+@media(prefers-color-scheme:dark){.sync[data-s=ok]{color:#5CD093}.pill.ste,button[data-k][aria-pressed=true],.share .term,.finc .fin1,.gp>.gh span.ok,.sync[data-s=err],.aviso{--S:#17803F;--N:#C73434}.rdb{color:#F29A9A!important}}
+/* Área para tocar: se ve igual, pero responde en 44 px */
+@media(pointer:coarse){.nv,.sesc,.rp,.gav,.recb .rsol button{position:relative}.nv::after,.sesc::after,.rp::after,.gav::after,.recb .rsol button::after{content:'';position:absolute;inset:-4px -3px}.recb .rsol button::after{inset:-6px -4px}}
+/* En pantallas de 320 px el botón de escanear cabe completo */
+@media(max-width:340px){.dhr{gap:3px}.nv{width:32px}#pos{min-width:40px}.ghost{padding:7px 6px 7px 2px}.dhr .escfab.hd{width:42px}}
 </style>
 <script src="modo.js"></script>
 <script src="i18n.js"></script>
@@ -668,6 +677,7 @@ body.app:not(.jefe) #rs{display:none}
 <body class="app">
 <div class="carga" id="carga"><span class="sp" aria-hidden="true"></span><span id="cmsg">Abriendo la lista…</span></div>
 <div class="aviso" id="aviso" role="alert" hidden></div>
+<div class="nog" id="nog" role="alert" hidden></div>
 <div id="v1">
 <div class="abar"><a class="aback" id="aback" href="./"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span id="abl">Mis listas</span></a><span class="aw" id="aw"></span></div>
 <header class="sheet">
@@ -779,6 +789,7 @@ const marca=i=>g(i,cMa),color=i=>g(i,cCo),modelo=i=>g(i,cMo);
 const qty=i=>cQ>=0?(parseFloat(R[i][cQ])||0):1;
 const rd=x=>Math.round(x*100)/100,pl=(n,a,b)=>n===1?a:b;
 const REC=D.modo==='rec';   // Recolección Boutique: Surtido / Solicitado a bodega / No encontrado
+const FOL=REC&&D.tipo!=='ped'?'Folio':'Pedido';
 const ST=REC?[{k:'U',l:'Surtido',h:'Surt.',e:'▸'},{k:'B',l:'Solicitado',h:'Solic.',e:'▸'},{k:'N',l:'Negado',h:'Neg.',e:'▸'}]:[{k:'U',l:'Ubicado',h:'Ubic.',e:'▸'},{k:'B',l:'Bodega',h:'Bodega',e:'▸'},{k:'N',l:'No ubicado',h:'No ubic.',e:'▸'}];
 const SC={U:'var(--S)',B:'var(--B)',N:'var(--N)'},SI={U:'var(--S)',B:'var(--Bk)',N:'var(--N)'},NAME=REC?{U:'SURTIDO',B:'SOLICITADO A BODEGA',N:'NEGADO'}:{U:'UBICADO',B:'BODEGA',N:'NO UBICADO'};
 const STL=k=>ST.find(t=>t.k===k);
@@ -820,6 +831,12 @@ const nivelDe=i=>String(ni(i)||'').replace(/^\s*nivel\s*/i,'').trim();
 const blOf=i=>!REC&&cnt(i,'B')>0?nivelDe(i):'';
 const blLab=(i,l,extra)=>blOf(i)?`<span class="blw">${l}${extra||''}<small>Nivel ${esc(blOf(i))}</small></span>`:`<span>${l}${extra||''}</span>`;
 
+// Solicitar (Recolección): sin existencia en otra bodega no se puede tocar; sin inventario se puede, para volver a consultarlo (lista.js lo calcula)
+const hayB=i=>REC&&window.__hayB?window.__hayB(i):'';
+const sinB=(i,k)=>k==='B'&&!cnt(i,k)&&hayB(i)==='no'?' disabled':'';
+const claB=(i,k)=>k==='B'&&!cnt(i,k)&&/^n/.test(hayB(i))?' sinb':'';
+const txtB=(i,l,extra)=>claB(i,'B')?`<span class="blw">${l}<small>${hayB(i)==='no'?'Sin existencia':'Sin inventario'}</small></span>`:blLab(i,l,extra);
+
 // ---- encabezado ----
 const dt=D.d?new Date(D.d):new Date(),p2=n=>String(n).padStart(2,'0');
 $('fec').textContent=`${p2(dt.getDate())}/${p2(dt.getMonth()+1)}/${dt.getFullYear()} ${p2(dt.getHours())}:${p2(dt.getMinutes())}`;
@@ -855,25 +872,25 @@ function card(i){
   const a=asg(i),r=rem(i),q=qty(i),L=locs(i);
   const ds=[[marca(i)&&`<b>${esc(marca(i))}</b>`,modelo(i)&&esc(modelo(i))].filter(Boolean).join(' '),color(i)&&esc(color(i))].filter(Boolean).join(', ');
   const st=g(i,cSt)?` <span class="stt">${esc(g(i,cSt))}</span>`:'',sc=g(i,cSc)?`<span class="sc">${esc(g(i,cSc))}</span>`:'';
-  const ex=[['Tienda',g(i,cTi)],[REC?'Folio':'Pedido',g(i,cPe)],...(REC?[['Piso de venta',g(i,ix('piso de venta'))],['Otras bodegas',g(i,ix('otras bodegas'))]]:[])].filter(x=>x[1]).map(x=>`<span><small>${x[0]}</small>${esc(x[1])}</span>`).join('');
+  const ex=[['Tienda',g(i,cTi)],[FOL,g(i,cPe)],...(REC?[['Piso de venta',g(i,ix('piso de venta'))],['Otras bodegas',g(i,ix('otras bodegas'))]]:[])].filter(x=>x[1]).map(x=>`<span><small>${x[0]}</small>${esc(x[1])}</span>`).join('');
   return `<div class="cd${a?' s'+dom(i):''}${F[i]?'':' nf'}" data-i="${i}">`+(L.length?strip(L[0],L.length-1):`<div class="st none">Sin ubicación${F[i]?' registrada':''}</div>`)+
     `<div class="cm"><div class="r1"><span class="id">${esc(R[i][0])}</span>${g(i,cTl)?`<span class="tl">T ${esc(tv(g(i,cTl)))}</span>`:''}${sc}${nvl(P0(i)[4])}<span class="qy${q>1?' m':''}">${q}<small>${pl(q,'pieza','piezas')}</small></span></div>`+
     (ds||st?`<div class="r2">${ds}${st}</div>`:'')+(ex?`<div class="r3">${ex}</div>`:'')+
     (a&&r>0?`<div class="wr pf">Faltan ${r} de ${q} piezas</div>`:'')+warn(i)+avId(i)+cvCard(i)+
-    `</div><div class="bt${REC?'':' bcal'}">${ORD.map(k=>{const n=cnt(i,k);return `<button type="button" data-k="${k}" style="--c:${SC[k]};--ci:${SI[k]}" aria-pressed="${n>0}">${ic(k,k==='N'?20:22)}${k==='B'?blLab(i,LB(i,k),n&&q>1?` ${n}`:''):`<span>${LB(i,k)}${n&&q>1?` ${n}`:''}</span>`}</button>`}).join('')}</div></div>`;
+    `</div><div class="bt${REC?'':' bcal'}">${ORD.map(k=>{const n=cnt(i,k);return `<button type="button" class="${claB(i,k)}" data-k="${k}" style="--c:${SC[k]};--ci:${SI[k]}" aria-pressed="${n>0}"${sinB(i,k)}>${ic(k,k==='N'?20:22)}${k==='B'?txtB(i,LB(i,k),n&&q>1?` ${n}`:''):`<span>${LB(i,k)}${n&&q>1?` ${n}`:''}</span>`}</button>`}).join('')}</div></div>`;
 }
 
 // columnas de la tabla (solo las que traen datos)
 const COLS=[
   ['Sub_Cat',i=>g(i,cSc),'l'],['Pa',pas,'l w'],['Ca',ca],['Tr',tr],['Niv',ni],['Cant',i=>String(qty(i))],
   ['Id_Art',i=>R[i][0],'idc'],['Tall',i=>tv(g(i,cTl))],['Color',color,'l w'],['Marca',marca,'l w'],['Modelo',modelo,'l'],['Stat',i=>g(i,cSt),'l w'],
-  ['Tienda',i=>g(i,cTi),'l w'],[REC?'Folio':'Pedido',i=>g(i,cPe)],...EXTRA.map(c=>[C[c],i=>g(i,c),'l w'])
+  ['Tienda',i=>g(i,cTi),'l w'],[FOL,i=>g(i,cPe)],...EXTRA.map(c=>[C[c],i=>g(i,c),'l w'])
 ].filter(c=>ALL.some(i=>String(c[1](i)||'').trim()));
 const NC=COLS.length+ST.length;
 function row(i){
   const a=asg(i),q=qty(i);
   return `<tr class="${a?'s'+dom(i):(F[i]?'':'nf')}" data-i="${i}">`+COLS.map(c=>`<td class="${c[2]||''}">${esc(c[1](i)||'').replace(/\//g,'/<wbr>')}</td>`).join('')+
-    ST.map(t=>{const n=cnt(i,t.k);return `<td class="bx"><button type="button" data-k="${t.k}" style="--c:${SC[t.k]}" aria-pressed="${n>0}" aria-label="${t.l}">${n?(q>1?n:'✓'):''}</button></td>`}).join('')+'</tr>';
+    ST.map(t=>{const n=cnt(i,t.k);return `<td class="bx"><button type="button" class="${claB(i,t.k)}" data-k="${t.k}" style="--c:${SC[t.k]}" aria-pressed="${n>0}" aria-label="${t.l}${claB(i,t.k)?hayB(i)==='no'?': sin existencia en otra bodega':': sin inventario':''}"${sinB(i,t.k)}>${n?(q>1?n:'✓'):''}</button></td>`}).join('')+'</tr>';
 }
 function thead(){
   return `<thead><tr>${COLS.map(c=>`<th rowspan="2">${esc(c[0])}</th>`).join('')}<th colspan="${ST.length}">Estatus</th></tr><tr class="th2">${ST.map(t=>`<th>${t.h}</th>`).join('')}</tr></thead>`;
@@ -1183,7 +1200,7 @@ function show(i){
     `<div class="htl">${g(i,cTl)?`<div class="ht t"><small>Talla</small><b>${esc(tv(g(i,cTl)))}</b></div>`:''}<div class="ht q${q>1?' m':''}"><small>${pl(q,'Pieza','Piezas')}</small><b>${q}</b></div></div></div>`+
     subsH+`<button type="button" class="imgb" data-img="${esc([own,sbase(own),...mains].filter((x,k,a)=>x&&a.indexOf(x)===k).join(','))}">${ic('img',20)}<span>Mostrar imagen</span></button><div class="imgw" hidden></div></section>`;
   // el resto de los datos de la base (Sub_Cat, Catálogo…): va justo después de la ubicación principal
-  const mt=[['Tienda',g(i,cTi)],[REC?'Folio':'Pedido',g(i,cPe)],['Sub_Cat',g(i,cSc)],['Catálogo',g(i,cCat)],...EXTRA.map(c=>[C[c],g(i,c)])].filter(x=>x[1]);
+  const mt=[['Tienda',g(i,cTi)],[FOL,g(i,cPe)],['Sub_Cat',g(i,cSc)],['Catálogo',g(i,cCat)],...EXTRA.map(c=>[C[c],g(i,c)])].filter(x=>x[1]);
   const meta=mt.length?`<section class="dmeta">${mt.map(x=>`<div><small>${esc(x[0])}</small><b>${esc(x[1])}</b></div>`).join('')}</section>`:'';
   // ubicación principal, datos y otras ubicaciones
   const cvv=cvOf(i),cvD=cvv?`<section class="dcv"><h4><span>Curva por talla</span><small>Portal${CVF?' · '+esc(CVF):''}</small></h4>${cvTable(i,cvv)}${cvMe(i,cvv)>=0?'<small class="cvd">Subrayada: talla de la pieza</small>':''}</section>`:'';
@@ -1191,12 +1208,16 @@ function show(i){
   $('blocks').innerHTML=warnD+loc1+hero+loc2;
   ajustaLoc($('blocks'));
   requestAnimationFrame(ajustaDet);
-  // estados fijos abajo, con reparto por piezas
+  barra(i);
+}
+// estados fijos abajo, con reparto por piezas
+function barra(i){
+  const a=asg(i),q=qty(i),r=rem(i);
   const done=a>0&&r<=0,nx=done?nextPend(i):null;
   const sum=done?`<div class="dnx${q>1?'':' solo'}">${q>1?'<span>Todas las piezas asignadas. Usa − para cambiar el reparto.</span>':''}<button type="button" class="nx" data-go="${nx===null?'':nx}">${nx===null?'Volver a la lista':'Siguiente'}${ic('next',20)}</button></div>`
     :(q>1?`<div class="dsum">Sin asignar: <b>${r}</b> de ${q} piezas</div>`:'');
-  const btn=k=>{const n=cnt(i,k);return `<div class="dsc"><button type="button" class="big" data-k="${k}" data-a="all" style="--c:${SC[k]};--ci:${SI[k]}" aria-pressed="${n>0}">${ic(k,30)}${k==='B'?blLab(i,LB(i,k)):`<span>${LB(i,k)}</span>`}${q>1?`<b>${n}</b>`:''}</button>`+
-    (q>1?`<div class="pm"><button type="button" data-k="${k}" data-a="-" aria-label="Quitar una pieza de ${STL(k).l}">−</button><button type="button" data-k="${k}" data-a="+" aria-label="Agregar una pieza a ${STL(k).l}">+</button></div>`:'')+`</div>`};
+  const btn=k=>{const n=cnt(i,k);return `<div class="dsc"><button type="button" class="big${claB(i,k)}" data-k="${k}" data-a="all" style="--c:${SC[k]};--ci:${SI[k]}" aria-pressed="${n>0}"${sinB(i,k)}>${ic(k,30)}${k==='B'?txtB(i,LB(i,k)):`<span>${LB(i,k)}</span>`}${q>1?`<b>${n}</b>`:''}</button>`+
+    (q>1?`<div class="pm"><button type="button" data-k="${k}" data-a="-" aria-label="Quitar una pieza de ${STL(k).l}">−</button><button type="button" data-k="${k}" data-a="+"${k==='B'&&hayB(i)==='no'?' disabled':''} aria-label="Agregar una pieza a ${STL(k).l}">+</button></div>`:'')+`</div>`};
   $('dst').innerHTML=`<div>${sum}<div class="tri${q>1?'':' uno'}">${ORD.map(btn).join('')}</div></div>`;
 }
 // números de la ubicación: si no caben en su columna se achican (así "06" nunca se encima con la Cara)
@@ -1259,7 +1280,7 @@ document.addEventListener('keydown',e=>{
   if(e.key==='ArrowRight')go(1);else if(e.key==='ArrowLeft')go(-1);else if(e.key==='Escape')back();
 });
 
-window.__lista={repaint:()=>paint(),mark,rem,qty,cnt,toast,lab:k=>STL(k).l,ord:ORD,sc:SC,pas,niv:nivelDe,pend:()=>ALL.filter(i=>rem(i)>0).length,pmeta,tiempo,fmtT};
+window.__lista={repaint:()=>paint(),repintaB:()=>{paint();if(!$('v2').hidden&&cur>=0)barra(cur)},mark,rem,qty,cnt,toast,lab:k=>STL(k).l,ord:ORD,sc:SC,pas,niv:nivelDe,pend:()=>ALL.filter(i=>rem(i)>0).length,pmeta,tiempo,fmtT};
 route();
 };
 </script>

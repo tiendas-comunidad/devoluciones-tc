@@ -114,6 +114,27 @@ async def flujos(b):
     if errs: falla('jefe', 'error JS: ' + errs[0])
     await ctx.close()
 
+async def fechaTeclado(b):
+    """Monitor: Desde y Hasta se escriben completas con el teclado, aunque la pantalla se actualice a la mitad (11 y 12 sirven en día/mes y mes/día)."""
+    ctx = await b.new_context(viewport={'width': 1300, 'height': 860}); pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+    await entrar(pg, 'encargado')
+    val = lambda q: pg.evaluate("q => [document.querySelector(q).value, document.activeElement === document.querySelector(q)]", q)
+    refresca = "() => document.getElementById('mfq').oninput({ target: { value: '' } })"   # vuelve a pintar el Monitor como cuando llega un avance
+    for m, tab in (('calzado', '[data-gsb=cal]'), ('ropa', '[data-gsb=ropa]'), ('boutique', '[data-gm=bou]'), ('pedidos', '[data-gm=ped]')):
+        await pg.click(tab); await pg.wait_for_timeout(500)
+        for k, d in (('d0', '11'), ('d1', '12')):
+            q = f'.mxp [data-mxd={k}]'
+            await pg.locator(q).click(position={'x': 12, 'y': 12}); await pg.keyboard.type(d + d, delay=30)
+            await pg.evaluate(refresca); await pg.keyboard.type('20', delay=30); await pg.evaluate(refresca); await pg.keyboard.type('26', delay=30); await pg.wait_for_timeout(200)
+            v = await val(q)
+            if v != [f'2026-{d}-{d}', True]: falla('fecha con teclado', f'{m} {k}: quedó {v}')
+        await pg.click('[data-mxx=lim]'); await pg.wait_for_timeout(200)
+        if (await val('.mxp [data-mxd=d0]'))[0]: falla('fecha con teclado', f'{m}: Limpiar no borró la fecha')
+        await pg.locator('.mxp [data-mxd=d0]').click(position={'x': 12, 'y': 12}); await pg.keyboard.type('111120', delay=30); await pg.click('h1'); await pg.wait_for_timeout(200)
+        if (await val('.mxp [data-mxd=d0]'))[0]: falla('fecha con teclado', f'{m}: un año a medias se quedó en el filtro')
+    if errs: falla('fecha con teclado', 'error JS: ' + errs[0])
+    await ctx.close()
+
 # Datos de Recolección Boutique para la prueba: dos tiendas piden el mismo ID y talla; una bodega tiene existencia (solo en el navegador de prueba)
 INYECTA = r"""() => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K) || 'null'); if (!d) return false;
   const loc = {'1226349': ['07','A','4','C','NAVE 2'], '1261749': ['08','A','2','A','NAVE 2']};
@@ -177,7 +198,7 @@ async def solicitudes(b):
     if 'Cerrar 2' not in (await pg.inner_text('#dlg h2')): falla('seleccion', 'cerrar varios no pide confirmar con el total')
     await pg.click('#acc-no'); await pg.click('.monh .mxall'); await pg.wait_for_timeout(300)
     if await pg.locator('.monr .mxrad.on').count(): falla('seleccion', 'volver a tocar Elegir todos no quita la selección')
-    pct = await pg.evaluate("[...document.querySelectorAll('.monn .monr')].find(r => r.textContent.includes('MERIDA')).querySelectorAll('.d')[9].textContent")
+    pct = await pg.evaluate("[...document.querySelectorAll('.monn .monr')].find(r => r.textContent.includes('MERIDA')).querySelectorAll('.d')[4].querySelector('small').textContent")
     if pct.strip() != '33%': falla('porcentaje', 'la fila debe mostrar solo lo surtido (1 de 3 = 33%), muestra ' + pct)
     await pg.get_by_text('Resumen', exact=True).first.click(); await pg.wait_for_timeout(400)
     kpi = await pg.inner_text('#kpis .kpi >> nth=0')
@@ -208,7 +229,8 @@ async def avisosClics(b):
       d.avisosbod = { a1: av('l_t1', 0, '1226349', 1), a2: av('l_t1', 1, '1261749', 2), a3: av('l_t2', 0, '1226349', 3) }; localStorage.setItem(K, JSON.stringify(d)); }""")
     await pg.reload(); await pg.wait_for_timeout(1800)
     async def gestionar(a):
-        await pg.click('[data-acc=avi]'); await pg.wait_for_timeout(300)
+        await pg.click('[data-acc=avi]'); await pg.wait_for_timeout(300); return await gestionar2(a)
+    async def gestionar2(a):
         if not await pg.locator(f'[data-avt={a}]').count(): await pg.click('[data-avtab=v]'); await pg.wait_for_timeout(200)
         if not await pg.is_visible(f'[data-avg={a}]'): await pg.click(f'[data-avt={a}]')
         await pg.click(f'[data-avg={a}]'); await pg.wait_for_timeout(1000); return await pg.inner_text('#svl')
@@ -223,11 +245,16 @@ async def avisosClics(b):
     await pg.click('[data-gm=ped]'); await pg.wait_for_timeout(400)
     if '1 nuevo' in await pg.inner_text('[data-acc=avi]'): falla('avisos', 'un aviso de Boutique cuenta en Pedidos')
     await pg.click('[data-gm=bou]'); await pg.wait_for_timeout(400)
-    x = await gestionar('a3')
+    # Una solicitud ya resuelta dice que está resuelta, sin Gestionar, y deja ver cómo quedó
+    await pg.click('[data-acc=avi]'); await pg.wait_for_timeout(300)
+    if not await pg.locator('[data-avt=a3]').count(): await pg.click('[data-avtab=v]'); await pg.wait_for_timeout(200)
+    x = await pg.locator('.avc', has=pg.locator('[data-avt=a3]')).inner_text()
+    if 'RESUELTA' not in x.upper() or 'Gestionar' in x: falla('avisos', 'un aviso resuelto no debe ofrecer Gestionar: ' + ' '.join(x.split())[:120])
+    x = await gestionar2('a3')
     if 'quedó como negada' not in x or 'No encontrado' not in x or await pg.locator('.svc').count(): falla('avisos', 'una solicitud resuelta debe decir cómo terminó: ' + ' '.join(x.split())[:120])
     await pg.click('#svt'); await pg.wait_for_timeout(1000)
     if await pg.locator('.svc', has_text='MERIDA').count() != 2: falla('avisos', 'Ver todas las pendientes no muestra las dos de MERIDA')
-    await pg.click('#svx'); await gestionar('a2'); await pg.click('.svc a.btn'); await pg.wait_for_timeout(2500)
+    await pg.click('#svx'); await gestionar('a2'); await pg.click('.svli a'); await pg.wait_for_timeout(2500)
     if await pg.evaluate("document.getElementById('dlg').open") or not await pg.is_visible('#lemb'): falla('avisos', 'Abrir la lista debe cerrar la ventana y mostrar la lista')
     elif '1261749' not in await pg.frame_locator('#lemb iframe').locator('#v2').inner_text(): falla('avisos', 'la lista no abrió en la pieza de la solicitud')
     for _ in range(3):
@@ -272,7 +299,7 @@ async def solicitudColaborador(b):
     ctx, pg = await abre({'U': 0, 'B': 2, 'N': 0}, {}, 'encargado', 'index.html?demo=1')
     await pg.evaluate("""() => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)), av = (b, n) => ({ tipo: 'sol', lid: 'l_t1', i: 0, titulo: 'Solicitud a ' + b, cuerpo: 'ID 1226349 · Talla 22 · 2 piezas', t: Date.now() - n, visto: false });
       d.avisosbod = { x1: av('Tapanco', 9000), x2: av('Recepción', 1000) }; localStorage.setItem(K, JSON.stringify(d)); }""")
-    await pg.reload(); await pg.wait_for_timeout(1800); await pg.click('[data-gm=bou]'); await pg.wait_for_timeout(300); await pg.click('[data-acc=avi]'); await pg.wait_for_timeout(300)
+    await pg.reload(); await pg.wait_for_timeout(1800); await pg.click('#mav'); await pg.wait_for_timeout(200); await pg.click('[data-at=avi]'); await pg.wait_for_timeout(300)
     if await pg.locator('.avc').count() != 1 or not await pg.locator('[data-avt=x2]').count(): falla('avisos', 'si cambia de bodega, solo debe quedar el último aviso')
     await ctx.close()
 
@@ -287,7 +314,7 @@ async def compartirSol(b):
         await pg.evaluate("() => { const K='tcdemo:v2', d=JSON.parse(localStorage.getItem(K)), l=d.listas.l_t1; l.marcas['0']={m:{U:0,B:2,N:0},sol:{b:'Tapanco',q:2,t:Date.now(),pn:'Juan Pérez'}}; l.res={...l.res,B:2,pend:1}; localStorage.setItem(K,JSON.stringify(d)); }")
         await pg.reload(); await pg.wait_for_timeout(1500)
         if modo == 'android': await pg.evaluate("() => { window.tcNativa = true; window.Capacitor = { Plugins: { Filesystem: { writeFile: async o => ({ uri: 'file:///cache/' + o.path }) }, Share: { share: async o => { window.__c.push({ text: o.text, archivo: o.files[0], total: o.files.length }); } } } }; }")
-        await pg.click('[data-gm=bou]'); await pg.wait_for_timeout(300); await pg.click('[data-acc=sol]'); await pg.wait_for_timeout(1000)
+        await pg.click('[data-gm=bou]'); await pg.wait_for_timeout(300); await pg.click('#mav' if cel else '[data-acc=sol]'); await pg.wait_for_timeout(1000)
         await pg.click('[data-svp]'); await pg.wait_for_timeout(1500); r = await pg.evaluate('window.__c')
         from urllib.parse import unquote
         txt = unquote(r[-1].get('url', '')) if modo == 'computadora' and r else (r[0].get('text') or '' if r else '')
@@ -302,6 +329,53 @@ async def compartirSol(b):
         ver = await pg.evaluate("async L => { const m = await import('./solbod.js'); return Object.fromEntries(L.map(t => [t, m.tallaCompartir(t)])); }", list(tallas))
         if ver != tallas: falla('compartir ' + modo, 'tallas mal: ' + str({k: v for k, v in ver.items() if v != tallas[k]}))
         if errs: falla('compartir ' + modo, 'error JS: ' + errs[0])
+        await ctx.close()
+
+# Compartir todas las pendientes de una vez: quedan solicitadas solo si no se cancela, se puede deshacer y siguen así hasta Entregado
+async def compartirTodas(b):
+    for modo in ('celular', 'android', 'computadora'):
+        q = 'compartir todas ' + modo; cel = modo != 'computadora'
+        ctx = await b.new_context(viewport={'width': 390 if cel else 1300, 'height': 860}, is_mobile=cel, has_touch=cel); pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+        await pg.add_init_script("""window.__c = []; window.__no = false; navigator.canShare = () => true; navigator.share = async d => { if (window.__no) throw new DOMException('x', 'AbortError'); window.__c.push({ text: d.text, n: (d.files || []).length }); };
+          window.open = u => { window.__c.push({ url: decodeURIComponent(u) }); return null; }; navigator.clipboard.write = async L => { await L[0].getType('image/png'); window.__c.push({ n: 1 }); };""")
+        await entrar(pg, 'encargado'); await pg.evaluate(INYECTA)
+        # l_t1: 10 pendientes de Bodega ropa y una ya solicitada; l_t2: una de Tapanco, con la talla como número con .0
+        await pg.evaluate("""() => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)), A = d.listas.l_t1, B = d.listas.l_t2, t = Date.now(), s = (b, q, est) => ({ m: { U: 0, B: q, N: 0 }, sol: { b, q, t, pn: 'Juan Pérez', ...(est ? { est } : {}) } });
+          const fila = A.D.r[0], n = 11; A.D.r = Array.from({ length: n }, (_, i) => { const r = [...fila]; r[0] = String(1300000 + i); return r; }); for (const k of ['f', 's', 'u', 'l', 'cv']) if (Array.isArray(A.D[k])) A.D[k] = Array.from({ length: n }, () => A.D[k][0]);
+          A.marcas = Object.fromEntries(A.D.r.map((r, i) => [i, s('Bodega ropa', 1, i === 10 ? 'sol' : '')])); A.res = { ...A.res, tot: n, U: 0, B: n, N: 0, pend: 0, ids: n, idsPend: 0 };
+          B.marcas['0'] = s('Tapanco', 1); B.res = { ...B.res, B: 1, pend: 0 }; localStorage.setItem(K, JSON.stringify(d)); }""")
+        await pg.reload(); await pg.wait_for_timeout(1500)
+        if modo == 'android': await pg.evaluate("() => { window.tcNativa = true; window.Capacitor = { Plugins: { Filesystem: { writeFile: async o => ({ uri: 'file:///cache/' + o.path }) }, Share: { share: async o => { if (window.__no) throw new Error('Share canceled'); window.__c.push({ text: o.text, n: new Set(o.files || []).size }); } } } }; }")
+        est = lambda: pg.evaluate("() => { const L = JSON.parse(localStorage.getItem('tcdemo:v2')).listas; return [...Object.values(L.l_t1.marcas), L.l_t2.marcas['0']].filter(m => m.sol && m.sol.est === 'sol').length; }")
+        await pg.click('[data-gm=bou]'); await pg.wait_for_timeout(300); await pg.click('#mav' if cel else '[data-acc=sol]'); await pg.wait_for_timeout(1000)
+        x = await pg.inner_text('#svl')
+        if await pg.locator('.svgp').count() != 2 or await pg.locator('.svc').count() != 12: falla(q, 'no salen las 12 solicitudes en dos bodegas')
+        if '.0' in x: falla(q, 'la talla sale con .0')
+        if '11 piezas' not in await pg.inner_text('#svta'): falla(q, 'el botón no cuenta solo las pendientes: ' + await pg.inner_text('#svta'))
+        if cel:
+            await pg.evaluate('window.__no = true'); await pg.click('#svta'); await pg.wait_for_timeout(1500)
+            if await est() != 1 or await pg.locator('#svun').count() or await pg.is_disabled('#svta'): falla(q, 'al cancelar no debe marcar nada')
+            await pg.evaluate('window.__no = false')
+        await pg.click('#svta'); await pg.wait_for_timeout(2500); r = await pg.evaluate('window.__c')
+        if await est() != 12: falla(q, f'no quedaron todas solicitadas: {await est()}')
+        if cel and (len(r) != 1 or r[0].get('n') != 3 or 'estas solicitudes' not in (r[0].get('text') or '')): falla(q, 'no manda todo en un solo envío: ' + str(r))
+        if not cel:
+            t = next((c['url'] for c in r if 'url' in c), '')
+            if not all(str(1300000 + i) in t for i in range(10)) or '1300010' in t or 'Tapanco' not in t: falla(q, 'el mensaje no lleva todas las pendientes: ' + t[:300])
+        if 'Volver a compartir' not in await pg.inner_text('#svta'): falla(q, 'sin pendientes debe ofrecer volver a compartir')
+        await pg.click('#svun'); await pg.wait_for_timeout(1500)
+        # Una sola bodega y solo texto: manda y marca nada más esa
+        await pg.click('[data-svf=txt]'); await pg.evaluate('window.__c = []'); await pg.locator('.svgp', has_text='Tapanco').locator('[data-svb]').click(); await pg.wait_for_timeout(1800); r = await pg.evaluate('window.__c')
+        t = r[0].get('text') or r[0].get('url') or '' if r else ''
+        if len(r) != 1 or r[0].get('n') or 'Tapanco' not in t or '1300000' in t or await est() != 2: falla(q, f'compartir una bodega en texto: {await est()} {r}')
+        await pg.click('#svun'); await pg.wait_for_timeout(1500); await pg.click('[data-svf=img]')
+        if await est() != 1 or '11 piezas' not in await pg.inner_text('#svta'): falla(q, f'Deshacer no regresa solo las recién marcadas: {await est()}')
+        await pg.click('#svta'); await pg.wait_for_timeout(2500); await pg.click('#svx'); await pg.reload(); await pg.wait_for_timeout(1500)
+        await pg.click('[data-gm=bou]'); await pg.wait_for_timeout(300); await pg.click('#mav' if cel else '[data-acc=sol]'); await pg.wait_for_timeout(1000)
+        if await pg.locator('.sves.on').count() != 12: falla(q, 'al volver a abrir no siguen solicitadas')
+        await pg.click('[data-svs=ent] >> nth=0'); await pg.wait_for_timeout(1500)
+        if await pg.locator('.svc').count() != 11: falla(q, 'Entregado no la quita de la lista')
+        if errs: falla(q, 'error JS: ' + errs[0])
         await ctx.close()
 
 # Mismos totales en Terminadas y Por colaborador, búsqueda sin acentos, palabras de cada proceso y Circuito cuando solo falta la bodega
@@ -411,6 +485,68 @@ async def listaEncima(b):
     if errs: falla('lista encima', 'error JS: ' + errs[0])
     await ctx.close()
 
+# Recolección: Solicitar solo se habilita si otra bodega tiene la talla; sin inventario se distingue y se puede volver a consultar
+async def solicitarExistencia(b):
+    async def abre(inv, quien='juan', url='lista.html?id=l_t1&demo=1', ancho=390, extra=''):
+        ctx = await b.new_context(viewport={'width': ancho, 'height': 860}, is_mobile=ancho < 600, has_touch=ancho < 600); pg = await ctx.new_page(); pg.errs = []; pg.on('pageerror', lambda e: pg.errs.append(str(e)))
+        await entrar(pg, quien); await pg.evaluate(INYECTA)
+        await pg.evaluate("([inv, extra]) => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)); if (inv) d.inventario.txt = inv; else delete d.inventario; if (extra) Object.assign(d.listas.l_t1.marcas, JSON.parse(extra)); localStorage.setItem(K, JSON.stringify(d)); }", [inv, extra])
+        await pg.goto(BASE + url); await pg.wait_for_timeout(1800); return ctx, pg
+    bot = lambda i: f'.cd[data-i="{i}"] .bt [data-k=B]'
+    # 1226349 talla 22 en Tapanco; 1261749 talla 25 solo en piso de venta y otra talla en Bodega ropa
+    INV = '1226349|2:22=3\n1261749|0:25=4|3:26=2'
+    ctx, pg = await abre(INV)
+    if await pg.is_disabled(bot(0)) or 'Sin' in await pg.inner_text(bot(0)): falla('solicitar existencia', 'con existencia en otra bodega debe estar habilitado')
+    if not await pg.is_disabled(bot(1)) or 'Sin existencia' not in await pg.inner_text(bot(1)): falla('solicitar existencia', 'sin existencia en otra bodega debe salir gris y decir por qué: ' + await pg.inner_text(bot(1)))
+    if await pg.locator('.bt [data-k=U]:disabled, .bt [data-k=N]:disabled').count(): falla('solicitar existencia', 'Surtir y Negar no deben bloquearse')
+    await pg.click(bot(0)); await pg.wait_for_timeout(700)
+    if not await pg.is_visible('.sbv [data-b=Tapanco]'): falla('solicitar existencia', 'con existencia no abre la ventana de bodegas')
+    else:
+        await pg.click('.sbv [data-b=Tapanco]'); await pg.wait_for_timeout(900)
+        await pg.evaluate("() => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)); d.inventario.txt = '9|2:22=3'; localStorage.setItem(K, JSON.stringify(d)); }"); await pg.reload(); await pg.wait_for_timeout(1800)
+        if await pg.is_disabled(bot(0)) or 'Solicitado' not in await pg.inner_text(bot(0)): falla('solicitar existencia', 'lo ya solicitado debe poder quitarse aunque se acabe la existencia')
+    if pg.errs: falla('solicitar existencia', 'error JS: ' + pg.errs[0])
+    await ctx.close()
+    ctx, pg = await abre(INV, url='lista.html?id=l_t1&demo=1#1')
+    if not await pg.is_disabled('#dst .big[data-k=B]') or 'Sin existencia' not in await pg.inner_text('#dst .big[data-k=B]'): falla('solicitar existencia', 'en la pieza no se bloquea sin existencia')
+    await ctx.close()
+    ctx, pg = await abre(None)
+    if await pg.is_disabled(bot(1)) or 'Sin inventario' not in await pg.inner_text(bot(1)): falla('solicitar existencia', 'sin inventario debe decir Sin inventario y poder tocarse')
+    await pg.click(bot(1)); await pg.wait_for_timeout(700)
+    if 'No hay inventario' not in await pg.inner_text('#toast') or await pg.get_attribute(bot(1), 'aria-pressed') == 'true': falla('solicitar existencia', 'sin inventario no debe marcarla ni decir que no hay existencia')
+    await pg.evaluate("inv => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)); d.inventario = { fecha: '2026-12-16 08:00', n: 1, por: 'Encargado', txt: inv }; localStorage.setItem(K, JSON.stringify(d)); }", INV); await pg.reload(); await pg.wait_for_timeout(1800)
+    if not await pg.is_disabled(bot(1)): falla('solicitar existencia', 'al cargarse el inventario no se actualiza')
+    if pg.errs: falla('solicitar existencia', 'error JS: ' + pg.errs[0])
+    await ctx.close()
+    ctx, pg = await abre(INV, quien='encargado')   # el encargado queda como estaba
+    if await pg.is_disabled(bot(1)) or 'Sin' in await pg.inner_text(bot(1)): falla('solicitar existencia', 'el botón del encargado no debía cambiar')
+    # al encargado se le avisa que no hay existencia, pero puede solicitar
+    await pg.click(bot(1)); await pg.wait_for_timeout(700)
+    if 'Ninguna otra bodega' not in ((await pg.inner_text('.sbv')) if await pg.locator('.sbv').count() else ''): falla('solicitar existencia', 'no le avisa al encargado que no hay existencia')
+    else:
+        await pg.click('.sbv [data-k="0"]'); await pg.wait_for_timeout(500)
+        if await pg.get_attribute(bot(1), 'aria-pressed') == 'true': falla('solicitar existencia', 'el encargado canceló y de todos modos se marcó')
+        await pg.click(bot(1)); await pg.wait_for_timeout(700); await pg.click('.sbv [data-k="1"]'); await pg.wait_for_timeout(700)
+        if await pg.get_attribute(bot(1), 'aria-pressed') != 'true': falla('solicitar existencia', 'el encargado no pudo solicitar de todos modos')
+    await pg.click(bot(0)); await pg.wait_for_timeout(700)
+    if await pg.locator('.sbv').count() or await pg.get_attribute(bot(0), 'aria-pressed') != 'true': falla('solicitar existencia', 'con existencia, el encargado debe marcar como siempre')
+    if pg.errs: falla('solicitar existencia', 'error JS: ' + pg.errs[0])
+    await ctx.close()
+    # fecha del inventario al elegir la bodega: siempre se dice, y el aviso solo sale si no es de hoy
+    for dias, esp in ((0, ''), (1, 'Inventario de ayer'), (3, 'Inventario de hace 3 días')):
+        ctx, pg = await abre(INV)
+        await pg.evaluate("n => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)), h = new Date(); h.setDate(h.getDate() - n); d.inventario.fecha = `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, '0')}-${String(h.getDate()).padStart(2, '0')} 08:00`; localStorage.setItem(K, JSON.stringify(d)); }", dias)
+        await pg.reload(); await pg.wait_for_timeout(1800); await pg.click(bot(0)); await pg.wait_for_timeout(700); x = await pg.inner_text('.sbv')
+        if 'Según el inventario del ' not in x or (esp not in x if esp else 'pudo cambiar' in x): falla('solicitar existencia', f'fecha del inventario de hace {dias} días: ' + ' '.join(x.split()))
+        await ctx.close()
+    ctx, pg = await abre(INV)
+    ed = await pg.evaluate("async () => { const m = await import('./solbod.js'), h = new Date(2026, 11, 23, 15); return ['2026-12-23 08:00', '21/12/2026', '2026-12-31', '', 'xx', '2026-11-30'].map(f => { const e = m.edadInv(f, h); return e.del + '|' + e.dias; }); }")
+    if ed != [' del 23 dic|0', ' del 21 dic|2', ' del 31 dic|0', '|0', '|0', ' del 30 nov|23']: falla('solicitar existencia', 'edad del inventario: ' + str(ed))
+    await ctx.close()
+    ctx, pg = await abre(INV, ancho=1300)
+    if await pg.locator('tr[data-i="1"] td.bx [data-k=B]').count() and not await pg.is_disabled('tr[data-i="1"] td.bx [data-k=B]'): falla('solicitar existencia', 'en la tabla no se bloquea')
+    await ctx.close()
+
 # % surtido de Boutique y Pedidos: sobre todo lo pedido. Con 100 pedidas, 70 surtidas, 20 negadas y 10 solicitadas es 70% (no 88%), y falta 10%
 async def porcentajeSurtido(b):
     for ancho in (390, 1300):
@@ -449,13 +585,13 @@ async def monitorCelular(b):
     await pg.evaluate("""() => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)); for (let i = 0; i < 20; i++) d.listas['l_m' + i] = { ...d.listas.l_t2, tienda: 'TIENDA ' + i, folios: [String(9000 + i)] }; localStorage.setItem(K, JSON.stringify(d)); }""")
     await pg.reload(); await pg.wait_for_timeout(1800); await pg.click('[data-gm=bou]'); await pg.wait_for_timeout(400)
     if 'n exist.' in (await pg.inner_text('#grupos')).replace('Sin exist.', ''): falla('monitor celular', 'volvió a salir "En exist."')
-    await pg.click('.mxrad >> nth=1'); await pg.evaluate("scrollTo(0, 1200)"); await pg.wait_for_timeout(900)
+    await pg.click('.monr .mxrad >> nth=1'); await pg.evaluate("scrollTo(0, 1200)"); await pg.wait_for_timeout(900)
     r = await pg.evaluate("""() => { const caja = s => document.querySelector(s).getBoundingClientRect(), tapa = document.elementFromPoint(60, 16);
       return { barra: caja('.mxfix').bottom, menu: caja('#nav').top, oculto: document.body.classList.contains('topoculto'), franja: tapa === document.body, libres: [...document.querySelectorAll('.mxfix .mxb')].every(x => { const q = x.getBoundingClientRect(); return x.contains(document.elementFromPoint(q.left + q.width / 2, q.bottom - 3)); }) }; }""")
     if r['barra'] > r['menu'] or not r['libres']: falla('monitor celular', 'el menú tapa los botones de los folios elegidos: ' + str(r))
     if not r['oculto'] or not r['franja']: falla('monitor celular', 'el contenido se encima con la hora: ' + str(r))
     lugar = "h => { const a = [...document.querySelectorAll('.monr a.cov')].find(x => x.getAttribute('href') === h); return a ? a.getBoundingClientRect().top : null; }"
-    await pg.fill('#mfq', 'TIENDA'); await pg.wait_for_timeout(300); await pg.evaluate("scrollTo(0, 1200)"); await pg.wait_for_timeout(500)
+    await pg.evaluate("document.querySelector('#mbq').click()"); await pg.fill('#mfq', 'TIENDA'); await pg.wait_for_timeout(300); await pg.evaluate("scrollTo(0, 1200)"); await pg.wait_for_timeout(500)
     await pg.wait_for_function("document.querySelector('.lemb.prep iframe')")
     h = await pg.evaluate("[...document.querySelectorAll('.monr a.cov')].find(x => x.getBoundingClientRect().top > 200).getAttribute('href')"); antes = await pg.evaluate(lugar, h)
     # la lista abre encima (sin salir de la página), usa el puente de Android de la app y al volver el Monitor sigue igual
@@ -478,6 +614,128 @@ async def monitorCelular(b):
     await pg.evaluate("location.hash = '#chat'"); await pg.wait_for_timeout(500)
     if await pg.locator('#lemb').count(): falla('monitor celular', 'la lista tapa la pantalla a la que llevó un aviso')
     if errs: falla('monitor celular', 'error JS: ' + errs[0])
+    await ctx.close()
+
+# Monitor: primero quien no avanza, tiempo y ritmo por folio, Ropa con filtros y Exportar, y en el celular tres renglones antes de la gente
+async def monitorOrden(b):
+    DATOS = r"""() => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)), t = Date.now(), mi = 6e4, base = d.listas.l_t1, P = { u_juan: 'Juan Pérez', u_ana: 'Ana López' };
+      const mk = (tienda, fo, u, res, ult, t0, act) => ({ ...base, tienda, folios: [fo], asignado: u, asignadoNombre: P[u], res: { tot: 60, ids: 30, idsPend: 0, ...res }, creada: t - 200 * mi, creadaMin: undefined, ult: ult == null ? null : t - ult * mi, ultMin: undefined, t0: t0 == null ? null : t - t0 * mi, act: act * mi });
+      for (const k of Object.keys(d.listas)) if (d.listas[k].tipo === 'rec') delete d.listas[k];
+      d.listas.l_a = mk('CELAYA', '7001', 'u_juan', { U: 20, N: 10, B: 0, pend: 30 }, 2, 60, 30);
+      d.listas.l_b = mk('MERIDA', '7002', 'u_ana', { U: 10, N: 0, B: 5, pend: 45 }, 40, 100, 0);
+      d.listas.l_c = mk('TOLUCA', '7003', 'u_ana', { U: 10, N: 0, B: 0, pend: 50 }, 90, 120, 20);
+      d.ropa = { r1: { de: 'u_juan', deNombre: 'Juan Pérez', creada: t - 60 * mi, act: t - mi, estado: 'activa', tanda: 1, n: 64, ok: 38, tact: 30 * mi, esc: {} }, r2: { de: 'u_ana', deNombre: 'Ana López', creada: t - 130 * mi, act: t - 47 * mi, estado: 'activa', tanda: 1, n: 41, ok: 12, tact: 33 * mi, esc: {} } };
+      localStorage.setItem(K, JSON.stringify(d)); }"""
+    async def pon(ancho):
+        ctx = await b.new_context(viewport={'width': ancho, 'height': 860}, is_mobile=ancho < 600, has_touch=ancho < 600, accept_downloads=True); pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+        await entrar(pg, 'encargado'); await pg.evaluate(INYECTA); await pg.evaluate(DATOS); await pg.reload(); await pg.wait_for_timeout(1500); await pg.click('[data-gm=bou]'); await pg.wait_for_timeout(500)
+        return ctx, pg, errs
+    ctx, pg, errs = await pon(1300)
+    F = await pg.evaluate("[...document.querySelectorAll('.monn .monr')].map(r => [...r.querySelectorAll('.d')].map(x => x.innerText.replace(/\\s+/g, ' ').trim()))")
+    if [f[0][:4] for f in F] != ['7003', '7002', '7001']: falla('monitor orden', 'primero debe salir quien lleva más rato sin avanzar: ' + str([f[0] for f in F]))
+    else:
+        if 'Sin avance 1 h 30 min' not in F[0][1] or 'Procesando' not in F[2][1] or F[1][2] != '5 en bodega': falla('monitor orden', 'el estatus de cada folio está mal: ' + str([f[1] for f in F]))
+        barra = await pg.evaluate("[...document.querySelectorAll('.monn .monr')].pop().querySelector('.d .tb').innerHTML")
+        if 'width:33%' not in barra or 'width:17%' not in barra: falla('monitor orden', 'la barra de avance no lleva 20 surtidas y 10 negadas de 60: ' + barra)
+        # 30 piezas procesadas y 20 surtidas en 30 min activos; sin tiempo activo cuenta el general (10 pz en 100 min)
+        if F[2][6] != '30 min de 1 h 00 min' or F[2][7] != '60 proc. 40 surtidas': falla('monitor ritmo', 'tiempo o piezas por hora mal: ' + str(F[2][6:]))
+        if not F[1][7].startswith('6 proc.'): falla('monitor ritmo', 'sin tiempo activo debe usar el general: ' + str(F[1][6:]))
+    if await pg.evaluate("(() => { const m = document.querySelector('.monw'); return m.scrollWidth > m.clientWidth + 1; })()"): falla('monitor orden', 'la tabla se sale de la pantalla en la computadora')
+    if await pg.is_visible('#mhoy') or await pg.is_visible('#mav') or await pg.is_visible('.mb3'): falla('monitor orden', 'los botones del celular salen en la computadora')
+    # Ropa: mismos filtros y Exportar, solo con lo que se ve
+    await pg.click('[data-gsb=ropa]'); await pg.wait_for_timeout(500)
+    if await pg.locator('.mxp [data-mxx=exp]').count() != 1 or await pg.locator('.mxp [data-mxx=imp]').count() != 1: falla('monitor ropa', 'faltan Exportar o Imprimir')
+    else:
+        if 'Ana' not in await pg.inner_text('.mon .monr >> nth=0'): falla('monitor ropa', 'primero debe salir quien no avanza')
+        enc = ' '.join((await pg.inner_text('.mropa .monh')).split()); nums = await pg.evaluate("['mk', 'mh', 'mfa'].map(k => document.querySelector('.mropa .monr .' + k + ' b').textContent)")
+        if enc != 'Colaborador Avance Escaneadas Procesadas Faltan General Activo Ritmo' or nums != ['41', '12', '29']: falla('monitor ropa', f'las columnas dicen {enc} y Ana lleva {nums}')
+        await pg.evaluate("(() => { const s = [...document.querySelectorAll('.mxp select')].find(x => [...x.options].some(o => o.value === 'u_juan')); s.value = 'u_juan'; s.dispatchEvent(new Event('change', { bubbles: true })); })()"); await pg.wait_for_timeout(500)
+        async with pg.expect_download() as d: await pg.click('.mxp [data-mxx=exp]')
+        txt = open(await (await d.value).path(), encoding='utf-8-sig').read()
+        if 'Juan Pérez' not in txt or 'Ana' in txt or '"Escaneadas","Procesadas","Faltan"' not in txt or '"64","38","26","59%"' not in txt: falla('monitor ropa', 'Exportar no respeta el filtro o las cuentas: ' + txt)
+    if errs: falla('monitor orden', 'error JS: ' + errs[0])
+    await ctx.close()
+    ctx, pg, errs = await pon(390)
+    top = await pg.evaluate("document.querySelector('.monr').getBoundingClientRect().top - document.querySelector('.thead h1').getBoundingClientRect().top")
+    if top > 250: falla('monitor celular', f'la primera persona sale muy abajo ({round(top)} px)')
+    if await pg.is_visible('#mfq') or await pg.is_visible('#mfp') or await pg.is_visible('.fyr'): falla('monitor celular', 'buscar o filtros salen abiertos solos')
+    if '5 pz por resolver' not in await pg.inner_text('#mav'): falla('monitor celular', 'el renglón de pendientes no dice lo que falta: ' + await pg.inner_text('#mav'))
+    if await pg.inner_text('#mbe') != 'Activas 3': falla('monitor celular', 'el botón de estatus dice ' + await pg.inner_text('#mbe'))
+    await pg.click('#mbe'); await pg.wait_for_timeout(300); await pg.get_by_role('option', name='Cerradas').click(); await pg.wait_for_timeout(500)
+    if not (await pg.inner_text('#mbe')).startswith('Cerradas'): falla('monitor celular', 'no cambia a Cerradas')
+    await pg.click('#mbe'); await pg.wait_for_timeout(300); await pg.get_by_role('option', name='Activas').click(); await pg.wait_for_timeout(500)
+    await pg.click('#mbq'); await pg.fill('#mfq', 'MERIDA'); await pg.wait_for_timeout(500)
+    if await pg.locator('.monr:visible').count() != 1: falla('monitor celular', 'Buscar no filtra')
+    await pg.click('#mbq'); await pg.wait_for_timeout(400)
+    if await pg.locator('.monr:visible').count() != 3 or await pg.is_visible('#mfq'): falla('monitor celular', 'cerrar Buscar debe quitar la búsqueda')
+    await pg.click('#mbf'); await pg.wait_for_timeout(400)
+    if not await pg.is_visible('#mfp') or not await pg.is_visible('.fyr'): falla('monitor celular', 'Filtros no abre fechas, folio y recolectores juntos')
+    await pg.click('#mbf'); await pg.click('#mhoy'); await pg.wait_for_timeout(300)
+    if not await pg.is_visible('#eqh .prr') or not await pg.is_visible('#eqm'): falla('monitor celular', 'las piezas de hoy no abren el equipo y las metas')
+    await pg.click('#eqx'); await pg.click('#mav'); await pg.wait_for_timeout(600)
+    if not await pg.evaluate("document.getElementById('dlg').open"): falla('monitor celular', 'el renglón de pendientes no abre nada')
+    if errs: falla('monitor celular', 'error JS: ' + errs[0])
+    await ctx.close()
+
+# Recolección: dos cifras (por buscar y esperan a bodega) y la ventana con cada pieza, de la más vieja a la más nueva, con respuesta y Deshacer
+async def esperanBodega(b):
+    ctx = await b.new_context(viewport={'width': 390, 'height': 860}, is_mobile=True, has_touch=True); pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); q = 'esperan a bodega'
+    await entrar(pg, 'juan'); await pg.evaluate(INYECTA)
+    await pg.evaluate("""() => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)), t = Date.now(), so = (b, q, m, x) => ({ b, q, t: t - m * 6e4, pn: 'Juan Pérez', ...x });
+      d.listas.l_t1.marcas = { 0: { m: { U: 0, B: 2, N: 0 }, sol: so('Tapanco', 2, 15) } }; d.listas.l_t1.res = { ...d.listas.l_t1.res, B: 2, pend: 1 };
+      d.listas.l_t2.marcas = { 0: { m: { U: 0, B: 1, N: 0 }, sol: so('Recepción', 1, 99, { est: 'sol' }) } }; d.listas.l_t2.res = { ...d.listas.l_t2.res, B: 1, pend: 0 };
+      d.listas.l_p = JSON.parse(JSON.stringify(d.listas.l_t2)); Object.assign(d.listas.l_p, { tipo: 'ped', tienda: '', marcas: { 0: { m: { U: 0, B: 1, N: 0 }, sol: so('Bodega 3', 1, 5) } } }); localStorage.setItem(K, JSON.stringify(d)); }""")
+    await pg.goto(DEMO + '#recoleccion'); await pg.reload(); await pg.wait_for_timeout(1800); await pg.click('[data-mt=bou]'); await pg.wait_for_timeout(500)
+    txt = lambda s: pg.evaluate("s => document.querySelector(s).innerText.replace(/\\s+/g, ' ').trim()", s)
+    datos = lambda: pg.evaluate("() => { const L = JSON.parse(localStorage.getItem('tcdemo:v2')).listas; return ['l_t1', 'l_t2', 'l_p'].map(k => { const m = L[k].marcas[0]; return [m.m.U || 0, m.m.B || 0, m.m.N || 0, L[k].res.B || 0, m.sol ? m.sol.b : '']; }); }")
+    c = await txt('#espb')
+    if c != 'Por buscar 1 en 1 pasillo Esperan a bodega 3 Más vieja: 1 h 39 min': falla(q, 'las dos cifras dicen: ' + c)
+    await pg.click('[data-esp]'); await pg.wait_for_timeout(300)
+    F = await pg.evaluate("[...document.querySelectorAll('.espc')].map(x => x.innerText.replace(/\\s+/g, ' '))")
+    if len(F) != 2 or 'CELAYA' not in F[0] or 'Tu jefe ya la pidió' not in F[0] or 'MERIDA' not in F[1] or 'Sin respuesta todavía' not in F[1]: falla(q, 'la ventana debe traer las dos de Boutique, primero la más vieja: ' + str(F)); await ctx.close(); return
+    h0 = await pg.evaluate(HECHAS_JUAN)
+    await pg.click('.espc >> nth=0 >> [data-ec=b2u]'); await pg.wait_for_timeout(300); await pg.click('.espc >> nth=1 >> [data-ec=b2n]'); await pg.wait_for_timeout(500); d = await datos()
+    if d[1] != [1, 0, 0, 0, ''] or d[0] != [0, 0, 2, 0, '']: falla(q, 'Ya llegó o No la tienen no se guardó: ' + str(d))
+    if await pg.evaluate(HECHAS_JUAN) - h0 != 3: falla(q, 'las tres piezas resueltas deben contar en su productividad')
+    if await pg.locator('.espc').count() != 2 or await txt('#esps') != 'Ya no espera nada.': falla(q, 'lo contestado debe quedarse en su lugar con Deshacer')
+    await pg.click('.espc >> nth=1 >> [data-ec=des]'); await pg.wait_for_timeout(500); d = await datos()
+    if d[0] != [0, 2, 0, 2, 'Tapanco'] or await pg.evaluate(HECHAS_JUAN) - h0 != 1: falla(q, 'Deshacer no la regresó a esperar a bodega: ' + str(d))
+    await pg.click('#espx'); await pg.wait_for_timeout(300)
+    if 'Esperan a bodega 2 Más vieja: 15 min' not in await txt('#espb'): falla(q, 'al cerrar no se actualizan las cifras: ' + await txt('#espb'))
+    await pg.click('[data-mt=ped]'); await pg.wait_for_timeout(300)
+    if 'Esperan a bodega 1' not in await txt('#espb'): falla(q, 'Pedidos lleva su propia cuenta: ' + await txt('#espb'))
+    await pg.click('[data-esp]'); await pg.wait_for_timeout(300); await pg.click('[data-ec=b2u]'); await pg.wait_for_timeout(500)
+    if (await datos())[2][:2] != [1, 0] or await pg.evaluate(HECHAS_JUAN) - h0 != 1: falla(q, 'en Pedidos no se guarda o se suma a Boutique')
+    await pg.click('#espx'); await pg.wait_for_timeout(200); await pg.click('[data-mt=bou]'); await pg.click('#espb a'); await pg.wait_for_timeout(600)
+    if not await pg.is_visible('.circ'): falla(q, 'Por buscar no lleva al Circuito')
+    if errs: falla(q, 'error JS: ' + errs[0])
+    await ctx.close()
+
+# Buscar: personas, folios, tiendas y listas mientras se escribe (sin importar acentos), el ID al tocar Buscar, y las viejas solo si se piden
+async def buscador(b):
+    ctx = await b.new_context(viewport={'width': 390, 'height': 860}, is_mobile=True, has_touch=True); pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); q = 'buscador'
+    await entrar(pg, 'encargado'); await pg.evaluate(INYECTA)
+    await pg.evaluate("""() => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)), t = Date.now(), c = (o, x) => ({ ...JSON.parse(JSON.stringify(o)), ...x });
+      d.listas.l_t1.idx = ['1226349', '1261749']; d.listas.l_fin = c(d.listas.l_t2, { tienda: 'TOLUCA', folios: ['7788'], estado: 'finalizada', terminada: t - 864e5, asignado: 'u_ana', asignadoNombre: 'Ana López' });
+      localStorage.setItem(K, JSON.stringify(d)); }""")
+    await pg.goto(DEMO + '#buscar'); await pg.reload(); await pg.wait_for_timeout(1500)
+    if await pg.evaluate("document.activeElement.id === 'bi'"): falla(q, 'el teclado se abre solo en el celular')
+    async def busca(t): await pg.fill('#bi', t); await pg.wait_for_timeout(250); return ' '.join((await pg.inner_text('#br')).split())
+    t = await busca('lopez')
+    if not t.startswith('Personas AL Ana López') or 'TOLUCA · 7788 Ana López, terminó hace 1 día' not in t: falla(q, 'sin acento no encuentra a Ana López y sus listas: ' + t)
+    t = await busca('4420')
+    if 'MERIDA · 4420, 4417' not in t or 'Personas' in t or 'Buscar el ID 4420' not in t: falla(q, 'no encuentra el folio: ' + t)
+    t = await busca('zzz')
+    if 'Ninguno coincide' not in t or 'escribe su ID completo' not in t: falla(q, 'sin resultados no lo dice: ' + t)
+    await pg.fill('#bi', '1226349'); await pg.click('#bf [type=submit]'); await pg.wait_for_timeout(700); t = ' '.join((await pg.inner_text('#br')).split())
+    if not t.startswith('IDs 3 listas tienen el ID 1226349') or not await pg.locator('.bid a[href*="l_t1"]').count(): falla(q, 'la búsqueda por ID dejó de servir: ' + t)
+    await busca('merida')
+    if await pg.locator('.bid').count(): falla(q, 'al escribir otra cosa se quedan los resultados del ID anterior')
+    await pg.click('[data-bvie]'); await pg.wait_for_timeout(500)
+    if await pg.locator('[data-bvie]').count() or await pg.locator('.bfi[href*="l_t1"]').count() != 1: falla(q, 'las listas anteriores no se agregan o salen repetidas')
+    await busca('ana'); await pg.click('.bfi[href^="#persona="]'); await pg.wait_for_timeout(500); await pg.go_back(); await pg.wait_for_timeout(500)
+    if await pg.input_value('#bi') != 'ana' or not await pg.locator('.bfi').count(): falla(q, 'al regresar se pierde lo que se buscó')
+    if errs: falla(q, 'error JS: ' + errs[0])
     await ctx.close()
 
 # Circuito: al abrir solo sale lo pendiente; lo ya listo y las tiendas van en su pestaña, y la tarjeta recién marcada no brinca
@@ -592,12 +850,12 @@ const pon = (r, d, op = {}) => { const a = DOCS[r.ruta] || {};
   if (op.mergeFields) { const o = { ...a }; for (const k of op.mergeFields) { if (!(k in d)) throw new Error('mergeFields pide un campo que no viene: ' + k); o[k] = valor(d[k]); } DOCS[r.ruta] = o; }
   else DOCS[r.ruta] = op.merge ? mezcla(a, d) : mezcla({}, d); };
 const cambia = (r, d) => { const o = { ...(DOCS[r.ruta] || {}) }; for (const [k, v] of Object.entries(d)) o[k] = valor(v, o[k]); DOCS[r.ruta] = o; };
-export const doc = (_, ...p) => ({ ruta: p.join('/') }), collection = doc, arrayUnion = (...v) => ({ __op: 'union', v }), increment = v => ({ __op: 'inc', v }), serverTimestamp = () => ({ __op: 'hora' });
+export const doc = (c, ...p) => ({ ruta: p.length ? p.join('/') : c.ruta + '/n' + (globalThis.__nd = (globalThis.__nd || 0) + 1) }), collection = doc, addDoc = async (c, d) => pon(doc(c), d), arrayUnion = (...v) => ({ __op: 'union', v }), increment = v => ({ __op: 'inc', v }), serverTimestamp = () => ({ __op: 'hora' });
 const foto = r => ({ id: r.ruta.split('/').pop(), exists: () => r.ruta in DOCS, data: () => DOCS[r.ruta] });
-export const getDocs = async r => ({ forEach: f => Object.keys(DOCS).filter(k => k.startsWith(r.ruta + '/')).forEach(k => f(foto({ ruta: k }))) });
-export const runTransaction = async (_, f) => { const L = []; await f({ get: async r => foto(r), set: (...a) => L.push(() => pon(...a)), update: (...a) => L.push(() => cambia(...a)) }); L.forEach(x => x()); };
+export const getDocs = async r => ({ forEach: f => Object.keys(DOCS).filter(k => k.startsWith(r.ruta + '/')).forEach(k => f(foto({ ruta: k }))) }), getDocsFromServer = getDocs;
+export const runTransaction = async (_, f) => { const L = [], v = await f({ get: async r => foto(r), set: (...a) => L.push(() => pon(...a)), update: (...a) => L.push(() => cambia(...a)) }); L.forEach(x => x()); return v; };
 export const setDoc = async (r, d, op) => pon(r, d, op), updateDoc = async (r, d) => cambia(r, d);
-export const writeBatch = () => { const L = []; return { set: (...a) => L.push(() => pon(...a)), update: (...a) => L.push(() => cambia(...a)), delete: r => L.push(() => { delete DOCS[r.ruta]; }), commit: async () => L.forEach(f => f()) }; };
+export const writeBatch = () => { const L = []; return { set: (...a) => L.push(() => pon(...a)), update: (...a) => L.push(() => cambia(...a)), delete: r => L.push(() => { delete DOCS[r.ruta]; }), commit: async () => { if (globalThis.__rechaza) throw Object.assign(new Error('x'), { code: 'permission-denied' }); L.forEach(f => f()); } }; };
 """
 
 async def guardadoReal(b):
@@ -613,7 +871,7 @@ async def guardadoReal(b):
         for n in [x.strip() for x in nombres.split(',') if x.strip()]:
             if not re.search(r'\b' + n + r' = ', cuerpo): cuerpo += f'export const {n} = () => ({{}});\n'
         await pg.route(modulo, responde(cuerpo))
-    await pg.route('**/api-firebase.js*', responde(fuente + "\nME = { uid: 'ana', nombre: 'Ana' };\n"))
+    await pg.route('**/api-firebase.js*', responde(fuente + "\nME = { uid: 'ana', nombre: 'Ana' }; auth.currentUser = { uid: 'ana', getIdToken: async () => 't' };\n"))
     await pg.goto(BASE + 'version.json')
     casos = [
         ('No ubicado a Bodega', [{'N': 2}, {'B': 2}]),
@@ -641,10 +899,489 @@ async def guardadoReal(b):
       D['listas/P/marcas/1'] = { m: { U: 0, B: 1, N: 0 }, h: [{ m: { B: 1 }, pn: 'Juan', t: t - 1000 }] };
       await api.resolverSolicitud('P', 0, 'ent'); await api.resolverSolicitud('P', 0, 'ent').catch(() => {});
       const k = Object.keys(D).filter(x => x.startsWith('prod/')), a = k.map(x => [x.split('_')[0], D[x].pz, D[x].ped]);
-      k.forEach(x => delete D[x]); await api.recalcularProd([{ id: 'P', tipo: 'ped' }], [], { Juan: 'juan' }, []);
+      k.forEach(x => delete D[x]); const m0 = new Date().setHours(0, 0, 0, 0), rc = await api.calcularDia({ L: [{ id: 'P', tipo: 'ped' }], ropaIds: [], nombres: { Juan: 'juan' }, ini: m0, fin: m0 + 864e5 }); await api.guardarDia('hoy', Object.entries(rc.R).map(([uid, q]) => ({ uid, n: '', antes: {}, queda: q })));
+      const no = await api.guardarDia('hoy', [{ uid: 'juan', n: '', antes: { pz: 1 }, queda: { pz: 1 } }]); if (no.join() !== 'juan') throw new Error('Recalcular pisó piezas nuevas');   // ya decía 2, no 1
       return [a, Object.keys(D).filter(x => x.startsWith('prod/')).map(x => [x.split('_')[0], D[x].pz, D[x].ped]), D['listas/P'].res]; }""")
+    # la solicitud y su aviso van juntos: rechazada no queda ninguno; aceptada quedan los dos
+    e = await pg.evaluate("""async () => { const api = await import('/api-firebase.js'), D = globalThis.__docs; for (const k in D) delete D[k];
+      const ve = () => [(D['listas/L/marcas/3'] || {}).sol?.b || '', Object.keys(D).filter(k => k.startsWith('avisosbod/')).length], va = () => api.extraConAviso('L', 3, 'sol', { b: 'TAPANCO', q: 1 }, { tipo: 'sol', lid: 'L', i: 3, titulo: 'Solicitud' });
+      globalThis.__rechaza = true; const x = await va().then(() => 'aceptada', () => 'rechazada'), a = ve(); globalThis.__rechaza = false; await va(); return [x, a, ve()]; }""")
+    if e != ['rechazada', ['', 0], ['TAPANCO', 1]]: falla('guardado', f'la solicitud y su aviso no van juntos: {e}')
+    # celular compartido: lo que dejó Beto en espera no sale con la sesión de Ana, y al entrar él sí
+    mandados = []
+    async def servicio(ruta):
+        r = ruta.request.url.split('/')[-1].split('?')[0]
+        if ruta.request.method == 'POST': mandados.append((r, ruta.request.post_data_json.get('titulo') if r == 'aviso-jefes' else ''))
+        await ruta.fulfill(json={'p': 'PASE', 'exp': 9e15} if r == 'pase' else {'id': 'f'}, headers={'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, content-type'})
+    push = re.search(r"https://[^'\"]+", open(os.path.join(raiz, 'avisos.js'), encoding='utf-8').read())[0]; await pg.route(push + '/**', servicio)
+    # los archivos se abren con el pase de quien entró; el de otra persona guardado en el mismo celular no se usa
+    u = await pg.evaluate("""async () => { const api = await import('/api-firebase.js'), v = () => api.urlFoto('f1', 'c1').split('/f/')[1];
+      localStorage.setItem('tc:pase', JSON.stringify({ u: 'beto', p: 'DE-BETO', exp: 9e15 })); const a = v(); document.dispatchEvent(new Event('visibilitychange')); await new Promise(ok => { addEventListener('tc:pase', ok); setTimeout(ok, 4000); });
+      return [a, v(), api.urlFoto('f2').split('/f/')[1], JSON.parse(localStorage.getItem('tc:pase')).u]; }""")
+    if u != ['f1', 'f1?p=PASE&c=c1', 'f2?p=PASE', 'ana']: falla('guardado', f'el pase de los archivos quedó mal: {u}')
+    c = await pg.evaluate("""async () => { const api = await import('/api-firebase.js'), { cachePut, cacheGet } = await import('/comun.js'), D = globalThis.__docs; for (const k in D) delete D[k];
+      const av = (u, t) => ({ ruta: '/aviso-jefes', cuerpo: { titulo: t }, t: Date.now(), u, k: t }), df = (u, i) => ({ lid: 'L', i, blob: new Blob(['x']), info: { t: 1, pn: u, titulo: 'Defecto de ' + u, cuerpo: '' }, u, k: 'd' + i });
+      localStorage.setItem('tc:cola', JSON.stringify([av('ana', 'de Ana'), av('beto', 'de Beto')])); await cachePut('cola:def', [df('beto', 1), df('ana', 2)]); await cachePut('cola:chat', []);
+      const n = await api.pendientesLocales(); await api.procesarPendientes();
+      return [n, await api.pendientesLocales(), JSON.parse(localStorage.getItem('tc:cola')).map(x => x.u), (await cacheGet('cola:def')).map(x => x.u), Object.values(D).filter(x => x.tipo === 'def').map(x => x.titulo)]; }""")
+    if c != [2, 0, ['beto'], ['beto'], ['Defecto de ana']] or any('Beto' in (t or '') for _, t in mandados) or ('aviso-jefes', 'de Ana') not in mandados: falla('guardado', f'lo que espera en el celular no respeta de quién es: {c} {mandados}')
     if p != [[['prod/juan', 2, 2]], [['prod/juan', 2, 2]], {'tot': 3, 'U': 2, 'B': 1, 'N': 0, 'pend': 0}]: falla('guardado', f'solicitud resuelta por el jefe: productividad mal sumada: {p}')
     await ctx.close()
+
+# Decisiones de la auditoría: escáner con talla, metas con límites, lista retirada, tiempo una sola vez, totales iguales en el Historial y Recalcular
+CAMARA = "window.BarcodeDetector=class{detect(){const v=window.__cod;window.__cod=null;return Promise.resolve(v?[{rawValue:v}]:[])}};navigator.mediaDevices.getUserMedia=async()=>{const k=document.createElement('canvas');k.width=64;k.height=64;k.getContext('2d').fillRect(0,0,9,9);return k.captureStream(5)}"
+async def cambia(pg, js, *a):   # cambia los datos del modo de prueba
+    return await pg.evaluate("([js, a]) => { const K = 'tcdemo:v2', d = JSON.parse(localStorage.getItem(K)), r = new Function('d', 'a', js)(d, a); localStorage.setItem(K, JSON.stringify(d)); return r; }", [js, list(a)])
+async def abre(b, u, ancho=390, init=None):
+    ctx = await b.new_context(viewport={'width': ancho, 'height': 860}, is_mobile=ancho < 600, has_touch=ancho < 600)
+    if init: await ctx.add_init_script(init)
+    pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); await entrar(pg, u); return ctx, pg, errs
+LISTA = lambda i: BASE + 'lista.html?demo=1&id=' + i
+
+async def escanerTalla(b):
+    quien = 'escáner con talla'
+    ctx, pg, errs = await abre(b, 'juan', init=CAMARA + ";try{localStorage.setItem('tc:escseg','1')}catch(e){}")
+    # misma pieza en dos tallas (24.5 y 26) y otra unitalla
+    await cambia(pg, """const l = d.listas.l_martinez; Object.assign(l, { tipo: 'rec', estado: 'activa', marcas: {}, asignado: 'u_juan', titulo: 'CELAYA', tienda: 'CELAYA' });
+      l.D = { ...l.D, c: ['ID', 'TALLA', 'PIEZAS'], r: [['1312580', '24.5', '1'], ['1312580', '26', '2'], ['1400011', '48', '1']], l: [[], [], []], ta: ['24.5', '26', '48'], ex: {}, ev: {} }; l.res = { tot: 4, U: 0, B: 0, N: 0, pend: 4, idsPend: 3 };""")
+    await pg.goto(LISTA('l_martinez')); await pg.wait_for_timeout(1500); await pg.click('#sesc'); await pg.wait_for_timeout(600)
+    async def lee(c):
+        await pg.evaluate("v => { window.__cod = v; }", c); await pg.wait_for_timeout(2300)
+        return await pg.evaluate("[document.querySelector('.esc .fb')?.textContent || '', ...[0, 1, 2].map(i => +((JSON.parse(localStorage.getItem('tcdemo:v2')).listas.l_martinez.marcas[i] || {}).m || {}).U || 0)]")
+    for cod, txt, m in (('131258060$', 'Pide 24.5 o 26, escaneaste 30', [0, 0, 0]), ('131258052$', '✓ 1312580', [0, 1, 0]), ('131258049$', '✓ 1312580', [1, 1, 0]), ('140001154$', 'Pide PZA, escaneaste 27', [1, 1, 0]), ('140001196$', '✓ 1400011', [1, 1, 1]), ('1312580', '', None)):
+        r = await lee(cod)
+        if txt not in r[0] or (m and r[1:] != m): falla(quien, f'{cod}: salió {r}, se esperaba «{txt}» y {m}')
+    # ropa: la lista enseña la talla de letra (M, UNI) y la etiqueta trae la del sistema (3, 48). Igual en la lista y en el Circuito
+    for donde, ir, boton in (('lista', LISTA('l_martinez'), '#sesc'), ('Circuito', DEMO + '#circuito', '#cesc')):
+        await cambia(pg, """const l = d.listas.l_martinez; l.marcas = {}; Object.keys(d.listas).forEach(k => { if (k !== 'l_martinez') delete d.listas[k]; });
+          l.D = { ...l.D, c: ['ID', 'TALLA', 'PIEZAS'], r: [['1312580', 'M', '1'], ['1312580', 'G', '1'], ['1400011', 'UNI', '1']], l: [[], [], []], ta: ['3', '5', '48'], ex: {}, ev: {} }; l.res = { tot: 3, U: 0, B: 0, N: 0, pend: 3, idsPend: 2 };""")
+        await pg.goto(ir); await pg.reload(); await pg.wait_for_timeout(1500); await pg.click(boton); await pg.wait_for_timeout(600)
+        for cod, txt, m in (('131258004$', 'escaneaste 2', [0, 0, 0]), ('131258006$', '✓ 1312580', [1, 0, 0]), ('140001196$', '✓ 1400011', [1, 0, 1]), ('131258010$', '✓ 1312580', [1, 1, 1])):
+            r = await lee(cod)
+            if (txt not in r[0] and m != [1, 1, 1]) or r[1:] != m: falla(quien, f'{donde}, talla de letra, {cod}: salió {r}, se esperaba «{txt}» y {m}')
+    if errs: falla(quien, 'error JS: ' + errs[0])
+    await ctx.close()
+
+# Código de barras del proveedor (no trae el ID): el que ya se conoce cuenta directo; el nuevo se captura una vez y queda para todos
+async def codigosProveedor(b, solo=''):
+    quien = 'código de proveedor'; lector = {'v': "({ id: '1312580', talla: 'M' })"}
+    async def ocr(ruta): await ruta.fulfill(body=f"export const prepararLector = async () => {{}}; export const leerEtiqueta = async () => {lector['v']};", content_type='text/javascript')
+    for donde, ir, boton, seg in (('lista', LISTA('l_martinez'), '#sesc', 1), ('lista de uno en uno', LISTA('l_martinez'), '#sesc', 0), ('Circuito', DEMO + '#circuito', '#cesc', 1), ('Circuito de uno en uno', DEMO + '#circuito', '#cesc', 0)):
+        if solo and solo != donde: continue
+        ctx, pg, errs = await abre(b, 'juan', init=CAMARA + (";try{localStorage.setItem('tc:escseg','1')}catch(e){}" if seg else '')); q = quien + ', ' + donde; lector['v'] = "({ id: '1312580', talla: 'M' })"
+        await ctx.route(re.compile(r'/ocr\.js'), ocr)
+        await cambia(pg, """const l = d.listas.l_martinez; Object.assign(l, { tipo: 'rec', estado: 'activa', marcas: {}, asignado: 'u_juan', titulo: 'CELAYA', tienda: 'CELAYA' }); Object.keys(d.listas).forEach(k => { if (k !== 'l_martinez') delete d.listas[k]; });
+          l.D = { ...l.D, modo: 'rec', c: ['ID', 'TALLA', 'PIEZAS', 'MARCA'], r: [['1312580', 'M', '3', 'PINK BY'], ['1400011', 'UNI', '1', 'SEVEN']], l: [[], []], ta: ['3', '48'], ex: {}, ev: {} }; l.res = { tot: 4, U: 0, B: 0, N: 0, pend: 4, idsPend: 2 };
+          d.codigos = { '7501234567890': { id: '1400011', ta: '48' }, '7501234567891': { id: '1312580', ta: '05' }, '7501234567892': { id: '1999999', ta: '03' } }; d.inventario = null;""")
+        await pg.goto(ir); await pg.reload(); await pg.wait_for_timeout(1500)
+        U = lambda: pg.evaluate("[0, 1].map(i => +((JSON.parse(localStorage.getItem('tcdemo:v2')).listas.l_martinez.marcas[i] || {}).m || {}).U || 0)")
+        cods = lambda: pg.evaluate("(({ codigos: c }) => Object.keys(c).length + '|' + JSON.stringify(c['7509999999991'] || ''))(JSON.parse(localStorage.getItem('tcdemo:v2')))")
+        async def lee(c):
+            if not await pg.locator('.esc').count(): await pg.click(boton); await pg.wait_for_timeout(500)
+            await pg.evaluate("v => { window.__cod = v; }", c); await pg.wait_for_timeout(2400 if seg else 900)
+        dice = lambda: pg.evaluate("[document.querySelector('.esc .fb'), document.querySelector('#toast, .toast, #tst'), document.querySelector('#escav, .avisoesc')].map(x => x ? x.textContent : '').join(' | ') + document.body.innerText")
+        tarj = lambda: pg.evaluate("(document.querySelector('.esc .tarj:not([hidden])') || {}).innerText || ''")
+        # ya conocidos: de otra talla y de un ID que no está; ninguno se captura ni cuenta
+        await lee('7501234567891'); t = await dice()
+        if 'escaneaste 5' not in t or await U() != [0, 0]: falla(q, 'el código conocido de otra talla debe avisar y no contar')
+        await lee('7501234567892'); t = await dice()
+        if '1999999 no está en' not in t or await tarj(): falla(q, 'un código conocido que no está en la lista debe decir su ID, sin capturar')
+        await lee('199999906$')
+        if await tarj(): falla(q, 'una etiqueta de Price de otro ID no se captura')
+        if seg:
+            await lee('7501234567890')
+            if await U() != [0, 1]: falla(q, f'el código que ya conoce Ropa debía contar: {await U()}')
+        # nuevo: se lee la etiqueta, se confirma y cuenta una sola vez; la segunda ya no pregunta
+        await lee('7509999999991'); t = await tarj()
+        if '¿Es esta prenda?' not in t or '1312580' not in t or 'PINK BY' not in t or 'Está en lo que tienes que surtir' not in t: falla(q, 'no enseña qué prenda es antes de guardar: ' + t); await ctx.close(); continue
+        if donde == 'lista': await pg.screenshot(path=f'{OUT}/codigo-proveedor.png')
+        if (await cods())[0] != '3' or await U() != [0, seg]: falla(q, 'guardó o contó antes de confirmar')
+        await pg.click('.tarj [data-a=ok]'); await pg.wait_for_timeout(1200); k = await cods()
+        if k != '4|{"id":"1312580","ta":"03"}' or await U() != [seg, seg]: falla(q, f'al confirmar debía guardarse el código y contar una pieza (solo en escaneo seguido): {k} {await U()}')
+        await pg.wait_for_timeout(1300 if seg else 0); await lee('7509999999991')   # el mismo código enfrente se lee otra vez a los 2.2 s
+        if await tarj() or await U() != [2 * seg, seg]: falla(q, f'la segunda vez debía contar sin preguntar: {await U()}')
+        # a mano, con un ID que no existe, y omitir: no se guarda nada
+        lector['v'] = "{ throw new Error('No se pudo leer') }"
+        await pg.reload(); await pg.wait_for_timeout(1500); await lee('7508888888881')
+        await pg.click('.tarj [data-a=man]'); await pg.fill('.tarj [name=id]', '1888888'); await pg.fill('.tarj [name=t]', '3'); await pg.click('.tarj [type=submit]'); await pg.wait_for_timeout(300); t = await tarj()
+        if 'no existe en el inventario ni en tus listas' not in t: falla(q, 'deja capturar un ID que no existe: ' + t)
+        await pg.fill('.tarj [name=id]', '1312580'); await pg.fill('.tarj [name=t]', 'G'); await pg.click('.tarj [type=submit]'); await pg.wait_for_timeout(300); t = await tarj()
+        if 'No conozco las tallas' not in t: falla(q, 'sin inventario, una letra que no se conoce se pide en número: ' + t)
+        await pg.click('.tarj [data-a=no]'); await pg.wait_for_timeout(600)
+        if (await cods())[0] != '4' or await U() != [2 * seg, seg]: falla(q, 'al omitir no debía guardar ni contar')
+        if errs: falla(q, 'error JS: ' + errs[0])
+        await ctx.close()
+
+# El mismo código nuevo con el escáner de Google (APK): se abre la cámara de la página para leer la etiqueta. Y en Ropa sigue igual
+async def codigoNuevoAPKyRopa(b):
+    quien = 'código nuevo'
+    async def ocr(ruta): await ruta.fulfill(body="export const prepararLector = async () => {}; export const leerEtiqueta = async () => ({ id: '1312580', talla: '3' });", content_type='text/javascript')
+    # el lector de respaldo (celular sin BarcodeDetector) lee en cuanto abre, con el código todavía enfrente
+    async def zx(ruta): await ruta.fulfill(body="export class BrowserMultiFormatReader { async decodeFromConstraints(c, v, f) { f({ getText: () => '7509999999991' }); return { stop() {} }; } }", content_type='text/javascript')
+    for sinBD in ('', ';delete window.BarcodeDetector'):
+      ctx, pg, errs = await abre(b, 'juan', init=CAMARA + sinBD + ";window.Capacitor={isNativePlatform:()=>true,Plugins:{BarcodeScanner:{isGoogleBarcodeScannerModuleAvailable:async()=>({available:true}),scan:async()=>{const v=window.__nat;window.__nat='';return{barcodes:v?[{rawValue:v}]:[]}}}}}")
+      await ctx.route(re.compile(r'/ocr\.js'), ocr); await ctx.route(re.compile(r'/zxing-browser'), zx); cods = lambda: pg.evaluate("JSON.stringify(JSON.parse(localStorage.getItem('tcdemo:v2')).codigos || {})")
+      await cambia(pg, """const l = d.listas.l_martinez; Object.assign(l, { tipo: 'rec', estado: 'activa', marcas: {}, asignado: 'u_juan', titulo: 'CELAYA', tienda: 'CELAYA' }); d.codigos = {};
+      l.D = { ...l.D, modo: 'rec', c: ['ID', 'TALLA', 'PIEZAS'], r: [['1312580', 'M', '3']], l: [[]], ta: ['3'], ex: {}, ev: {} }; l.res = { tot: 3, U: 0, B: 0, N: 0, pend: 3, idsPend: 1 };""")
+      await pg.goto(LISTA('l_martinez')); await pg.wait_for_timeout(1500); await pg.evaluate("window.__nat = '7509999999991'"); await pg.click('#sesc'); await pg.wait_for_timeout(1200)
+      if not await pg.locator('.tarj [data-a=otra]').count(): falla(quien, 'en la app instalada no abre la cámara para leer la etiqueta')
+      else:
+          await pg.click('.tarj [data-a=otra]'); await pg.wait_for_timeout(400); await pg.click('.tarj [data-a=ok]'); await pg.wait_for_timeout(900)
+          if await cods() != '{"7509999999991":{"id":"1312580","ta":"03"}}' or await pg.locator('.esc').count() or await pg.input_value('#q') != '1312580': falla(quien, f'en la app instalada no guardó el código o no buscó la pieza: {await cods()}')
+      if errs: falla(quien, 'error JS: ' + errs[0])
+      await ctx.close()
+    ctx, pg, errs = await abre(b, 'juan', init=CAMARA); await ctx.route(re.compile(r'/ocr\.js'), ocr); cods = lambda: pg.evaluate("JSON.stringify(JSON.parse(localStorage.getItem('tcdemo:v2')).codigos || {})")
+    await cambia(pg, "d.codigos = {}; d.inventario = { fecha: '', n: 1, por: '', txt: '1312580|0:3~M=2' };")
+    await pg.goto(DEMO + '#ropa'); await pg.reload(); await pg.wait_for_timeout(1500); await pg.click('[data-rm=pc]'); await pg.wait_for_timeout(400)
+    if await pg.locator('#rini').count(): await pg.click('#rini'); await pg.wait_for_timeout(500)
+    await pg.click('#rcam', timeout=5000); await pg.wait_for_timeout(600)
+    await pg.evaluate("window.__cod = '7509999999991'"); await pg.wait_for_timeout(1200)
+    if not await pg.locator('.tarj [data-a=ok]').count(): falla(quien, 'en Ropa no enseña la etiqueta leída')
+    else:
+        await pg.click('.tarj [data-a=ok]'); await pg.wait_for_timeout(1200); n = await pg.evaluate("Object.values(JSON.parse(localStorage.getItem('tcdemo:v2')).ropa || {}).flatMap(s => Object.values(s.esc || {})).filter(e => e.id === '1312580').length")
+        if await cods() != '{"7509999999991":{"id":"1312580","ta":"03"}}' or n < 1: falla(quien, f'en Ropa no guardó el código o no agregó la prenda: {await cods()} {n}')
+    if errs: falla(quien, 'error JS en Ropa: ' + errs[0])
+    await ctx.close()
+
+# Lo que podía salir mal con un código de proveedor: cerrar la cámara a media consulta, no tener inventario y no tener señal
+async def codigosProveedorFallas(b):
+    lector = {'v': "({ id: '1312580', talla: '5' })"}; api = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'api-demo.js'), encoding='utf-8').read(); m = 'export async function codigo(c) { await base();'
+    m2 = 'export async function inventario() { await base();'
+    if api.count(m) != 1 or api.count(m2) != 1: falla('código de proveedor', 'cambió codigo o inventario en api-demo.js: hay que ajustar esta prueba'); return
+    api = api.replace(m2, m2 + ' if (globalThis.__tardaInv) await new Promise(r => setTimeout(r, globalThis.__tardaInv));')
+    async def ocr(ruta): await ruta.fulfill(body=f"export const prepararLector = async () => {{}}; export const leerEtiqueta = async () => {lector['v']};", content_type='text/javascript')
+    async def lento(ruta): await ruta.fulfill(body=api.replace(m, m + ' if (globalThis.__tarda) await new Promise(r => setTimeout(r, globalThis.__tarda)); if (globalThis.__sinred) return undefined;'), content_type='text/javascript')
+    async def caso(donde, ir, boton):
+        ctx, pg, errs = await abre(b, 'juan', init=CAMARA + ";try{localStorage.setItem('tc:escseg','1')}catch(e){}"); q = 'código de proveedor con fallas, ' + donde
+        await ctx.route(re.compile(r'/ocr\.js'), ocr); await ctx.route(re.compile(r'/api-demo\.js'), lento)
+        await cambia(pg, """const l = d.listas.l_martinez; Object.assign(l, { tipo: 'rec', estado: 'activa', marcas: {}, asignado: 'u_juan', titulo: 'CELAYA', tienda: 'CELAYA' }); Object.keys(d.listas).forEach(k => { if (k !== 'l_martinez') delete d.listas[k]; });
+          l.D = { ...l.D, modo: 'rec', c: ['ID', 'TALLA', 'PIEZAS'], r: [['1312580', 'M', '5']], l: [[]], ta: ['3'], ex: {}, ev: {} }; l.res = { tot: 5, U: 0, B: 0, N: 0, pend: 5, idsPend: 1 }; d.codigos = { '7501234567890': { id: '1312580', ta: '03' } }; d.inventario = null;""")
+        await pg.goto(ir); await pg.reload(); await pg.wait_for_timeout(1500)
+        U = lambda: pg.evaluate("+((JSON.parse(localStorage.getItem('tcdemo:v2')).listas.l_martinez.marcas[0] || {}).m || {}).U || 0"); cod = lambda c: pg.evaluate("c => (JSON.parse(localStorage.getItem('tcdemo:v2')).codigos[c] || {}).ta || ''", c)
+        async def lee(c, ms=1000):
+            if not await pg.locator('.esc').count(): await pg.click(boton); await pg.wait_for_timeout(500)
+            await pg.evaluate("v => { window.__cod = v; }", c); await pg.wait_for_timeout(ms)
+        tarj = lambda: pg.evaluate("(document.querySelector('.esc .tarj:not([hidden])') || {}).innerText || ''")
+        # se cierra la cámara antes de que responda: no cuenta sola después, y lo dice
+        await pg.evaluate("window.__tarda = 1500"); await lee('7501234567890', 400); await pg.click('.esc .cer'); await pg.wait_for_timeout(1700)
+        if await U() or 'no se contó' not in await pg.evaluate("document.body.textContent"): falla(q, f'con la cámara ya cerrada contó sola: {await U()}')
+        await pg.evaluate("window.__tarda = 0"); await lee('7501234567890')
+        if await U() != 1: falla(q, f'al escanearla otra vez debía contar una: {await U()}')
+        # sin inventario y la etiqueta es de otra talla: se guarda la de la etiqueta, no la que pide la lista, y no cuenta
+        await lee('7509999999991'); t = await tarj()
+        if 'pide otra talla' not in t or '05' not in t: falla(q, 'sin inventario no deja la talla que trae la etiqueta: ' + t)
+        else:
+            await pg.click('.tarj [data-a=ok]'); await pg.wait_for_timeout(600)
+            if await cod('7509999999991') != '05' or await U() != 1: falla(q, f'debía guardar la talla 5 y no contar: {await cod("7509999999991")} {await U()}')
+        # se leyó el ID y no la talla: se escribe; no se ofrecen solo las que pide la lista
+        lector['v'] = "({ id: '1312580', talla: '' })"; await pg.reload(); await pg.wait_for_timeout(1500); await lee('7509999999992'); t = await tarj()
+        if 'falta la talla' not in t or await pg.locator('.tarj [data-t]').count() or await pg.input_value('.tarj [name=id]') != '1312580': falla(q, 'sin inventario debía pedir la talla escrita: ' + t)
+        await pg.click('.tarj [data-a=no]'); await pg.wait_for_timeout(300)
+        # internet lento: avisa que está revisando y, si se omite, la tarjeta no vuelve a salir sola
+        await pg.evaluate("window.__tardaInv = 1500"); await lee('7509999999994', 400); await pg.click('.tarj [data-a=man]'); await pg.fill('.tarj [name=id]', '1312580'); await pg.fill('.tarj [name=t]', '3'); await pg.click('.tarj [type=submit]'); await pg.wait_for_timeout(150); t = await tarj()
+        if 'Revisando' not in t: falla(q, 'no avisa que está revisando: ' + t)
+        await pg.click('.tarj [data-a=no]'); await pg.wait_for_timeout(1900)
+        if await tarj() or await cod('7509999999994'): falla(q, 'la tarjeta omitida volvió a salir: ' + await tarj())
+        await pg.evaluate("window.__tardaInv = 0")
+        # sin poder saber si ya existe: cuenta, pero no cambia lo que haya guardado alguien más
+        lector['v'] = "({ id: '1312580', talla: 'M' })"; await pg.reload(); await pg.wait_for_timeout(1500); await pg.evaluate("window.__sinred = 1"); await lee('7509999999993'); t = await tarj()
+        if 'solo lo recuerda este celular' not in t: falla(q, 'sin señal debía avisar que no se guarda para todos: ' + t)
+        await pg.click('.tarj [data-a=ok]'); await pg.wait_for_timeout(600)
+        if await cod('7509999999993') or await U() != 2: falla(q, f'sin señal debía contar sin guardar el código: {await cod("7509999999993")} {await U()}')
+        if errs: falla(q, 'error JS: ' + errs[0])
+        await ctx.close()
+    await caso('lista', LISTA('l_martinez'), '#sesc'); lector['v'] = "({ id: '1312580', talla: '5' })"; await caso('Circuito', DEMO + '#circuito', '#cesc')
+
+async def listaRetirada(b):
+    quien = 'lista retirada'
+    ctx, pg, errs = await abre(b, 'juan'); await pg.goto(LISTA('l_martinez')); await pg.wait_for_timeout(1500)
+    await pg.evaluate("window.__lista.mark(0, 'U', '+')"); await pg.wait_for_timeout(400)
+    n = await cambia(pg, "d.listas.l_martinez.asignado = 'u_ana'; return JSON.stringify(d.listas.l_martinez.marcas)")
+    jf = await ctx.new_page(); await jf.goto(DEMO); await jf.wait_for_timeout(900); await jf.evaluate("new BroadcastChannel('tcdemo').postMessage(1)")   # aviso de otro teléfono
+    try: await pg.wait_for_selector('.quitada', timeout=6000)
+    except Exception: falla(quien, 'no avisa que el jefe quitó la lista'); await ctx.close(); return
+    await pg.evaluate("window.__lista.mark(1, 'U', '+')"); await pg.wait_for_timeout(500)
+    if await cambia(pg, "return JSON.stringify(d.listas.l_martinez.marcas)") != n: falla(quien, 'se pudo marcar después de quitarla')
+    if not await pg.evaluate("document.body.classList.contains('ro') && !document.querySelector('#term:not([hidden])')"): falla(quien, 'los botones siguen encendidos')
+    await pg.click('.quitada a'); await pg.wait_for_timeout(900)
+    if 'index.html' not in pg.url: falla(quien, 'Ir a mis listas no regresa a las listas')
+    if errs: falla(quien, 'error JS: ' + errs[0])
+    await ctx.close()
+
+# «Guardado» solo si de verdad quedó: lo rechazado se queda en rojo hasta resolverlo, se cuenta lo que falta y la solicitud va junto con su aviso
+async def guardadoHonesto(b):
+    quien = 'guardado honesto'
+    fuente = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'api-demo.js'), encoding='utf-8').read()
+    for m in ('export async function marcar(id, cambios, res, tm, pr) {', 'export async function extraConAviso(lid, i, campo, v, av) {'):
+        if fuente.count(m) != 1: falla(quien, 'cambió api-demo.js: hay que ajustar esta prueba'); return
+        fuente = fuente.replace(m, m + " if (globalThis.__puerta) await globalThis.__puerta();")
+    async def conPuerta(ruta): await ruta.fulfill(body=fuente, content_type='text/javascript')
+    NO = "throw new Error('No tienes permiso.')"; CIERRA = "globalThis.__puerta = async () => { " + NO + "; }; 0"; ABRE = "globalThis.__puerta = null"
+    ctx, pg, errs = await abre(b, 'juan'); await ctx.route(re.compile(r'/api-demo\.js'), conPuerta); await pg.evaluate(INYECTA)
+    await cambia(pg, "d.avisosbod = {}; d.listas.l_martinez.marcas = {}")
+    await pg.goto(LISTA('l_martinez')); await pg.wait_for_timeout(1500)
+    ve = "[document.querySelector('#sync').dataset.s, document.querySelector('#sync').textContent, !document.querySelector('#nog').hidden, window.__lista.pend(), (document.querySelector('#nog span') || {}).textContent || '']"
+    p0 = (await pg.evaluate(ve))[3]
+    async def marca(i): await pg.evaluate("i => window.__lista.mark(i, 'U', 'all')", i); await pg.wait_for_timeout(350)
+    await pg.evaluate(CIERRA); await marca(0); r = await pg.evaluate(ve)
+    if r[:4] != ['err', 'Sin guardar: 1', True, p0] or 'el ID ' not in r[4] or 'permiso' not in r[4]: falla(quien, f'lo rechazado debía verse en rojo y la pieza regresar a pendiente (eran {p0}): {r}')
+    await pg.evaluate(ABRE); await marca(1); r = await pg.evaluate(ve)
+    if r[:3] != ['err', 'Sin guardar: 1', True] or r[3] >= p0: falla(quien, f'otro guardado bueno no debía borrar el error: {r}')
+    p1 = r[3]; await pg.click('#nog [data-otra]'); await pg.wait_for_timeout(400); r = await pg.evaluate(ve)
+    if r[:3] != ['ok', 'Guardado ✓', False] or r[3] >= p1: falla(quien, f'al volver a intentar debía quedar guardado: {r}')
+    h = await cambia(pg, "return [0, 1].map(i => (d.listas.l_martinez.marcas[i].h || []).length)")
+    if h != [1, 1]: falla(quien, f'las dos marcas debían quedar guardadas una sola vez: {h}')
+    # contador: tres cambios que el servidor no contesta todavía
+    await pg.evaluate("globalThis.__sueltan = []; globalThis.__puerta = () => new Promise(r => globalThis.__sueltan.push(r)); 0")
+    for i in (2, 3, 4): await marca(i)
+    r = await pg.evaluate(ve); await ctx.set_offline(True); await pg.wait_for_timeout(200); s = await pg.evaluate(ve); await ctx.set_offline(False)
+    if r[1] != 'Guardando 3…' or s[1] != 'Sin señal · 3 por subir': falla(quien, f'debía contar 3 cambios: {r[1]} / {s[1]}')
+    await pg.evaluate("globalThis.__puerta = null; globalThis.__sueltan.forEach(f => f())"); await pg.wait_for_timeout(400)
+    if (await pg.evaluate(ve))[0] != 'ok': falla(quien, 'al contestar el servidor debía decir Guardado')
+    # solicitud a bodega: si el servidor la rechaza no queda ni la solicitud ni el aviso; al reintentar quedan los dos, una vez
+    q = "return [((d.listas.l_t1.marcas[0] || {}).sol || {}).b || '', Object.values(d.avisosbod).filter(a => a.lid === 'l_t1' && a.i === 0).length]"
+    for circ in (False, True):
+        await cambia(pg, "d.listas.l_t1.marcas = {}; d.avisosbod = {}")
+        await pg.goto(DEMO + '#circuito' if circ else LISTA('l_t1') + '#0'); await pg.reload(); await pg.wait_for_timeout(1800)
+        if circ: await pg.evaluate("document.querySelector('[data-a=\"n+\"][data-l=l_t1][data-i=\"0\"]').click()")
+        else: await pg.locator('#v2 button:visible', has_text='Negar').first.click()
+        await pg.wait_for_timeout(500); await pg.click('.sbv [data-m=nf]'); await pg.wait_for_selector('.sbv .sbo button', timeout=6000)
+        # pasa la marca (Solicitado) y se rechaza la solicitud con su aviso
+        await pg.evaluate("globalThis.__van = 0; globalThis.__puerta = async () => { if (++globalThis.__van < 2) return; " + NO + "; }; 0")
+        await pg.locator('.sbv .sbo button').first.click(); await pg.wait_for_timeout(600)
+        nog = '#cnog' if circ else '#nog'; a = await cambia(pg, q)
+        if a != ['', 0] or not await pg.is_visible(nog): falla(quien, f'circuito={circ}: rechazada, no debía quedar solicitud ni aviso, y debía avisar: {a}'); continue
+        await pg.evaluate(ABRE); await pg.click(nog + ' [data-otra]'); await pg.wait_for_timeout(600); a = await cambia(pg, q)
+        if not a[0] or a[1] != 1 or await pg.is_visible(nog): falla(quien, f'circuito={circ}: al reintentar debían quedar la solicitud y un aviso: {a}')
+    if errs: falla(quien, 'error JS: ' + errs[0])
+    await ctx.close()
+
+async def metasLimites(b):
+    quien = 'metas'
+    ctx, pg, errs = await abre(b, 'encargado')
+    for v, ok in (('0', False), ('-5', False), ('12.5', False), ('5001', False), ('250', True), ('', True)):
+        await pg.goto(DEMO + '#'); await pg.wait_for_timeout(700); await cambia(pg, "d.metas = { general: 7, por: {} }"); await pg.evaluate("document.querySelector('#metasb').click()"); await pg.wait_for_timeout(300)
+        await pg.fill('#mtg', v); await pg.click('#mtok'); await pg.wait_for_timeout(500)
+        g, av = await cambia(pg, "return (d.metas || {}).general"), await pg.evaluate("!!document.querySelector('#mterr:not([hidden])')")
+        if (g == (int(v) if v.isdigit() else 0) and not av) != ok: falla(quien, f'meta «{v}»: guardó {g}, aviso {av}')
+        await pg.evaluate("document.querySelector('#dlg').close()")
+    if errs: falla(quien, 'error JS: ' + errs[0])
+    await ctx.close()
+
+# Alternar dos listas no cuenta dos veces el mismo rato
+async def tiempoUnaVez(b):
+    quien = 'tiempo una vez'
+    ctx, pg, errs = await abre(b, 'juan')
+    await cambia(pg, "d.prod = {}; for (const k of ['l_martinez', 'l_t9']) { d.listas[k] = JSON.parse(JSON.stringify(d.listas.l_martinez)); Object.assign(d.listas[k], { asignado: 'u_juan', estado: 'activa', marcas: {}, act: 0 }); delete d.listas[k].t0; delete d.listas[k].t1; }")
+    await pg.evaluate("Object.keys(localStorage).filter(k => k.startsWith('tc:marca')).forEach(k => localStorage.removeItem(k))")
+    ini, hechas = await pg.evaluate('Date.now()'), {}
+    for i, minuto in (('l_martinez', 0), ('l_t9', 2), ('l_martinez', 4), ('l_t9', 6), ('l_martinez', 30)):   # 6 min de trabajo y una pausa de 24
+        await pg.goto(LISTA(i)); await pg.wait_for_function('!!(window.__lista && window.__lista.mark)', timeout=9000)
+        n = hechas[i] = hechas.get(i, -1) + 1
+        await pg.evaluate("([t, n]) => { Date.now = () => t; window.__lista.mark(n, 'U', '+'); }", [ini + minuto * 60000, n]); await pg.wait_for_timeout(400)
+    r = await cambia(pg, "return [Object.values(d.prod).map(x => Math.round(x.act / 6e4)), Math.round((d.listas.l_martinez.act + d.listas.l_t9.act) / 6e4)]")
+    if r != [[6], 4]: falla(quien, f'el día debía llevar 6 min y las listas 4 (en cada una el primer rato no cuenta): {r}')
+    if errs: falla(quien, 'error JS: ' + errs[0])
+    await ctx.close()
+
+# Terminadas y Por colaborador: mismos totales en cualquier periodo, con pendientes aparte y sin canceladas ni reabiertas
+async def historialIgual(b):
+    for ancho in (390, 1300):
+        quien = f'historial igual {ancho}px'
+        ctx, pg, errs = await abre(b, 'encargado', ancho)
+        await cambia(pg, """const t = Date.now(), dia = 864e5, base = d.listas.l_martinez, j = 'u_juan'; for (const k in d.listas) if (d.listas[k].estado !== 'activa') delete d.listas[k];
+          const pon = (k, h, x, r) => { const l = d.listas[k] = JSON.parse(JSON.stringify(base)); Object.assign(l, { asignado: j, asignadoNombre: 'Juan Pérez', estado: 'finalizada', terminada: t - h * dia - 6e4, t0: t - h * dia - 36e5, t1: t - h * dia - 6e4, act: 3e6, res: r }, x); };
+          pon('x1', 0, {}, { tot: 30, U: 20, B: 5, N: 3, pend: 2 }); pon('x2', 40, {}, { tot: 100, U: 90, B: 0, N: 10, pend: 0 }); pon('x3', 80, {}, { tot: 50, U: 50, B: 0, N: 0, pend: 0 });
+          pon('x4', 0, { estado: 'activa' }, { tot: 11, U: 11, B: 0, N: 0, pend: 0 }); pon('x5', 0, { estado: 'archivada', cancelada: true }, { tot: 13, U: 13, B: 0, N: 0, pend: 0 }); pon('x6', 20, { porConsolidar: true }, { tot: 9, U: 5, B: 4, N: 0, pend: 0 });""")
+        num = "s => { const m = String(s || '').match(/([\\d,]+) piezas? procesadas?/); return m ? +m[1].replace(/,/g, '') : null; }"
+        for per, esp in (('hoy', 28), ('mes', None), ('todo', 187)):
+            v = {}
+            for r in ('#finalizadas', '#reportes'):
+                await pg.goto(DEMO + r); await pg.wait_for_timeout(300); await pg.evaluate("p => localStorage.setItem('tc:hf', JSON.stringify({ pro: 'cal', per: p }))", per); await pg.reload(); await pg.wait_for_timeout(1400)
+                v[r] = await pg.evaluate("() => { const m = document.querySelector('main').innerText.replace(/\\s+/g, ' ').match(/([\\d,]+) piezas? procesadas?/i); return m ? +m[1].replace(/,/g, '') : null; }")
+            if v['#finalizadas'] != v['#reportes'] or (esp and v['#finalizadas'] != esp): falla(quien, f'{per}: Terminadas y Por colaborador no dicen lo mismo: {v}, se esperaba {esp}')
+        await pg.goto(DEMO + '#finalizadas'); await pg.wait_for_timeout(1200); t = await pg.evaluate("document.querySelector('main').innerText")
+        if '2 piezas quedaron pendientes' not in t: falla(quien, 'Terminadas no dice las piezas pendientes')
+        enc = await pg.evaluate(ENCIMADOS)
+        if enc: falla(quien, 'texto encimado: ' + ', '.join(enc))
+        if ancho > 600:   # la tabla se ordena tocando el encabezado
+            await pg.evaluate("document.querySelector('[data-fv=l]').click()"); await pg.wait_for_timeout(300); await pg.click('[data-ordt=p]'); a = await pg.evaluate("[...document.querySelector('.rtb').querySelectorAll('tbody td:nth-child(3)')].map(x => parseInt(x.firstChild.textContent))")
+            await pg.click('[data-ordt=p]'); z = await pg.evaluate("[...document.querySelector('.rtb').querySelectorAll('tbody td:nth-child(3)')].map(x => parseInt(x.firstChild.textContent))")
+            if a != sorted(a, reverse=True) or z != sorted(a): falla(quien, f'la tabla no se ordena por piezas: {a} {z}')
+        if errs: falla(quien, 'error JS: ' + errs[0])
+        await ctx.close()
+
+# Recalcular un día: sube y baja, solo lo que se deja marcado, y guarda quién y cuánto decía antes
+async def recalcular(b):
+    quien = 'recalcular'
+    ctx, pg, errs = await abre(b, 'encargado')
+    d3 = await cambia(pg, """const x = new Date(); x.setHours(10, 0, 0, 0); x.setDate(x.getDate() - 3); const t = +x, l = d.listas.x1 = JSON.parse(JSON.stringify(d.listas.l_martinez)), dia = x.toLocaleDateString('en-CA');
+      Object.assign(l, { asignado: 'u_juan', estado: 'finalizada', t0: t, t1: t + 4e5, terminada: t + 5e5 }); l.marcas = { 0: { m: { U: 2 }, h: [{ m: { U: 1 }, pn: d.usuarios.u_juan.nombre, t }, { m: { U: 2 }, pn: d.usuarios.u_juan.nombre, t: t + 3e5 }] }, 1: { m: { N: 1 }, h: [{ m: { N: 1 }, pn: d.usuarios.u_ana.nombre, t: t + 1e5 }] } };
+      const k = dia.replace(/-/g, ''); d.prod = { ['u_juan_' + k]: { uid: 'u_juan', n: 'Juan', d: k, pz: 40, cal: 40, act: 9e6 }, ['u_ana_' + k]: { uid: 'u_ana', n: 'Ana', d: k, pz: 1, cal: 1, act: 0 } }; return dia;""")
+    await pg.goto(DEMO + '#'); await pg.reload(); await pg.wait_for_timeout(1200); await pg.evaluate("document.querySelector('[data-rcd]').click()"); await pg.wait_for_timeout(300)
+    await pg.fill('#rcd', d3); await pg.evaluate("document.querySelector('#rcd').dispatchEvent(new Event('change'))"); await pg.click('#rcok'); await pg.wait_for_timeout(900)
+    x = await pg.evaluate("[document.querySelectorAll('.rcp').length, document.querySelectorAll('[data-rc]').length, document.querySelector('#rcr').innerText.replace(/\\s+/g, ' ')]")
+    if x[:2] != [2, 1] or '40 pz' not in x[2] or '2 pz' not in x[2]: falla(quien, f'debía ofrecer solo el cambio de Juan (40 a 2): {x}')
+    await pg.screenshot(path=f'{OUT}/recalcular.png')
+    # si Juan sigue marcando con la ventana abierta, no se le pisa la cuenta: pide calcular otra vez
+    async def pone(n):
+        r = await cambia(pg, f"const p = Object.values(d.prod).find(x => x.uid === 'u_juan' && x.d === '{d3.replace('-', '')}'); p.pz += {n}; p.cal += {n}; return [p.pz, !!p.rec]")
+        await pg.evaluate("new BroadcastChannel('tcdemo').postMessage(1)"); await pg.wait_for_timeout(200); return r   # como si llegara de otro aparato
+    await pone(3); await pg.click('#rcok'); await pg.wait_for_timeout(600); x = await pone(0); t = await pg.inner_text('#rcr')
+    if x != [43, False] or 'Vuelve a calcular' not in t or await pg.inner_text('#rcok') != 'Calcular': falla(quien, f'no debía guardar encima de piezas nuevas: {x} {t}')
+    await pone(-3); await ctx.set_offline(True); await pg.click('#rcok'); await pg.wait_for_timeout(300); t = await pg.inner_text('#rcr'); await ctx.set_offline(False)
+    if 'Sin internet' not in t: falla(quien, 'deja calcular sin internet: ' + t)
+    await pg.click('#rcok'); await pg.wait_for_timeout(900); await pg.click('#rcok'); await pg.wait_for_timeout(600)
+    r = await cambia(pg, "const p = Object.values(d.prod).find(x => x.uid === 'u_juan' && x.rec); return p && [p.pz, p.cal, Math.round(p.act / 6e4), p.rec[0].antes.pz, p.rec[0].por]")
+    if r != [2, 2, 5, 40, 'jefe1']: falla(quien, f'no quedó bien guardado o sin registro: {r}')
+    if errs: falla(quien, 'error JS: ' + errs[0])
+    await ctx.close()
+
+# Generación: detiene lo que viene mal, suma repetidos y un reintento no crea dos veces la misma lista
+async def generacionSegura(b):
+    quien = 'generación'; import tempfile
+    dir_ = tempfile.mkdtemp()
+    def csv(n, filas):
+        r = os.path.join(dir_, n); open(r, 'w', encoding='utf-8').write('\n'.join(','.join(map(str, f)) for f in filas)); return r
+    fuente = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'api-demo.js'), encoding='utf-8').read(); m = "  const id = idFijo || 'l' + uid();"
+    if fuente.count(m) != 1: falla(quien, 'cambió crearLista en api-demo.js: hay que ajustar esta prueba'); return
+    # globalThis.__corte = en qué lista se corta la señal
+    async def conCorte(ruta): await ruta.fulfill(body=fuente.replace(m, "if (globalThis.__corte && !--globalThis.__corte) throw new Error('Se cortó la señal');\n" + m), content_type='text/javascript')
+    ctx = await b.new_context(viewport={'width': 1300, 'height': 900}); await ctx.route(re.compile(r'/api-demo\.js'), conCorte)
+    pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); await entrar(pg, 'encargado')
+    await pg.goto(DEMO + '#recibir'); await pg.wait_for_timeout(1200)
+    async def bases():
+        await pg.set_input_files('#gdf', csv('dommy.csv', [['id_art', 'Marca Price', 'Modelo', 'Color', 'Pasillo', 'Cara', 'Tramo', 'Nivel', 'Division']] + [[1000000 + i, 'M', i, 'NEGRO', i % 9 + 1, 'A', 1, 'B', 'CALZADO' if i % 2 else 'ROPA'] for i in range(12)]))
+        await pg.wait_for_function("/12 registros.*cargado/.test(document.querySelector('#gdi').textContent)", timeout=15000)
+    await bases()
+    # devolución: negativo, texto y decimal se detienen; el repetido se suma; el cero no entra
+    await pg.set_input_files('#gqf', csv('dev.csv', [['ID', 'Piezas']] + [[1000001, 2], [1000001, 3], [1000004, -5], [1000005, 'abc'], [1000006, 0], [1000007, 1.5], [1000008, '4 pz']])); await pg.wait_for_timeout(1000)
+    r = await pg.evaluate("[document.querySelectorAll('.gmr').length, document.querySelector('#gsend').disabled, document.querySelector('#gk div:last-child b').textContent, document.querySelector('#gqi').textContent]")
+    if r[:3] != [3, True, '9'] or 'se sumó' not in r[3]: falla(quien, f'debía detener 3 renglones y sumar 9 piezas: {r}')
+    await pg.fill('[data-gm="0"]', '5'); await pg.click('#gmok'); await pg.wait_for_timeout(200); await pg.click('[data-gq="0"]'); await pg.wait_for_timeout(200); await pg.click('[data-gq="0"]'); await pg.wait_for_timeout(200)
+    r = await pg.evaluate("[document.querySelectorAll('.gmr').length, document.querySelector('#gsend').disabled, document.querySelector('#gk div:last-child b').textContent, document.querySelectorAll('#gt tbody tr').length]")
+    if r != [0, False, '14', 3]: falla(quien, f'ya corregido debía dejar mandar 14 piezas de 3 IDs: {r}')
+    for n, filas, txt in (('vacio.csv', [['ID', 'Piezas']], 'no tiene renglones'), ('sinid.csv', [['ID', 'Piezas'], ['', 3]], 'no trae ningún ID')):
+        await pg.set_input_files('#gqf', csv(n, filas)); await pg.wait_for_timeout(700); e = await pg.inner_text('#gqe')
+        if txt not in e: falla(quien, f'{n}: debía decir «{txt}» y dijo «{e}»')
+    malo = os.path.join(dir_, 'mal.xlsx'); open(malo, 'wb').write(b'PK\x03\x04 esto no es excel' * 40); await pg.set_input_files('#gqf', malo); await pg.wait_for_timeout(700)
+    if 'dañado' not in await pg.inner_text('#gqe'): falla(quien, 'no avisa que el archivo está dañado: ' + await pg.inner_text('#gqe'))
+    # folios de Boutique: el que trae −3 no se carga
+    enc = ['id_art', 'an_pedido', 'an_bodega', 'an_di1', 'adec_ta1', 'equiv_ta1']
+    folio = lambda f, n=2: csv(f'CELAYA.{f}.csv', [enc] + [[1000001, f, 1, n, 26, 26], [1000002, f, 1, 1, 48, 48]])
+    await pg.evaluate("document.querySelector('[data-gsec=rec], [data-gt=rec], [data-gen=rec]')?.click()"); await pg.set_input_files('#rqf', [folio(2056251), folio(2056252, -3)]); await pg.wait_for_timeout(1500)
+    r = await pg.evaluate("[document.querySelectorAll('.rqi').length, document.querySelector('#rqe').textContent]")
+    if r[0] != 1 or '2056252' not in r[1] or '−3' not in r[1].replace('-3', '−3'): falla(quien, f'el folio con −3 no debía cargarse: {r}')
+    # se corta en la segunda lista (el folio trae Calzado y Ropa): al reintentar sale solo la que faltó
+    listas = "return Object.values(d.listas).filter(l => l.tipo === 'rec').map(l => [l.cat, l.folios[0], l.asignado])"
+    n0 = len(await cambia(pg, listas))
+    async def manda(): await pg.evaluate("document.querySelector('#rqgo').click()"); await pg.wait_for_timeout(2600)
+    await pg.evaluate("document.querySelector('#rql [data-k]').click()"); await pg.evaluate("document.querySelector('#rqa [data-pa=u_juan]').click()"); await pg.evaluate("globalThis.__corte = 2"); await manda()
+    x = await cambia(pg, listas); t = await pg.inner_text('#rql')
+    if len(x) != n0 + 1 or 'falta lo demás' not in t: falla(quien, f'al cortarse debía quedar una lista y decir qué falta: {x} {t[-200:]}')
+    await manda(); x = await cambia(pg, listas)
+    if sorted(c for c, f, a in x if f == '2056251') != ['Calzado', 'Ropa']: falla(quien, f'el reintento duplicó o no completó: {x}')
+    # se recarga la página y se vuelve a mandar el mismo folio a la misma persona: pregunta y no lo repite
+    await pg.reload(); await pg.wait_for_timeout(1500); await bases(); await pg.set_input_files('#rqf', [folio(2056251)]); await pg.wait_for_timeout(1500)
+    await pg.evaluate("document.querySelector('#rql [data-k]').click()"); await pg.evaluate("document.querySelector('#rqa [data-pa=u_juan]').click()"); await pg.evaluate("document.querySelector('#rqgo').click()"); await pg.wait_for_timeout(500)
+    if not await pg.locator('#cfsi').is_visible(): falla(quien, 'no pregunta al mandar un folio que ya se mandó')
+    else: await pg.click('#cfsi'); await pg.wait_for_timeout(1800)
+    y = await cambia(pg, listas)
+    if len(y) != len(x): falla(quien, f'se creó otra vez la misma lista: {y}')
+    # salió solo Calzado, Juan ya lo terminó y se vuelve a subir el folio: sale Ropa y no se repite Calzado; con todo terminado, no manda nada y lo dice
+    async def otraVez():
+        await pg.reload(); await pg.wait_for_timeout(1500); await bases(); await pg.set_input_files('#rqf', [folio(2056251)]); await pg.wait_for_timeout(1500)
+        await pg.evaluate("document.querySelector('#rql [data-k]').click()"); await pg.evaluate("document.querySelector('#rqa [data-pa=u_juan]').click()"); await pg.evaluate("document.querySelector('#rqgo').click()"); await pg.wait_for_timeout(500); await pg.click('#cfsi'); await pg.wait_for_timeout(1800); return await pg.inner_text('#rql')
+    await cambia(pg, "Object.entries(d.listas).forEach(([k, l]) => { if (l.tipo === 'rec' && l.folios[0] === '2056251') { if (l.cat === 'Ropa') delete d.listas[k]; else Object.assign(l, { estado: 'finalizada', terminada: Date.now() }); } })")
+    t = await otraVez(); y = sorted(c for c, f, a in await cambia(pg, listas) if f == '2056251')
+    if y != ['Calzado', 'Ropa'] or 'Ya había terminado Calzado' not in t: falla(quien, f'debía mandar solo Ropa y decir que Calzado ya estaba: {y} {t[-200:]}')
+    await cambia(pg, "Object.values(d.listas).forEach(l => { if (l.tipo === 'rec' && l.folios[0] === '2056251') Object.assign(l, { estado: 'finalizada', terminada: Date.now() }); })")
+    t = await otraVez(); y = [c for c, f, a in await cambia(pg, listas) if f == '2056251']
+    if len(y) != 2 or 'No se mandó' not in t or 'ya la terminó' not in t: falla(quien, f'con todo terminado no debía mandar nada: {y} {t[-200:]}')
+    if errs: falla(quien, 'error JS: ' + errs[0])
+    await ctx.close()
+
+# Recolección Pedidos: cada fila del archivo es una pieza; ex_cant_n es la existencia en piso, no las piezas
+async def generacionPedidos(b):
+    quien = 'generación pedidos'; import tempfile
+    dir_ = tempfile.mkdtemp()
+    def csv(n, filas):
+        r = os.path.join(dir_, n); open(r, 'w', encoding='utf-8').write('\n'.join(','.join(map(str, f)) for f in filas)); return r
+    enc = ['ti_desc_str', 'pc_num_n', 'id_art', 'mar_desc_str', 'mp_desc_str', 'ar_estilo_str', 'col_desc_str', 'ta_cve_n', 'ls_num_n', 'ex_cant_n']
+    fila = lambda ti, pe, i, ta, ex, li: [ti, pe, i, 'PROV', 'MARCA', '55', 'NEGRO', ta, li, ex]
+    A = csv('900001.csv', [enc] + [fila('TUXTLA', 11, 1000001, 3, 32, 900001)] * 2 + [fila('TUXTLA', 12, 1000001, 3, 32, 900001), fila('CELAYA', 13, 1000002, 1.5, '', 900001), fila('CELAYA', 13, 1000003, 5, 0, 900001)])
+    B = csv('900002.csv', [enc, fila('XALAPA', 21, 1000004, 2, 7, 900002), fila('XALAPA', 21, 1000005, 2, 7, 900002)])
+    ctx = await b.new_context(viewport={'width': 1300, 'height': 900}); pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); await entrar(pg, 'encargado')
+    await pg.goto(DEMO + '#recibir'); await pg.wait_for_timeout(1000); await pg.evaluate("document.querySelector('[aria-controls=gp-ped], [data-gsec=ped], [data-gt=ped], [data-gen=ped]')?.click()")
+    async def sube(*f): await pg.set_input_files('#pqf', list(f)); await pg.wait_for_timeout(1300)
+    # un folio de Boutique o un archivo con una fila sin ID no se cargan
+    await sube(csv('CELAYA.1.csv', [['id_art', 'an_pedido', 'an_di1'], [1000001, 1, 2]]), csv('900003.csv', [enc, fila('XALAPA', 21, '', 2, 7, 900003), fila('XALAPA', 21, 1000005, 2, 7, 900003)]))
+    e = await pg.inner_text('#pqe')
+    if 'folio de Boutique' not in e or 'sin ID' not in e or await pg.locator('#pql .rqi').count(): falla(quien, f'debía rechazar los dos archivos: {e}')
+    await sube(A, B); t = await pg.inner_text('#pql')
+    if '3 IDs · 5 piezas' not in t or '2 IDs · 2 piezas' not in t or 'TUXTLA 3 · CELAYA 2' not in t: falla(quien, f'cada fila debía contar como una pieza: {t}')
+    pide = "return Object.entries(d.listas).filter(([, l]) => l.tipo === 'ped' && l.folios.some(f => /^9000/.test(f))).map(([k, l]) => [l.folios.join(), l.asignado, l.res.tot, l.ids, k]).sort()"
+    async def manda():
+        for i in range(await pg.locator('#pql [data-k]:not(:disabled)').count()): await pg.locator('#pql [data-k]:not(:disabled)').nth(i).check()
+        await pg.click('#pqa [data-pa=u_juan]'); await pg.click('#pqgo'); await pg.wait_for_timeout(400)
+    await manda(); await pg.wait_for_timeout(1500); x = await cambia(pg, pide)
+    if [y[:4] for y in x] != [['900001', 'u_juan', 5, 4], ['900002', 'u_juan', 2, 2]]: falla(quien, f'debía mandar una lista por número: {x}')
+    # la misma lista otra vez: pregunta y no la repite
+    await sube(A); await manda()
+    if not await pg.locator('#cfsi').is_visible(): falla(quien, 'no pregunta al mandar una lista que ya se mandó')
+    else: await pg.click('#cfsi'); await pg.wait_for_timeout(1500)
+    if len(await cambia(pg, pide)) != 2: falla(quien, 'se creó otra vez la misma lista')
+    # en la lista se ve el pedido, la tienda y la existencia en piso que traía el archivo
+    if x:
+        await pg.goto(DEMO.replace('index.html?demo=1', 'lista.html?demo=1&id=' + x[0][4])); await pg.wait_for_timeout(1800); t = re.sub(r'\s+', ' ', await pg.inner_text('body'))
+        for y in ('RECOLECCIÓN PEDIDOS', 'Tienda Pedido', '2 1000001 3 NEGRO MARCA 55 TUXTLA 11 32 pz', '1 1000001 3 NEGRO MARCA 55 TUXTLA 12 32 pz'):
+            if y not in t: falla(quien, f'en la lista falta «{y}»: {t[:600]}')
+    if errs: falla(quien, 'error JS: ' + errs[0])
+    await ctx.close()
+
+async def actualizacionCompleta(b):
+    # Servidor propio que corta la conexión en los archivos que se le digan (como datos móviles a medias).
+    import threading, http.server, functools
+    corta, vistos = set(), []
+    class S(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *a): pass
+        def do_GET(self):
+            r = self.path.split('?')[0]; vistos.append(r)
+            if r in corta: self.close_connection = True; self.connection.close(); return
+            super().do_GET()
+    srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(S, directory=os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')))
+    srv.handle_error = lambda *a: None
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f'http://localhost:{srv.server_address[1]}/'
+    LEC, FIR = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js', 'https://www.gstatic.com/firebasejs/10.0.0/x.js'
+    ctx = await b.new_context(); pg = await ctx.new_page(); await pg.goto(base + 'version.json')
+    try:
+        # una versión anterior en el teléfono, con el lector y Firebase ya guardados
+        await pg.evaluate("async ([l, f]) => { const c = await caches.open('tc-v1'); await c.put(l, new Response('lector')); await c.put(f, new Response('fire')); await c.put('./index.html', new Response('vieja')); }", [LEC, FIR])
+        instala = """async () => { const r = await navigator.serviceWorker.register('./sw.js'), w = r.installing || r.waiting || r.active;
+          return new Promise(ok => { const v = () => ['activated', 'redundant'].includes(w.state) && ok(w.state); w.onstatechange = v; v(); }); }"""
+        corta.add('/lista.js'); r = await pg.evaluate(instala); k = await pg.evaluate("async () => (await caches.keys()).includes('tc-v1')")
+        if r != 'redundant' or not k: falla('actualización', f'con un archivo sin bajar debía quedarse la versión anterior ({r}, anterior guardada: {k})')
+        corta.clear(); r = await pg.evaluate(instala); n = vistos.count('/index.html')
+        if r != 'activated': falla('actualización', f'al volver la señal no terminó de instalarse ({r})')
+        if n != 1: falla('actualización', f'lo ya bajado se volvió a pedir ({n} veces index.html)')
+        r = await pg.evaluate("""async ([l, f]) => { const t = async (c, u) => { const m = await (await caches.open(c)).match(u); return m ? m.text() : ''; }, v = (await caches.keys()).filter(x => /^tc-v/.test(x));
+          return [v.includes('tc-v1'), await t('tc-libs', l), await t(v[0], f)]; }""", [LEC, FIR])
+        if r != [False, 'lector', 'fire']: falla('actualización', f'el lector de etiquetas o Firebase no se conservaron: {r}')
+        await pg.wait_for_function('navigator.serviceWorker.controller')
+        # un archivo que no llega falla de verdad; no se entrega la página principal en su lugar
+        corta.add('/README.md'); antes = vistos.count('/README.md')
+        r = await pg.evaluate("fetch('./README.md').then(async r => (await r.text()).slice(0, 60), () => 'sin archivo')")
+        if r != 'sin archivo': falla('actualización', f'un archivo que falta se entregó como otra cosa: {r}')
+        if vistos.count('/README.md') - antes < 2: falla('actualización', 'el archivo que falta no se pidió otra vez')
+        corta.clear(); r = await pg.evaluate("fetch('./README.md').then(r => r.ok, () => false)")
+        if not r: falla('actualización', 'el archivo no llegó al volver la señal')
+        # y otra página sí abre la principal
+        corta.add('/otra.html'); await pg.goto(base + 'otra.html'); t = await pg.content()
+        if 'Tiendas Comunidad' not in t: falla('actualización', 'sin señal, otra página ya no abre la principal')
+    finally:
+        await ctx.close(); srv.shutdown()
+
 
 async def main():
     async with async_playwright() as p:
@@ -653,17 +1390,21 @@ async def main():
             for ancho in (390, 1300):
                 print('·', u, ancho); await pantallas(b, u, ancho)
         print('· flujos'); await flujos(b)
-        print('· circuito'); await circuito(b); await circuitoPendientes(b)
+        print('· circuito'); await circuito(b); await circuitoPendientes(b); await esperanBodega(b); await buscador(b)
+        print('· fecha con teclado'); await fechaTeclado(b)
         print('· barra de estado'); await barraEstado(b)
-        print('· monitor en celular'); await monitorCelular(b)
-        print('· solicitudes'); await solicitudes(b); await avisosClics(b); await solicitudColaborador(b); await compartirSol(b)
+        print('· monitor en celular'); await monitorCelular(b); await monitorOrden(b)
+        print('· solicitudes'); await solicitudes(b); await avisosClics(b); await solicitudColaborador(b); await compartirSol(b); await compartirTodas(b); await solicitarExistencia(b)
         print('· totales y textos'); await totalesYTextos(b)
         print('· doble toque al terminar'); await dobleToque(b)
         print('· lista encima de la app'); await listaEncima(b)
         print('· % surtido'); await porcentajeSurtido(b)
         print('· historial con inactivos'); await historialInactivos(b)
+        print('· escáner, metas, lista retirada, tiempo, historial y recalcular'); await escanerTalla(b); await codigosProveedor(b); await codigosProveedorFallas(b); await codigoNuevoAPKyRopa(b); await metasLimites(b); await listaRetirada(b); await tiempoUnaVez(b); await historialIgual(b); await recalcular(b)
+        print('· generación'); await generacionSegura(b); await generacionPedidos(b)
         print('· pasillos'); await pasillosJuntos(b)
-        print('· guardado real'); await guardadoReal(b)
+        print('· actualización'); await actualizacionCompleta(b)
+        print('· guardado real'); await guardadoReal(b); await guardadoHonesto(b)
         await b.close()
     print('\nRESULTADO:', 'TODO BIEN ✓' if not FALLAS else f'{len(FALLAS)} falla(s)')
     for f in FALLAS: print(' -', f)

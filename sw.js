@@ -1,7 +1,7 @@
 // Guarda la página en el teléfono para que abra sin señal. Las marcas las guarda Firestore por su cuenta.
-const V = 'tc-v178';
+const V = 'tc-v179';
 const APP = ['./', './index.html', './lista.html', './app.js', './lista.js', './api.js', './api-firebase.js', './api-demo.js',
-  './comun.js', './config.js', './avisos.js', './app.css', './modo.js', './i18n.js', './escaner.js', './chat.js', './llamadas.js', './grupal.js', './stickers.js', './ropa.js', './circuito.js', './solbod.js', './ocr.js', './selector.js', './salud.js', './version.js', './figuras.js', './generacion.js', './fuentes.css', './letras.css', './logo.svg', './icono.svg', './badge.svg', './manifest.webmanifest'];
+  './comun.js', './config.js', './avisos.js', './app.css', './modo.js', './i18n.js', './escaner.js', './chat.js', './llamadas.js', './grupal.js', './stickers.js', './ropa.js', './circuito.js', './solbod.js', './ocr.js', './etiqueta.js', './selector.js', './salud.js', './version.js', './figuras.js', './generacion.js', './fuentes.css', './letras.css', './logo.svg', './icono.svg', './badge.svg', './manifest.webmanifest'];
 
 // Baja un archivo; si pasan 15 s sin recibir nada (datos móviles "a medias": ni falla ni contesta) se corta para reintentar.
 async function bajar(url) {
@@ -40,13 +40,18 @@ async function instalar() {
   if (mal) { await contar(n, true).catch(() => {}); throw new Error('Faltan archivos'); }
   await self.skipWaiting();
 }
+// El lector de etiquetas (unos 6 MB) se guarda aparte: una versión nueva no lo borra ni lo vuelve a bajar.
+const LECTOR = /^https:\/\/cdn\.jsdelivr\.net\/.*tesseract/;
 self.addEventListener('install', e => e.waitUntil(instalar()));
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(async ks => {
-    const nueva = await caches.open(V);
+    const nueva = await caches.open(V), libs = await caches.open('tc-libs');
     for (const k of ks.filter(k => k !== V && k !== 'tc-libs')) {
       const vieja = await caches.open(k);
-      for (const r of await vieja.keys()) if (r.url.startsWith('https://www.gstatic.com/firebasejs/') && !(await nueva.match(r))) { const m = await vieja.match(r); if (m) await nueva.put(r, m); }
+      for (const r of await vieja.keys()) {
+        const a = r.url.startsWith('https://www.gstatic.com/firebasejs/') ? nueva : LECTOR.test(r.url) ? libs : null;
+        if (a && !(await a.match(r))) { const m = await vieja.match(r); if (m && (m.ok || m.type === 'opaque')) await a.put(r, m); }
+      }
       await caches.delete(k);
     }
   }).then(() => self.clients.claim()));
@@ -69,17 +74,25 @@ self.addEventListener('fetch', e => {
   if (u.origin === location.origin) {
     e.respondWith(caches.open(V).then(c => c.match(e.request, { ignoreSearch: true }).then(m => {
       if (m) return m;
-      // no está guardado: la red; si tarda mucho o no hay, lo que haya (o la página principal)
-      return red(e.request, e.request.mode === 'navigate' ? 8000 : 0).then(r => {
+      // no está guardado: la red. La página principal solo suple a otra página; un archivo que falta se pide otra vez y,
+      // si tampoco llega, falla de verdad (entregar index.html en su lugar dejaba la app en blanco sin decir por qué)
+      const nav = e.request.mode === 'navigate', pide = () => red(e.request, nav ? 8000 : 0).then(r => {
         if (r.ok && !u.search) { const x = r.clone(); c.put(e.request, x); }
         return r;
-      }).catch(() => c.match(e.request, { ignoreSearch: true }).then(m2 => m2 || c.match('./index.html')).then(m2 => m2 || Response.error()));
+      });
+      return pide().catch(() => nav ? c.match('./index.html').then(p => p || Response.error())
+        : new Promise(ok => setTimeout(ok, 1500)).then(pide).catch(() => Response.error()));
     })));
-  } else if ((u.hostname === 'www.gstatic.com' && u.pathname.startsWith('/firebasejs/')) || (u.hostname === 'cdn.jsdelivr.net' && /tesseract/.test(u.pathname))) {
-    // librerías de Firebase y el lector de etiquetas: lo guardado primero
+  } else if (u.hostname === 'www.gstatic.com' && u.pathname.startsWith('/firebasejs/')) {
+    // librerías de Firebase: lo guardado primero
     e.respondWith(caches.match(e.request).then(m => m || fetch(e.request).then(r => {
-      const c = r.clone(); caches.open(V).then(x => x.put(e.request, c)); return r;
+      if (r.ok) { const c = r.clone(); caches.open(V).then(x => x.put(e.request, c)); } return r;
     })));
+  } else if (LECTOR.test(u.href)) {
+    // se pide con permiso de lectura (cors) para saber si llegó bien: un error guardado aquí ya no se borraría solo
+    e.respondWith(caches.open('tc-libs').then(c => c.match(e.request).then(m => m || fetch(u.href, { mode: 'cors', credentials: 'omit' }).then(r => {
+      if (r.ok) c.put(e.request, r.clone()); return r;
+    }))));
   }
 });
 // Al cambiar de versión, las librerías de Firebase ya guardadas pasan a la versión nueva (no se descargan otra vez).

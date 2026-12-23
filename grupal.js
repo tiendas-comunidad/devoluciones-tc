@@ -42,7 +42,7 @@ export function crearGrupal(cx) {
     estado();
     const b = document.getElementById('llgb');
     if (G.estado === 'entrante') b.innerHTML = `<div class="llent">${boton('no', IC.colgar, 'Rechazar', 'rojo')}${boton('si', G.tipo === 'video' ? IC.cam : IC.tel, 'Unirme', 'verde')}</div>`;
-    else b.innerHTML = `<div class="llctl">${boton('mic', G.mudo ? IC.micx : IC.mic, G.mudo ? 'Activar micrófono' : 'Silenciar', '', G.mudo)}${boton('cam', G.sinCam ? IC.camx : IC.cam, G.sinCam ? 'Prender cámara' : 'Apagar cámara', '', !!G.sinCam)}${boton('fin', IC.colgar, 'Salir', 'rojo')}</div>`;
+    else b.innerHTML = `<div class="llctl">${boton('mic', G.mudo ? IC.micx : IC.mic, G.mudo ? 'Activar micrófono' : 'Silenciar', '', G.mudo)}${G.tipo === 'video' ? boton('cam', G.sinCam ? IC.camx : IC.cam, G.sinCam ? 'Prender cámara' : 'Apagar cámara', '', !!G.sinCam) : ''}${boton('fin', IC.colgar, 'Salir', 'rojo')}</div>`;
     b.onclick = e => { const x = e.target.closest('[data-k]'); if (x) accion(x.dataset.k); };
     v.classList.toggle('entra', G.estado === 'entrante');
     if (G.estado === 'entrante') { const g = document.getElementById('llgg'); g.innerHTML = `<div class="llginv">${avatar(cx.persona(G.de), 110)}<b>${esc(cx.persona(G.de).nombre)}</b><span>te invita a una ${G.tipo === 'video' ? 'videollamada' : 'llamada'} grupal</span></div>`; }

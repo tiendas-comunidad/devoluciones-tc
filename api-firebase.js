@@ -5,15 +5,16 @@ import {
   updatePassword, initializeAuth, inMemoryPersistence, EmailAuthProvider, reauthenticateWithCredential,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {
-  initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, getDocs, getDocsFromCache, getDocFromCache,
+  initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, getDocs, getDocsFromServer, getDocsFromCache, getDocFromCache,
   setDoc, updateDoc, deleteDoc, collection, query, where, onSnapshot, serverTimestamp, writeBatch, waitForPendingWrites,
   addDoc, orderBy, limit, deleteField, arrayUnion, arrayRemove, increment, documentId, Timestamp, disableNetwork, enableNetwork, runTransaction } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { FIREBASE, DOMINIO } from './config.js';
 import { PUSH } from './avisos.js';
-import { tiempoDe, partir, gruposFotos, resumen, errTxt, marcaCompleta, trabajadas, consolidar, nombreBodegas, diaClave, gzB64, unGzB64, cacheGet, cachePut, eqDeTxt, mezclaEq } from './comun.js';
+import { tiempoDe, partir, gruposFotos, resumen, errTxt, marcaCompleta, sumaDia, consolidar, nombreBodegas, diaClave, gzB64, unGzB64, cacheGet, cachePut, eqDeTxt, mezclaEq } from './comun.js';
 // Sin señal, Firestore guarda los cambios en el celular y los sube solo al volver. "rapido" no se queda esperando al servidor:
 // si contesta en 1.5 s se ven sus errores; si no (sin señal), el cambio ya quedó guardado y se sube después.
 const rapido = p => Promise.race([p, new Promise(r => setTimeout(r, 1500))]);
+const leer = srv => (srv ? getDocsFromServer : getDocs);   // srv: solo del servidor; sin señal falla en vez de dar la copia del aparato, que puede venir incompleta
 const sinSenal = () => typeof navigator !== 'undefined' && navigator.onLine === false;
 
 export const demo = false;
@@ -52,7 +53,7 @@ if (typeof document !== 'undefined') {
     catch (e) {} finally { vigilando = false; est.esp = false; avisa(); }
   };
   setInterval(vigilar, 20000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(vigilar, 1500); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { setTimeout(vigilar, 1500); setTimeout(renovarPase, 2000); } });
   addEventListener('online', () => setTimeout(vigilar, 3000));
   addEventListener('focus', () => setTimeout(vigilar, 1500));
   addEventListener('pageshow', () => setTimeout(vigilar, 1500));
@@ -74,7 +75,8 @@ export const yo = () => ME;
 // Sesión: avisa con el perfil {uid, usuario, nombre, jefe, activo} o null.
 export function onAuth(cb) {
   return onAuthStateChanged(auth, async u => {
-    if (!u) { ME = null; cb(null); return; }
+    if (!u) { ME = null; PA = null; localStorage.removeItem(PASE); cb(null); return; }
+    setTimeout(renovarPase, 0);
     const usuario = (u.email || '').split('@')[0];
     const k = 'tc:perfil:' + u.uid;
     let p = null;
@@ -168,8 +170,8 @@ export async function activarUsuario(uid, activo) {
 export function watchListas(cb) {   // encargado: todas las activas, en vivo
   return onSnapshot(query(collection(db, 'listas'), where('estado', '==', 'activa')), s => cb(docsDe(s)), e => cb(null, errTxt(e)));
 }
-export async function listasArchivadas() {
-  try { return docsDe(await getDocs(query(collection(db, 'listas'), where('estado', '==', 'archivada')))); } catch (e) { falla(e); }
+export async function listasArchivadas(srv) {
+  try { return docsDe(await leer(srv)(query(collection(db, 'listas'), where('estado', '==', 'archivada')))); } catch (e) { falla(e); }
 }
 export function watchMisListas(cb) {   // cada persona: solo las suyas
   return onSnapshot(query(collection(db, 'listas'), where('asignado', '==', ME.uid), where('estado', '==', 'activa')),
@@ -180,11 +182,15 @@ export function watchLista(id, cb, err) {
 }
 
 // Guarda una lista nueva asignada a una persona. D = datos de la lista (los mismos del HTML de Devoluciones TC).
-export async function crearLista(D, persona, avance, extra) {
+// ¿Ese envío ya existe? {id} = libre para crearla; {id, ya} = ya se mandó. Si la anterior se canceló, se puede mandar otra vez.
+export async function listaEnviada(clave) {
+  try { for (let k = 1; ; k++) { const id = k > 1 ? clave + '-' + k : clave, d = await getDoc(lista(id)); if (!d.exists()) return { id }; if (d.data().estado !== 'archivada') return { id, ya: { id, ...d.data() } }; } } catch (e) { falla(e); }
+}
+export async function crearLista(D, persona, avance, extra, idFijo) {
   const { im, ...resto } = D;
   const partes = partir(JSON.stringify(resto), 300000);
   const fotos = gruposFotos(im, 650000);
-  const ref = doc(collection(db, 'listas'));
+  const ref = idFijo ? lista(idFijo) : doc(collection(db, 'listas'));
   const total = partes.length + fotos.length + 1;
   let n = 0;
   const paso = () => { n++; if (avance) avance(n, total); };
@@ -193,7 +199,7 @@ export async function crearLista(D, persona, avance, extra) {
     for (let k = 0; k < fotos.length; k++) { await setDoc(doc(ref, 'fotos', String(k).padStart(3, '0')), { f: fotos[k] }); paso(); }
     await setDoc(ref, {
       titulo: D.t || 'DEVOLUCIÓN', mov: D.b || '', key: D.key || '', fecha: D.d || '', ids: resto.r.length, idx: resto.r.map(r => String(r[0] ?? '').trim()),
-      res: resumen(resto, {}), nfotos: Object.keys(im || {}).length, np: partes.length, nf: fotos.length, ...(D.modo === 'rec' ? { tipo: 'rec', tienda: D.tienda || '', cat: D.cat || '', folios: (D.folios || []).map(String).slice(0, 40) } : {}),
+      res: resumen(resto, {}), nfotos: Object.keys(im || {}).length, np: partes.length, nf: fotos.length, ...(D.modo === 'rec' ? { tipo: D.tipo === 'ped' ? 'ped' : 'rec', tienda: D.tienda || '', cat: D.cat || '', folios: (D.folios || []).map(String).slice(0, 40) } : {}),
       asignado: persona.uid, asignadoNombre: persona.nombre, estado: 'activa',
       creada: serverTimestamp(), creadaPor: ME.nombre, ult: null, ultPor: '', ...(extra || {}),
     });
@@ -264,8 +270,20 @@ export function watchMarcas(id, cb, err) {
     const M = {}, EV = {}, SOL = {}, DEF = {}, H = {};
     const T = [];
     s.forEach(d => { const x = d.data(); if (x.ev && x.ev.id) EV[d.id] = x.ev; if (x.sol && x.sol.b) SOL[d.id] = x.sol; if (x.def && x.def.t) DEF[d.id] = x.def; if (x.h) H[d.id] = x.h; if (x.m && Object.keys(x.m).length) { M[d.id] = x.m; const t = x.t && x.t.toMillis ? x.t.toMillis() : 0; if (t) T.push(t); } });
-    cb(M, { cache: s.metadata.fromCache, pend: s.metadata.hasPendingWrites, tiempos: T, ev: EV, sol: SOL, def: DEF, h: H });
+    cb(M, { cache: s.metadata.fromCache, pend: s.metadata.hasPendingWrites, porSubir: s.docs.filter(d => d.metadata.hasPendingWrites).length, tiempos: T, ev: EV, sol: SOL, def: DEF, h: H });
   }, e => err && err(errTxt(e)));
+}
+// Marcas de una lista leídas una sola vez, ya confirmadas por el servidor: la copia del aparato puede venir atrasada y le faltarían las piezas recién solicitadas.
+// Sin señal (o si tarda más de 5 s) se usa la copia: fresca = false.
+export function marcasDe(id) {
+  return new Promise(ok => {
+    let u = null, x = { M: {}, sol: {}, fresca: false }, hecho = false;
+    const fin = () => { if (hecho) return; hecho = true; clearTimeout(t); ok(x); setTimeout(() => u && u(), 0); }, t = setTimeout(fin, navigator.onLine === false ? 800 : 5000);
+    u = onSnapshot(sub(id, 'marcas'), { includeMetadataChanges: true }, s => {
+      const M = {}, sol = {}; s.forEach(d => { const y = d.data(); if (y.m) M[d.id] = y.m; if (y.sol) sol[d.id] = y.sol; });
+      x = { M, sol, fresca: !s.metadata.fromCache }; if (x.fresca) fin();
+    }, fin);
+  });
 }
 // Guarda cambios de marcas {renglón: {U,B,N}} y el resumen de avance (sin señal se guardan en el teléfono y se suben solos).
 export function marcar(id, cambios, res, tm, pr) {
@@ -290,29 +308,25 @@ export function watchDispositivos(cb) { return onSnapshot(collection(db, 'dispos
 export function watchProd(dia, cb) { const q0 = ME.jefe ? query(collection(db, 'prod'), where('d', '==', dia)) : null;
   if (q0) return onSnapshot(q0, s => cb(s.docs.map(d => ({ id: d.id, ...d.data() }))), () => cb([]));
   return onSnapshot(doc(db, 'prod', ME.uid + '_' + dia), d => cb(d.exists() ? [{ id: d.id, ...d.data() }] : []), () => cb([])); }
-// Recalcula la productividad de hoy desde lo ya guardado (marcas de las listas y piezas de ropa acomodadas hoy).
-// L: [{id, tipo: 'cal'|'bou'|'ped'}], ropaIds: sesiones de ropa de hoy, nombres: {nombre: uid}, previo: [{uid, cal, ropa, bou, ped}]
-export async function recalcularProd(L, ropaIds, nombres, previo) {
-  const t0 = new Date(); t0.setHours(0, 0, 0, 0); const ini = +t0, R = {};
-  const cuenta = (u, k, n) => { if (!u || !n) return; (R[u] = R[u] || {})[k] = ((R[u] || {})[k] || 0) + n; };
-  for (const l of L) {
-    const s = await getDocs(sub(l.id, 'marcas')), suma = m => trabajadas(m, l.tipo !== 'cal');
-    s.forEach(d => { let prev = 0; ((d.data().h) || []).slice().sort((x, y) => (x.t || 0) - (y.t || 0)).forEach(e => { const v = suma(e.m); if ((e.t || 0) >= ini) cuenta(e.s || nombres[e.pn], l.tipo, v - prev); prev = v; }); });
-  }
-  for (const sid of ropaIds) {
-    const s = await getDocs(collection(db, 'ropa', sid, 'esc'));
-    s.forEach(d => { const x = d.data(), t = x.ok && x.ok.toMillis ? x.ok.toMillis() : 0; if (t >= ini && x.okPor) cuenta(x.okPor, 'ropa', 1); });
-  }
-  const inv = Object.fromEntries(Object.entries(nombres).map(([n, u]) => [u, n])), P = new Map((previo || []).map(x => [x.uid, x])), dia = diaHoy(); let personas = 0, piezas = 0;
-  const b = writeBatch(db);
-  for (const [uid, v] of Object.entries(R)) {
-    const p = P.get(uid) || {}, o = { uid, d: dia, t: serverTimestamp() }; let pz = 0;
-    for (const k of ['cal', 'ropa', 'bou', 'ped']) { const n = Math.max(0, Math.max(+p[k] || 0, Math.round(v[k] || 0))); o[k] = n; pz += n; }
-    o.pz = pz; o.n = p.n || inv[uid] || '';
-    b.set(doc(db, 'prod', uid + '_' + dia), o, { merge: true }); personas++; piezas += pz;
-  }
-  if (personas) await rapido(b.commit()).catch(e => falla(e));
-  return { personas, piezas };
+// Recalcular un día: primero se calcula (solo lectura) y el jefe ve antes y después; luego se guarda lo que él elija.
+// L: [{id, tipo: 'cal'|'bou'|'ped'}], ropaIds: sesiones de ropa, nombres: {nombre: uid}, ini y fin del día en ms.
+export async function calcularDia({ L, ropaIds, nombres, ini, fin }) {
+  try {
+    const listas = [], ropa = [];
+    for (const l of L) { const H = []; (await getDocsFromServer(sub(l.id, 'marcas'))).forEach(d => H.push(d.data().h || [])); listas.push({ tipo: l.tipo, H }); }
+    for (const sid of ropaIds) (await getDocsFromServer(collection(db, 'ropa', sid, 'esc'))).forEach(d => ropa.push(d.data()));
+    return sumaDia({ listas, ropa, nombres, ini, fin });
+  } catch (e) { falla(e); }
+}
+// filas: [{uid, n, antes, queda}]. Queda registro en rec: quién lo cambió, cuándo y lo que decía antes.
+// Si la cuenta de alguien ya no dice lo mismo que al calcular (siguió marcando), la suya no se toca. Regresa los uid que no se guardaron.
+export async function guardarDia(dia, filas) {
+  const ref = f => doc(db, 'prod', f.uid + '_' + dia);
+  try { return await runTransaction(db, async tx => {
+    const X = await Promise.all(filas.map(f => tx.get(ref(f)))), cambio = (f, i) => { const x = X[i].exists() ? X[i].data() : {}; return Object.keys(f.antes).some(c => (+x[c] || 0) !== f.antes[c]); }, no = filas.filter(cambio);
+    filas.filter(f => !no.includes(f)).forEach(f => tx.set(ref(f), { ...f.queda, uid: f.uid, n: f.n, d: dia, t: serverTimestamp(), rec: arrayUnion({ t: Date.now(), por: ME.uid, pn: ME.nombre, antes: f.antes }) }, { merge: true }));
+    return no.map(f => f.uid);
+  }); } catch (e) { falla(e); }
 }
 // Metas por día: config/metas es la vigente (se arrastra a los días siguientes) y config/metas_AAAAMMDD guarda la de ese día.
 export function watchMetas(cb) {
@@ -324,7 +338,7 @@ export function watchMetas(cb) {
 }
 export async function guardarMetas(x) { try { const b = writeBatch(db); b.set(doc(db, 'config', 'metas'), x); b.set(doc(db, 'config', 'metas_' + diaHoy()), x); await rapido(b.commit()); } catch (e) { falla(e); } }
 // Historial: productividad de varios días y la meta que tenía cada día
-export async function prodRango(desde) { const s = await getDocs(query(collection(db, 'prod'), where('d', '>=', desde))); return s.docs.map(d => ({ id: d.id, ...d.data() })); }
+export async function prodRango(desde, srv) { const s = await leer(srv)(query(collection(db, 'prod'), where('d', '>=', desde))); return s.docs.map(d => ({ id: d.id, ...d.data() })); }
 export async function metasHistorial() { const s = await getDocs(collection(db, 'config')), M = {}; s.forEach(d => { if (d.id === 'metas' || d.id.startsWith('metas_')) M[d.id] = d.data(); }); return M; }
 // ---- Bitácora ----
 export async function bitacora(lid) {
@@ -381,14 +395,14 @@ export async function extraMarca(lid, i, campo, v) {
   if (!['sol', 'def'].includes(campo)) return;
   try { await rapido(setDoc(doc(db, 'listas', lid, 'marcas', String(i)), { [campo]: v || null, por: ME.uid }, { mergeFields: [campo, 'por'] })); } catch (e) { falla(e); }
 }
-// El jefe resuelve una solicitud a bodega: 'sol' = ya la pidió; 'ent' = ya se entregó (pasa de Solicitado a Surtido); 'neg' = no se surte (pasa a Negado, con motivo).
+// El jefe resuelve una solicitud a bodega: 'sol' = ya la pidió ('pen' la regresa a pendiente); 'ent' = ya se entregó (pasa de Solicitado a Surtido); 'neg' = no se surte (pasa a Negado, con motivo).
 // Solo mueve lo que sigue como Solicitado, así una pieza nunca se cuenta dos veces.
 export async function resolverSolicitud(lid, i, accion, motivo) {
   const rm = doc(db, 'listas', lid, 'marcas', String(i)), rl = lista(lid);
   try { await runTransaction(db, async tx => {
     const [sm, sl] = await Promise.all([tx.get(rm), tx.get(rl)]); if (!sm.exists()) throw new Error('La pieza ya no existe.');
     const d = sm.data(), m = d.m || {}, sol = d.sol || {}, b = Number(m.B) || 0, t = Date.now();
-    if (accion === 'sol') { if (sol.est === 'ent' || sol.est === 'neg') return; tx.set(rm, { sol: { ...sol, est: 'sol', tj: t, jn: ME.nombre }, por: ME.uid }, { merge: true }); return; }
+    if (accion === 'sol' || accion === 'pen') { if (b <= 0) throw new Error('Esta solicitud ya se resolvió.'); tx.set(rm, { sol: { ...sol, est: accion === 'sol' ? 'sol' : '', tj: t, jn: ME.nombre }, por: ME.uid }, { merge: true }); return; }
     if (b <= 0) throw new Error('Esta solicitud ya se resolvió.');
     const l = sl.exists() ? sl.data() : {}, col = l.asignado || '', tp = l.tipo === 'ped' ? 'ped' : 'bou', hoy = diaHoy();
     const k = accion === 'ent' ? 'U' : 'N', nm = { U: Number(m.U) || 0, B: 0, N: Number(m.N) || 0 }; nm[k] += b;
@@ -401,7 +415,17 @@ export async function resolverSolicitud(lid, i, accion, motivo) {
 // Avisos para el jefe y los administradores (solicitudes a bodega y defectos): quedan en la app y llegan como notificación.
 export async function avisoJefes(x) {
   try { await rapido(addDoc(collection(db, 'avisosbod'), { ...x, de: ME.uid, deNombre: ME.nombre, t: serverTimestamp(), visto: false })); } catch (e) { falla(e); }
-  llamar('/aviso-jefes', { titulo: x.titulo || 'Aviso', cuerpo: x.cuerpo || '', tag: 'ab-' + Date.now(), url: './#avisosbod' }).catch(() => {});
+  notificaJefes(x);
+}
+const notificaJefes = x => llamar('/aviso-jefes', { titulo: x.titulo || 'Aviso', cuerpo: x.cuerpo || '', tag: 'ab-' + Date.now(), url: './#avisosbod' }).catch(() => {});
+// Solicitud a bodega o defecto de una pieza junto con su aviso para el jefe: van en una sola escritura, así que quedan los dos o ninguno.
+export function extraConAviso(lid, i, campo, v, av) {
+  const b = writeBatch(db);
+  b.set(doc(db, 'listas', lid, 'marcas', String(i)), { [campo]: v, por: ME.uid }, { mergeFields: [campo, 'por'] });
+  b.set(doc(collection(db, 'avisosbod')), { ...av, de: ME.uid, deNombre: ME.nombre, t: serverTimestamp(), visto: false });
+  const p = b.commit().catch(e => { throw new Error(errTxt(e)); });
+  rapido(p).then(() => notificaJefes(av), () => {});
+  return p;
 }
 // Aviso al jefe y administradores cuando un colaborador termina su devolución de ropa (solo notificación)
 export function avisoRopaFin(titulo, cuerpo) { llamar('/aviso-jefes', { titulo, cuerpo, tag: 'rf-' + Date.now(), url: './#' }).catch(() => {}); }
@@ -469,29 +493,8 @@ export async function consolidarBodegas(fuentes, persona, avance) {
 export async function misListasTodas() {   // colaborador: todas sus listas (para sus estadísticas)
   try { return docsDe(await getDocs(query(collection(db, 'listas'), where('asignado', '==', ME.uid)))); } catch (e) { falla(e); }
 }
-// ---- Pendientes de recolección boutique (solo el encargado): piezas marcadas como No encontrado ----
-// Devuelve las listas boutique con No encontrados (renglones + cuántas piezas por renglón) y lo ya resuelto (config/pendrec).
-export async function pendientesRec(dias = 45) {
-  const desde = Date.now() - dias * 864e5, t = x => (x && x.toMillis ? x.toMillis() : +x || 0);
-  let L = []; try { L = docsDe(await getDocs(query(collection(db, 'listas'), where('tipo', '==', 'rec')))); } catch (e) { falla(e); }
-  L = L.filter(l => l.res && l.res.N > 0 && t(l.creada) >= desde);
-  const out = [];
-  for (const l of L) {
-    try {
-      const [{ D }, ms] = await Promise.all([cargarLista(l.id), getDocs(sub(l.id, 'marcas'))]);
-      const N = {}; ms.forEach(d => { const x = d.data(), n = Number((x.m || {}).N) || 0; if (n > 0) N[d.id] = { n, pn: x.pn || l.asignadoNombre || '', t: t(x.t) || t(l.ult) }; });
-      if (Object.keys(N).length) out.push({ lid: l.id, meta: l, D, N });
-    } catch (e) {}
-  }
-  let R = {}; try { const s = await getDoc(doc(db, 'config', 'pendrec')); R = (s.exists() && s.data().m) || {}; } catch (e) {}
-  return { listas: out, resueltos: R };
-}
-export async function resolverPend(keys, val) {
-  const m = {}; keys.forEach(k => { m[k] = { ...val, t: Date.now(), p: ME.nombre }; });
-  try { await setDoc(doc(db, 'config', 'pendrec'), { m }, { merge: true }); } catch (e) { falla(e); }
-}
-export async function todasListas(desde) {   // todas (sin renglones); con desde: solo las terminadas desde esa fecha
-  try { return docsDe(await getDocs(desde ? query(collection(db, 'listas'), where('terminada', '>=', new Date(desde))) : collection(db, 'listas'))); } catch (e) { falla(e); }
+export async function todasListas(desde, srv) {   // todas (sin renglones); con desde: solo las terminadas desde esa fecha
+  try { return docsDe(await leer(srv)(desde ? query(collection(db, 'listas'), where('terminada', '>=', new Date(desde))) : collection(db, 'listas'))); } catch (e) { falla(e); }
 }
 // Listas viejas sin índice de IDs: se arma leyendo sus renglones (una sola vez por lista).
 export async function indexar(id) {
@@ -642,13 +645,14 @@ export async function inventario() {
   try { return await INVP2; } finally { INVP2 = null; }
 }
 // ---- Olvidé mi contraseña: el colaborador pide, el jefe autoriza y el colaborador pone una nueva ----
-const ERRSOL = { 'no existe': 'No encontré ese usuario. Revisa que esté bien escrito.', demasiadas: 'Ya lo pediste varias veces. Espera una hora o habla con tu jefe.', desactivado: 'Tu usuario está desactivado. Habla con tu jefe.', 'es jefe': 'Este usuario es de jefe; no se puede restablecer así.', 'falta configurar': 'El servicio todavía no está listo. Habla con tu jefe.', 'usuario no válido': 'Escribe tu usuario como lo usas para entrar.' };
+const ERRSOL = { demasiadas: 'Ya lo pediste varias veces. Espera una hora o habla con tu jefe.', 'falta configurar': 'El servicio todavía no está listo. Habla con tu jefe.', 'usuario no válido': 'Escribe tu usuario como lo usas para entrar.' };
 async function publico(ruta, cuerpo) {
   if (!PUSH) throw new Error('No hay conexión con el servicio.');
   let r; try { r = await fetch(PUSH + ruta, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo || {}) }); } catch (e) { throw new Error('No hay internet. Revisa la señal.'); }
   return r.json().catch(() => ({}));
 }
-export async function olvide(usuario) { const j = await publico('/olvide', { usuario }); if (j.id) return j; throw new Error(ERRSOL[j.error] || 'No se pudo mandar la solicitud.'); }
+// Un solo mensaje para todos: id '-' = no hay solicitud que esperar.
+export async function olvide(usuario) { const j = await publico('/olvide', { usuario }); if (j.id) return j; if (['no existe', 'desactivado', 'es jefe'].includes(j.error)) return { id: '-', tok: '' }; throw new Error(ERRSOL[j.error] || 'No se pudo mandar la solicitud.'); }
 export const estadoOlvide = (id, tok) => publico('/olvide/estado', { id, tok });
 export async function cambiarOlvide(id, tok, clave) { const j = await publico('/olvide/cambiar', { id, tok, clave }); if (!j.ok) throw new Error(j.estado === 'vencida' ? 'La autorización ya venció. Pide otra.' : 'No se pudo cambiar la contraseña.'); return j; }
 export async function solicitudes() { const r = await llamar('/solicitudes', {}).catch(() => null); return (r && r.sols) || []; }
@@ -662,13 +666,15 @@ export async function cambiarUsuario(uid, usuario) {
   if (ME && uid === ME.uid) { ME.usuario = r.usuario; }
 }
 // Avisos al servicio que no se pudieron mandar (sin señal): se guardan y se mandan al volver la señal.
+// Todo lo que espera en el celular lleva su dueño (u) y solo se manda cuando esa persona tiene su sesión abierta.
 const COLA = 'tc:cola';
 const colaG = () => { try { return JSON.parse(localStorage.getItem(COLA) || '[]'); } catch (e) { return []; } };
 const colaS = L => { try { localStorage.setItem(COLA, JSON.stringify(L.slice(-50))); } catch (e) {} };
+const miUid = () => (auth.currentUser || {}).uid || '', esMio = x => !x.u || x.u === miUid();
 const ENCOLAR = ['/aviso-jefes', '/avisar', '/fin', '/mensaje'];
 async function llamar(ruta, cuerpo) {
   try { return await llamar0(ruta, cuerpo); }
-  catch (e) { if (ENCOLAR.includes(ruta)) colaS([...colaG(), { ruta, cuerpo, t: Date.now() }]); throw e; }
+  catch (e) { if (ENCOLAR.includes(ruta)) colaS([...colaG(), { ruta, cuerpo, t: Date.now(), u: miUid(), k: Math.random().toString(36).slice(2) }]); throw e; }
 }
 async function llamar0(ruta, cuerpo) {
   if (!PUSH || !auth.currentUser) return null;
@@ -830,11 +836,22 @@ export async function leerMsgs(cid, ids) {
 export function silenciarChat(cid, on) { return updateDoc(doc(db, 'chats', cid), { ['silencio.' + ME.uid]: on === true || typeof on === 'number' ? on : false }).catch(e => falla(e)); }
 export async function borrarMsg(cid, mid) { try { await deleteDoc(doc(db, 'chats', cid, 'msgs', mid)); } catch (e) { falla(e); } }
 // Fotos del chat en calidad original: se guardan en el servicio (Cloudflare) y el mensaje solo lleva su número.
-export const urlFoto = id => PUSH + '/f/' + encodeURIComponent(id);
+// Cada archivo se abre con el pase de quien entró (se renueva solo) y con el chat en que está, para los que son de un chat.
+const PASE = 'tc:pase'; let PA = null;
+const paseMio = () => { if (!PA) try { PA = JSON.parse(localStorage.getItem(PASE) || 'null'); } catch (e) {} return PA && PA.u === miUid() && PA.exp > Date.now() ? PA : null; };
+export function urlFoto(id, cid) {
+  const p = paseMio(), q = new URLSearchParams(); if (p) q.set('p', p.p); if (p && cid) q.set('c', cid);
+  return PUSH + '/f/' + encodeURIComponent(id) + (p ? '?' + q : '');
+}
+async function renovarPase() {
+  const p = paseMio(), u = miUid(); if (!u || !PUSH || sinSenal() || (p && p.exp - Date.now() > 864e5)) return;
+  try { const j = await llamar0('/pase', {}); if (!j || !j.p || miUid() !== u) return; PA = { u, p: j.p, exp: j.exp }; localStorage.setItem(PASE, JSON.stringify(PA)); if (!p) dispatchEvent(new Event('tc:pase')); } catch (e) {}
+}
+setInterval(renovarPase, 6 * 3600e3);
 export async function subirFoto(blob, op) {
   if (!PUSH || !auth.currentUser) throw new Error('No hay conexión con el servicio de fotos.');
   const t = await auth.currentUser.getIdToken(), q = new URLSearchParams();
-  if (op && op.dias) q.set('dias', op.dias); if (op && op.nombre) q.set('nombre', op.nombre);
+  if (op && op.dias) q.set('dias', op.dias); if (op && op.nombre) q.set('nombre', op.nombre); if (op && op.cid) q.set('cid', op.cid);
   const r = await fetch(PUSH + '/foto' + (q.toString() ? '?' + q : ''), { method: 'POST', headers: { Authorization: 'Bearer ' + t, 'Content-Type': blob.type || 'image/jpeg' }, body: blob });
   const j = await r.json().catch(() => ({}));
   if (!r.ok || !j.id) throw new Error(j.error === 'muy grande' ? 'La foto pesa demasiado (máximo 20 MB).' : 'No se pudo subir la foto.');
@@ -852,36 +869,37 @@ export async function espacioFotos() { return llamar('/espacio', {}); }
 
 // ---- Lo guardado sin señal ----
 // Defectos con foto: la foto necesita internet; sin señal se guarda en el celular (IndexedDB) y se manda al volver.
+const esRed = e => /internet|conexi|fetch|network|subir/i.test(String(e && e.message));
+const avisoDef = (lid, i, r, info) => [{ id: r.id, t: info.t || Date.now(), pn: info.pn || '', nota: info.nota || '' }, { tipo: 'def', lid, i, foto: r.id, titulo: info.titulo, cuerpo: info.cuerpo }];
 export async function reportarDefecto(lid, i, blob, info) {
-  const mandar = async () => {
-    const r = await subirFoto(blob, { dias: 30 });
-    await extraMarca(lid, i, 'def', { id: r.id, t: info.t || Date.now(), pn: info.pn || '', nota: info.nota || '' });
-    await avisoJefes({ tipo: 'def', lid, i, foto: r.id, titulo: info.titulo, cuerpo: info.cuerpo });
-  };
-  if (!sinSenal()) { try { await mandar(); return { ok: true }; } catch (e) { if (!/internet|conexi|fetch|network/i.test(String(e && e.message))) throw e; } }
+  if (!sinSenal()) { try { const r = await subirFoto(blob, { dias: 30 }); await rapido(extraConAviso(lid, i, 'def', ...avisoDef(lid, i, r, info))); return { ok: true }; } catch (e) { if (!esRed(e)) throw e; } }
   const L = (await cacheGet('cola:def')) || [];
-  L.push({ lid, i, blob, info: { ...info, t: info.t || Date.now() }, k: Date.now() + '-' + i });
+  L.push({ lid, i, blob, info: { ...info, t: info.t || Date.now() }, u: miUid(), k: Date.now() + '-' + i });
   await cachePut('cola:def', L);
   return { enCola: true };
 }
+// Un defecto guardado antes de llevar dueño se reconoce por el nombre de quien lo reportó
+const defMio = x => x.u ? esMio(x) : !x.info.pn || !ME || x.info.pn === ME.nombre;
+const quitaDe = async (cola, k) => cachePut(cola, ((await cacheGet(cola)) || []).filter(y => y.k !== k));
 let procesando = false;
 export async function procesarPendientes() {
   if (procesando || sinSenal() || !auth.currentUser) return; procesando = true;
   try {
     await procesarChat();
-    let L = (await cacheGet('cola:def')) || [];
-    for (const x of [...L]) {
-      try { const r = await subirFoto(x.blob, { dias: 30 });
-        await extraMarca(x.lid, x.i, 'def', { id: r.id, t: x.info.t, pn: x.info.pn || '', nota: x.info.nota || '' });
-        await avisoJefes({ tipo: 'def', lid: x.lid, i: x.i, foto: r.id, titulo: x.info.titulo, cuerpo: x.info.cuerpo });
-        L = L.filter(y => y.k !== x.k); await cachePut('cola:def', L);
-      } catch (e) { break; }
+    for (const x of ((await cacheGet('cola:def')) || []).filter(defMio)) {
+      try { const r = await subirFoto(x.blob, { dias: 30 }), [v, av] = avisoDef(x.lid, x.i, r, x.info);
+        // si la lista ya se cerró, la pieza no se puede cambiar: el aviso con su foto le llega de todos modos al jefe
+        try { await rapido(extraConAviso(x.lid, x.i, 'def', v, av)); } catch (e) { if (esRed(e)) throw e; await avisoJefes(av); }
+        await quitaDe('cola:def', x.k);
+      } catch (e) { if (esRed(e)) break; }
     }
-    const C = colaG(); colaS([]);
-    for (const x of C) { if (Date.now() - x.t > 3 * 86400e3) continue; try { await llamar0(x.ruta, x.cuerpo); } catch (e) { colaS([...colaG(), x]); } }
+    for (const x of colaG().filter(esMio)) {
+      if (Date.now() - x.t <= 3 * 86400e3) try { await llamar0(x.ruta, x.cuerpo); } catch (e) { continue; }
+      colaS(colaG().filter(y => x.k ? y.k !== x.k : y.t !== x.t || y.ruta !== x.ruta));
+    }
   } finally { procesando = false; }
 }
-export async function pendientesLocales() { const L = (await cacheGet('cola:def')) || [], M = (await cacheGet('cola:chat')) || []; return L.length + M.length + colaG().length; }
+export async function pendientesLocales() { const L = (await cacheGet('cola:def')) || [], M = (await cacheGet('cola:chat')) || []; return L.filter(defMio).length + M.filter(esMio).length + colaG().filter(esMio).length; }
 // Guarda en el celular los renglones de una lista para poder abrirla sin señal (una vez por lista).
 export async function precargar(id) {
   const k = 'tc:pre:' + id; try { if (localStorage.getItem(k)) return; } catch (e) {}
@@ -924,20 +942,18 @@ function msgCon(x, r, bytes) {
 const nombreDe = x => x.unaVez ? { dias: 14, ...(x.tipo === 'foto' ? {} : { nombre: 'video.mp4' }) } : x.tipo === 'foto' ? null : { nombre: x.nombre || (x.tipo === 'audio' ? 'nota-de-voz.webm' : x.tipo === 'video' ? 'video.mp4' : 'archivo') };
 export async function mandarArchivo(cid, blob, x) {
   if (!sinSenal()) {
-    try { const r = await subirFoto(blob, nombreDe(x)); await enviarMsg(cid, msgCon(x, r, blob.size)); return { ok: true }; }
+    try { const r = await subirFoto(blob, { ...nombreDe(x), cid }); await enviarMsg(cid, msgCon(x, r, blob.size)); return { ok: true }; }
     catch (e) { if (!/internet|conexi|fetch|network|subir/i.test(String(e && e.message))) throw e; }
   }
   const L = (await cacheGet('cola:chat')) || [];
-  L.push({ cid, blob, x, k: Date.now() + '-' + Math.random().toString(36).slice(2, 6) });
+  L.push({ cid, blob, x, u: miUid(), k: Date.now() + '-' + Math.random().toString(36).slice(2, 6) });
   await cachePut('cola:chat', L);
   return { enCola: true };
 }
-export async function pendientesChat(cid) { return ((await cacheGet('cola:chat')) || []).filter(y => !cid || y.cid === cid).map(y => ({ k: y.k, tipo: y.x.tipo, nombre: y.x.nombre || '', texto: y.x.texto || '' })); }
+export async function pendientesChat(cid) { return ((await cacheGet('cola:chat')) || []).filter(y => esMio(y) && (!cid || y.cid === cid)).map(y => ({ k: y.k, tipo: y.x.tipo, nombre: y.x.nombre || '', texto: y.x.texto || '' })); }
 async function procesarChat() {
-  let L = (await cacheGet('cola:chat')) || [];
-  for (const y of [...L]) {
-    try { const r = await subirFoto(y.blob, nombreDe(y.x)); await enviarMsg(y.cid, msgCon(y.x, r, y.blob.size));
-      L = L.filter(z => z.k !== y.k); await cachePut('cola:chat', L); } catch (e) { break; }
+  for (const y of ((await cacheGet('cola:chat')) || []).filter(esMio)) {
+    try { const r = await subirFoto(y.blob, { ...nombreDe(y.x), cid: y.cid }); await enviarMsg(y.cid, msgCon(y.x, r, y.blob.size)); await quitaDe('cola:chat', y.k); } catch (e) { if (esRed(e)) break; }
   }
 }
 
@@ -1034,7 +1050,7 @@ export function watchRopa(cb) {
 }
 const ms0 = t => (t && t.toMillis ? t.toMillis() : +t || 0);
 // Sesiones de ropa desde una fecha (para Historial): sin el límite de 60 de la vista en vivo
-export async function ropaDesde(desde) { try { const s = await getDocs(desde ? query(collection(db, 'ropa'), where('creada', '>=', new Date(desde))) : collection(db, 'ropa')); return s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => ms0(b.creada) - ms0(a.creada)); } catch (e) { falla(e); } }
+export async function ropaDesde(desde, srv) { try { const s = await leer(srv)(desde ? query(collection(db, 'ropa'), where('creada', '>=', new Date(desde))) : collection(db, 'ropa')); return s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => ms0(b.creada) - ms0(a.creada)); } catch (e) { falla(e); } }
 export function watchRopaEsc(sid, cb) {
   return onSnapshot(query(collection(db, 'ropa', sid, 'esc'), orderBy('t')), { includeMetadataChanges: true },
     s => cb(s.docs.map(d => ({ ...d.data({ serverTimestamps: 'estimate' }), eid: d.id, pend: d.metadata.hasPendingWrites }))), e => cb(null, errTxt(e)));
@@ -1054,7 +1070,12 @@ export async function ropaDeshacer(sid, eid, ok) {
   b.update(doc(db, 'ropa', sid), { n: increment(-1), ...(ok ? { ok: increment(-1) } : {}), act: serverTimestamp() });
   await rapido(b.commit()).catch(e => falla(e));
 }
-export function ropaTiempo(sid, ms) { try { updateDoc(doc(db, 'ropa', sid), { tact: increment(Math.round(ms)) }).catch(() => {}); } catch (e) {} }
+// ms = tiempo activo de la sesión; dia = lo que suma al tiempo del día de la persona
+export function ropaTiempo(sid, ms, dia = 0) {
+  try { const b = writeBatch(db); if (ms > 0) b.update(doc(db, 'ropa', sid), { tact: increment(Math.round(ms)) });
+    if (dia > 0 && !ME.jefe) b.set(doc(db, 'prod', ME.uid + '_' + diaHoy()), { uid: ME.uid, n: ME.nombre, d: diaHoy(), act: increment(Math.round(dia)), t: serverTimestamp() }, { merge: true });
+    b.commit().catch(() => {}); } catch (e) {}
+}
 export async function ropaTanda(sid, n) { await rapido(updateDoc(doc(db, 'ropa', sid), { tanda: n, act: serverTimestamp() })).catch(e => falla(e)); }
 export async function ropaAcomodar(sid, eids, si) {
   const b = writeBatch(db);
@@ -1073,7 +1094,7 @@ export async function ropaReasignar(sid, u) { await rapido(updateDoc(doc(db, 'ro
 
 // ---- Vista previa de enlaces y texto de notas de voz (servicio de avisos) ----
 export async function previa(url) { const r = await llamar0('/previa', { url }); if (r && r.error) throw new Error(r.error); return r; }
-export async function transcribir(id) { const r = await llamar0('/transcribir', { id }); if (r && r.error) throw new Error(r.error); return r; }
+export async function transcribir(id, cid) { const r = await llamar0('/transcribir', { id, cid }); if (r && r.error) throw new Error(r.error); return r; }
 export async function ropaBorrar(sid) {   // solo sesiones vacías (lo hace el jefe)
   const e = await getDocs(query(collection(db, 'ropa', sid, 'esc'), limit(1))); if (!e.empty) return;
   await deleteDoc(doc(db, 'ropa', sid));
@@ -1091,5 +1112,7 @@ export async function ropaDescartar(sid, eids) {   // nueva sesión sin guardar:
   for (let i = 0; i < eids.length; i += 400) { const b = writeBatch(db); eids.slice(i, i + 400).forEach(e => b.delete(doc(db, 'ropa', sid, 'esc', e))); if (i + 400 >= eids.length) b.update(doc(db, 'ropa', sid), { n: 0, ok: 0, estado: 'terminada', fin: serverTimestamp() }); await b.commit(); }
 }
 // Códigos de barras de las etiquetas de ropa que la app aprendió: codigos/<código> {id, ta, por, t}
-export async function codigo(c) { try { const d = await getDoc(doc(db, 'codigos', String(c))); return d.exists() ? d.data() : null; } catch (e) { return null; } }
-export async function guardarCodigo(c, x) { try { await setDoc(doc(db, 'codigos', String(c)), { id: String(x.id), ta: String(x.ta), por: ME.uid, t: serverTimestamp() }); } catch (e) { falla(e); } }
+// null = nadie lo ha capturado; undefined = no se pudo saber (sin señal y no está en este celular)
+export async function codigo(c) { const r = doc(db, 'codigos', String(c));   // con mala señal no se queda esperando: a los 4 s usa lo que haya en el celular
+  try { const d = await Promise.race([getDoc(r), new Promise((_, no) => setTimeout(no, 4000))]).catch(() => getDocFromCache(r)); return d.exists() ? d.data() : d.metadata && d.metadata.fromCache ? undefined : null; } catch (e) { return undefined; } }
+export async function guardarCodigo(c, x) { try { await rapido(setDoc(doc(db, 'codigos', String(c)), { id: String(x.id), ta: String(x.ta), por: ME.uid, t: serverTimestamp() })); } catch (e) { falla(e); } }

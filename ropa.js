@@ -2,16 +2,13 @@
 // Código de cada prenda: ID + talla×2 (2 dígitos) + "$"  →  131258006$ = ID 1312580, talla 03.
 // Cada tanda se acomoda por ruta (pasillo, cara, tramo, nivel) con la misma base de ubicaciones que el calzado.
 import { fig } from './figuras.js';
-import { esc, tallaEq, tallaDeEq, tallasDe, existenciaDe, buscable } from './comun.js';
+import { esc, tallaEq, tallaDeEq, tallasDe, existenciaDe, buscable, ratoActivo, PAUSA } from './comun.js';
 import { sonido, escanear as camara, ICONO_ESCANER } from './escaner.js';
 import { crearMotor, mapaUBP, mapaNaves, cargarXLSX } from './generacion.js';
-import { prepararLector, leerEtiqueta } from './ocr.js';
+import { prepararLector } from './ocr.js';
+import { taCod, ES_BARRAS, leerCodigo, crearEtiqueta } from './etiqueta.js';
 
-const RX = /^(\d{5,8})(\d{2})\$$/;
-// Talla de código: número del sistema con 2 dígitos (3 → 03, 3.5 → 3.5)
-const taCod = v => { const n = parseFloat(v); return Number.isInteger(n) ? String(n).padStart(2, '0') : n.toFixed(1); };
 const ORDS = [['rec', 'Más reciente primero', 'La última que escaneaste va arriba'], ['esc', 'Por escaneo', 'En el orden en que las escaneaste'], ['ubi', 'Por ubicación', 'Agrupadas por pasillo']];
-const ES_BARRAS = c => /^\d{8,14}\$?$/.test(c);   // código de barras de la etiqueta (ej. 2939724423207): no trae el ID
 const coll = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
 const LSEC = /^(PASILLO PRINCIPAL|OFERTA CALZADO|OUTLET)$/i;
 const lrank = p => !p ? 3 : /^\d+$/.test(p) ? 0 : (LSEC.test(p) ? 2 : 1);
@@ -22,12 +19,6 @@ const ms = t => (t && t.toMillis ? t.toMillis() : +t || 0);
 const hora = t => t ? new Date(ms(t)).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' }) : '';
 const RM = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-export function leerCodigo(c) {
-  c = String(c || '').trim().replace(/\s+/g, '');
-  const m = c.match(RX); if (!m) return null;
-  const n = +m[2], ta = n % 2 ? (n / 2).toFixed(1) : String(n / 2).padStart(2, '0');
-  return { c, id: m[1], tc: m[2], ta };
-}
 const locsDe = x => { if (Array.isArray(x.l)) return x.l; try { return JSON.parse(x.l || '[]') || []; } catch (e) { return []; } };
 const pasLabel = p => !p ? 'Sin ubicación' : /^\d+$/.test(p) ? 'Pasillo ' + p : p;
 const ordenLoc = (a, b) => { const x = a[0] || [], y = b[0] || [];
@@ -103,7 +94,11 @@ export function crearRopa(cx) {
   const ICU = '<svg class="ic icu u2hg" width="28" height="28" viewBox="0 0 48 44" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="u2rl" d="M2 3h44"/><g class="u2pc"><path d="M24 14v-3a3 3 0 1 0-3-3"/><path d="M15 17l-8 4 3.5 5.5 4-2V37h19V24.5l4 2L41 21l-8-4c-1.2 2.6-3.2 3.8-6.9 3.8S16.2 19.6 15 17z"/></g></svg>';
   // Tiempo activo de la sesión (igual que en las listas de calzado): suma el lapso entre acciones si no pasó más de 10 min
   let LT = 0, LTS = '';
-  function tic() { const n = Date.now(); if (LTS === SID && LT && n > LT && n - LT <= 10 * 60000 && api.ropaTiempo) api.ropaTiempo(SID, n - LT); LT = n; LTS = SID; }
+  // y ese mismo rato suma al tiempo del día de la persona, una sola vez aunque también traiga listas.
+  function tic() {
+    const n = Date.now(), dia = yo().jefe ? 0 : ratoActivo(yo().uid, n), ses = LTS === SID && LT && n > LT && n - LT <= PAUSA ? n - LT : 0;
+    if ((ses || dia) && api.ropaTiempo) api.ropaTiempo(SID, ses, dia); LT = n; LTS = SID;
+  }
   // Sesión que se ve: la activa más reciente (mía); el jefe elige cuál.
   function elegir() {
     const pedida = location.hash.startsWith('#ropa=') ? decodeURIComponent(location.hash.split('=')[1] || '') : '';
@@ -208,87 +203,14 @@ export function crearRopa(cx) {
       sonido('nuevo'); return etiquetaCam(cb, H);
     })();
   }
-  // Revisa ID y talla de una etiqueta contra la base y el inventario (igual que la captura a mano)
-  async function validaEtiqueta(id, t0) {
-    await cargaInv(); id = String(id || '').replace(/\D/g, ''); t0 = String(t0 || '').trim().replace(',', '.').toUpperCase();
-    if (!/^\d{5,8}$/.test(id)) return { error: 'El ID son 7 números, como 1213754.' };
-    const i0 = IDX && IDX.get(id), info = i0 && (((i0[0] || []).length && (i0[0][0] || [])[0]) || i0[1]) ? i0 : null, TS = tallasDe(INV, id, EQ), enInv = INV && existenciaDe(INV, id).hay;
-    if (!info && !enInv && !TS.length) return { error: `El ID ${id} no existe en la base de ropa ni en el inventario.` };
-    const lista = TS.map(([t, e]) => e && e !== t ? `${e} (${t})` : t).join(', ');
-    if (!t0) return { error: 'Falta la talla.', id, TS };
-    let ta = /^\d+(\.\d)?$/.test(t0) ? taCod(t0) : null;
-    if (!ta) { const n = tallaDeEq(INV, id, t0, EQ); if (!n) return { error: TS.length ? `El ID ${id} no tiene talla ${t0}. Sus tallas: ${lista}.` : `No conozco las tallas del ID ${id}: escribe la talla en número.`, id, TS }; ta = taCod(n); }
-    if (TS.length && !TS.some(([t]) => parseFloat(t) === parseFloat(ta))) return { error: `El ID ${id} no tiene talla ${t0}. Sus tallas: ${lista}.`, id, TS };
-    return { id, ta, eq: tallaEq(INV, id, ta, EQ), d: (info && info[1]) || '', enBase: !!info, TS };
-  }
-  // Código sin ID: se lee el texto de la etiqueta ("ID: 1183645" y la talla de MEX) y se confirma en una tarjeta sobre la cámara
-  function etiquetaCam(cb, H) {
-    return new Promise(resolve => {
-      const st = { id: '', t: '', err: '' }; let el = null;
-      const chk = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
-      const tar = html => { el = H.tarjeta(html); el.onclick = clic; el.onsubmit = enviar; };
-      const datos = (id, t) => `<div class="etq-dat"><div><small>ID</small><b>${esc(id || '—')}</b></div><div><small>Talla (MEX)</small><b>${esc(t || '—')}</b></div></div>`;
-      async function leer() {
-        H.msg('Leyendo la etiqueta…');
-        tar(`<h3 class="etq-t">Leyendo la etiqueta…</h3><p class="etq-s">El código ${esc(cb)} no trae el ID. Mantén la etiqueta frente a la cámara.</p>`);
-        st.err = '';
-        try {
-          await cargaInv();
-          const r = await leerEtiqueta(H.frame(), { cb, ids: idsConocidos, existe: id => !!(IDX && IDX.get(id)) || !!(INV && existenciaDe(INV, id).hay) || tallasDe(INV, id, EQ).length > 0, tallas: id => tallasDe(INV, id, EQ) });
-          st.id = r.id; st.t = r.talla;
-        } catch (e) { st.err = e.message || 'No se pudo leer la etiqueta.'; }
-        H.msg(''); mostrar();
-      }
-      async function mostrar(v) {
-        v = v || (st.id && st.t ? await validaEtiqueta(st.id, st.t) : null);
-        if (v && !v.error) {
-          st.v = v;
-          tar(`<h3 class="etq-t">Etiqueta leída</h3><p class="etq-s">Código ${esc(cb)}</p>${datos(v.id, tl(v.id, v.ta))}
-            <div class="etq-ok${v.enBase ? '' : ' warn'}">${v.enBase ? chk : '!'}<span>${v.enBase ? `${esc(v.d)}: coincide con la base` : 'No está en la base de ubicaciones (sí en el inventario)'}</span></div>
-            <div class="etq-acc"><button class="btn" type="button" data-a="man">Corregir</button><button class="btn pri" type="button" data-a="ok">Agregar y seguir</button></div>`);
-          return;
-        }
-        const TS = st.id ? tallasDe(INV, st.id, EQ) : [];
-        if (st.id && TS.length) {   // el ID se leyó, la talla no: se elige con un toque
-          tar(`<h3 class="etq-t">Elige la talla</h3><p class="etq-s">Se leyó el ID; la talla MEX no se alcanzó a leer.</p>${datos(st.id, '')}
-            <div class="etq-chips">${TS.map(([t, e]) => `<button type="button" class="btn" data-t="${esc(t)}">${esc(e && nTaL(e) !== nTaL(t) ? `${e} · ${taCod(t)}` : taCod(t))}</button>`).join('')}</div>
-            <div class="etq-acc"><button class="btn" type="button" data-a="man">Escribir a mano</button><button class="btn" type="button" data-a="otra">Leer otra vez</button></div>`);
-          return;
-        }
-        tar(`<h3 class="etq-t">No se pudo leer la etiqueta</h3><p class="etq-s">${esc(st.err || 'Acerca la cámara y que se vean el ID y la talla MEX.')}</p>
-          <div class="etq-acc"><button class="btn" type="button" data-a="man">Escribir a mano</button><button class="btn pri" type="button" data-a="otra">Leer otra vez</button></div>
-          <p class="etq-pie"><button type="button" class="lk" data-a="no">Omitir esta prenda</button></p>`);
-      }
-      function manual(msg) {
-        tar(`<form class="etq-f" autocomplete="off"><h3 class="etq-t">Escribe ID y talla</h3><p class="etq-s">Código ${esc(cb)} · talla de la columna MEX</p>
-          ${msg ? `<p class="etq-err">${esc(msg)}</p>` : ''}
-          <div class="etq-in"><label>ID<input name="id" inputmode="numeric" value="${esc(st.id)}" placeholder="1183645"></label><label>Talla<input name="t" value="${esc(st.t)}" placeholder="7" maxlength="6"></label></div>
-          <div class="etq-acc"><button class="btn" type="button" data-a="no">Omitir</button><button class="btn pri" type="submit">Guardar y seguir</button></div></form>`);
-      }
-      async function enviar(ev) {
-        ev.preventDefault(); const f = ev.target; st.id = f.id.value.trim(); st.t = f.t.value.trim();
-        const v = await validaEtiqueta(st.id, st.t); if (v.error) { sonido('no'); manual(v.error); return; } mostrar(v);
-      }
-      async function guardar(v, b) {
-        if (b) b.disabled = true;
-        try { if (api.guardarCodigo) await api.guardarCodigo(cb, { id: v.id, ta: v.ta }); } catch (e) { toast(e.message); if (b) b.disabled = false; return; }
-        CODS.set(cb, { id: v.id, ta: v.ta }); await escanear(cb);
-        resolve({ tipo: 'ok', txt: `${v.id} · Talla ${tl(v.id, v.ta)} · etiqueta guardada` });
-      }
-      async function clic(e) {
-        const t = e.target.closest('[data-t]'); if (t) { const v = await validaEtiqueta(st.id, t.dataset.t); if (v.error) { sonido('no'); toast(v.error); return; } st.t = t.dataset.t; mostrar(v); return; }
-        const b = e.target.closest('[data-a]'); if (!b) return; const a = b.dataset.a;
-        if (a === 'ok' && st.v) guardar(st.v, b);
-        else if (a === 'man') manual('');
-        else if (a === 'otra') leer();
-        else if (a === 'no') resolve({ tipo: 'ya', txt: 'Etiqueta omitida' });
-      }
-      leer();
-    });
-  }
-  // Todos los IDs conocidos (base de ropa + inventario + equivalencias): para corregir un dígito mal leído
-  function* idsConocidos() { if (IDX) yield* IDX.keys(); if (INV) for (const l of INV.split('\n')) { const k = l.indexOf('|'); if (k > 0) yield l.slice(0, k); } if (EQ) yield* Object.keys(EQ); }
-  const nTaL = v => { const x = String(v ?? '').trim().toUpperCase(); return /^\d+(\.\d+)?$/.test(x) ? String(parseFloat(x)) : x; };
+  // Código sin ID: se lee la etiqueta (o se escribe) y se confirma en una tarjeta sobre la cámara
+  const ETQ = crearEtiqueta({ base: async () => { await cargaInv(); return { INV, EQ, IDX }; }, toast, titulo: 'Etiqueta leída', si: 'Agregar y seguir',
+    dice: v => v.enBase ? [true, `${v.d}: coincide con la base`] : [false, 'No está en la base de ubicaciones (sí en el inventario)'] });
+  const etiquetaCam = (cb, H) => ETQ.camara(cb, H, { omitida: { tipo: 'ya', txt: 'Etiqueta omitida' }, guardar: async v => {
+    if (api.guardarCodigo) await api.guardarCodigo(cb, { id: v.id, ta: v.ta });
+    CODS.set(cb, { id: v.id, ta: v.ta }); await escanear(cb);
+    return { tipo: 'ok', txt: `${v.id} · Talla ${tl(v.id, v.ta)} · etiqueta guardada` };
+  } });
   // Aprender un código de barras nuevo: ID y talla de la etiqueta, una sola vez (queda para todos)
   const CODS = new Map();
   function aprender(cb) {
@@ -853,7 +775,7 @@ export function crearRopa(cx) {
   // Nunca letras en el TXT: si la talla viene con letra (M), se traduce con el inventario; si no se puede, la prenda no sale
   const codigoTxt = y => { let ta = String(y.ta || '').replace(',', '.').trim(); if (!/^\d+(\.\d+)?$/.test(ta)) ta = tallaDeEq(INV, y.id, ta, EQ) || '';
     const n = parseFloat(ta); if (isFinite(n) && n > 0) return String(y.id) + String(Math.round(n * 2)).padStart(2, '0') + '$';
-    return RX.test(String(y.c || '')) ? String(y.c) : null; };
+    return leerCodigo(y.c) ? String(y.c) : null; };
   async function txt(s) {
     if (!s || !ESC || !ESC.length) { toast('Todavía no hay piezas en esta sesión.'); return; }
     try {
