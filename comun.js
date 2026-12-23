@@ -68,6 +68,19 @@ export function sumaDia({ listas, ropa, nombres, ini, fin }) {
 }
 export const trabajadas = (m, rec) => (+(m || {}).U || 0) + (+(m || {}).N || 0) + (rec ? 0 : +(m || {}).B || 0);
 
+// Piezas escritas en un archivo: {q} si es un entero de 0 en adelante; {mal: 'negativas'|'texto'|'decimales'} si no se puede usar tal cual.
+export function leePiezas(v) {
+  const t = String(v ?? '').trim().replace(/\s*(pzs?|pzas?|piezas?)\.?$/i, ''); if (!t || /^[-–]$/.test(t)) return { q: 0 };
+  const n = t.replace(/^\((.*)\)$/, '-$1').replace(/^[−–]/, '-').replace(/,(?=\d{3}(\D|$))/g, '');
+  if (!/^[+-]?\d*\.?\d+$|^[+-]?\d+\.$/.test(n)) return { q: 0, mal: 'texto' };
+  const q = +n; return q < 0 ? { q: 0, mal: 'negativas' } : Number.isInteger(q) ? { q } : { q: 0, mal: 'decimales' };
+}
+// Clave de un envío, hecha con su contenido: el mismo envío siempre da la misma, así un reintento no crea otra lista.
+export async function claveEnvio(partes) {
+  const t = JSON.stringify(partes);
+  try { return 'e' + [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)))].slice(0, 12).map(b => b.toString(16).padStart(2, '0')).join(''); }
+  catch (e) { let a = 5381, b = 52711; for (let i = 0; i < t.length; i++) { const c = t.charCodeAt(i); a = (a * 33 ^ c) >>> 0; b = (b * 33 ^ c * 7) >>> 0; } return 'e' + a.toString(16).padStart(8, '0') + b.toString(16).padStart(8, '0') + t.length.toString(16); }
+}
 // Datos de una lista HTML generada por Devoluciones TC (bloque <script id="d">)
 export function leerListaHTML(text) {
   const m = String(text).match(/<script type="application\/json" id="d">([\s\S]*?)<\/script>/);
@@ -78,6 +91,8 @@ export function leerListaHTML(text) {
 }
 export function validarLista(D) {
   if (!D || !Array.isArray(D.r) || !Array.isArray(D.c) || !D.r.length) throw new Error('La lista llegó vacía.');
+  const q = D.c.findIndex(c => String(c ?? '').trim().toLowerCase() === 'piezas'), mal = q < 0 ? [] : D.r.filter(r => leePiezas(r[q]).mal);
+  if (mal.length) throw new Error(`Hay ${mal.length} ${mal.length === 1 ? 'renglón' : 'renglones'} con piezas negativas, con decimales o en texto (ID ${mal.slice(0, 3).map(r => r[0]).join(', ')}${mal.length > 3 ? '…' : ''}). Corrígelo y vuelve a subir la lista.`);
   return D;
 }
 

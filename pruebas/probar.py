@@ -760,6 +760,60 @@ async def recalcular(b):
     if errs: falla(quien, 'error JS: ' + errs[0])
     await ctx.close()
 
+# Generación: detiene lo que viene mal, suma repetidos y un reintento no crea dos veces la misma lista
+async def generacionSegura(b):
+    quien = 'generación'; import tempfile
+    dir_ = tempfile.mkdtemp()
+    def csv(n, filas):
+        r = os.path.join(dir_, n); open(r, 'w', encoding='utf-8').write('\n'.join(','.join(map(str, f)) for f in filas)); return r
+    fuente = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'api-demo.js'), encoding='utf-8').read(); m = "  const id = idFijo || 'l' + uid();"
+    if fuente.count(m) != 1: falla(quien, 'cambió crearLista en api-demo.js: hay que ajustar esta prueba'); return
+    # globalThis.__corte = en qué lista se corta la señal
+    async def conCorte(ruta): await ruta.fulfill(body=fuente.replace(m, "if (globalThis.__corte && !--globalThis.__corte) throw new Error('Se cortó la señal');\n" + m), content_type='text/javascript')
+    ctx = await b.new_context(viewport={'width': 1300, 'height': 900}); await ctx.route(re.compile(r'/api-demo\.js'), conCorte)
+    pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); await entrar(pg, 'encargado')
+    await pg.goto(DEMO + '#recibir'); await pg.wait_for_timeout(1200)
+    async def bases():
+        await pg.set_input_files('#gdf', csv('dommy.csv', [['id_art', 'Marca Price', 'Modelo', 'Color', 'Pasillo', 'Cara', 'Tramo', 'Nivel', 'Division']] + [[1000000 + i, 'M', i, 'NEGRO', i % 9 + 1, 'A', 1, 'B', 'CALZADO' if i % 2 else 'ROPA'] for i in range(12)]))
+        await pg.wait_for_function("/12 registros.*cargado/.test(document.querySelector('#gdi').textContent)", timeout=15000)
+    await bases()
+    # devolución: negativo, texto y decimal se detienen; el repetido se suma; el cero no entra
+    await pg.set_input_files('#gqf', csv('dev.csv', [['ID', 'Piezas']] + [[1000001, 2], [1000001, 3], [1000004, -5], [1000005, 'abc'], [1000006, 0], [1000007, 1.5], [1000008, '4 pz']])); await pg.wait_for_timeout(1000)
+    r = await pg.evaluate("[document.querySelectorAll('.gmr').length, document.querySelector('#gsend').disabled, document.querySelector('#gk div:last-child b').textContent, document.querySelector('#gqi').textContent]")
+    if r[:3] != [3, True, '9'] or 'se sumó' not in r[3]: falla(quien, f'debía detener 3 renglones y sumar 9 piezas: {r}')
+    await pg.fill('[data-gm="0"]', '5'); await pg.click('#gmok'); await pg.wait_for_timeout(200); await pg.click('[data-gq="0"]'); await pg.wait_for_timeout(200); await pg.click('[data-gq="0"]'); await pg.wait_for_timeout(200)
+    r = await pg.evaluate("[document.querySelectorAll('.gmr').length, document.querySelector('#gsend').disabled, document.querySelector('#gk div:last-child b').textContent, document.querySelectorAll('#gt tbody tr').length]")
+    if r != [0, False, '14', 3]: falla(quien, f'ya corregido debía dejar mandar 14 piezas de 3 IDs: {r}')
+    for n, filas, txt in (('vacio.csv', [['ID', 'Piezas']], 'no tiene renglones'), ('sinid.csv', [['ID', 'Piezas'], ['', 3]], 'no trae ningún ID')):
+        await pg.set_input_files('#gqf', csv(n, filas)); await pg.wait_for_timeout(700); e = await pg.inner_text('#gqe')
+        if txt not in e: falla(quien, f'{n}: debía decir «{txt}» y dijo «{e}»')
+    malo = os.path.join(dir_, 'mal.xlsx'); open(malo, 'wb').write(b'PK\x03\x04 esto no es excel' * 40); await pg.set_input_files('#gqf', malo); await pg.wait_for_timeout(700)
+    if 'dañado' not in await pg.inner_text('#gqe'): falla(quien, 'no avisa que el archivo está dañado: ' + await pg.inner_text('#gqe'))
+    # folios de Boutique: el que trae −3 no se carga
+    enc = ['id_art', 'an_pedido', 'an_bodega', 'an_di1', 'adec_ta1', 'equiv_ta1']
+    folio = lambda f, n=2: csv(f'CELAYA.{f}.csv', [enc] + [[1000001, f, 1, n, 26, 26], [1000002, f, 1, 1, 48, 48]])
+    await pg.evaluate("document.querySelector('[data-gsec=rec], [data-gt=rec], [data-gen=rec]')?.click()"); await pg.set_input_files('#rqf', [folio(2056251), folio(2056252, -3)]); await pg.wait_for_timeout(1500)
+    r = await pg.evaluate("[document.querySelectorAll('.rqi').length, document.querySelector('#rqe').textContent]")
+    if r[0] != 1 or '2056252' not in r[1] or '−3' not in r[1].replace('-3', '−3'): falla(quien, f'el folio con −3 no debía cargarse: {r}')
+    # se corta en la segunda lista (el folio trae Calzado y Ropa): al reintentar sale solo la que faltó
+    listas = "return Object.values(d.listas).filter(l => l.tipo === 'rec').map(l => [l.cat, l.folios[0], l.asignado])"
+    n0 = len(await cambia(pg, listas))
+    async def manda(): await pg.evaluate("document.querySelector('#rqgo').click()"); await pg.wait_for_timeout(2600)
+    await pg.evaluate("document.querySelector('#rql [data-k]').click()"); await pg.evaluate("document.querySelector('#rqa [data-pa=u_juan]').click()"); await pg.evaluate("globalThis.__corte = 2"); await manda()
+    x = await cambia(pg, listas); t = await pg.inner_text('#rql')
+    if len(x) != n0 + 1 or 'falta lo demás' not in t: falla(quien, f'al cortarse debía quedar una lista y decir qué falta: {x} {t[-200:]}')
+    await manda(); x = await cambia(pg, listas)
+    if sorted(c for c, f, a in x if f == '2056251') != ['Calzado', 'Ropa']: falla(quien, f'el reintento duplicó o no completó: {x}')
+    # se recarga la página y se vuelve a mandar el mismo folio a la misma persona: pregunta y no lo repite
+    await pg.reload(); await pg.wait_for_timeout(1500); await bases(); await pg.set_input_files('#rqf', [folio(2056251)]); await pg.wait_for_timeout(1500)
+    await pg.evaluate("document.querySelector('#rql [data-k]').click()"); await pg.evaluate("document.querySelector('#rqa [data-pa=u_juan]').click()"); await pg.evaluate("document.querySelector('#rqgo').click()"); await pg.wait_for_timeout(500)
+    if not await pg.locator('#cfsi').is_visible(): falla(quien, 'no pregunta al mandar un folio que ya se mandó')
+    else: await pg.click('#cfsi'); await pg.wait_for_timeout(1800)
+    y = await cambia(pg, listas)
+    if len(y) != len(x): falla(quien, f'se creó otra vez la misma lista: {y}')
+    if errs: falla(quien, 'error JS: ' + errs[0])
+    await ctx.close()
+
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch()
@@ -777,6 +831,7 @@ async def main():
         print('· % surtido'); await porcentajeSurtido(b)
         print('· historial con inactivos'); await historialInactivos(b)
         print('· escáner, metas, lista retirada, tiempo, historial y recalcular'); await escanerTalla(b); await metasLimites(b); await listaRetirada(b); await tiempoUnaVez(b); await historialIgual(b); await recalcular(b)
+        print('· generación'); await generacionSegura(b)
         print('· pasillos'); await pasillosJuntos(b)
         print('· guardado real'); await guardadoReal(b)
         await b.close()

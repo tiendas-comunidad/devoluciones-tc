@@ -151,11 +151,12 @@ export function watchMisListas(cb) {
 }
 export function watchLista(id, cb) { return watch(() => (DB.listas[id] ? { id, ...meta(DB.listas[id]) } : null), cb); }
 
-export async function crearLista(D, persona, avance, extra) {
+export async function listaEnviada(clave) { await base(); for (let k = 1; ; k++) { const id = k > 1 ? clave + '-' + k : clave, l = DB.listas[id]; if (!l) return { id }; if (l.estado !== 'archivada') return { id, ya: { id, ...meta(l) } }; } }
+export async function crearLista(D, persona, avance, extra, idFijo) {
   await base();
   const { im, ...resto } = D;
   for (let k = 1; k <= 3; k++) { await espera(250); if (avance) avance(k, 3); }
-  const id = 'l' + uid();
+  const id = idFijo || 'l' + uid();
   DB.listas[id] = {
     titulo: D.t || 'DEVOLUCIÓN', mov: D.b || '', key: D.key || '', fecha: D.d || '', ids: resto.r.length, idx: resto.r.map(r => String(r[0] ?? '').trim()),
     res: resumen(resto, {}), nfotos: Object.keys(im || {}).length, np: 1, nf: 1, ...(D.modo === 'rec' ? { tipo: 'rec', tienda: D.tienda || '', cat: D.cat || '', folios: (D.folios || []).map(String).slice(0, 40) } : {}),

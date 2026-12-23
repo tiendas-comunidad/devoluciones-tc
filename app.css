@@ -2784,3 +2784,6 @@ body.connav:not(.enconv)::before{content:'';position:fixed;top:0;left:0;right:0;
 /* Modo oscuro: textos de Circuito que casi no se leían */
 :root[data-theme="dark"] .cbb{border-color:#5F86D6;color:var(--ac)}:root[data-theme="dark"] .cbb.no{border-color:#C75A5A;color:#F29A9A}:root[data-theme="dark"] .ctab i,:root[data-theme="dark"] .crp i{background:#C73434}
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]) .cbb{border-color:#5F86D6;color:var(--ac)}:root:not([data-theme="light"]) .cbb.no{border-color:#C75A5A;color:#F29A9A}:root:not([data-theme="light"]) .ctab i,:root:not([data-theme="light"]) .crp i{background:#C73434}}
+/* Generación: renglones que se corrigen antes de mandar */
+.gmal{display:grid;gap:8px;margin:12px 0;padding:12px 14px;border:2px solid var(--N);border-radius:12px;background:var(--card)}.gmal>b{font-size:16px}.gmr{display:grid;grid-template-columns:minmax(0,1fr) 96px auto;gap:8px;align-items:center;border-top:1px solid var(--bd2);padding-top:8px}
+.gmr b{display:block}.gmr small{color:var(--mu)}.gmr input{min-height:44px;width:100%;border:1.5px solid var(--bd);border-radius:10px;padding:0 10px;font:600 16px var(--txt);background:var(--card);color:var(--tx)}.gmr input.mal{border-color:var(--N)}.gmr .btn{min-height:44px}.gmal .pri{justify-self:center}

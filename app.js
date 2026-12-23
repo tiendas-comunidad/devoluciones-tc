@@ -9,7 +9,7 @@ import { compartirSolicitud } from './solbod.js';
 import { iniciarSelector, abrirSelector } from './selector.js';
 import { fig, figPre, sinEmoji } from './figuras.js';
 import { iniciarSalud, avisarVersion, reportar, buscarActualizacion, APPV } from './salud.js';
-import { esc, nf, pl, hace, fechaCorta, ms, leerListaHTML, validarLista, TEMAS, aplicarTema, fotoChica, avatar, leerInventario, tallasDe, existenciaDe, tallaVer, buscable, trabajadas } from './comun.js';
+import { claveEnvio, esc, nf, pl, hace, fechaCorta, ms, leerListaHTML, validarLista, TEMAS, aplicarTema, fotoChica, avatar, leerInventario, tallasDe, existenciaDe, tallaVer, buscable, trabajadas } from './comun.js';
 
 const $ = id => document.getElementById(id);
 const main = $('main');
@@ -170,7 +170,17 @@ const ROPA = crearRopa({ api, $, toast, yo: () => ME, confirmar: (t, x, si, d) =
 const CIRC = crearCircuito({ api, $, toast, yo: () => ME, listas: () => LISTAS, linkLista });
 const GEN = crearGeneracion({ api, $, toast, ic: (k, z) => ic(k, z), agregar: (D, origen) => agregar(D, origen), paso: n => pasoGen(n),
   usuarios: () => (USU || []).filter(u => u.activo).sort((a, b) => a.nombre.localeCompare(b.nombre)),
-  asignar: async (D, p) => { if (!enLinea()) throw new Error('Sin internet: conéctate para mandar la lista.'); const nid = await api.crearLista(D, { uid: p.uid, nombre: p.nombre }); api.avisarPush(p.uid, 'Lista nueva', `${D.b} · ${nf(D.r.length)} IDs`, 'nueva-' + nid); return nid; } });
+  confirmar: (t, x, si, d) => confirmarApp(t, x, si, d), listas: () => [...(LISTAS || []), ...(TERM || [])],
+  asignar: (D, p) => mandaLista(D, p) });
+// Manda una lista a una persona. El mismo envío (mismos renglones, misma persona) no se crea dos veces: si un intento anterior
+// sí llegó, se reconoce y no se repite. Regresa {id, ya: true si ya estaba mandada}.
+async function mandaLista(D, p, avance) {
+  if (!enLinea()) throw new Error('Sin internet: conéctate para mandar la lista.');
+  const e = await api.listaEnviada(await claveEnvio([p.uid, D.t || '', D.b || '', D.tienda || '', D.cat || '', ...(D.modo === 'rec' ? [(D.folios || []).slice().sort(), D.r.map(r => ['ID', 'TALLA', 'PIEZAS', 'PEDIDO'].map(c => r[D.c.indexOf(c)]))] : [new Date().toLocaleDateString('en-CA'), D.c, D.r])]));   // un folio de surtido no se repite nunca; una devolución, no el mismo día
+  if (e.ya) { if (e.ya.estado !== 'activa') throw new Error(`Esta lista ya se le había mandado a ${e.ya.asignadoNombre || p.nombre} y ya la terminó. Si hay que repetirla, regrésala a su celular desde Historial.`); return { id: e.id, ya: true }; }
+  const id = await api.crearLista(D, { uid: p.uid, nombre: p.nombre }, avance, null, e.id);
+  api.avisarPush(p.uid, 'Lista nueva', `${D.b || D.t || 'Lista'} · ${nf(D.r.length)} IDs`, 'nueva-' + id); return { id };
+}
 let nChatAnt = 0;
 const vivo = l => ms(l.ult) && Date.now() - ms(l.ult) < 10 * 60000;
 const deQuien = l => (l.origenes || []).filter(o => o.uid !== l.asignado).map(o => (o.nombre || '').split(' ')[0]).filter(Boolean);
@@ -2059,8 +2069,7 @@ async function enviar(it) {
   if (!enLinea()) { toast('Sin internet: conéctate para mandar la lista.'); return; }
   it.estado = 'enviando'; it.av = 0; dRecibir();
   try {
-    const nid = await api.crearLista(it.D, { uid: p.uid, nombre: p.nombre }, (n, t) => { it.av = n / t; dRecibir(); });
-    api.avisarPush(p.uid, 'Lista nueva', `${it.D.b || it.D.t || 'Lista'} · ${nf(it.D.r.length)} IDs`, 'nueva-' + nid);
+    const e = await mandaLista(it.D, p, (n, t) => { it.av = n / t; dRecibir(); }); if (e.ya) toast(`Esa lista ya estaba en el celular de ${p.nombre}: no se mandó otra vez.`);
     it.estado = 'enviada'; it.a = p.nombre; it.D = { ...it.D, im: {} }; pasoGen(4);   // los tres pasos quedan hechos
     if (it.origen === 'artefacto' && window.opener) { try { window.opener.postMessage({ t: 'tc-enviada', id: it.id, a: p.nombre }, '*'); } catch (e) {} }
   } catch (e) { it.estado = 'error'; it.msg = e.message; }

@@ -180,11 +180,15 @@ export function watchLista(id, cb, err) {
 }
 
 // Guarda una lista nueva asignada a una persona. D = datos de la lista (los mismos del HTML de Devoluciones TC).
-export async function crearLista(D, persona, avance, extra) {
+// ¿Ese envío ya existe? {id} = libre para crearla; {id, ya} = ya se mandó. Si la anterior se canceló, se puede mandar otra vez.
+export async function listaEnviada(clave) {
+  try { for (let k = 1; ; k++) { const id = k > 1 ? clave + '-' + k : clave, d = await getDoc(lista(id)); if (!d.exists()) return { id }; if (d.data().estado !== 'archivada') return { id, ya: { id, ...d.data() } }; } } catch (e) { falla(e); }
+}
+export async function crearLista(D, persona, avance, extra, idFijo) {
   const { im, ...resto } = D;
   const partes = partir(JSON.stringify(resto), 300000);
   const fotos = gruposFotos(im, 650000);
-  const ref = doc(collection(db, 'listas'));
+  const ref = idFijo ? lista(idFijo) : doc(collection(db, 'listas'));
   const total = partes.length + fotos.length + 1;
   let n = 0;
   const paso = () => { n++; if (avance) avance(n, total); };
