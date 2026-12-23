@@ -41,9 +41,25 @@ function preparar(src, rect, pad = 0, minW = 2400) {
   x.putImageData(d, 0, 0); return { c, k };
 }
 
-// Lee la etiqueta. existe(id) dice si un ID está en la base o el inventario; tallas(id) da las tallas válidas [[sistema, eq], …]
+// La foto girada esos grados, sobre blanco
+function girar(src, g) {
+  if (!g) return src; const a = g * Math.PI / 180, s = Math.abs(Math.sin(a)), k = Math.abs(Math.cos(a)), c = document.createElement('canvas');
+  c.width = Math.round(src.width * k + src.height * s); c.height = Math.round(src.width * s + src.height * k);
+  const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.translate(c.width / 2, c.height / 2); x.rotate(a); x.drawImage(src, -src.width / 2, -src.height / 2); return c;
+}
+// Lee la etiqueta aunque esté girada: la endereza según el código de barras (ang, si se conoce) y, si no sale el ID, prueba los otros tres lados.
+// sigue(): false = ya no hace falta (se escribió a mano o se omitió). varias: se ven IDs de más de una prenda y no se sabe cuál es.
+export async function leerEtiqueta(foto, op = {}) {
+  const a = Number.isFinite(op.ang) ? op.ang : 0, G = [-a, 180 - a, 90 - a, 270 - a]; let mejor = null;
+  for (const g of G) {
+    if (op.sigue && !op.sigue()) break;
+    const r = await leerUna(girar(foto, g), op); if (r.id || r.varias) return r; mejor = mejor || r;
+  }
+  return mejor || { id: '', talla: '', texto: '' };
+}
+// Lee una foto. existe(id) dice si un ID está en la base o el inventario; tallas(id) da las tallas válidas [[sistema, eq], …]
 // Devuelve { id, talla, texto }: id o talla pueden venir vacíos si no se pudieron leer con seguridad.
-export async function leerEtiqueta(foto, { existe, tallas, cb, ids } = {}) {
+async function leerUna(foto, { existe, tallas, cb, ids } = {}) {
   const w = await prepararLector();
   const { c: img } = preparar(foto, null);
   await w.setParameters({ tessedit_char_whitelist: '', tessedit_pageseg_mode: '3' });
@@ -51,6 +67,8 @@ export async function leerEtiqueta(foto, { existe, tallas, cb, ids } = {}) {
   const texto = r.data.text || '', words = r.data.words || [];
   // ID: "ID: 1183645" (la I a veces sale como 1, l o |); si no, un número de 5-8 dígitos que exista
   let id = '';
+  const vistos = existe ? [...new Set([...texto.replace(/[Oo]/g, '0').matchAll(/(?:^|[^A-Z0-9])[I1l|][D0]\s*[:.;,]?\s*(\d{5,8})(?!\d)/g)].map(y => y[1]).filter(existe))] : [];
+  if (vistos.length > 1) return { id: '', talla: '', texto, varias: true };
   const m = texto.replace(/[Oo]/g, '0').match(/(?:^|[^A-Z0-9])[I1l|][D0]\s*[:.;,]?\s*(\d{5,8})(?!\d)/);
   if (m && (!existe || existe(m[1]))) id = m[1];
   // lo que viene después de "D:" aunque la I no se haya leído o un número salga cortado ("D: \ 183645")
