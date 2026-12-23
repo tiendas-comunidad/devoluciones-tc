@@ -814,6 +814,44 @@ async def generacionSegura(b):
     if errs: falla(quien, 'error JS: ' + errs[0])
     await ctx.close()
 
+# Recolección Pedidos: cada fila del archivo es una pieza; ex_cant_n es la existencia en piso, no las piezas
+async def generacionPedidos(b):
+    quien = 'generación pedidos'; import tempfile
+    dir_ = tempfile.mkdtemp()
+    def csv(n, filas):
+        r = os.path.join(dir_, n); open(r, 'w', encoding='utf-8').write('\n'.join(','.join(map(str, f)) for f in filas)); return r
+    enc = ['ti_desc_str', 'pc_num_n', 'id_art', 'mar_desc_str', 'mp_desc_str', 'ar_estilo_str', 'col_desc_str', 'ta_cve_n', 'ls_num_n', 'ex_cant_n']
+    fila = lambda ti, pe, i, ta, ex, li: [ti, pe, i, 'PROV', 'MARCA', '55', 'NEGRO', ta, li, ex]
+    A = csv('900001.csv', [enc] + [fila('TUXTLA', 11, 1000001, 3, 32, 900001)] * 2 + [fila('TUXTLA', 12, 1000001, 3, 32, 900001), fila('CELAYA', 13, 1000002, 1.5, '', 900001), fila('CELAYA', 13, 1000003, 5, 0, 900001)])
+    B = csv('900002.csv', [enc, fila('XALAPA', 21, 1000004, 2, 7, 900002), fila('XALAPA', 21, 1000005, 2, 7, 900002)])
+    ctx = await b.new_context(viewport={'width': 1300, 'height': 900}); pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); await entrar(pg, 'encargado')
+    await pg.goto(DEMO + '#recibir'); await pg.wait_for_timeout(1000); await pg.evaluate("document.querySelector('[aria-controls=gp-ped], [data-gsec=ped], [data-gt=ped], [data-gen=ped]')?.click()")
+    async def sube(*f): await pg.set_input_files('#pqf', list(f)); await pg.wait_for_timeout(1300)
+    # un folio de Boutique o un archivo con una fila sin ID no se cargan
+    await sube(csv('CELAYA.1.csv', [['id_art', 'an_pedido', 'an_di1'], [1000001, 1, 2]]), csv('900003.csv', [enc, fila('XALAPA', 21, '', 2, 7, 900003), fila('XALAPA', 21, 1000005, 2, 7, 900003)]))
+    e = await pg.inner_text('#pqe')
+    if 'folio de Boutique' not in e or 'sin ID' not in e or await pg.locator('#pql .rqi').count(): falla(quien, f'debía rechazar los dos archivos: {e}')
+    await sube(A, B); t = await pg.inner_text('#pql')
+    if '3 IDs · 5 piezas' not in t or '2 IDs · 2 piezas' not in t or 'TUXTLA 3 · CELAYA 2' not in t: falla(quien, f'cada fila debía contar como una pieza: {t}')
+    pide = "return Object.entries(d.listas).filter(([, l]) => l.tipo === 'ped' && l.folios.some(f => /^9000/.test(f))).map(([k, l]) => [l.folios.join(), l.asignado, l.res.tot, l.ids, k]).sort()"
+    async def manda():
+        for i in range(await pg.locator('#pql [data-k]:not(:disabled)').count()): await pg.locator('#pql [data-k]:not(:disabled)').nth(i).check()
+        await pg.click('#pqa [data-pa=u_juan]'); await pg.click('#pqgo'); await pg.wait_for_timeout(400)
+    await manda(); await pg.wait_for_timeout(1500); x = await cambia(pg, pide)
+    if [y[:4] for y in x] != [['900001', 'u_juan', 5, 4], ['900002', 'u_juan', 2, 2]]: falla(quien, f'debía mandar una lista por número: {x}')
+    # la misma lista otra vez: pregunta y no la repite
+    await sube(A); await manda()
+    if not await pg.locator('#cfsi').is_visible(): falla(quien, 'no pregunta al mandar una lista que ya se mandó')
+    else: await pg.click('#cfsi'); await pg.wait_for_timeout(1500)
+    if len(await cambia(pg, pide)) != 2: falla(quien, 'se creó otra vez la misma lista')
+    # en la lista se ve el pedido, la tienda y la existencia en piso que traía el archivo
+    if x:
+        await pg.goto(DEMO.replace('index.html?demo=1', 'lista.html?demo=1&id=' + x[0][4])); await pg.wait_for_timeout(1800); t = re.sub(r'\s+', ' ', await pg.inner_text('body'))
+        for y in ('RECOLECCIÓN PEDIDOS', 'Tienda Pedido', '2 1000001 3 NEGRO MARCA 55 TUXTLA 11 32 pz', '1 1000001 3 NEGRO MARCA 55 TUXTLA 12 32 pz'):
+            if y not in t: falla(quien, f'en la lista falta «{y}»: {t[:600]}')
+    if errs: falla(quien, 'error JS: ' + errs[0])
+    await ctx.close()
+
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch()
@@ -831,7 +869,7 @@ async def main():
         print('· % surtido'); await porcentajeSurtido(b)
         print('· historial con inactivos'); await historialInactivos(b)
         print('· escáner, metas, lista retirada, tiempo, historial y recalcular'); await escanerTalla(b); await metasLimites(b); await listaRetirada(b); await tiempoUnaVez(b); await historialIgual(b); await recalcular(b)
-        print('· generación'); await generacionSegura(b)
+        print('· generación'); await generacionSegura(b); await generacionPedidos(b)
         print('· pasillos'); await pasillosJuntos(b)
         print('· guardado real'); await guardadoReal(b)
         await b.close()

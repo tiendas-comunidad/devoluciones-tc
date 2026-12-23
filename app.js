@@ -176,7 +176,7 @@ const GEN = crearGeneracion({ api, $, toast, ic: (k, z) => ic(k, z), agregar: (D
 // sí llegó, se reconoce y no se repite. Regresa {id, ya: true si ya estaba mandada}.
 async function mandaLista(D, p, avance) {
   if (!enLinea()) throw new Error('Sin internet: conéctate para mandar la lista.');
-  const e = await api.listaEnviada(await claveEnvio([p.uid, D.t || '', D.b || '', D.tienda || '', D.cat || '', ...(D.modo === 'rec' ? [(D.folios || []).slice().sort(), D.r.map(r => ['ID', 'TALLA', 'PIEZAS', 'PEDIDO'].map(c => r[D.c.indexOf(c)]))] : [new Date().toLocaleDateString('en-CA'), D.c, D.r])]));   // un folio de surtido no se repite nunca; una devolución, no el mismo día
+  const e = await api.listaEnviada(await claveEnvio([p.uid, D.t || '', D.b || '', D.tienda || '', D.cat || '', ...(D.modo === 'rec' ? [(D.folios || []).slice().sort(), D.r.map(r => ['ID', 'TALLA', 'PIEZAS', 'PEDIDO', 'TIENDA'].map(c => r[D.c.indexOf(c)]).join('|')).sort()] : [new Date().toLocaleDateString('en-CA'), D.c, D.r])]));   // un folio de surtido no se repite nunca; una devolución, no el mismo día
   if (e.ya) { if (e.ya.estado !== 'activa') throw new Error(`Esta lista ya se le había mandado a ${e.ya.asignadoNombre || p.nombre} y ya la terminó. Si hay que repetirla, regrésala a su celular desde Historial.`); return { id: e.id, ya: true }; }
   const id = await api.crearLista(D, { uid: p.uid, nombre: p.nombre }, avance, null, e.id);
   api.avisarPush(p.uid, 'Lista nueva', `${D.b || D.t || 'Lista'} · ${nf(D.r.length)} IDs`, 'nueva-' + id); return { id };
@@ -1957,7 +1957,6 @@ function editarColab(u) {
 // ---------- recibir listas (encargado) ----------
 function vRecibir() {
   // Pestañas: Devolución (calzado), Recolección Boutique y Recolección Pedidos. Las Bases sirven para todas.
-  const prox = t => `<div class="vacio gprox"><b>Próximamente</b>${t}</div>`;
   main.innerHTML = `<section class="wrap narrow"><h1>Generación</h1>
     <div class="gtabs" role="tablist" aria-label="Tipo de lista">
       <button type="button" role="tab" data-gt="dev">Devolución</button><button type="button" role="tab" data-gt="bou">Recolección Boutique</button><button type="button" role="tab" data-gt="ped">Recolección Pedidos</button></div>
@@ -1970,7 +1969,7 @@ function vRecibir() {
         <label class="drop" id="drop"><input type="file" id="rf" accept=".html,.htm,text/html" multiple hidden>${ic('sub', 26)}<b>Subir lista (HTML)</b><span>o arrástrala aquí</span></label></details></div>
 </div>
     <div class="gpan" id="gp-bou" role="tabpanel" hidden><p class="sub">Listas de surtido de Boutique: del folio se toma el ID, la talla y las piezas; lo demás sale del DOMMY, el portal y el inventario.</p><div id="genR"></div></div>
-    <div class="gpan" id="gp-ped" role="tabpanel" hidden>${prox('Aquí vas a generar las listas de recolección de pedidos.')}</div>
+    <div class="gpan" id="gp-ped" role="tabpanel" hidden><p class="sub">Listas de recolección de Pedidos: del archivo se toma la tienda, el pedido, el ID, la talla y las piezas; lo demás sale del DOMMY, el portal y el inventario.</p><div id="genP"></div></div>
     <div id="rl"></div>
     <details class="gbx" id="gbx"><summary><span>${fig('ajustes')} Bases</span><small>DOMMY, ubicaciones, curvas, fotos e inventario · sirven para todas las pestañas</small></summary>
     <div id="genB"></div>
@@ -2000,6 +1999,7 @@ function vRecibir() {
   $('codb').onclick = revisarCodigos;
   GEN.montar($('genA'), $('genB'));
   GEN.montarRec($('genR'));
+  GEN.montarRec($('genP'), 'ped');
   $('genB').appendChild(main.querySelector('.invc')); $('genB').appendChild($('codc'));
   soltarArchivos($('gbx'));
   const f = $('rf'), d = $('drop');

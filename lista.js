@@ -381,7 +381,7 @@ async function cargarOtras() {
 const colIx = n => (D.c || []).findIndex(c => String(c).trim().toLowerCase() === n);
 const celda = (i, n) => { const k = colIx(n); return k >= 0 ? String((D.r[i] || [])[k] ?? '').trim() : ''; };
 const datoPieza = i => { const id = celda(i, 'id'), q = celda(i, 'piezas');
-  const tf = REC() ? `${D.tienda || celda(i, 'tienda')} · Folio ${celda(i, 'pedido')}\n` : `${META ? (META.mov || META.titulo || '') : ''}\n`;
+  const tf = REC() ? `${D.tienda || celda(i, 'tienda')} · ${META && META.tipo === 'ped' ? 'Pedido' : 'Folio'} ${celda(i, 'pedido')}\n` : `${META ? (META.mov || META.titulo || '') : ''}\n`;
   const f = { id: id || String((D.r[i] || [])[0] ?? ''), talla: celda(i, 'talla') || String((D.ta || [])[i] ?? '').trim(), q, marca: celda(i, 'marca'), modelo: celda(i, 'modelo'), color: celda(i, 'color'), tienda: D.tienda || celda(i, 'tienda'), folio: celda(i, 'pedido'), ref: META && META.tipo === 'ped' ? 'Pedido' : 'Folio' };
   return { id, f, txt: `${tf}ID ${id || String((D.r[i] || [])[0] ?? '')} · ${[celda(i, 'marca'), celda(i, 'modelo'), celda(i, 'color')].filter(Boolean).join(' · ')}${celda(i, 'subcategoria') ? ' · ' + celda(i, 'subcategoria') : ''}\nTalla ${celda(i, 'talla')} · ${q} ${q === '1' ? 'pieza' : 'piezas'}` }; };
 const hora = t => t ? new Date(t).toLocaleTimeString('es-MX', { hour: 'numeric', minute: '2-digit' }) : '';
