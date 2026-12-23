@@ -10,7 +10,7 @@ import {
   addDoc, orderBy, limit, deleteField, arrayUnion, arrayRemove, increment, documentId, Timestamp, disableNetwork, enableNetwork, runTransaction } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import { FIREBASE, DOMINIO } from './config.js';
 import { PUSH } from './avisos.js';
-import { cantidades, resumenDe, tiempoDe, partir, gruposFotos, resumen, errTxt, marcaCompleta, sumaDia, consolidar, nombreBodegas, diaClave, gzB64, unGzB64, cacheGet, cachePut, eqDeTxt, mezclaEq } from './comun.js';
+import { cantidades, resumenDe, tiempoDe, partir, gruposFotos, resumen, errTxt, marcaCompleta, sumaDia, consolidar, nombreBodegas, diaClave, gzB64, unGzB64, cacheGet, cachePut, eqDeTxt, mezclaEq, conEspera } from './comun.js';
 // Sin señal, Firestore guarda los cambios en el celular y los sube solo al volver. "rapido" no se queda esperando al servidor:
 // si contesta en 1.5 s se ven sus errores; si no (sin señal), el cambio ya quedó guardado y se sube después.
 const rapido = p => Promise.race([p, new Promise(r => setTimeout(r, 1500))]);
@@ -244,7 +244,7 @@ export async function cerrarRevisada(id) {
   try {
     const l = (await getDocFromServer(lista(id))).data() || {}, res = l.cant ? resumenDe(l.cant, await leerMarcas(id)) : null;
     const dif = !!res && ['tot', 'U', 'B', 'N', 'pend'].some(k => Math.abs((+(l.res || {})[k] || 0) - res[k]) > 0.01);
-    await updateDoc(lista(id), { cerradaPorJefe: true, cerradaEl: serverTimestamp(), ...(dif ? { res } : {}), bit: bit(dif ? 'Cerró tras revisar; el total se corrigió con las marcas' : 'Cerró tras revisar') });
+    await updateDoc(lista(id), { cerradaPorJefe: true, cerradaEl: serverTimestamp(), ...(dif ? { res: conEspera(res, (l.res || {}).esp) } : {}), bit: bit(dif ? 'Cerró tras revisar; el total se corrigió con las marcas' : 'Cerró tras revisar') });
     return dif ? { antes: l.res || {}, res } : null;
   } catch (e) { falla(e); }
 }

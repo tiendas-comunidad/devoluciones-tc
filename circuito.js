@@ -2,7 +2,7 @@
 // Cada pieza dice de qué tienda y folio es. Si varias tiendas piden el mismo ID y talla, el colaborador reparte las que sí
 // encontró con el "+" de cada tienda. Las marcas se guardan en la lista de cada tienda con el mismo api.marcar de siempre,
 // así que la tarjeta por tienda y el Circuito siempre muestran lo mismo (también sin señal).
-import { resumen, limpio, trabajadas, esc, nf, pl, rd, tallaVer, ratoActivo, tallaEtiqueta, mismaTalla, guardado, hace } from './comun.js';
+import { resumen, limpio, trabajadas, esc, nf, pl, rd, tallaVer, ratoActivo, tallaEtiqueta, mismaTalla, guardado, hace, sumaEspera, conEspera } from './comun.js';
 import { escanear, sonido, ICONO_ESCANER } from './escaner.js';
 import { comparaUbic, lugarNave, lugarSurt, lugarMarca } from './orden.js';
 import { codigosDeProveedor, leerCodigo } from './etiqueta.js';
@@ -51,15 +51,15 @@ export function crearCircuito({ api, $, toast, yo, listas, linkLista, quiere = l
       api.cargarLista(id).then(({ meta: m2, D }) => {
         if (n.gone || !S.has(id)) return;
         n.D = D; n.c = colsDe(D); n.meta = { ...n.meta, ...m2 };
-        const m = n.meta; n.TM = m.t0 ? { t0: ms(m.t0), t1: ms(m.t1) || ms(m.t0), act: m.act || 0 } : null;
+        const m = n.meta; n.TM = m.t0 ? { t0: ms(m.t0), t1: ms(m.t1) || ms(m.t0), act: m.act || 0, esp: (m.res || {}).esp || 0 } : null;
         n.un = api.watchMarcas(id, (M, info) => { if (!n.listo) GU.previos((info && info.porSubir) || 0, api.sincronizado()); n.M = M || {}; n.SOL = (info && info.sol) || {}; n.DEF = (info && info.def) || {}; n.listo = true; pinta(); }, () => { n.listo = true; pinta(); });
       }).catch(() => { n.listo = true; n.err = true; pinta(); });
     }
   }
-  const tic = s => {
+  const tic = (s, pendAntes) => {
     const now = Date.now(), rato = ratoActivo((yo() || {}).uid, now);
     if (!s.TM || !s.TM.t0) s.TM = { t0: now, t1: now, act: 0 };
-    else { s.TM.act += Math.min(rato, Math.max(0, now - (s.TM.t1 || now))); s.TM.t1 = Math.max(now, s.TM.t1 || 0); }
+    else { s.TM.esp = sumaEspera(Math.max(s.TM.esp || 0, (s.meta.res || {}).esp || 0), Math.max(s.TM.t1 || 0, ms(s.meta.t1) || 0), pendAntes, now); s.TM.act += Math.min(rato, Math.max(0, now - (s.TM.t1 || now))); s.TM.t1 = Math.max(now, s.TM.t1 || 0); }
     return { ...s.TM, rato };
   };
 
@@ -84,10 +84,10 @@ export function crearCircuito({ api, $, toast, yo, listas, linkLista, quiere = l
   function pon(lid, i, m) {
     const s = S.get(lid); if (!s || !s.D) return;
     const x = s.M[i] || {}, m0 = { U: +x.U || 0, B: +x.B || 0, N: +x.N || 0 }, ig = (a, b) => ['U', 'B', 'N'].every(k => (+(a || {})[k] || 0) === (+(b || {})[k] || 0));
-    const now = limpio({ ...s.M, [i]: m }), suma = o => trabajadas(o, true); s.M = now;
+    const now = limpio({ ...s.M, [i]: m }), suma = o => trabajadas(o, true), pa = resumen(s.D, s.M).pend; s.M = now;
     try { if (navigator.vibrate && (!window.tcVibrar || window.tcVibrar())) navigator.vibrate(18); } catch (e) {}
-    const tm = tic(s);
-    GU.sube([lid + '|' + i], api.marcar(lid, { [i]: now[i] || {} }, resumen(s.D, now), tm, { pz: suma(m) - suma(m0), act: tm.rato, tipo: s.meta.tipo === 'ped' ? 'ped' : 'bou' })
+    const tm = tic(s, pa);
+    GU.sube([lid + '|' + i], api.marcar(lid, { [i]: now[i] || {} }, conEspera(resumen(s.D, now), tm.esp), tm, { pz: suma(m) - suma(m0), act: tm.rato, tipo: s.meta.tipo === 'ped' ? 'ped' : 'bou' })
       .catch(e => { if (ig(s.M[i], m)) s.M = limpio({ ...s.M, [i]: m0 }); throw e; }), () => cuando(lid, () => pon(lid, i, m)));
   }
   // Al reintentar, la lista puede venir cargando apenas (se entró otra vez al Circuito): se espera a que esté

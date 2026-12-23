@@ -5,7 +5,7 @@ import { api, DEMO } from './api.js';
 import { escanear, sonido, ICONO_ESCANER } from './escaner.js';
 import { codigosDeProveedor, leerCodigo } from './etiqueta.js';
 import { ventanaBodega, solicitar, bodegasCon as bodegasConT, bodegasEn, fechaInv, ventanaSinExistencia, ventanaNegar, defectoFoto, cuerpoAviso } from './solbod.js';
-import { resumen, canon, limpio, trabajadas, esc, ms, tiempoDe, existenciaDe } from './comun.js';
+import { resumen, canon, limpio, trabajadas, esc, ms, tiempoDe, existenciaDe, sumaEspera, conEspera } from './comun.js';
 import { iniciarSalud, reportar } from './salud.js';
 import { ratoActivo, PAUSA, tallaEtiqueta, mismaTalla, tallaVer, guardado } from './comun.js';
 
@@ -232,11 +232,11 @@ function aviso(m) { const a = $('aviso'); a.textContent = m; a.hidden = !m; }
 // (suma de los ratos entre marcas de 10 min o menos; si alterna listas, cada rato cuenta solo en la lista donde marcó).
 // rato = lo que se suma al tiempo del día de la persona.
 let TM = null;
-function tic() {
+function tic(pendAntes) {
   if (!ME || ME.jefe) return undefined;   // las correcciones del encargado no cuentan
   const now = Date.now(), rato = ratoActivo(ME.uid, now);
   if (!TM || !TM.t0) TM = { t0: now, t1: now, act: 0 };
-  else { TM.act += Math.min(rato, Math.max(0, now - (TM.t1 || now))); TM.t1 = Math.max(now, TM.t1 || 0); }
+  else { TM.esp = sumaEspera(TM.esp, TM.t1, pendAntes, now); TM.act += Math.min(rato, Math.max(0, now - (TM.t1 || now))); TM.t1 = Math.max(now, TM.t1 || 0); }
   return { ...TM, rato };
 }
 // Guarda solo los renglones que cambiaron, más el resumen de avance para el tablero.
@@ -255,8 +255,8 @@ function guardar(S) {
   botonTerminar();
   const rs = resumen(D, now);
   if (ME && !ME.jefe && api.actividad) api.actividad(lid, document.title.replace(/ · .*$/, ''), ME.nombre, rs.pend);
-  const tm = tic(), tipoP = META && META.tipo === 'rec' ? 'bou' : META && META.tipo === 'ped' ? 'ped' : 'cal';
-  GU.sube(Object.keys(cambios), api.marcar(lid, cambios, rs, tm, tm ? { pz: dPz, act: tm.rato, tipo: tipoP } : null).catch(e => { regresa(cambios, antes); throw e; }),
+  const tm = tic(resumen(D, antes).pend), tipoP = META && META.tipo === 'rec' ? 'bou' : META && META.tipo === 'ped' ? 'ped' : 'cal';
+  GU.sube(Object.keys(cambios), api.marcar(lid, cambios, conEspera(rs, TM && TM.esp), tm, tm ? { pz: dPz, act: tm.rato, tipo: tipoP } : null).catch(e => { regresa(cambios, antes); throw e; }),
     ks => { const nm = clon(last); ks.forEach(k => { nm[k] = cambios[k]; }); if (SY && SY.remoto) SY.remoto(clon(nm)); guardar(nm); });
   setTimeout(() => { if (window.__vigilar) window.__vigilar(); }, 5000);
   subioN.forEach(([i, q]) => ofreceBodega(i, q).catch(() => {}));
@@ -564,7 +564,7 @@ api.onAuth(async me => {
   listo = true; last = M0;
   estado0 = meta.estado || 'activa';
   // listas empezadas antes de medir el tiempo: se calcula con la hora de las marcas que ya tienen
-  TM = meta.t0 ? { t0: ms(meta.t0), t1: ms(meta.t1) || ms(meta.t0), act: meta.act || 0 } : tiempoDe(T0);
+  TM = meta.t0 ? { t0: ms(meta.t0), t1: ms(meta.t1) || ms(meta.t0), act: meta.act || 0, esp: (meta.res || {}).esp || 0 } : tiempoDe(T0);
   soloVer = estado0 !== 'activa';
   SY = { S: clon(M0), save: soloVer ? () => {} : guardar, remoto: null };
   revisaB();
@@ -582,7 +582,7 @@ api.onAuth(async me => {
       const r = resumen(D, last); if (r.pend > 0) return;
       if (solPend() > 0) { aviso('Antes de terminar, cambia las piezas Solicitadas a Surtido (si te las entregaron) o a No encontrado.'); setTimeout(() => aviso(''), 6000); return; }
       term.disabled = true; term.textContent = 'Terminando…'; estado0 = 'finalizada'; const velo = enviando();
-      try { await api.terminarLista(lid, r, meta.tipo); if (api.finPush) api.finPush(lid);
+      try { await api.terminarLista(lid, conEspera(r, TM && TM.esp), meta.tipo); if (api.finPush) api.finPush(lid);
         if (navigator.onLine === false) try { sessionStorage.setItem('tc:aviso', 'Lista terminada sin señal: se sube sola en cuanto vuelva la señal. No borres la app ni sus datos.'); } catch (x) {}
         // de regreso a donde ven sus listas pendientes (Recolección o Devolución), no a Finalizadas
         const dest = inicio + (meta.tipo === 'rec' || meta.tipo === 'ped' ? '#recoleccion' : '');
@@ -702,7 +702,7 @@ api.onAuth(async me => {
     document.querySelector('.ctl').after(n); aviso(''); GU.pinta(); sonido('no'); window.scrollTo({ top: 0 }); if (!$('v2').hidden) history.back();
   };
   api.watchLista(lid, m => {
-    if (m && m.t0 && ms(m.t1) > ((TM && TM.t1) || 0)) TM = { t0: Math.min(ms(m.t0), (TM && TM.t0) || Infinity), t1: ms(m.t1), act: Math.max(m.act || 0, (TM && TM.act) || 0) };   // marcó desde otro teléfono
+    if (m && m.t0 && ms(m.t1) > ((TM && TM.t1) || 0)) TM = { t0: Math.min(ms(m.t0), (TM && TM.t0) || Infinity), t1: ms(m.t1), act: Math.max(m.act || 0, (TM && TM.act) || 0), esp: Math.max((m.res || {}).esp || 0, (TM && TM.esp) || 0) };   // marcó desde otro teléfono
     if (!m) aviso('Esta lista se borró.');
     else if (estado0 && (m.estado || 'activa') !== estado0 && m.estado !== 'archivada') location.reload();
     else if (!me.jefe && (m.asignado !== me.uid || m.estado === 'archivada')) retirada();

@@ -1,6 +1,6 @@
 // Modo de prueba: mismas funciones que api-firebase.js, con datos de ejemplo guardados en este navegador.
 // Las pestañas abiertas se avisan entre sí, así se puede probar "en vivo" (encargado en una, persona en otra).
-import { tiempoDe, sumaDia, resumen, canon, marcaCompleta, consolidar, nombreBodegas, diaClave, eqDeTxt, mezclaEq } from './comun.js';
+import { tiempoDe, sumaDia, resumen, canon, marcaCompleta, consolidar, nombreBodegas, diaClave, eqDeTxt, mezclaEq, conEspera } from './comun.js';
 
 export const demo = true;
 const K = 'tcdemo:v2';
@@ -177,7 +177,7 @@ export async function cerrarLista(id, tipo, res) { await base(); await espera();
 export async function cerrarRevisada(id) {
   await base(); await espera(); const l = DB.listas[id], M = {}; for (const [i, x] of Object.entries(l.marcas || {})) if (x.m) M[i] = x.m;
   const res = l.D ? resumen(l.D, M) : null, antes = l.res || {}, dif = !!res && ['tot', 'U', 'B', 'N', 'pend'].some(k => Math.abs((+antes[k] || 0) - res[k]) > 0.01);
-  Object.assign(l, { cerradaPorJefe: true, cerradaEl: Date.now(), ...(dif ? { res } : {}) }); bitD(id, dif ? 'Cerró tras revisar; el total se corrigió con las marcas' : 'Cerró tras revisar'); guardar();
+  Object.assign(l, { cerradaPorJefe: true, cerradaEl: Date.now(), ...(dif ? { res: conEspera(res, antes.esp) } : {}) }); bitD(id, dif ? 'Cerró tras revisar; el total se corrigió con las marcas' : 'Cerró tras revisar'); guardar();
   return dif ? { antes, res } : null;
 }
 export async function cancelarLista(id) { await base(); await espera(); Object.assign(DB.listas[id], { estado: 'archivada', cancelada: true, archivada: Date.now() }); bitD(id, 'Canceló'); guardar(); }
