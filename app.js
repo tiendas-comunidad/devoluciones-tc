@@ -820,7 +820,7 @@ function metasDlg() {
 function recalcDlg() {
   const d = $('dlg'), hoy = new Date().toLocaleDateString('en-CA');
   d.innerHTML = `<div class="dh"><h2>${fig('actualizar')} Recalcular un día</h2><p class="sub">Vuelve a contar piezas y tiempo con las marcas que ya están guardadas. Nada cambia hasta que toques Guardar.</p></div><div class="db">
-    <div class="row2 rcf"><label class="f"><span>Día</span><input type="date" id="rcd" value="${hoy}" max="${hoy}"></label><label class="f"><span>Colaborador</span><select id="rcu"><option value="">Todos</option>${(USU || []).filter(u => !esAdm(u)).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es')).map(u => `<option value="${esc(u.uid)}">${esc(u.nombre)}${u.activo === false ? ' (inactivo)' : ''}</option>`).join('')}</select></label></div>
+    <div class="rcdia"><label class="f"><span>Día</span><input type="date" id="rcd" value="${hoy}" max="${hoy}"></label><label class="f"><span>Colaborador</span><select id="rcu"><option value="">Todos</option>${(USU || []).filter(u => !esAdm(u)).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es')).map(u => `<option value="${esc(u.uid)}">${esc(u.nombre)}${u.activo === false ? ' (inactivo)' : ''}</option>`).join('')}</select></label></div>
     <div id="rcr"></div><div class="row2 mtb"><button class="btn" type="button" id="rcx">Cerrar</button><button class="btn pri" type="button" id="rcok">Calcular</button></div></div>`;
   let F = null, dia = '';
   const limpia = () => { F = null; $('rcr').innerHTML = ''; $('rcok').textContent = 'Calcular'; $('rcok').disabled = false; };
@@ -2569,7 +2569,7 @@ function vPerfil(sec) {
     if ($('pf')) $('pf').onclick = foto; if ($('pf2')) $('pf2').onclick = foto; if ($('psal')) $('psal').onclick = salir;
     if ($('pact')) $('pact').onclick = async () => {
       const b = $('pact'), m = $('pactr'); b.disabled = true; b.textContent = 'Buscando…'; m.hidden = true;
-      const r = await buscarActualizacion(p => { b.textContent = `Descargando ${p}%`; }); if (r === 'nueva') return;
+      const r = await buscarActualizacion(p => { b.textContent = `Descargando ${p}%`; });
       b.disabled = false; b.textContent = 'Buscar actualización'; m.hidden = false; m.textContent = r === 'igual' ? 'Ya tienes la versión más nueva.' : 'Sin señal: intenta otra vez.';
     };
     if ($('finf')) {

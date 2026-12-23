@@ -691,7 +691,7 @@ export function crearGeneracion(cx) {
         const rows = [...fo.filas.values()].map(x => ({ e: enr(fo.tienda, x), q: x.q })).sort((a, b) => ordenE(a.e, b.e));
         FO.push({ k: 'f' + Date.now().toString(36) + (n++), tienda: fo.tienda, folio: fo.folio, rows, ids: new Set(rows.map(x => x.e.ID)).size, pz: rows.reduce((a, x) => a + x.q, 0), sel: false, estado: '' });
       }
-      $(R + 'qi').textContent = `${files.length} ${pl(files.length, 'archivo leído', 'archivos leídos')}. ${PED ? 'Las listas están abajo, listas' : 'Los folios están abajo, listos'} para asignar.`;
+      $(R + 'qi').textContent = `${files.length} ${pl(files.length, 'archivo leído', 'archivos leídos')}. ${PED ? 'Abajo eliges a quién mandar cada lista.' : 'Los folios están abajo, listos para asignar.'}`;
       pintar();
     };
     $(R + 'qf').onchange = () => { const fs = [...$(R + 'qf').files]; $(R + 'qf').value = ''; if (fs.length) tomar(fs); };

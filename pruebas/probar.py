@@ -918,6 +918,50 @@ async def generacionPedidos(b):
     if errs: falla(quien, 'error JS: ' + errs[0])
     await ctx.close()
 
+async def actualizacionCompleta(b):
+    # Servidor propio que corta la conexión en los archivos que se le digan (como datos móviles a medias).
+    import threading, http.server, functools
+    corta, vistos = set(), []
+    class S(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *a): pass
+        def do_GET(self):
+            r = self.path.split('?')[0]; vistos.append(r)
+            if r in corta: self.close_connection = True; self.connection.close(); return
+            super().do_GET()
+    srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(S, directory=os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')))
+    srv.handle_error = lambda *a: None
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    base = f'http://localhost:{srv.server_address[1]}/'
+    LEC, FIR = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js', 'https://www.gstatic.com/firebasejs/10.0.0/x.js'
+    ctx = await b.new_context(); pg = await ctx.new_page(); await pg.goto(base + 'version.json')
+    try:
+        # una versión anterior en el teléfono, con el lector y Firebase ya guardados
+        await pg.evaluate("async ([l, f]) => { const c = await caches.open('tc-v1'); await c.put(l, new Response('lector')); await c.put(f, new Response('fire')); await c.put('./index.html', new Response('vieja')); }", [LEC, FIR])
+        instala = """async () => { const r = await navigator.serviceWorker.register('./sw.js'), w = r.installing || r.waiting || r.active;
+          return new Promise(ok => { const v = () => ['activated', 'redundant'].includes(w.state) && ok(w.state); w.onstatechange = v; v(); }); }"""
+        corta.add('/lista.js'); r = await pg.evaluate(instala); k = await pg.evaluate("async () => (await caches.keys()).includes('tc-v1')")
+        if r != 'redundant' or not k: falla('actualización', f'con un archivo sin bajar debía quedarse la versión anterior ({r}, anterior guardada: {k})')
+        corta.clear(); r = await pg.evaluate(instala); n = vistos.count('/index.html')
+        if r != 'activated': falla('actualización', f'al volver la señal no terminó de instalarse ({r})')
+        if n != 1: falla('actualización', f'lo ya bajado se volvió a pedir ({n} veces index.html)')
+        r = await pg.evaluate("""async ([l, f]) => { const t = async (c, u) => { const m = await (await caches.open(c)).match(u); return m ? m.text() : ''; }, v = (await caches.keys()).filter(x => /^tc-v/.test(x));
+          return [v.includes('tc-v1'), await t('tc-libs', l), await t(v[0], f)]; }""", [LEC, FIR])
+        if r != [False, 'lector', 'fire']: falla('actualización', f'el lector de etiquetas o Firebase no se conservaron: {r}')
+        await pg.wait_for_function('navigator.serviceWorker.controller')
+        # un archivo que no llega falla de verdad; no se entrega la página principal en su lugar
+        corta.add('/README.md'); antes = vistos.count('/README.md')
+        r = await pg.evaluate("fetch('./README.md').then(async r => (await r.text()).slice(0, 60), () => 'sin archivo')")
+        if r != 'sin archivo': falla('actualización', f'un archivo que falta se entregó como otra cosa: {r}')
+        if vistos.count('/README.md') - antes < 2: falla('actualización', 'el archivo que falta no se pidió otra vez')
+        corta.clear(); r = await pg.evaluate("fetch('./README.md').then(r => r.ok, () => false)")
+        if not r: falla('actualización', 'el archivo no llegó al volver la señal')
+        # y otra página sí abre la principal
+        corta.add('/otra.html'); await pg.goto(base + 'otra.html'); t = await pg.content()
+        if 'Tiendas Comunidad' not in t: falla('actualización', 'sin señal, otra página ya no abre la principal')
+    finally:
+        await ctx.close(); srv.shutdown()
+
+
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch()
@@ -937,6 +981,7 @@ async def main():
         print('· escáner, metas, lista retirada, tiempo, historial y recalcular'); await escanerTalla(b); await metasLimites(b); await listaRetirada(b); await tiempoUnaVez(b); await historialIgual(b); await recalcular(b)
         print('· generación'); await generacionSegura(b); await generacionPedidos(b)
         print('· pasillos'); await pasillosJuntos(b)
+        print('· actualización'); await actualizacionCompleta(b)
         print('· guardado real'); await guardadoReal(b); await guardadoHonesto(b)
         await b.close()
     print('\nRESULTADO:', 'TODO BIEN ✓' if not FALLAS else f'{len(FALLAS)} falla(s)')

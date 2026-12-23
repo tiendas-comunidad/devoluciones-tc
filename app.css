@@ -2731,7 +2731,7 @@ dialog{overscroll-behavior:contain}
 .monw{min-width:0}.mtot{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:8px;margin:0 0 10px}
 .mtot>div{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:8px 12px;min-width:0}
 .mtot small{display:block;font-size:11.5px;font-weight:700;color:var(--mu)}.mtot b{font:800 20px/1.25 var(--lab,inherit);font-variant-numeric:tabular-nums;white-space:nowrap}
-.fyr{display:none}.mxr>span{flex:1;min-width:0}.mxr>b{font-variant-numeric:tabular-nums}
+.fyr{display:none}.mxr>span:not(.av){flex:1;min-width:0}.mxr>b{font-variant-numeric:tabular-nums}
 .monn .su,.tarj .su b{color:var(--S,#15803d)}.monn .si,.tarj .si b{color:var(--N,#b3261e)}
 .monn i[class^=mon-]{font-style:normal;font-size:11.5px;font-weight:700;border-radius:999px;padding:2px 8px;white-space:nowrap}
 .monn .mon-rv{background:#FAEEDA;color:#633806}.monn .mon-ce{background:#E1F5EE;color:#085041}.monn .mon-ca{background:#FCEBEB;color:#791F1F}
@@ -2776,9 +2776,9 @@ dialog{overscroll-behavior:contain}
 /* Al bajar se esconde el encabezado: esta franja evita que el contenido se encime con la hora y la señal */
 body.connav:not(.enconv)::before{content:'';position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top);background:var(--bg);z-index:19}}
 .avmal{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:var(--Nt);color:var(--tx);font-size:14px;font-weight:600}.mtd input.mal{border-color:var(--N);outline:2px solid var(--N)}
-.rcf{align-items:end}.rcl{display:grid;gap:8px;margin:12px 0}.rcp{display:grid;grid-template-columns:24px 1fr auto auto;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--bd);border-radius:10px;min-height:44px}.rcp.ig{grid-template-columns:24px 1fr auto;opacity:.75}
+.rcdia{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:end}.rcdia .f{margin:0;min-width:0}.rcdia select,.rcdia input{display:block;margin-top:6px;min-height:0;width:100%;box-sizing:border-box;height:48px;border-radius:12px;border:1.5px solid var(--bd2);background:var(--card);color:var(--tx);padding:0 10px;font:inherit;font-weight:600}.rcl{display:grid;gap:8px;margin:12px 0}.rcp{display:grid;grid-template-columns:24px 1fr auto auto;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--bd);border-radius:10px;min-height:44px}.rcp.ig{grid-template-columns:24px 1fr auto;opacity:.75}
 .rcp input{width:20px;height:20px}.rcp b{display:block;font-size:15px}.rcp small{display:block;font-size:12.5px;color:var(--mu)}.rcn{text-align:right;font-weight:700;font-size:15px;white-space:nowrap}.rcn em{display:block;font:500 12.5px var(--txt);color:var(--mu)}.rcn.q{color:var(--S)}
-@media(max-width:480px){.rcp:not(.ig){grid-template-columns:24px 1fr 1fr}.rcp:not(.ig)>span:nth-child(2){grid-column:2/-1}.rcp:not(.ig)>.rcn:nth-child(3){grid-column:2}.rcp .rcn{text-align:left}}
+@media(max-width:480px){.rcp:not(.ig){grid-template-columns:24px 1fr 1fr}.rcp:not(.ig)>span:nth-child(2){grid-column:2/-1}.rcp:not(.ig)>.rcn:nth-child(3){grid-column:2}.rcp .rcn{text-align:left;align-self:start}}
 /* Área para tocar: se ve igual, pero responde en 44 px (solo en pantallas táctiles) */
 @media(pointer:coarse){.cbb,.cnn button,button.cnb,.mxsa .mxall,.monh .mxall,.cifras.lk3 a,.hdr .me,.hdr .lk{position:relative}
 .cbb::after,.cnn button::after,button.cnb::after,.mxsa .mxall::after,.monh .mxall::after,.cifras.lk3 a::after{content:'';position:absolute;inset:-9px -3px}.cnn button::after{inset:-12px -4px}.mxsa .mxall::after,.monh .mxall::after{inset:-11px}button.cnb::after{inset:-4px -3px}}

@@ -21,6 +21,8 @@ export function reportar(msg, extra) {
 let ULTACC = 0; ['pointerdown', 'keydown', 'input'].forEach(t => addEventListener(t, () => { ULTACC = Date.now(); }, { capture: true, passive: true }));
 const ocupado = () => { const a = document.activeElement; return !!document.querySelector('dialog[open],#lemb') || !!(a && /^(INPUT|TEXTAREA)$/.test(a.tagName) && a.value) || Date.now() - ULTACC < 45000; };
 const espera = ms => new Promise(r => setTimeout(r, ms));
+// Recargar puede no llegar a ocurrir (señal a medias): a los 30 s se quita el aviso y se sigue con la versión que ya está.
+const TOPE = 30000;
 // Con datos móviles una petición puede quedarse colgada: se corta a los 12 s y se intenta 3 veces.
 async function pedir(u) {
   for (let i = 0; i < 3; i++) {
@@ -68,7 +70,7 @@ async function forzarActualizacion() {
     try { [n, t] = (sessionStorage.getItem(k) || '0:0').split(':').map(Number); if (!(Date.now() - t < 6e5)) n = 0; if (n >= 2) return; sessionStorage.setItem(k, (n + 1) + ':' + Date.now()); } catch (e) {}
     const o = document.createElement('div'); o.className = 'forzar';
     o.innerHTML = '<div><span class="spin"></span><b>Actualizando la app…</b><small>Tarda unos segundos.</small></div>';
-    document.body.appendChild(o);
+    document.body.appendChild(o); setTimeout(() => o.remove(), TOPE);
     await subirPend(10000); location.reload();
   } finally { FORZ = false; }
 }
@@ -80,8 +82,9 @@ function botonNueva() {
     t.disabled = true; const pinta = x => { t.innerHTML = `<b>${x}</b><span>un momento</span>`; };
     pinta('Actualizando…'); avance = p => pinta(`Descargando ${p}%`);
     const ok = LISTA || await bajarVersion(); avance = null;
-    if (ok) { pinta('Actualizando…'); await subirPend(6000); location.reload(); return; }
-    t.disabled = false; t.innerHTML = '<b>La señal no alcanzó</b><span>Reintentar</span>';
+    const otra = () => { t.disabled = false; t.innerHTML = '<b>La señal no alcanzó</b><span>Reintentar</span>'; };
+    if (ok) { pinta('Actualizando…'); setTimeout(otra, TOPE); await subirPend(6000); location.reload(); return; }
+    otra();
   };
   document.body.appendChild(t);
 }
@@ -103,7 +106,7 @@ export async function buscarActualizacion(alAvanzar) {
   MINV = n; avance = alAvanzar || null;
   const ok = await bajarVersion(); avance = null;
   if (!ok) return 'sinred';
-  await subirPend(6000); location.reload(); return 'nueva';
+  await subirPend(6000); location.reload(); await espera(TOPE); return 'sinred';
 }
 
 // Sin señal: barrita arriba; al volver, "Subiendo cambios…" hasta que Firestore confirma, y luego "Todo guardado".
