@@ -852,8 +852,8 @@ const pon = (r, d, op = {}) => { const a = DOCS[r.ruta] || {};
 const cambia = (r, d) => { const o = { ...(DOCS[r.ruta] || {}) }; for (const [k, v] of Object.entries(d)) o[k] = valor(v, o[k]); DOCS[r.ruta] = o; };
 export const doc = (c, ...p) => ({ ruta: p.length ? p.join('/') : c.ruta + '/n' + (globalThis.__nd = (globalThis.__nd || 0) + 1) }), collection = doc, addDoc = async (c, d) => pon(doc(c), d), arrayUnion = (...v) => ({ __op: 'union', v }), increment = v => ({ __op: 'inc', v }), serverTimestamp = () => ({ __op: 'hora' });
 const foto = r => ({ id: r.ruta.split('/').pop(), exists: () => r.ruta in DOCS, data: () => DOCS[r.ruta] });
-export const getDocs = async r => ({ forEach: f => Object.keys(DOCS).filter(k => k.startsWith(r.ruta + '/')).forEach(k => f(foto({ ruta: k }))) });
-export const runTransaction = async (_, f) => { const L = []; await f({ get: async r => foto(r), set: (...a) => L.push(() => pon(...a)), update: (...a) => L.push(() => cambia(...a)) }); L.forEach(x => x()); };
+export const getDocs = async r => ({ forEach: f => Object.keys(DOCS).filter(k => k.startsWith(r.ruta + '/')).forEach(k => f(foto({ ruta: k }))) }), getDocsFromServer = getDocs;
+export const runTransaction = async (_, f) => { const L = [], v = await f({ get: async r => foto(r), set: (...a) => L.push(() => pon(...a)), update: (...a) => L.push(() => cambia(...a)) }); L.forEach(x => x()); return v; };
 export const setDoc = async (r, d, op) => pon(r, d, op), updateDoc = async (r, d) => cambia(r, d);
 export const writeBatch = () => { const L = []; return { set: (...a) => L.push(() => pon(...a)), update: (...a) => L.push(() => cambia(...a)), delete: r => L.push(() => { delete DOCS[r.ruta]; }), commit: async () => { if (globalThis.__rechaza) throw Object.assign(new Error('x'), { code: 'permission-denied' }); L.forEach(f => f()); } }; };
 """
@@ -900,6 +900,7 @@ async def guardadoReal(b):
       await api.resolverSolicitud('P', 0, 'ent'); await api.resolverSolicitud('P', 0, 'ent').catch(() => {});
       const k = Object.keys(D).filter(x => x.startsWith('prod/')), a = k.map(x => [x.split('_')[0], D[x].pz, D[x].ped]);
       k.forEach(x => delete D[x]); const m0 = new Date().setHours(0, 0, 0, 0), rc = await api.calcularDia({ L: [{ id: 'P', tipo: 'ped' }], ropaIds: [], nombres: { Juan: 'juan' }, ini: m0, fin: m0 + 864e5 }); await api.guardarDia('hoy', Object.entries(rc.R).map(([uid, q]) => ({ uid, n: '', antes: {}, queda: q })));
+      const no = await api.guardarDia('hoy', [{ uid: 'juan', n: '', antes: { pz: 1 }, queda: { pz: 1 } }]); if (no.join() !== 'juan') throw new Error('Recalcular pisó piezas nuevas');   // ya decía 2, no 1
       return [a, Object.keys(D).filter(x => x.startsWith('prod/')).map(x => [x.split('_')[0], D[x].pz, D[x].ped]), D['listas/P'].res]; }""")
     # la solicitud y su aviso van juntos: rechazada no queda ninguno; aceptada quedan los dos
     e = await pg.evaluate("""async () => { const api = await import('/api-firebase.js'), D = globalThis.__docs; for (const k in D) delete D[k];
