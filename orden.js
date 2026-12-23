@@ -56,7 +56,7 @@ export function tocaOrden(e, hecho) {
   if (!fuera) { fuera = true; document.addEventListener('click', x => document.querySelectorAll('[data-orden] .rordm:not([hidden])').forEach(m => { if (!m.parentNode.contains(x.target)) cierra(m); })); }
   const c = e.target.closest('[data-orden]'); if (!c) return false;
   const m = c.querySelector('.rordm'), k = e.target.closest('[data-ordk]');
-  if (k) { guardaOrden(c.dataset.orden, k.dataset.ordk); hecho(); document.querySelector(`[data-orden="${c.dataset.orden}"] [data-ordab]`)?.focus({ preventScroll: true }); }
+  if (k) { cierra(m); guardaOrden(c.dataset.orden, k.dataset.ordk); hecho(); document.querySelector(`[data-orden="${c.dataset.orden}"] [data-ordab]`)?.focus({ preventScroll: true }); }
   else if (e.target.closest('[data-ordab]')) { m.hidden = !m.hidden; c.querySelector('[data-ordab]').setAttribute('aria-expanded', String(!m.hidden)); }
   return true;
 }

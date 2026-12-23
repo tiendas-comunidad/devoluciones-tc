@@ -1324,6 +1324,9 @@ async def ordenListas(b):
         if k: await elige(pg, 'mis-bou', k)
         r = await pg.evaluate(tarj)
         if r != esp: falla(quien, f'Boutique con «{k or "lo de siempre"}» debía salir {esp} y salió {r}')
+    # tocar la que ya está elegida también cierra el menú
+    await elige(pg, 'mis-bou', 'mas')
+    if await pg.is_visible('#mord .rordm'): falla(quien, 'el menú no se cierra al tocar la opción que ya estaba')
     # el menú abierto no se cierra solo si llega un cambio, se cierra al tocar fuera y no se sale de la pantalla
     await pg.click('[data-ordab]'); await cambia(pg, "d.listas.l_a.res.U = 1; d.listas.l_a.res.pend = 29"); await pg.evaluate("new BroadcastChannel('tcdemo').postMessage(1)"); await pg.wait_for_timeout(500)
     if not await pg.is_visible('#mord .rordm'): falla(quien, 'el menú se cerró solo al llegar un avance')
@@ -1402,6 +1405,9 @@ async def secuenciaNaves(b):
     if r != [str(1000000 + i) for i in range(len(SEC))]: falla(quien, f'Devolución de Calzado no siguió las naves: {[esp[int(x) - 1000000] for x in r if x]}')
     r = await devol([1000102, 1000101, 1000100], 'dos.csv'); t = await pg.inner_text('#gt tbody')
     if r != ['1000100', '1000101', '1000102']: falla(quien, f'la ubicación principal no fue el pasillo fijo: {r} {t[:300]}')
+    # en ropa no cambia: entre una mesa y BEBES se queda la primera que trae la base
+    r = await pg.evaluate("async () => { const { crearMotor } = await import('./generacion.js'), R = d => ({ id_art: '1', Pasillo: 'MESA 05, BEBES 01', Cara: 'A', Tramo: '1', Nivel: 'B', Division: d }), DB = { headers: Object.keys(R('')), rows: [R('ROPA'), R('CALZADO')], idCol: 'id_art' }, ub = new Map([['1', [['NAVE A', 'MESA 05', 'CARA A', 'B', 'TRAMO 1'], ['NAVE B', 'BEBES 01', 'CARA A', 'B', 'TRAMO 1']]]]), m = crearMotor(DB, ub, new Map()); return DB.rows.map(x => m.resolveLoc(x)[0][0]); }")
+    if r != ['MESA 05', 'BEBES 01']: falla(quien, f'la ubicación principal de ropa cambió: {r}')
     if errs: falla(quien, 'error JS: ' + errs[0])
     await ctx.close()
     # Bodegas pendientes y Circuito: el mismo recorrido

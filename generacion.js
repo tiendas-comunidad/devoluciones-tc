@@ -34,8 +34,8 @@ const lsp = v => String(v ?? '').split(',').map(x => x.trim()).filter(Boolean);
 const pad2 = v => { v = String(v ?? '').trim(); return /^\d$/.test(v) ? '0' + v : v.replace(/(\s)(\d)$/, '$10$2'); };
 const lgrp = p => /^\d+$/.test(p) ? '#' : (p.replace(/\s*\d+$/, '') || p);
 const LSEC = /^(PASILLO PRINCIPAL|OFERTA CALZADO|OUTLET)$/i;
-// Ubicación principal: primero un pasillo fijo (con número, luego BEBES o IMP); Pasillo Principal, Oferta Calzado y Outlet solo si no hay otra
-const lrank = p => /^\d+$/.test(p) ? 0 : LSEC.test(p) ? 3 : lugarNave(p) < 4 ? 1 : 2;
+// Ubicación principal: primero un pasillo con número (en calzado, luego BEBES o IMP); Pasillo Principal, Oferta Calzado y Outlet solo si no hay otra
+const lrank = (p, cal) => /^\d+$/.test(p) ? 0 : LSEC.test(p) ? 3 : cal && lugarNave(p) < 4 ? 1 : 2;
 const ltok = v => { const m = String(v).toUpperCase().match(/^[A-ZÁÉÍÓÚÑ]{4,}/), t = m ? m[0] : ''; return /^(CARA|TRAMO|NIVEL)$/.test(t) ? '' : t; };
 const lco = (a, b) => { if (!a || !b) return 0; const x = ltok(a), y = ltok(b); return x && y ? ((x.startsWith(y) || y.startsWith(x)) ? 4 : -4) : 0; };
 function lsurj(n, m) {
@@ -50,7 +50,7 @@ const lnat = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
 
 export function crearMotor(DB, UBP, NAV) {
   const f = n => DB.headers.find(h => norm(h) === n);
-  const hP = f('pasillo'), hC = [f('cara'), f('tramo'), f('nivel')];
+  const hP = f('pasillo'), hC = [f('cara'), f('tramo'), f('nivel')], hD = f('division'), esCal = r => !!hD && norm(r[hD]) === 'calzado';
   const P = new Map(), inc = (m, v, w) => m.set(v, (m.get(v) || 0) + w);
   const get = k => { let e = P.get(k); if (!e) { e = { n: 0, c: [new Map(), new Map(), new Map()] }; P.set(k, e); } return e; };
   const seen = [new Set(), new Set(), new Set()], U = new Map(), T = new Map();
@@ -75,13 +75,13 @@ export function crearMotor(DB, UBP, NAV) {
     return x;
   }
   function inferLoc(r) {
-    const ps = lsp(r[L.hP]).map(pad2), V = L.hC.map(h => h ? lsp(r[h]) : []);
+    const cal = esCal(r), ps = lsp(r[L.hP]).map(pad2), V = L.hC.map(h => h ? lsp(r[h]) : []);
     const n = Math.max(ps.length, ...V.map(a => a.length));
     let out;
     if (!n) out = [];
     else if (!ps.length || n === 1 || n > 4) {
       const vals = V.map((a, j) => a.map(v => lclean(v, j)).sort(lnat.compare).join(' o '));
-      out = (ps.length ? ps : ['']).map(p => [p, ...vals]).sort((a, b) => lrank(a[0]) - lrank(b[0]));
+      out = (ps.length ? ps : ['']).map(p => [p, ...vals]).sort((a, b) => lrank(a[0], cal) - lrank(b[0], cal));
     } else {
       const PA = lsurj(n, ps.length).filter(f => f.every((x, i) => !i || f[i - 1] <= x)), CA = V.map(a => lsurj(n, a.length));
       let sols = [], best = -Infinity; const D = 6;
@@ -100,7 +100,7 @@ export function crearMotor(DB, UBP, NAV) {
             } } }
       }
       sols = sols.filter(x => x[0] >= best - D).sort((a, b) => b[0] - a[0]);
-      const B0 = sols[0][1].map((x, k) => [x, k]).sort((a, b) => lrank(a[0][0]) - lrank(b[0][0]) || lnat.compare(a[0][0], b[0][0]) || lnat.compare(a[0].join('|'), b[0].join('|'))).map(o => o[0]);
+      const B0 = sols[0][1].map((x, k) => [x, k]).sort((a, b) => lrank(a[0][0], cal) - lrank(b[0][0], cal) || lnat.compare(a[0][0], b[0][0]) || lnat.compare(a[0].join('|'), b[0].join('|'))).map(o => o[0]);
       const opt = B0.map(x => [new Set([x[1]]), new Set([x[2]]), new Set([x[3]])]);
       sols.forEach(([, S]) => B0.forEach((x, k) => {
         let y = null, m = -1; S.forEach(z => { if (z[0] !== x[0]) return; const c = (z[1] === x[1]) + (z[2] === x[2]) + (z[3] === x[3]); if (c > m) { m = c; y = z; } });
@@ -114,8 +114,8 @@ export function crearMotor(DB, UBP, NAV) {
   function portalLoc(r) {
     const Pp = UBP && UBP.get(String(r[DB.idCol] ?? '').trim()); if (!Pp || !Pp.length) return null;
     const fmt = x => [pad2(x[1]), lclean(x[2], 0), lclean(x[4], 1), lclean(x[3], 2), String(x[0] || '').trim()];
-    const sn = new Set();
-    return Pp.map((x, k) => [k, fmt(x)]).sort((a, b) => lrank(a[1][0]) - lrank(b[1][0]) || a[0] - b[0]).map(o => o[1])
+    const sn = new Set(), cal = esCal(r);
+    return Pp.map((x, k) => [k, fmt(x)]).sort((a, b) => lrank(a[1][0], cal) - lrank(b[1][0], cal) || a[0] - b[0]).map(o => o[1])
       .filter(x => { const k = x.join('|'); if (sn.has(k)) return false; sn.add(k); return true; });
   }
   // La ubicación que sale del DOMMY no trae nave. Se completa con la nave que guardó el portal (NAV: id → nave) y, si ese ID no está,
