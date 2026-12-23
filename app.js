@@ -954,7 +954,7 @@ function vTablero() {
     <div class="gproc"><div class="gcats" id="gmod" role="tablist" aria-label="Categoría del Monitor"></div><button type="button" class="mav" id="mav"></button><div id="acc3" class="acc3" hidden></div>
     <div id="mfil" class="mfil" hidden><div class="mb3"><button type="button" id="mbe" aria-haspopup="listbox"></button><button type="button" id="mbq" aria-controls="mfq">Buscar</button><button type="button" id="mbf" aria-controls="mfp">Filtros</button></div><div class="gtabs mfe" id="mfe" role="tablist" aria-label="Estatus de la lista">${[['act', 'Activas'], ['cer', 'Cerradas'], ['can', 'Canceladas'], ['todas', 'Todas']].map(([k, t]) => `<button type="button" role="tab" data-me="${k}"><span>${t}</span> <span class="mtn" data-c></span></button>`).join('')}</div>
       <div class="mfrow"><input id="mfq" class="mfq" type="search" placeholder="Buscar movimiento o colaborador" autocomplete="off" inputmode="search" aria-label="Buscar movimiento o colaborador"><button type="button" class="chip mfb" id="mfb" aria-expanded="false" aria-controls="mfp">Filtros</button></div>
-      <div class="mfp" id="mfp" hidden><div class="mfd"><label>Desde<input type="date" id="mfd0"></label><label>Hasta<input type="date" id="mfd1"></label></div>
+      <div class="mfp" id="mfp" hidden><div class="mfd"><label>Desde<input type="date" id="mfd0" max="2099-12-31"></label><label>Hasta<input type="date" id="mfd1" max="2099-12-31"></label></div>
       <div class="mfc" id="mfs" role="group" aria-label="Estatus del folio">${[['', 'Todos los movimientos'], ['sin', 'Sin avance'], ['proc', 'En proceso'], ['rev', 'Por revisar']].map(([k, t]) => `<button type="button" class="chip" data-fs="${k}">${t}</button>`).join('')}</div></div></div>
     <details class="resg" id="resg" hidden><summary id="resgs"></summary><div id="tlink"></div><div id="kpis" class="kpis"></div></details><div id="grupos" class="grupos"></div></div>
     <p class="mas" id="gpie"></p></section>`;
@@ -975,15 +975,18 @@ function vTablero() {
     new MutationObserver(rs).observe($('kpis'), { childList: true }); new MutationObserver(rs).observe($('tlink'), { childList: true }); rs(); }
   $('grupos').addEventListener('change', e => { const t = e.target;
     if (t.dataset.mxe) { MF.est = t.dataset.mxe; if (MF.est !== 'act' && MF.est !== 'todas') MF.fs = ''; if (MF.est === 'can' || MF.est === 'todas') cargaArch(); dTablero(); }
-    else if (t.dataset.mxd) { MF[t.dataset.mxd] = t.value; if (t.dataset.mxd === 'd0') cargaViejas(); dTablero(); }
+    else if (t.dataset.mxd) ponFecha(t.dataset.mxd, t.value);
     else if ('mxu' in t.dataset) { MF.u = t.value; dTablero(); }
     else if (t.dataset.mxs) { MF[t.dataset.mxs] = t.value; dTablero(); }
     else if (t.dataset.mxn) { MF[t.dataset.mxn] = t.value.replace(/\D/g, ''); dTablero(); }
     else if ('mxk' in t.dataset) { const u = t.dataset.mxk; MF.us = t.checked ? [...MF.us, u] : MF.us.filter(x => x !== u); dTablero(); } });
   $('grupos').addEventListener('toggle', e => { if (e.target.id === 'fyr') FYR = e.target.open; }, true);
   $('grupos').addEventListener('click', e => { const b = e.target.closest('[data-mxx]'); if (!b) return; const k = b.dataset.mxx; if (k === 'fil') { Object.assign(MF, MF0()); dTablero(); } else if (k === 'exp') exportaMon(); else if (k === 'imp') window.print(); else limpiaMon(); });
-  $('mfd0').onchange = e => { MF.d0 = e.target.value; cargaViejas(); dTablero(); };
-  $('mfd1').onchange = e => { MF.d1 = e.target.value; dTablero(); };
+  $('mfd0').onchange = e => ponFecha('d0', e.target.value);
+  $('mfd1').onchange = e => ponFecha('d1', e.target.value);
+  // si dejan el año a medias, al salir vuelve la fecha que sí está filtrando
+  $('grupos').addEventListener('focusout', e => { const k = e.target.dataset.mxd; if (k && e.target.value !== MF[k]) e.target.value = MF[k]; });
+  ['d0', 'd1'].forEach(k => { $('mf' + k).onblur = e => { if (e.target.value !== MF[k]) e.target.value = MF[k]; }; });
   $('prodg').onclick = e => { const b = e.target.closest('[data-rcd]'); if (b) { e.preventDefault(); recalcDlg(); } };
   $('prodg').addEventListener('toggle', e => { try { localStorage.setItem('tc:prodg', e.target.open ? '1' : '0'); } catch (x) {} }, true);
   $('gmod').onclick = e => { const b = e.target.closest('[data-gm],[data-gsb]'); if (!b) return;
@@ -1007,6 +1010,9 @@ const modAct = () => GT === 'dev' ? GS : GT;
 const MF0 = () => ({ f0: '', f1: '', us: [], su: '', ti: '', ta: '' });   // solo Boutique y Pedidos
 const MF = { est: 'act', q: '', d0: '', d1: '', fs: '', u: '', ...MF0() };
 let MN = null, MOPC = { ti: [], ta: [] }, FYR = false;
+// Al escribir la fecha con el teclado el navegador avisa desde la primera cifra del año (0002): se filtra hasta que el año está completo
+const fechaOk = v => !v || (v.length === 10 && v >= '2000');
+function ponFecha(k, v) { if (!fechaOk(v) || MF[k] === v) return; MF[k] = v; if (k === 'd0') cargaViejas(); dTablero(); }
 const esRec = () => modAct() === 'bou' || modAct() === 'ped';
 const folioMon = l => l.folios && l.folios.length ? l.folios.map(String) : [titulo(l)];
 // Pedido = lo solicitado; sin existencia = lo negado; total real = pedido menos sin existencia.
@@ -1074,7 +1080,7 @@ function pintaFiltrosMon(n, m) {
   f.querySelectorAll('[data-fs]').forEach(b => { b.setAttribute('aria-pressed', b.dataset.fs === MF.fs); b.hidden = MF.est === 'cer' || MF.est === 'can' || (m === 'ropa' && b.dataset.fs === 'rev'); });
   if ($('mfq').value !== MF.q) $('mfq').value = MF.q;
   pintaBtnFiltros();
-  if ($('mfd0').value !== MF.d0) $('mfd0').value = MF.d0; if ($('mfd1').value !== MF.d1) $('mfd1').value = MF.d1;
+  ['d0', 'd1'].forEach(k => { const i = $('mf' + k); if (i.value !== MF[k] && (i !== document.activeElement || fechaOk(i.value))) i.value = MF[k]; });
 }
 let RSES = null, RW = null;
 const hoyR = t => new Date(ms(t)).toDateString() === new Date().toDateString();
@@ -1122,16 +1128,30 @@ function dTablero() {
   if (MF.est !== 'act') { $('kpis').innerHTML = ''; $('tlink').innerHTML = ''; }
   if (!X.length) { const f = MF.q || MF.d0 || MF.d1 || MF.fs || MF.u || MF.f0 || MF.f1 || MF.us.length || MF.su || MF.ti || MF.ta; pintaGr(`<div class="vacio"><b>${f ? 'No encontré listas con esos filtros.' : MF.est === 'act' ? `No hay listas activas ${nomMod}.` : MF.est === 'cer' ? 'Todavía no hay listas cerradas.' : MF.est === 'can' ? (ARCH === null ? 'Cargando…' : 'No hay listas canceladas.') : 'No hay listas.'}</b>${!f && MF.est === 'act' ? 'Créalas en <a href="#recibir">Generación</a>.' : ''}</div>`, m); return; }
   if (m === 'bou' || m === 'ped') { pintaGr(monitorB(X, m === 'ped')); return; }
-  $('grupos').innerHTML = monitor(X.map(l => { const r = l.res || {}, et = etMon(l), ce = l.estado !== 'activa', u = ms(ce ? (l.estado === 'archivada' ? l.archivada : l.terminada) : l.ult) || 0;
+  pintaGr(monitor(X.map(l => { const r = l.res || {}, et = etMon(l), ce = l.estado !== 'activa', u = ms(ce ? (l.estado === 'archivada' ? l.archivada : l.terminada) : l.ult) || 0;
     return { uid: l.asignado || '', nombre: (USU || []).find(x => x.uid === l.asignado)?.nombre || l.asignadoNombre || 'Sin asignar', lista: titulo(l), alta: l.creada, tot: r.tot || 0, pend: r.pend || 0, u, gen: (ms(l.t0) ? Math.max(0, (ce ? u : Date.now()) - ms(l.t0)) : 0), actv: l.act || 0,
-      on: !ce && !!u && Date.now() - u < 10 * 60000, para: !ce && r.pend > 0 && !!u && Date.now() - u > minSinAvance() * 60000, et, g: et ? (et.c === 'rv' ? 0 : et.c === 'ce' ? 2 : 3) : 1, attr: 'data-det', id: l.id, mas: true }; }));
+      on: !ce && !!u && Date.now() - u < 10 * 60000, para: !ce && r.pend > 0 && !!u && Date.now() - u > minSinAvance() * 60000, et, g: et ? (et.c === 'rv' ? 0 : et.c === 'ce' ? 2 : 3) : 1, attr: 'data-det', id: l.id, mas: true }; })));
 }
 // Si no hay renglones el panel de filtros se queda, para poder quitarlos. Si alguien escribe en un filtro, conserva lo escrito.
 function pintaGr(h, vacio) {
   if (vacio) h = `<div class="mxw"><div>${vacio === 'bou' || vacio === 'ped' ? fyr() : ''}${h}</div>${accMon()}</div>`;
-  const a = document.activeElement, k = a && a.dataset && a.dataset.mxn && $('grupos').contains(a) ? a.dataset.mxn : '', v = k ? a.value : '', fy = k && !!a.closest('#fyr');
+  const a = document.activeElement;
+  if (a && a.dataset && a.dataset.mxd && $('grupos').contains(a) && pintaSinFecha(h, a)) return;
+  const k = a && a.dataset && a.dataset.mxn && $('grupos').contains(a) ? a.dataset.mxn : '', v = k ? a.value : '', fy = k && !!a.closest('#fyr');
   $('grupos').innerHTML = h;
   if (k) { const n = $('grupos').querySelector(`${fy ? '#fyr' : '.mxp'} [data-mxn="${k}"]`); if (n) { n.value = v; n.focus(); } }
+}
+// Mientras escriben una fecha se cambia todo menos su recuadro: si se vuelve a crear, se pierde el cursor y lo que va escrito
+function pintaSinFecha(h, a) {
+  const t = document.createElement('template'); t.innerHTML = h;
+  const pasos = ['.mxw', '.mxp', 'fieldset'], n = t.content.querySelector('.mxp [data-mxd]'); if (!n) return false;
+  let v = $('grupos'), w = t.content;
+  for (const s of pasos) { const hv = a.closest(s), hn = n.closest(s);
+    [...v.childNodes].forEach(x => { if (x !== hv) x.remove(); });
+    let antes = true; [...w.childNodes].forEach(x => { if (x === hn) antes = false; else if (antes) hv.before(x); else v.append(x); });
+    v = hv; w = hn; }
+  v.querySelectorAll('[data-mxd]').forEach(i => { const f = MF[i.dataset.mxd]; if (i.value !== f && (i !== a || fechaOk(i.value))) i.value = f; });
+  return true;
 }
 const fyr = () => { const c = nFyr(); return `<details class="fyr" id="fyr"${FYR ? ' open' : ''}><summary>Folio y recolectores${c ? ` · ${c}` : ''}</summary><div>${filRec()}<button type="button" class="mxb" data-mxx="fil">Limpiar</button></div></details>`; };
 // Indicadores iguales en calzado y ropa: procesado, procesado hoy, ritmo y lo más viejo sin procesar
@@ -1155,7 +1175,7 @@ const mxFil = () => {
   const E = [['act', 'Activas'], ['cer', 'Cerradas'], ['can', 'Canceladas'], ['todas', 'Todas']], us = MF.u && !MUS.some(x => x[0] === MF.u) ? [[MF.u, 'Seleccionado'], ...MUS] : MUS;
   const cn = k => !MN ? '' : k === 'todas' || (k === 'can' && ARCH === null) ? '' : nf(MN[k] || 0);
   return `<fieldset class="mxf"><legend>Estatus</legend>${E.map(([k, t]) => `<label class="mxr"><input type="radio" name="mxe" data-mxe="${k}"${MF.est === k ? ' checked' : ''}><span>${t}</span><b>${cn(k)}</b></label>`).join('')}</fieldset>`
-    + `<fieldset class="mxf"><legend>Fechas de alta</legend><label class="mxd">Desde<input type="date" data-mxd="d0" value="${esc(MF.d0)}"></label><label class="mxd">Hasta<input type="date" data-mxd="d1" value="${esc(MF.d1)}"></label></fieldset>`
+    + `<fieldset class="mxf"><legend>Fechas de alta</legend><label class="mxd">Desde<input type="date" data-mxd="d0" max="2099-12-31" value="${esc(MF.d0)}"></label><label class="mxd">Hasta<input type="date" data-mxd="d1" max="2099-12-31" value="${esc(MF.d1)}"></label></fieldset>`
     + (esRec() ? filRec() : `<fieldset class="mxf"><legend>${modAct() === 'cal' || modAct() === 'ropa' ? 'Colaborador' : 'Recolector'}</legend><select data-mxu aria-label="Recolector"><option value="">Todos</option>${us.map(([u, n]) => `<option value="${esc(u)}"${MF.u === u ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></fieldset>`);
 };
 // Filtros de Recolección: rango de folio, surtido, tienda destino y tipo de artículo (Boutique) y varios recolectores a la vez
@@ -1510,9 +1530,9 @@ function dRopaG() {
   if (MF.est !== 'act') { $('kpis').innerHTML = ''; $('tlink').innerHTML = ''; }
   const etR = x => x.cancelada ? { t: 'Cancelada', c: 'ca' } : ropaEst(x) === 'cer' ? { t: 'Cerrada', c: 'ce' } : null;
   const fil = MF.q || MF.d0 || MF.d1 || MF.fs || MF.u; MONV = RR;
-  $('grupos').innerHTML = RR.length ? monitor(RR.map(x => ({ uid: x.de, nombre: nomR(x), lista: 'Ropa', alta: x.creada, tot: x.n, pend: x.n - (x.ok || 0), u: ms(x.act) || 0, gen: ms(x.creada) ? Math.max(0, (x.estado === 'terminada' ? ms(x.fin) || ms(x.act) : Date.now()) - ms(x.creada)) : 0, actv: x.tact || 0,
+  pintaGr(RR.length ? monitor(RR.map(x => ({ uid: x.de, nombre: nomR(x), lista: 'Ropa', alta: x.creada, tot: x.n, pend: x.n - (x.ok || 0), u: ms(x.act) || 0, gen: ms(x.creada) ? Math.max(0, (x.estado === 'terminada' ? ms(x.fin) || ms(x.act) : Date.now()) - ms(x.creada)) : 0, actv: x.tact || 0,
       on: ropaEst(x) === 'act' && viv(x), para: ropaEst(x) === 'act' && ropaStall(x), et: etR(x), attr: 'data-rses', id: x.id, mas: false })))
-    : `<div class="mxw"><div class="vacio"><b>${fil ? 'No encontré devoluciones con esos filtros.' : MF.est === 'cer' ? 'Todavía no hay devoluciones de ropa cerradas.' : MF.est === 'can' ? 'No hay devoluciones de ropa canceladas.' : 'No hay ropa escaneada hoy.'}</b>${!fil && MF.est === 'act' ? 'Cuando un colaborador escanee en Devolución de ropa, aparece aquí en vivo.' : ''}</div>${accRopa()}</div>`;
+    : `<div class="mxw"><div class="vacio"><b>${fil ? 'No encontré devoluciones con esos filtros.' : MF.est === 'cer' ? 'Todavía no hay devoluciones de ropa cerradas.' : MF.est === 'can' ? 'No hay devoluciones de ropa canceladas.' : 'No hay ropa escaneada hoy.'}</b>${!fil && MF.est === 'act' ? 'Cuando un colaborador escanee en Devolución de ropa, aparece aquí en vivo.' : ''}</div>${accRopa()}</div>`);
 }
 // Listas sin avance: ya empezaron, les faltan piezas y nadie marca desde hace más de X minutos.
 const minSinAvance = () => { try { return parseInt(localStorage.getItem('tc:sinav') || '20', 10) || 20; } catch (e) { return 20; } };
