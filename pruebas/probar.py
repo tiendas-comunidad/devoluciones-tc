@@ -1484,7 +1484,7 @@ async def generacionPedidos(b):
     await sube(csv('CELAYA.1.csv', [['id_art', 'an_pedido', 'an_di1'], [1000001, 1, 2]]), csv('900003.csv', [enc, fila('XALAPA', 21, '', 2, 7, 900003), fila('XALAPA', 21, 1000005, 2, 7, 900003)]))
     e = await pg.inner_text('#pqe')
     if 'folio de Boutique' not in e or 'sin ID' not in e or await pg.locator('#pql .rqi').count(): falla(quien, f'debía rechazar los dos archivos: {e}')
-    await sube(A, B); t = await pg.inner_text('#pql')
+    await sube(A, B); t = await pg.text_content('#pql')
     if '3 IDs · 5 piezas' not in t or '2 IDs · 2 piezas' not in t or 'TUXTLA 3 · CELAYA 2' not in t: falla(quien, f'cada fila debía contar como una pieza: {t}')
     pide = "return Object.entries(d.listas).filter(([, l]) => l.tipo === 'ped' && l.folios.some(f => /^9000/.test(f))).map(([k, l]) => [l.folios.join(), l.asignado, l.res.tot, l.ids, k]).sort()"
     async def manda():
@@ -1549,6 +1549,52 @@ async def actualizacionCompleta(b):
         await ctx.close(); srv.shutdown()
 
 
+# Generación en PC: tres columnas, mandar la devolución de un toque, lo mandado hoy y la tabla de folios. En el celular sigue la columna de siempre
+async def generacionColumnas(b):
+    import tempfile; dir_ = tempfile.mkdtemp()
+    def csv(n, filas):
+        r = os.path.join(dir_, n); open(r, 'w', encoding='utf-8').write('\n'.join(','.join(map(str, f)) for f in filas)); return r
+    dom = csv('dommy.csv', [['id_art', 'Marca Price', 'Modelo', 'Color', 'Pasillo', 'Cara', 'Tramo', 'Nivel', 'Division']] + [[1000000 + i, 'M', i, 'NEGRO', i % 9 + 1, 'A', 1, 'B', 'CALZADO' if i % 2 else 'ROPA'] for i in range(40)])
+    dev = csv('77001.csv', [['ID', 'Piezas'], [1000001, 2], [1000002, 3]]); malo = csv('77002.csv', [['ID', 'Piezas'], [1000001, -2], [1000002, 3]])
+    fol = [csv(f'{t}.{n}.csv', [['id_art', 'an_pedido', 'adec_ta1', 'an_di1']] + [[1000000 + i, n, 3, 2] for i in range(4)]) for t, n in [('MERIDA', 2057000 + k) for k in range(16)] + [('COATZACOALCOS', 2057100)]]
+    caja = "s => { const e = document.querySelector(s), r = e && e.getBoundingClientRect(); return r && r.width ? [Math.round(r.left), Math.round(r.right), Math.round(r.top)] : null; }"
+    for ancho in (1870, 1366, 390):
+        q = f'generación en columnas {ancho}px'; cel = ancho < 600
+        ctx = await b.new_context(viewport={'width': ancho, 'height': 860}, is_mobile=cel, has_touch=cel); pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); await entrar(pg, 'encargado')
+        await pg.goto(DEMO + '#recibir'); await pg.wait_for_timeout(1200); await pg.set_input_files('#gdf', dom)
+        await pg.wait_for_function("/40 registros.*cargado/.test(document.querySelector('#gdi').textContent)", timeout=15000)
+        if await pg.is_visible('#ghoy') == cel: falla(q, 'lo mandado hoy solo debe verse en PC')
+        if not cel and '40 IDs' not in await pg.inner_text('#gfec'): falla(q, 'Bases no dice la fecha del DOMMY: ' + await pg.inner_text('#gfec'))
+        await pg.set_input_files('#gqf', malo); await pg.wait_for_timeout(900)
+        if cel:
+            if await pg.is_visible('#gder') or not await pg.is_visible('#gsend'): falla(q, 'en el celular debe seguir «Preparar para asignar»')
+        else:
+            await pg.click('#gder [data-pa=u_juan]')
+            if not await pg.is_disabled('#gmand'): falla(q, 'deja mandar una devolución con piezas negativas')
+            await pg.set_input_files('#gqf', dev); await pg.wait_for_timeout(900)
+            if await pg.is_visible('#ghoy') or await pg.is_visible('#gsend'): falla(q, 'con el archivo cargado sobran cosas en pantalla')
+            iz, ce, de = [await pg.evaluate(caja, s) for s in ('#gp-dev .giz', '#gres', '#gder')]
+            if not (iz and ce and de and iz[1] <= ce[0] and (ce[1] <= de[0] if ancho > 1480 else de[1] <= ce[0])): falla(q, f'las columnas se enciman: {iz} {ce} {de}')
+            for _ in range(2): await pg.click('#gmand'); await pg.wait_for_timeout(1800)   # dos veces: no se repite
+            n = await cambia(pg, "return Object.values(d.listas).filter(l => l.asignado === 'u_juan' && l.res && l.res.tot === 5 && l.ids === 2).length")
+            if n != 1: falla(q, f'mandar la devolución dos veces debía dejar una lista y hay {n}')
+            if 'Enviada a Juan' not in await pg.inner_text('#gcwd'): falla(q, 'no se ve que la devolución ya se mandó')
+        await pg.click('[data-gt=bou]'); await pg.set_input_files('#rqf', fol); await pg.wait_for_timeout(1800)
+        enc = await pg.evaluate(ENCIMADOS)
+        if enc: falla(q, 'texto encimado: ' + ', '.join(enc))
+        if await pg.evaluate('document.documentElement.scrollWidth') > ancho: falla(q, 'la página se sale de lado')
+        if await pg.is_visible('.rqhd') == cel: falla(q, 'la tabla de folios solo debe salir en PC')
+        if not cel:
+            # al marcar un folio de hasta abajo, la tabla no regresa al principio
+            await pg.locator('#rql [data-k]').last.check(); await pg.wait_for_timeout(200)
+            if not await pg.evaluate("document.querySelector('#rql .gsc').scrollTop"): falla(q, 'al marcar un folio la tabla se regresa al principio')
+            if '1 folio' not in await pg.inner_text('#rqa .gcta') or '8 piezas' not in await pg.inner_text('#rqa .gcta'): falla(q, 'la cuenta de lo marcado no cuadra: ' + await pg.inner_text('#rqa .gcta'))
+            await pg.click('#rqa [data-pa=u_juan]'); await pg.click('#rqgo'); await pg.wait_for_timeout(2200)
+            await pg.reload(); await pg.wait_for_timeout(1800); t = await pg.inner_text('#ghoy')
+            if 'Mandado hoy' not in t or '2057100' not in t or 'COATZACOALCOS' not in t or 'Juan' not in t: falla(q, 'lo mandado hoy no trae el folio que se acaba de mandar: ' + t)
+        if errs: falla(q, 'error JS: ' + errs[0])
+        await ctx.close()
+
 # Solicitudes de contraseña: renglón fijo en Equipo, pendientes y vencidas por atender, historial y aviso si falla la conexión
 async def solicitudesClave(b):
     for ancho in (390, 1300):
@@ -1601,7 +1647,7 @@ async def main():
         print('· % surtido'); await porcentajeSurtido(b)
         print('· historial con inactivos'); await historialInactivos(b)
         print('· escáner, metas, lista retirada, tiempo, historial y recalcular'); await escanerTalla(b); await codigosProveedor(b); await codigosProveedorFallas(b); await codigoNuevoAPKyRopa(b); await etiquetaCorrecta(b); await metasLimites(b); await listaRetirada(b); await tiempoUnaVez(b); await historialIgual(b); await recalcular(b)
-        print('· generación'); await generacionSegura(b); await generacionPedidos(b); await ordenListas(b); await secuenciaNaves(b)
+        print('· generación'); await generacionSegura(b); await generacionPedidos(b); await generacionColumnas(b); await ordenListas(b); await secuenciaNaves(b)
         print('· pasillos'); await pasillosJuntos(b)
         print('· actualización'); await actualizacionCompleta(b)
         print('· guardado real'); await guardadoReal(b); await guardadoHonesto(b)

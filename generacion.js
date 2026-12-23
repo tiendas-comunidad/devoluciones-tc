@@ -239,7 +239,7 @@ export function crearGeneracion(cx) {
   // ---- HTML de la página ----
   function html() {
     return `<ol class="gpasos" id="gpasos" data-p="1" aria-label="Pasos"><li data-n="1" class="ahora"><i>1</i>Subir</li><li data-n="2"><i>2</i>Revisar</li><li data-n="3"><i>3</i>Mandar</li><span class="gpl" aria-hidden="true"><b></b></span></ol>
-      <section class="gcard" id="gnew"><div class="gh"><span class="gn">1</span><div><h2>Nueva lista</h2><p class="sub">Sube el archivo de la devolución (IDs y piezas). La app la cruza con el DOMMY y las ubicaciones del portal.</p></div></div>
+      <section class="gcard" id="gnew"><div class="giz"><div class="gh"><span class="gn">1</span><div><h2>Nueva lista</h2><p class="sub">Sube el archivo de la devolución (IDs y piezas). La app la cruza con el DOMMY y las ubicaciones del portal.</p></div></div>
       <div id="gest" class="nota"></div>
       <label class="drop" id="gqd"><input type="file" id="gqf" accept=".xlsx,.xls,.ods,.csv" hidden>${cx.ic('sub', 26)}<b>Subir archivo de la devolución</b><span>Excel, Calc o CSV · o arrástralo aquí</span></label>
       <p class="err" id="gqe" role="alert"></p>
@@ -247,8 +247,8 @@ export function crearGeneracion(cx) {
         <p class="nota" id="gqi"></p>
         <div class="row"><label class="f">Columna del ID<select id="gqid"></select></label><label class="f">Piezas<select id="gqq"></select></label></div>
         <details class="gcols"><summary>Datos del DOMMY que lleva la lista <span id="gcn"></span></summary><div class="chips" id="gcols"></div></details>
-      </div>
-      <div id="gres" hidden>
+      </div></div>
+      <div class="gcw" id="gcwd"><div id="gres" class="gcen" hidden>
         <div class="stats st4" id="gk"></div>
         <div id="gmal"></div>
         <div class="bts gacts"><button class="btn pri" type="button" id="gsend">${cx.ic('sub', 18)}Preparar para asignar</button>
@@ -257,7 +257,7 @@ export function crearGeneracion(cx) {
         <div class="gtw"><table class="gt" id="gt"></table></div>
         <p class="nota" id="gtr"></p>
         <p class="nota"><span class="gsw sub"></span>Encontrado por sustituto · <span class="gsw nf"></span>No está en el DOMMY</p>
-      </div></section>`;
+      </div></div><div class="gder" id="gder" hidden></div></section>`;
   }
   function htmlBases() {
     return `<section class="gcard" id="gbases"><div class="gh"><span class="gn">${fig('ajustes')}</span><div><h2>Bases</h2><p class="sub">Solo jefe y administradores. Todo se guarda en la nube de la app y lo usan todos.</p></div></div>
@@ -288,6 +288,23 @@ export function crearGeneracion(cx) {
     if ($('gci')) $('gci').textContent = CURV.size ? `Actualizadas el ${CURV_F}. ${nf(CURV.size)} IDs tienen curva; cada lista la muestra con el botón Curva.` : 'Todavía no hay curvas.';
     if ($('gfi')) { const m = await api.infoFotosNube(); $('gfi').textContent = m ? `${nf(m.n)} fotos · última subida ${m.fecha}${m.por ? ' por ' + m.por.split(' ')[0] : ''}` : 'Todavía no hay fotos en la nube. Sin fotos, las listas las abren por internet.'; }
     if ($('gest')) $('gest').innerHTML = DB ? `DOMMY: <b>${esc(DB.name)}</b> (${nf(DB.rows.length)} IDs)${UBP.size ? ` · portal ${esc(UBPJ.f)}` : ''}${CURV.size ? ` · curvas ${esc(CURV_F)}` : ''}` : '<span class="err" style="display:inline">Primero carga el DOMMY en Bases (abajo).</span>';
+  }
+  // Fecha de cada base, para verla sin abrir Bases
+  async function fechas() {
+    await cargarBases(); const [m, f] = await Promise.all([api.infoBase('dommy').catch(() => null), api.infoFotosNube().catch(() => null)]);
+    return [['DOMMY', DB && [m && String(m.fecha || '').split(',')[0], nf(DB.rows.length) + ' IDs'].filter(Boolean).join(' · ')], ['Ubicaciones del portal', UBP.size > 0 && (UBPJ.f || 'cargadas')], ['Curvas por talla', CURV.size > 0 && (CURV_F || 'cargadas')], ['Fotos en la nube', f && String(f.fecha || 'cargadas').split(',')[0]]];
+  }
+  // PC: a quién se le manda la devolución, con todo a la vista. En el celular se sigue usando «Preparar para asignar»
+  let paraQ = '', malQ = false, mandaQ = false;
+  const persona = (u, on) => `<button class="chip" type="button" data-pa="${esc(u.uid)}" aria-pressed="${on}"><i class="gper">${cx.avatar ? cx.avatar(u) : ''}</i>${esc(u.nombre)}</button>`;
+  function quien() {
+    const o = $('gder'); if (!o || mandaQ) return; o.hidden = $('gres').hidden; if (o.hidden) return;
+    const G = cx.usuarios(), p = G.find(u => u.uid === paraQ), pz = Math.round(OUT.reduce((a, r) => a + r.__q, 0) * 100) / 100, no = malQ || !OUT.length ? ' disabled' : '';
+    const h = `<div class="q">¿A quién se la mandas?</div><div class="chips">${G.length ? G.map(u => persona(u, u.uid === paraQ)).join('') : '<span class="nota">Primero agrega colaboradores en Equipo.</span>'}</div>
+      <div class="gcta"><b>${nf(pz)} ${pl(pz, 'pieza', 'piezas')}</b><small>${nf(OUT.length)} ${pl(OUT.length, 'ID', 'IDs')} · devolución ${esc(base())}</small></div>
+      <button class="btn pri big" type="button" id="gmand"${no || (p ? '' : ' disabled')}>${malQ ? 'Corrige los renglones marcados' : p ? `Mandar a ${esc(p.nombre)}` : 'Elige a quién'}</button>
+      <div class="gbaj">${[['gxl', 'Excel'], ['gjpg', 'JPG'], ['ghtml', 'HTML']].map(([k, t]) => `<button class="btn sm" type="button" data-baja="${k}"${no}>${t}</button>`).join('')}</div>`;
+    if (o.dataset.h === h) return; const y = o.querySelector('.chips')?.scrollTop || 0; o.innerHTML = h; o.dataset.h = h; o.querySelector('.chips').scrollTop = y;
   }
   const llenar = (sel, opts, v) => { sel.innerHTML = opts.map(o => `<option>${esc(o)}</option>`).join(''); if (v && opts.includes(v)) sel.value = v; };
   const detId = (h, prev) => h.find(x => norm(x) === 'id_art') || (prev && h.includes(prev) ? prev : h[0]);
@@ -324,7 +341,7 @@ export function crearGeneracion(cx) {
       const X = qcols.map(h => ({ h, ...num(r[h]) })), m = X.find(x => x.mal); return m ? { q: 0, mal: m.mal, v: r[m.h] } : { q: X.reduce((a, x) => a + x.q, 0) }; };
     let ok = 0, nsub = 0;
     const conId = Q.rows.filter(r => norm(r[qid])), skip = Q.rows.length - conId.length, MAL = [], J = new Map(); let ceros = 0, rep = 0;
-    if (!conId.length) { $('gres').hidden = true; $('gqi').textContent = ''; $('gqe').textContent = `La columna «${qid}» no trae ningún ID. Elige arriba la columna correcta o revisa el archivo.`; return; }
+    if (!conId.length) { $('gres').hidden = true; quien(); $('gqi').textContent = ''; $('gqe').textContent = `La columna «${qid}» no trae ningún ID. Elige arriba la columna correcta o revisa el archivo.`; return; }
     $('gqe').textContent = '';
     // Un ID repetido queda en un solo renglón con la suma de sus piezas
     conId.forEach(r => { const x = qty(r), k = norm(r[qid]); if (x.quitar) return; if (x.mal) { MAL.push({ r, id: r[qid], n: Q.rows.indexOf(r) + 2, v: x.v, mal: x.mal }); return; } if (!(x.q > 0)) { ceros++; return; }
@@ -350,12 +367,13 @@ export function crearGeneracion(cx) {
     HS = ['ID', ...cols]; const N = 200;
     $('gt').innerHTML = `<thead><tr>${HS.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>` +
       OUT.slice(0, N).map(r => `<tr class="${r.__f ? (r.__s ? 'sub' : '') : 'nf'}">${HS.map(h => `<td>${esc(r[h] ?? '')}</td>`).join('')}</tr>`).join('') + '</tbody>';
+    quien();
     $('gtr').textContent = OUT.length > N ? `Mostrando ${N} de ${OUT.length} filas; el Excel incluye todas.` : '';
   }
   const POR = { negativas: 'piezas negativas', decimales: 'piezas con decimales', texto: 'no es un número' };
   // Renglones que no se pueden mandar así: se corrigen o se quitan aquí. Mientras quede alguno, no se puede preparar ni descargar.
   function pintaMal(MAL) {
-    const n = MAL.length, V = MAL.slice(0, 30); ['gsend', 'gxl', 'gjpg', 'ghtml'].forEach(k => { $(k).disabled = n > 0 || !OUT.length; });
+    const n = MAL.length, V = MAL.slice(0, 30); malQ = n > 0; ['gsend', 'gxl', 'gjpg', 'ghtml'].forEach(k => { $(k).disabled = n > 0 || !OUT.length; });
     $('gmal').innerHTML = n ? `<div class="gmal" role="alert"><b>Corrige ${nf(n)} ${pl(n, 'renglón', 'renglones')} antes de seguir</b>${V.map((x, i) => `<div class="gmr"><span><b>${esc(x.id)}</b><small>Fila ${x.n} · dice «${esc(String(x.v))}»: ${POR[x.mal]}</small></span><input type="number" min="1" step="1" inputmode="numeric" data-gm="${i}" placeholder="Piezas" aria-label="Piezas del ID ${esc(x.id)}, fila ${x.n}"><button type="button" class="btn sm" data-gq="${i}">Quitar</button></div>`).join('')}${n > V.length ? `<small>Y ${nf(n - V.length)} más.</small>` : ''}
       <button type="button" class="btn pri" id="gmok">Usar estas piezas</button></div>` : '';
     if (!n) return;
@@ -436,6 +454,14 @@ export function crearGeneracion(cx) {
     $('gqid').onchange = $('gqq').onchange = () => { ARR = new Map(); correr(); };
     $('gcols').onclick = e => { const b = e.target.closest('[data-c]'); if (!b) return; b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'); COLS = colsSel(); lsS('tc:gen:cols', JSON.stringify(COLS)); clearTimeout(tCols); tCols = setTimeout(() => { if (api.guardarCfgGen) api.guardarCfgGen({ cols: COLS }).catch(e => toast(e.message)); }, 1200); contarCols(); correr(); };
     const ocupado = async (b, fn) => { const t = b.innerHTML; b.disabled = true; b.textContent = 'Preparando…'; $('gerr').textContent = ''; try { await fn(); } catch (e) { $('gerr').textContent = e.message; } b.disabled = false; b.innerHTML = t; };
+    $('gder').onclick = async e => {
+      const c = e.target.closest('[data-pa]'); if (c && !mandaQ) { paraQ = c.dataset.pa; return quien(); }
+      const b = e.target.closest('[data-baja]'); if (b) return $(b.dataset.baja).click();
+      if (!e.target.closest('#gmand') || mandaQ) return;
+      mandaQ = true; $('gmand').disabled = true; $('gmand').textContent = 'Mandando…'; $('gerr').textContent = ''; const u = paraQ, n = Q.name;
+      try { await cx.mandar(datos(await fotosPara(api, OUT)), n, u); } catch (err) { if ($('gerr')) $('gerr').textContent = err.message; }
+      mandaQ = false; if ($('gder')) { delete $('gder').dataset.h; quien(); }
+    };
     $('gxl').onclick = () => ocupado($('gxl'), excel);
     $('gjpg').onclick = () => ocupado($('gjpg'), jpg);
     $('ghtml').onclick = () => ocupado($('ghtml'), htmlLista);
@@ -460,7 +486,7 @@ export function crearGeneracion(cx) {
         const nuevo = { name: f.name, headers: outHeaders, rows: outRows, idCol, subCol: detSub(outHeaders, DB && DB.subCol), updated: Date.now(), note };
         $('gdi').textContent = `Guardando ${nf(outRows.length)} registros…`;
         await api.guardarBase('dommy', empacar(nuevo), { nombre: f.name, n: outRows.length });
-        toast(`DOMMY cargado: ${nf(outRows.length)} registros.`); CARGA = null; await pintaBases(); pintaCols(); correr();
+        toast(`DOMMY cargado: ${nf(outRows.length)} registros.`); CARGA = null; await pintaBases(); pintaCols(); correr(); cx.fechas && cx.fechas();
       } catch (e) { $('gde').textContent = 'No se pudo cargar: ' + e.message; pintaBases(); }
     };
     const guardarCfg = async () => { if (!DB) return; DB.idCol = $('gdid').value; DB.subCol = $('gdsub').value === '(ninguna)' ? '' : $('gdsub').value;
@@ -496,7 +522,7 @@ export function crearGeneracion(cx) {
       const res = (hecho.length ? 'Actualizado: ' + hecho.join(' · ') : '') + (err.length ? (hecho.length ? '. ' : '') + 'Errores: ' + err.join(' · ') : '');
       $('gas').textContent = res; window.__tcImport = { fin: true, t: res, ok: !err.length };
       toast(err.length ? 'Hubo errores al actualizar.' : 'Bases actualizadas.');
-      CARGA = null; pintaBases();
+      CARGA = null; pintaBases(); cx.fechas && cx.fechas();
     };
     $('gff').onchange = async () => {
       const fs = [...$('gff').files]; $('gff').value = ''; if (!fs.length) return;
@@ -504,7 +530,7 @@ export function crearGeneracion(cx) {
       try { const r = await subirPaquetes(api, fs, (a, t) => { $('gfi').textContent = `Subiendo fotos… ${nf(a)} de ${nf(t)}`; });
         toast(`Fotos: ${nf(r.subidas)} nuevas en la nube${r.ya ? `, ${nf(r.ya)} ya estaban` : ''}.`); }
       catch (e) { toast('No se pudo: ' + e.message); }
-      CARGA = null; pintaBases();
+      CARGA = null; pintaBases(); cx.fechas && cx.fechas();
     };
   }
 
@@ -618,11 +644,11 @@ export function crearGeneracion(cx) {
   function montarRec(el, tipo = 'bou') {
     const FO = FOS[tipo], PED = tipo === 'ped', R = PED ? 'p' : 'r', catK = e => PED ? '' : e.__cat, L1 = PED ? 'lista' : 'folio', LS = L1 + 's', Uno = PED ? 'Lista' : 'Folio';
     const el2 = PED ? 'la' : 'el', compl = n => PED ? pl(n, 'lista completa', 'listas completas') : pl(n, 'folio completo', 'folios completos');
-    el.innerHTML = `<section class="gcard"><div class="gh"><span class="gn">1</span><div><h2>${PED ? 'Listas de Pedidos' : 'Folios de surtido'}</h2><p class="sub">${PED ? 'Sube uno o varios archivos de lista (por ejemplo 142521.xls).' : 'Sube uno o varios archivos de folio (por ejemplo CELAYA.2056251.xls).'}</p></div></div>
+    el.innerHTML = `<section class="gcard giz"><div class="gh"><span class="gn">1</span><div><h2>${PED ? 'Listas de Pedidos' : 'Folios de surtido'}</h2><p class="sub">${PED ? 'Sube uno o varios archivos de lista (por ejemplo 142521.xls).' : 'Sube uno o varios archivos de folio (por ejemplo CELAYA.2056251.xls).'}</p></div></div>
       <label class="drop" id="${R}qd"><input type="file" id="${R}qf" accept=".xls,.xlsx,.csv" multiple hidden>${cx.ic('sub', 26)}<b>Subir ${LS}</b><span>Excel · puedes elegir ${PED ? 'varias' : 'varios'} · o ${PED ? 'arrástralas' : 'arrástralos'} aquí</span></label>
       <p class="err" id="${R}qe" role="alert"></p><p class="nota" id="${R}qi"></p></section>
-      <section class="gcard" id="${R}qs" hidden><div class="gh"><span class="gn">2</span><div><h2>Asignar ${LS}</h2><p class="sub">${PED ? 'Marca una o varias listas y elige a quién se las mandas (lista completa). Para repartir una lista entre varias personas usa Dividir.' : 'Marca uno o varios folios y elige a quién se los mandas (folio completo). Para repartir un folio entre varias personas usa Dividir. Cada quien recibe sus listas por tienda y por categoría.'}</p></div></div>
-      <div id="${R}ql"></div><div id="${R}qa"></div></section>`;
+      <section class="gcard gqs" id="${R}qs" hidden><div class="gcw gcen"><div class="gh"><span class="gn">2</span><div><h2>Asignar ${LS}</h2><p class="sub">${PED ? 'Marca una o varias listas y elige a quién se las mandas (lista completa). Para repartir una lista entre varias personas usa Dividir.' : 'Marca uno o varios folios y elige a quién se los mandas (folio completo). Para repartir un folio entre varias personas usa Dividir. Cada quien recibe sus listas por tienda y por categoría.'}</p></div></div>
+      <div id="${R}ql"></div></div><div class="gder" id="${R}qa"></div></section>`;
     const P = () => (cx.usuarios ? cx.usuarios() : []);
     let para = '';
     // Filtros de los folios subidos: por categoría (solo las que traen los archivos) y por tienda. Vacío = todo. Lo marcado y lo enviado solo cuenta lo que se ve.
@@ -646,18 +672,21 @@ export function crearGeneracion(cx) {
         ${tiendasAll.length > 1 ? `<div class="rqfr"><span>Tienda</span><div class="chips"><button type="button" class="chip" data-ft="" aria-pressed="${!FT.size}">Todas</button>${tiendasAll.map(t => `<button type="button" class="chip" data-ft="${esc(t)}" aria-pressed="${FT.has(t)}">${esc(t)} <small>${nTi(t)}</small></button>`).join('')}</div></div>` : ''}</div>` : '';
       const LB = V.filter(libre), SB = LB.filter(x => x.sel), pzB = SB.reduce((a, x) => a + x.pz, 0);
       const todo = LB.length > 1 ? `<div class="rqall"><div><b>${PED ? 'Todas las listas' : 'Todos los folios'}</b><small>${SB.length ? `${SB.length} de ${LB.length} ${PED ? 'marcadas' : 'marcados'} · ${nf(pzB)} ${pl(pzB, 'pieza', 'piezas')}` : `${LB.length} ${LS}${PED ? '' : ` de ${T.length} ${pl(T.length, 'tienda', 'tiendas')}`} · ${nf(LB.reduce((a, x) => a + x.pz, 0))} piezas`}</small></div><button type="button" class="btn sm" data-todos>${SB.length === LB.length ? (PED ? 'Quitar todas' : 'Quitar todos') : (PED ? 'Marcar todas las listas' : 'Marcar todos los folios')}</button></div>` : '';
-      $(R + 'ql').innerHTML = filtros + (V.length ? todo : `<p class="nota">${PED ? 'Ninguna lista' : 'Ningún folio'} con esos filtros.</p>`) + (FO.length > 1 ? menuOrden(donde) : '') + (plano && V.length ? [''] : T).map(tienda => { const L = plano ? V : V.filter(x => x.tienda === tienda), libres = L.filter(libre);
+      const yL = $(R + 'ql').querySelector('.gsc')?.scrollTop || 0, yP = $(R + 'qa').querySelector('.chips')?.scrollTop || 0;
+      $(R + 'ql').innerHTML = filtros + '<div class="gord">' + (V.length ? todo : `<p class="nota">${PED ? 'Ninguna lista' : 'Ningún folio'} con esos filtros.</p>`) + (FO.length > 1 ? menuOrden(donde) : '') + '</div><div class="gsc">' + (V.length ? `<div class="rqhd" aria-hidden="true"><span></span><span>${Uno}</span><span>${PED ? 'Tiendas' : 'Tienda'}</span><span class="n">IDs</span><span class="n">Piezas</span><span>Categorías</span></div>` : '') + (plano && V.length ? [''] : T).map(tienda => { const L = plano ? V : V.filter(x => x.tienda === tienda), libres = L.filter(libre);
         return `<div class="rqt"><div class="rqh"><b>${fig(PED ? 'caja' : 'tienda')} ${PED ? 'Pedidos' : plano ? 'Todas las tiendas' : esc(tienda)}</b><small>${L.length} ${pl(L.length, L1, LS)}</small>${libres.length > 1 && (PED || !plano) ? `<button type="button" class="lk" data-todas="${esc(tienda)}">${libres.every(x => x.sel) ? 'Quitar todos' : 'Marcar todos'}</button>` : ''}</div>` +
           L.map(x => `<div class="rqi${x.estado === 'ok' ? ' ok' : ''}"><label><input type="checkbox" data-k="${x.k}"${x.sel ? ' checked' : ''}${libre(x) ? '' : ' disabled'}>
-            <span><b>${plano && !PED ? esc(x.tienda) + ' · ' : ''}${Uno} ${esc(x.folio)}</b><small>${nf(x.ids)} ${pl(x.ids, 'ID', 'IDs')} · ${nf(x.pz)} ${pl(x.pz, 'pieza', 'piezas')} · ${esc(resumenCats(x))}</small>${PED ? `<small>${esc(porTienda(x))}</small>` : ''}
+            <span><b>${plano && !PED ? `<span class="rqti">${esc(x.tienda)}<u> · </u></span>` : ''}<span class="rqfo"><u>${Uno} </u>${esc(x.folio)}</span></b>${plano || PED ? '' : `<span class="rqti sg">${esc(x.tienda)}</span>`}<small class="rqd"><span class="rqn1">${nf(x.ids)}<u> ${pl(x.ids, 'ID', 'IDs')}</u></span><u> · </u><span class="rqn2">${nf(x.pz)}<u> ${pl(x.pz, 'pieza', 'piezas')}</u></span><u> · </u><span class="rqca">${esc(resumenCats(x))}</span></small>${PED ? `<small class="rqti">${esc(porTienda(x))}</small>` : ''}
             ${x.estado === 'ok' ? `<em>✓ ${esc(x.a)}</em>` : x.estado === 'env' ? '<em>Mandando…</em>' : x.err ? `<em class="err">${esc(x.err)}</em>` : ''}</span></label>
-            ${x.estado ? '' : `<button type="button" class="btn sm" data-div="${x.k}">${fig('tijeras')} ${x.div ? 'Mandar lo que falta' : 'Dividir'}</button>`}</div>`).join('') + '</div>'; }).join('');
+            ${x.estado ? '' : `<button type="button" class="btn sm" data-div="${x.k}">${fig('tijeras')} ${x.div ? 'Mandar lo que falta' : 'Dividir'}</button>`}</div>`).join('') + '</div>'; }).join('') + '</div>';
       const S = V.filter(x => x.sel && !x.estado), gente = P();
       if (para && !gente.some(u => u.uid === para)) para = '';
       const quien = gente.find(u => u.uid === para);
       $(R + 'qa').innerHTML = `<div class="q">¿A quién le mandas ${S.length === 1 ? el2 + ' ' + L1 : (PED ? 'las ' : 'los ') + LS}?</div>
-        <div class="chips">${gente.length ? gente.map(u => `<button class="chip" type="button" data-pa="${esc(u.uid)}" aria-pressed="${u.uid === para}">${esc(u.nombre)}</button>`).join('') : '<span class="nota">Primero agrega colaboradores en Equipo.</span>'}</div>
+        <div class="chips">${gente.length ? gente.map(u => persona(u, u.uid === para)).join('') : '<span class="nota">Primero agrega colaboradores en Equipo.</span>'}</div>
+        <div class="gcta"><b>${nf(S.length)} ${pl(S.length, L1, LS)}</b><small>${nf(S.reduce((a, x) => a + x.pz, 0))} ${pl(S.reduce((a, x) => a + x.pz, 0), 'pieza marcada', 'piezas marcadas')}</small></div>
         <button class="btn pri big" type="button" id="${R}qgo" style="margin-top:14px"${S.length && quien ? '' : ' disabled'}>${!S.length ? `Marca ${PED ? 'las' : 'los'} ${LS} que vas a mandar` : !quien ? 'Elige a quién' : `Mandar ${S.length} ${compl(S.length)} a ${esc(quien.nombre)}`}</button>`;
+      const gs = $(R + 'ql').querySelector('.gsc'), gp = $(R + 'qa').querySelector('.chips'); if (gs) gs.scrollTop = yL; if (gp) gp.scrollTop = yP;
     };
     // Manda a una persona las partes de una o varias tiendas: una lista por tienda y categoría.
     // hecho(D) se llama en cuanto cada una queda creada: si la señal se corta a la mitad, al reintentar solo salen las que faltan.
@@ -697,7 +726,7 @@ export function crearGeneracion(cx) {
         const rows = [...fo.filas.values()].map(x => ({ e: enr(fo.tienda, x), q: x.q })).sort((a, b) => ordenE(a.e, b.e));
         FO.push({ k: 'f' + Date.now().toString(36) + (n++), tienda: fo.tienda, folio: fo.folio, rows, ids: new Set(rows.map(x => x.e.ID)).size, pz: rows.reduce((a, x) => a + x.q, 0), sel: false, estado: '' });
       }
-      $(R + 'qi').textContent = `${files.length} ${pl(files.length, 'archivo leído', 'archivos leídos')}. ${PED ? 'Abajo eliges a quién mandar cada lista.' : 'Los folios están abajo, listos para asignar.'}`;
+      $(R + 'qi').textContent = `${files.length} ${pl(files.length, 'archivo leído', 'archivos leídos')}. ${PED ? 'Ya puedes elegir a quién mandar cada lista.' : 'Los folios ya están listos para asignar.'}`;
       pintar();
     };
     $(R + 'qf').onchange = () => { const fs = [...$(R + 'qf').files]; $(R + 'qf').value = ''; if (fs.length) tomar(fs); };
@@ -762,5 +791,5 @@ export function crearGeneracion(cx) {
     }
     pintar();
   }
-  return { montar, cargarBases, montarRec };
+  return { montar, cargarBases, montarRec, fechas, quien };
 }
