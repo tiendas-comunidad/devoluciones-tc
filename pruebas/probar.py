@@ -1619,6 +1619,9 @@ async def actualizacionCompleta(b):
         def do_GET(self):
             r = self.path.split('?')[0]; vistos.append(r)
             if r in corta: self.close_connection = True; self.connection.close(); return
+            if r == '/sw.js':   # sin el otro servidor: con señal a medias tampoco contesta (y una versión ya publicada sí se bajaría de ahí)
+                t = open(os.path.join(self.directory, 'sw.js'), encoding='utf-8').read().replace('https://cdn.jsdelivr.net/gh/', 'http://localhost:9/').encode()
+                self.send_response(200); self.send_header('Content-Type', 'text/javascript'); self.send_header('Content-Length', str(len(t))); self.end_headers(); self.wfile.write(t); return
             super().do_GET()
     srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(S, directory=os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')))
     srv.handle_error = lambda *a: None
