@@ -1,10 +1,10 @@
 // Guarda la página en el teléfono para que abra sin señal. Las marcas las guarda Firestore por su cuenta.
-const V = 'tc-v184';
+const V = 'tc-v185';
 const APP = ['./', './index.html', './lista.html', './app.js', './lista.js', './api.js', './api-firebase.js', './api-demo.js',
   './comun.js', './config.js', './avisos.js', './app.css', './modo.js', './i18n.js', './escaner.js', './chat.js', './llamadas.js', './grupal.js', './stickers.js', './ropa.js', './circuito.js', './solbod.js', './ocr.js', './etiqueta.js', './selector.js', './salud.js', './version.js', './figuras.js', './generacion.js', './orden.js', './fuentes.css', './letras.css', './logo.svg', './icono.svg', './badge.svg', './manifest.webmanifest'];
 
 // Baja un archivo; si pasan 15 s sin recibir nada (datos móviles "a medias": ni falla ni contesta) se corta para reintentar.
-async function bajar(url) {
+async function bajar(url, tipo) {
   const ac = new AbortController(); let t = 0;
   const vivo = () => { clearTimeout(t); t = setTimeout(() => ac.abort(), 15000); };
   vivo();
@@ -13,8 +13,18 @@ async function bajar(url) {
     if (!r.ok) throw new Error(r.status);
     const P = [];
     if (r.body) { const l = r.body.getReader(); for (;;) { const { done, value } = await l.read(); if (done) break; P.push(value); vivo(); } } else P.push(await r.arrayBuffer());
-    return new Response(new Blob(P), { status: 200, headers: { 'Content-Type': r.headers.get('Content-Type') || '' } });
+    return new Response(new Blob(P), { status: 200, headers: { 'Content-Type': tipo || r.headers.get('Content-Type') || '' } });
   } finally { clearTimeout(t); }
+}
+// Hay redes de datos (Telcel) desde las que GitHub Pages no abre. Si no contesta, los mismos archivos se piden a jsDelivr, que los toma
+// del repositorio público con la etiqueta de esa versión (version-185…; la pone .github/workflows/espejo.yml). Mientras falle, va primero.
+const ESPEJO = 'https://cdn.jsdelivr.net/gh/tiendas-comunidad/devoluciones-tc@';
+let SINGH = 0;
+async function bajarDe(v, u, extra) {
+  const propio = () => bajar(u + extra), html = u === './' || u.endsWith('.html');
+  const espejo = () => bajar(ESPEJO + 'version-' + v.slice(4) + '/' + (u.slice(2) || 'index.html'), html ? 'text/html; charset=utf-8' : '');   // allá el html llega como texto
+  if (Date.now() - SINGH < 6e5) return espejo().catch(propio);
+  return propio().catch(() => espejo().then(r => { SINGH = Date.now(); return r; }));
 }
 const contar = async (v, n, de, fin) => { for (const c of await self.clients.matchAll({ includeUncontrolled: true })) c.postMessage({ tcBaja: v, n, de, fin: !!fin }); };
 const numV = k => +((/^tc-v(\d+)$/.exec(k) || [])[1] || 0);
@@ -24,7 +34,7 @@ const traer = (v, u, exige) => turno(v + u, async () => {
   const c = await caches.open(v), ya = await c.match(u); if (ya) return ya;
   for (let i = 0; ; i++) {
     try {
-      const r = await bajar(u + '?v=' + v + (i ? '&i=' + Date.now() : ''));
+      const r = await bajarDe(v, u, '?v=' + v + (i ? '&i=' + Date.now() : ''));
       if (exige && u === './version.js' && !(await r.clone().text()).includes('APPV = ' + v.slice(4) + ';')) throw new Error('version vieja');
       await c.put(u, r.clone()); return r;
     } catch (e) { if (i >= 3) throw e; await new Promise(r => setTimeout(r, 1000 * (i + 1))); }
@@ -78,7 +88,7 @@ async function limpiar(v) {
 function adelantar(min) {
   return ADEL || (ADEL = (async () => {
     const k = await vigente(); if (numV(k) >= min) return k;
-    const t = await (await bajar('./sw.js?t=' + Date.now())).text(), v = (/^const V = '(tc-v\d+)';/m.exec(t) || [])[1] || '';
+    const t = await (await bajarDe('tc-v' + min, './sw.js', '?t=' + Date.now())).text(), v = (/^const V = '(tc-v\d+)';/m.exec(t) || [])[1] || '';
     const lista = ((/^const APP = \[([^\]]*)\]/m.exec(t) || [])[1] || '').split(',').map(x => x.trim().slice(1, -1)).filter(x => x.startsWith('./'));
     if (numV(v) < min || lista.length < 20) throw new Error('Todavía no está publicada');
     await llenar(v, lista);

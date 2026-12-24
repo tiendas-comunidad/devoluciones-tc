@@ -1,0 +1,24 @@
+# Al publicar una versión en main le pone su etiqueta (version-185…) y avisa a jsDelivr, de donde la bajan los celulares cuya red de datos no
+# llega a GitHub Pages (ver ESPEJO en sw.js y salud.js).
+name: Espejo de la versión
+on:
+  push:
+    branches: [main]
+    paths: [version.json]
+permissions:
+  contents: write
+jobs:
+  espejo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -euo pipefail
+          herramientas/preparar_version.sh --revisar
+          T=version-$(sed -n 's/^export const APPV = \([0-9][0-9]*\);$/\1/p' version.js)
+          git ls-remote --exit-code origin "refs/tags/$T" >/dev/null || { git tag "$T"; git push origin "$T"; }
+          B=https://cdn.jsdelivr.net/gh/${{ github.repository }}@
+          # primero la etiqueta, para que nadie se entere de una versión que todavía no se puede bajar
+          for i in 1 2 3 4 5 6; do curl -fsS "$B$T/version.js" | grep -q "APPV = ${T#version-};" && break; [ "$i" -lt 6 ]; sleep 10; done
+          curl -fsS "https://purge.jsdelivr.net/gh/${{ github.repository }}@main/version.json"

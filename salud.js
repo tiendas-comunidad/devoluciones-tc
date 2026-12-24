@@ -23,14 +23,16 @@ export const ocupado = (ms = 45000) => { const a = document.activeElement; retur
 const espera = ms => new Promise(r => setTimeout(r, ms));
 // Recargar puede no llegar a ocurrir (señal a medias): a los 30 s se quita el aviso y se sigue con la versión que ya está.
 const TOPE = 30000;
-// Con datos móviles una petición puede quedarse colgada: se corta a los 12 s y se intenta 3 veces.
-async function pedir(u) {
-  for (let i = 0; i < 3; i++) {
+// Con datos móviles una petición puede quedarse colgada: se corta a los 12 s. Si GitHub no contesta (pasa con Telcel) se pregunta en el
+// otro servidor, el mismo de sw.js (ESPEJO).
+const ESPEJO = 'https://cdn.jsdelivr.net/gh/tiendas-comunidad/devoluciones-tc@main/version.json';
+async function publicada() {
+  for (let i = 0; i < 4; i++) {
     const ac = new AbortController(), t = setTimeout(() => ac.abort(), 12000);
-    try { const r = await fetch(u + '?t=' + Date.now(), { cache: 'no-store', signal: ac.signal }); if (r.ok) return await r.text(); } catch (e) {} finally { clearTimeout(t); }
-    await espera(1500);
+    try { const r = await fetch((i % 2 ? ESPEJO : './version.json') + '?t=' + Date.now(), { cache: 'no-store', signal: ac.signal }); if (r.ok) return await r.json(); } catch (e) {} finally { clearTimeout(t); }
+    if (i % 2) await espera(1500);
   }
-  return '';
+  return null;
 }
 export const subirPend = async ms => { try { if (api && api.sincronizado) await Promise.race([api.sincronizado(), espera(ms)]); } catch (e) {} };
 let MINV = APPV, BAJA = null, LISTA = 0, avance = null, SENAS = 0;
@@ -104,7 +106,7 @@ let REV = false;
 async function revisarVersion() {
   if (REV) return; REV = true;
   try {
-    const j = JSON.parse(await pedir('./version.json') || 'null');
+    const j = await publicada();
     if (!j) { setTimeout(revisarVersion, 60000); return; }   // sin respuesta: se vuelve a preguntar al minuto
     MINV = Math.max(MINV, +j.min || 0, +j.v || 0);
     if (+j.min > APPV) { botonNueva(); forzarActualizacion(); return; }
@@ -115,7 +117,7 @@ async function revisarVersion() {
 
 // Botón de Perfil: compara con la última publicada (aunque no sea obligatoria) y, si hay una nueva, la instala.
 export async function buscarActualizacion(alAvanzar) {
-  const n = +((await pedir('./sw.js')).match(/const V = 'tc-v(\d+)'/) || [])[1] || 0;
+  const n = +(await publicada() || {}).v || 0;
   if (!n) return 'sinred';
   if (n <= APPV) return 'igual';
   MINV = n; avance = alAvanzar || null;
