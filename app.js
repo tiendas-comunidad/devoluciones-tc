@@ -9,7 +9,7 @@ import { menuOrden, tocaOrden, ordenDe, guardaOrden, opcionesOrden, comparaLista
 import { compartirSolicitudes, porBodega } from './solbod.js';
 import { iniciarSelector, abrirSelector } from './selector.js';
 import { fig, figPre, sinEmoji } from './figuras.js';
-import { iniciarSalud, avisarVersion, reportar, buscarActualizacion, APPV } from './salud.js';
+import { iniciarSalud, avisarVersion, reportar, buscarActualizacion, ocupado, subirPend, APPV } from './salud.js';
 import { claveEnvio, esc, nf, pl, hace, fechaCorta, ms, leerListaHTML, validarLista, TEMAS, aplicarTema, fotoChica, avatar, leerInventario, tallasDe, existenciaDe, tallaVer, buscable, trabajadas } from './comun.js';
 
 const $ = id => document.getElementById(id);
@@ -2911,7 +2911,8 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
   // segundo plano y aquí se avisa para recargar cuando conviene.
   let habia = !!navigator.serviceWorker.controller;
   let pendienteVer = false;
-  addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && pendienteVer && !document.getElementById('lemb')) location.reload(); });   // con una lista abierta no: el escáner y la cámara de Android también ocultan la app
+  const cargando = () => location.hash.startsWith('#recibir');   // Generación: los archivos cargados sin mandar se perderían
+  addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && pendienteVer && !document.getElementById('lemb') && !cargando()) location.reload(); });   // con una lista abierta no: el escáner y la cámara de Android también ocultan la app
   navigator.serviceWorker.addEventListener('controllerchange', async () => {
     if (!habia) { habia = true; return; }
     // si el que entró es de esta misma versión (solo cambió su dirección) no hay nada que recargar
@@ -2920,6 +2921,11 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
       sw.addEventListener('message', oye); setTimeout(ok, 3000); if (sw.controller) sw.controller.postMessage('version');
     });
     if (v === 'tc-v' + APPV) return;
+    entra();
+  });
+  addEventListener('tc:nueva', () => entra());
+  function entra() {
+    if (pendienteVer) return;
     // recién abierta y sin nada escrito: se actualiza sola; si ya la estás usando, solo avisa
     const tx = document.querySelector('textarea,input[type=text],input[type=search]');
     if (performance.now() < 20000 && !(tx && tx.value) && !document.getElementById('lemb')) { location.reload(); return; }
@@ -2928,7 +2934,9 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
     document.querySelectorAll('.nver').forEach(x => x.remove());
     const t = document.createElement('button'); t.type = 'button'; t.className = 'nver'; t.innerHTML = '<b>Hay una versión nueva</b><span>Actualizar</span>';
     t.onclick = () => location.reload(); document.body.appendChild(t);
-  });
+    // y si dejan la app abierta sin tocarla 2 minutos, también se actualiza sola
+    setInterval(async () => { if (ocupado(120000) || cargando()) return; await subirPend(10000); if (!ocupado(120000) && !cargando()) location.reload(); }, 15000);
+  }
   // Si la descarga se corta (instalación fallida) se reintenta sola; lo ya bajado se conserva.
   navigator.serviceWorker.register('./sw.js?v=' + APPV).then(r => {
     let n = 0; const busca = () => r.update().catch(() => {});
