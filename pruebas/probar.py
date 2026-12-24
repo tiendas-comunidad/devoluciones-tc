@@ -1653,6 +1653,41 @@ async def actualizacionCompleta(b):
     finally:
         await ctx.close(); srv.shutdown()
 
+# Datos móviles "a medias": la revisión de sw.js que hace el navegador se queda colgada (no falla ni contesta) y detiene cualquier
+# otra instalación. La versión nueva debe entrar de todos modos, sin que nadie toque nada.
+async def actualizacionColgada(b):
+    import threading, http.server, functools
+    raiz = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'); q = 'actualización con la revisión colgada'
+    v = int(re.search(r'APPV = (\d+)', open(os.path.join(raiz, 'version.js'), encoding='utf-8').read()).group(1)); est, suelta = {'nueva': False, 'colgadas': 0}, threading.Event()
+    class S(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *a): pass
+        def do_GET(self):
+            r = self.path.split('?')[0]
+            if est['nueva'] and r == '/sw.js' and '?t=' not in self.path: est['colgadas'] += 1; suelta.wait(120); self.close_connection = True; return
+            if est['nueva'] and r in ('/sw.js', '/version.js', '/version.json'):
+                t = open(raiz + r, encoding='utf-8').read().replace(f"'tc-v{v}'", f"'tc-v{v + 1}'").replace(f'APPV = {v};', f'APPV = {v + 1};').replace(f'"v": {v}', f'"v": {v + 1}').encode()
+                self.send_response(200); self.send_header('Content-Type', 'text/javascript'); self.send_header('Content-Length', str(len(t))); self.end_headers(); self.wfile.write(t); return
+            super().do_GET()
+    srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(S, directory=raiz)); srv.daemon_threads = True; srv.handle_error = lambda *a: None
+    threading.Thread(target=srv.serve_forever, daemon=True).start(); base = f'http://localhost:{srv.server_address[1]}/'
+    ctx = await b.new_context(); pg = await ctx.new_page(); APP = "import('./version.js').then(m => m.APPV)"
+    try:
+        await pg.goto(base + 'index.html?demo=1'); await pg.evaluate("navigator.serviceWorker.register('./sw.js')"); await pg.wait_for_function('navigator.serviceWorker.controller')
+        await pg.evaluate("caches.open('tc-v1').then(c => c.put('https://www.gstatic.com/firebasejs/10.0.0/x.js', new Response('fire')))")
+        est['nueva'] = True; await pg.evaluate("window.__n = 0; addEventListener('tc:nueva', () => window.__n++); navigator.serviceWorker.getRegistration().then(r => { r.update().catch(() => {}); })"); await pg.wait_for_timeout(500)
+        if not est['colgadas']: falla(q, 'la prueba no dejó colgada la revisión del navegador')
+        await pg.evaluate("dispatchEvent(new Event('online'))")
+        try: await pg.wait_for_function('window.__n', timeout=30000)
+        except Exception: falla(q, 'la versión nueva no se descargó'); return
+        await pg.reload(); n = await pg.evaluate(APP)
+        if n != v + 1: falla(q, f'al volver a abrir debía estar la {v + 1} y está la {n}')
+        r = await pg.evaluate("async () => { const k = (await caches.keys()).filter(x => /^tc-v\\d/.test(x)), m = await (await caches.open(k[0])).match('https://www.gstatic.com/firebasejs/10.0.0/x.js'); return [k, m ? await m.text() : '']; }")
+        if r != [[f'tc-v{v + 1}'], 'fire']: falla(q, f'debía quedar solo la versión nueva, con Firebase conservado: {r}')
+        await ctx.set_offline(True); await pg.reload(); n = await pg.evaluate(APP); await ctx.set_offline(False)
+        if n != v + 1: falla(q, f'sin señal abre la {n} y no la {v + 1}')
+    finally:
+        suelta.set(); await ctx.close(); srv.shutdown()
+
 
 # Generación en PC: tres columnas, mandar la devolución de un toque, lo mandado hoy y la tabla de folios. En el celular sigue la columna de siempre
 async def generacionColumnas(b):
@@ -1779,7 +1814,7 @@ async def main():
         print('· escáner, metas, lista retirada, tiempo, historial y recalcular'); await escanerTalla(b); await codigosProveedor(b); await codigosProveedorFallas(b); await codigoNuevoAPKyRopa(b); await etiquetaCorrecta(b); await metasLimites(b); await listaRetirada(b); await tiempoUnaVez(b); await historialIgual(b); await recalcular(b)
         print('· generación'); await generacionSegura(b); await generacionPedidos(b); await generacionColumnas(b); await mandarSinCambios(b); await ordenListas(b); await secuenciaNaves(b)
         print('· pasillos'); await pasillosJuntos(b)
-        print('· actualización'); await actualizacionCompleta(b)
+        print('· actualización'); await actualizacionCompleta(b); await actualizacionColgada(b)
         print('· guardado real'); await guardadoReal(b); await guardadoHonesto(b)
         await b.close()
     print('\nRESULTADO:', 'TODO BIEN ✓' if not FALLAS else f'{len(FALLAS)} falla(s)')

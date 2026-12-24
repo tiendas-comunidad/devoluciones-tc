@@ -19,7 +19,7 @@ export function reportar(msg, extra) {
 
 // Última vez que la persona tocó o escribió algo (para no recargar en medio de un proceso)
 let ULTACC = 0; ['pointerdown', 'keydown', 'input'].forEach(t => addEventListener(t, () => { ULTACC = Date.now(); }, { capture: true, passive: true }));
-const ocupado = () => { const a = document.activeElement; return !!document.querySelector('dialog[open],#lemb') || !!(a && /^(INPUT|TEXTAREA)$/.test(a.tagName) && a.value) || Date.now() - ULTACC < 45000; };
+export const ocupado = (ms = 45000) => { const a = document.activeElement; return !!document.querySelector('dialog[open],#lemb') || !!(a && /^(INPUT|TEXTAREA)$/.test(a.tagName) && a.value) || Date.now() - ULTACC < ms; };
 const espera = ms => new Promise(r => setTimeout(r, ms));
 // Recargar puede no llegar a ocurrir (señal a medias): a los 30 s se quita el aviso y se sigue con la versión que ya está.
 const TOPE = 30000;
@@ -32,27 +32,39 @@ async function pedir(u) {
   }
   return '';
 }
-const subirPend = async ms => { try { if (api && api.sincronizado) await Promise.race([api.sincronizado(), espera(ms)]); } catch (e) {} };
-let MINV = APPV, BAJA = null, LISTA = false, avance = null;
+export const subirPend = async ms => { try { if (api && api.sincronizado) await Promise.race([api.sincronizado(), espera(ms)]); } catch (e) {} };
+let MINV = APPV, BAJA = null, LISTA = 0, avance = null, SENAS = 0;
 if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => {
-  const d = e.data; if (!d || d.tcBaja !== 'tc-v' + MINV || d.fin) return;
-  if (avance) avance(Math.round(d.n * 100 / d.de));
+  const d = e.data; if (!d || !d.tcBaja || d.fin) return;
+  SENAS = Date.now(); if (avance) avance(Math.round(d.n * 100 / d.de));
 });
 // Espera a que el service worker nuevo termine de bajar todo: true si quedó activo, false si la señal no alcanzó.
 const esperarSW = w => new Promise(ok => {
   const ver = () => { if (w.state === 'activated') ok(true); else if (w.state === 'redundant') ok(false); };
   w.addEventListener('statechange', ver); ver();
 });
+// Le pide al service worker activo que baje la versión n. Falla si contesta que no pudo o si pasa 45 s sin avanzar.
+const pedirBaja = n => new Promise((ok, no) => {
+  const sw = navigator.serviceWorker, c = sw.controller; if (!c) { no(); return; }
+  const fin = f => { clearInterval(t); sw.removeEventListener('message', oye); f(); };
+  const oye = e => { const d = e.data || {}; if (d.tcLista >= n) fin(ok); else if (d.tcFalla === n) fin(no); };
+  SENAS = Date.now(); const t = setInterval(() => { if (Date.now() - SENAS > 45000) fin(no); }, 3000);
+  sw.addEventListener('message', oye); c.postMessage({ tcBajar: n });
+});
 // Baja la versión nueva en segundo plano, sin borrar la que se está usando y sin tapar la pantalla. Si la señal se corta,
-// lo ya bajado se conserva y se vuelve a intentar. La dirección única evita que se entregue un sw.js viejo guardado.
+// lo ya bajado se conserva y se vuelve a intentar. No usa la instalación del navegador (se queda colgada con datos móviles);
+// solo si la página todavía no tiene service worker activo se registra como antes.
 function bajarVersion() {
   if (!('serviceWorker' in navigator)) return Promise.resolve(true);
+  if (LISTA >= MINV) return Promise.resolve(true);
   return BAJA || (BAJA = (async () => {
     for (let i = 0; i < 20; i++) {
+      const n = MINV;
       try {
-        const r = await Promise.race([navigator.serviceWorker.register('./sw.js?v=' + MINV), espera(20000)]);
+        if (navigator.serviceWorker.controller) { await pedirBaja(n); LISTA = n; return true; }
+        const r = await Promise.race([navigator.serviceWorker.register('./sw.js?v=' + n), espera(20000)]);
         const w = r && (r.installing || r.waiting);
-        if (w ? await esperarSW(w) : r && r.active && r.active.scriptURL.endsWith('?v=' + MINV)) { LISTA = true; return true; }
+        if (w ? await esperarSW(w) : r && r.active && r.active.scriptURL.endsWith('?v=' + n)) { LISTA = n; return true; }
       } catch (e) {}
       await espera(Math.min(60000, 5000 * (i + 1)));
     }
@@ -81,7 +93,7 @@ function botonNueva() {
   t.onclick = async () => {
     t.disabled = true; const pinta = x => { t.innerHTML = `<b>${x}</b><span>un momento</span>`; };
     pinta('Actualizando…'); avance = p => pinta(`Descargando ${p}%`);
-    const ok = LISTA || await bajarVersion(); avance = null;
+    const ok = await bajarVersion(); avance = null;
     const otra = () => { t.disabled = false; t.innerHTML = '<b>La señal no alcanzó</b><span>Reintentar</span>'; };
     if (ok) { pinta('Actualizando…'); setTimeout(otra, TOPE); await subirPend(6000); location.reload(); return; }
     otra();
@@ -94,7 +106,10 @@ async function revisarVersion() {
   try {
     const j = JSON.parse(await pedir('./version.json') || 'null');
     if (!j) { setTimeout(revisarVersion, 60000); return; }   // sin respuesta: se vuelve a preguntar al minuto
-    if (+j.min > APPV) { MINV = Math.max(MINV, +j.min); botonNueva(); forzarActualizacion(); } else try { sessionStorage.removeItem('tc:forz'); } catch (e) {}
+    MINV = Math.max(MINV, +j.min || 0, +j.v || 0);
+    if (+j.min > APPV) { botonNueva(); forzarActualizacion(); return; }
+    try { sessionStorage.removeItem('tc:forz'); } catch (e) {}
+    if (MINV > APPV) bajarVersion().then(ok => { if (ok) dispatchEvent(new Event('tc:nueva')); });   // no obligatoria: app.js la pone cuando no estorba
   } catch (e) {} finally { REV = false; }
 }
 

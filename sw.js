@@ -1,5 +1,5 @@
 // Guarda la página en el teléfono para que abra sin señal. Las marcas las guarda Firestore por su cuenta.
-const V = 'tc-v183';
+const V = 'tc-v184';
 const APP = ['./', './index.html', './lista.html', './app.js', './lista.js', './api.js', './api-firebase.js', './api-demo.js',
   './comun.js', './config.js', './avisos.js', './app.css', './modo.js', './i18n.js', './escaner.js', './chat.js', './llamadas.js', './grupal.js', './stickers.js', './ropa.js', './circuito.js', './solbod.js', './ocr.js', './etiqueta.js', './selector.js', './salud.js', './version.js', './figuras.js', './generacion.js', './orden.js', './fuentes.css', './letras.css', './logo.svg', './icono.svg', './badge.svg', './manifest.webmanifest'];
 
@@ -16,46 +16,80 @@ async function bajar(url) {
     return new Response(new Blob(P), { status: 200, headers: { 'Content-Type': r.headers.get('Content-Type') || '' } });
   } finally { clearTimeout(t); }
 }
-const contar = async (n, fin) => { for (const c of await self.clients.matchAll({ includeUncontrolled: true })) c.postMessage({ tcBaja: V, n, de: APP.length, fin: !!fin }); };
-// La versión nueva solo entra cuando están guardados TODOS sus archivos. Si la señal no alcanza, la instalación falla, la
-// versión anterior sigue completa y lo ya bajado se conserva: el siguiente intento sigue donde se quedó.
-async function instalar() {
-  const c = await caches.open(V), falta = [];
-  for (const u of APP) if (!(await c.match(u))) falta.push(u);
-  let n = APP.length - falta.length;
+const contar = async (v, n, de, fin) => { for (const c of await self.clients.matchAll({ includeUncontrolled: true })) c.postMessage({ tcBaja: v, n, de, fin: !!fin }); };
+const numV = k => +((/^tc-v(\d+)$/.exec(k) || [])[1] || 0);
+// Un archivo se baja una sola vez aunque lo pidan a la vez la instalación, la descarga adelantada y la página.
+const turno = (k, f) => self.navigator.locks ? self.navigator.locks.request('tc:' + k, f) : f();
+const traer = (v, u, exige) => turno(v + u, async () => {
+  const c = await caches.open(v), ya = await c.match(u); if (ya) return ya;
+  for (let i = 0; ; i++) {
+    try {
+      const r = await bajar(u + '?v=' + v + (i ? '&i=' + Date.now() : ''));
+      if (exige && u === './version.js' && !(await r.clone().text()).includes('APPV = ' + v.slice(4) + ';')) throw new Error('version vieja');
+      await c.put(u, r.clone()); return r;
+    } catch (e) { if (i >= 3) throw e; await new Promise(r => setTimeout(r, 1000 * (i + 1))); }
+  }
+});
+// Guarda todos los archivos de una versión. Lo ya bajado se conserva: el siguiente intento sigue donde se quedó.
+async function llenar(v, lista) {
+  const c = await caches.open(v), cola = [];
+  for (const u of lista) if (!(await c.match(u))) cola.push(u);
+  let n = lista.length - cola.length, borrada = false;
   const uno = async u => {
-    for (let i = 0; ; i++) {
-      try {
-        const r = await bajar(u + '?v=' + V + (i ? '&i=' + Date.now() : ''));
-        if (u === './version.js' && !(await r.clone().text()).includes('APPV = ' + V.slice(4) + ';')) throw new Error('version vieja');
-        await c.put(u, r); contar(++n).catch(() => {}); return;
-      } catch (e) { if (i >= 3) throw e; await new Promise(r => setTimeout(r, 1000 * (i + 1))); }
-    }
+    await traer(v, u, true); contar(v, ++n, lista.length).catch(() => {});
+    if (!(await caches.has(v))) { borrada = true; cola.length = 0; }   // las versiones anteriores a la 170 borran todo lo guardado
   };
   // De 4 en 4: todos a la vez se quitan la señal entre ellos y ninguno termina
-  const cola = falta.slice(); let mal = 0;
-  await Promise.all([1, 2, 3, 4].map(async () => { while (cola.length) await uno(cola.shift()).catch(() => { mal++; }); }));
-  const g = await caches.open(V);
-  for (const u of APP) if (!(await g.match(u))) mal++;
-  if (mal) { await contar(n, true).catch(() => {}); throw new Error('Faltan archivos'); }
+  await Promise.all([1, 2, 3, 4].map(async () => { while (cola.length) await uno(cola.shift()).catch(() => {}); }));
+  const g = borrada ? null : await caches.open(v); let mal = 0;
+  if (g) for (const u of lista) if (!(await g.match(u))) mal++;
+  if (!g || mal) { await contar(v, n, lista.length, true).catch(() => {}); throw new Error('Faltan archivos'); }
+}
+// La versión nueva solo entra cuando están guardados TODOS sus archivos; si la señal no alcanza, la anterior sigue completa.
+// Si en el teléfono no hay ninguna versión anterior que cuidar, entra de una vez y los archivos se van guardando al usarse.
+const hayAnterior = async () => (await caches.keys()).some(k => numV(k) && k !== V);
+async function instalar() {
+  if (await hayAnterior()) try { await llenar(V, APP); } catch (e) { if (await hayAnterior()) throw e; }
   await self.skipWaiting();
+}
+// ACTUALIZAR SIN DEPENDER DEL NAVEGADOR: con datos móviles "a medias" la revisión de sw.js que hace el navegador se queda
+// colgada, no se puede cancelar y detiene cualquier otra instalación. Por eso el service worker que ya está activo baja la versión
+// nueva por su cuenta (con límites de espera) y anota en 'tc-vig' cuál se entrega. Su propio código se renueva cuando el navegador pueda.
+let VIG = '', ADEL = null;
+async function vigente() {
+  if (VIG) return VIG;
+  let k = V;
+  try { const m = await (await caches.open('tc-vig')).match('./vig'), t = m ? await m.text() : ''; if (numV(t) > numV(V) && await caches.has(t)) k = t; } catch (e) {}
+  return VIG = k;
+}
+// Borra las versiones anteriores a v; las librerías de Firebase y el lector ya guardados se conservan (no se descargan otra vez).
+async function limpiar(v) {
+  const nueva = await caches.open(v), libs = await caches.open('tc-libs');
+  for (const k of (await caches.keys()).filter(k => k !== v && k !== 'tc-libs' && k !== 'tc-vig' && !(numV(k) > numV(v)))) {
+    const vieja = await caches.open(k);
+    for (const r of await vieja.keys()) {
+      const a = r.url.startsWith('https://www.gstatic.com/firebasejs/') ? nueva : LECTOR.test(r.url) ? libs : null;
+      if (a && !(await a.match(r))) { const m = await vieja.match(r); if (m && (m.ok || m.type === 'opaque')) await a.put(r, m); }
+    }
+    await caches.delete(k);
+  }
+}
+// Lee del sw.js publicado el número (const V) y la lista de archivos (const APP): no cambiar la forma de esas dos líneas.
+function adelantar(min) {
+  return ADEL || (ADEL = (async () => {
+    const k = await vigente(); if (numV(k) >= min) return k;
+    const t = await (await bajar('./sw.js?t=' + Date.now())).text(), v = (/^const V = '(tc-v\d+)';/m.exec(t) || [])[1] || '';
+    const lista = ((/^const APP = \[([^\]]*)\]/m.exec(t) || [])[1] || '').split(',').map(x => x.trim().slice(1, -1)).filter(x => x.startsWith('./'));
+    if (numV(v) < min || lista.length < 20) throw new Error('Todavía no está publicada');
+    await llenar(v, lista);
+    if (numV(v) > numV(V)) await (await caches.open('tc-vig')).put('./vig', new Response(v));
+    VIG = v; await limpiar(v); return v;
+  })().finally(() => { ADEL = null; }));
 }
 // El lector de etiquetas (unos 6 MB) se guarda aparte: una versión nueva no lo borra ni lo vuelve a bajar.
 const LECTOR = /^https:\/\/cdn\.jsdelivr\.net\/.*tesseract/;
 self.addEventListener('install', e => e.waitUntil(instalar()));
-self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(async ks => {
-    const nueva = await caches.open(V), libs = await caches.open('tc-libs');
-    for (const k of ks.filter(k => k !== V && k !== 'tc-libs')) {
-      const vieja = await caches.open(k);
-      for (const r of await vieja.keys()) {
-        const a = r.url.startsWith('https://www.gstatic.com/firebasejs/') ? nueva : LECTOR.test(r.url) ? libs : null;
-        if (a && !(await a.match(r))) { const m = await vieja.match(r); if (m && (m.ok || m.type === 'opaque')) await a.put(r, m); }
-      }
-      await caches.delete(k);
-    }
-  }).then(() => self.clients.claim()));
-});
+self.addEventListener('activate', e => { VIG = ''; e.waitUntil(vigente().then(limpiar).then(() => self.clients.claim())); });
 // Con datos móviles la red suele ser lenta o "a medias": la petición ni falla ni contesta, y la app se quedaba pensando.
 // Por eso los archivos de la app salen del teléfono al instante (cada versión los guarda completos al instalarse) y
 // la versión nueva se descarga sola en segundo plano; la app avisa cuando está lista.
@@ -72,8 +106,12 @@ self.addEventListener('fetch', e => {
     return;
   }
   if (u.origin === location.origin) {
-    e.respondWith(caches.open(V).then(c => c.match(e.request, { ignoreSearch: true }).then(m => {
+    if (u.search.startsWith('?t=')) return;   // preguntas de versión: siempre a la red y con el límite de espera de quien pregunta
+    if (e.request.mode === 'navigate') e.waitUntil(completar());
+    e.respondWith(vigente().then(k => caches.open(k).then(c => c.match(e.request, { ignoreSearch: true }).then(m => {
       if (m) return m;
+      const a = './' + u.pathname.slice(new URL('./', location.href).pathname.length);
+      if (k === V && e.request.mode !== 'navigate' && APP.includes(a)) return traer(V, a).then(r => r.clone(), () => Response.error());
       // no está guardado: la red. La página principal solo suple a otra página; un archivo que falta se pide otra vez y,
       // si tampoco llega, falla de verdad (entregar index.html en su lugar dejaba la app en blanco sin decir por qué)
       const nav = e.request.mode === 'navigate', pide = () => red(e.request, nav ? 8000 : 0).then(r => {
@@ -82,11 +120,11 @@ self.addEventListener('fetch', e => {
       });
       return pide().catch(() => nav ? c.match('./index.html').then(p => p || Response.error())
         : new Promise(ok => setTimeout(ok, 1500)).then(pide).catch(() => Response.error()));
-    })));
+    }))));
   } else if (u.hostname === 'www.gstatic.com' && u.pathname.startsWith('/firebasejs/')) {
     // librerías de Firebase: lo guardado primero
     e.respondWith(caches.match(e.request).then(m => m || fetch(e.request).then(r => {
-      if (r.ok) { const c = r.clone(); caches.open(V).then(x => x.put(e.request, c)); } return r;
+      if (r.ok) { const c = r.clone(); vigente().then(k => caches.open(k)).then(x => x.put(e.request, c)); } return r;
     })));
   } else if (LECTOR.test(u.href)) {
     // se pide con permiso de lectura (cors) para saber si llegó bien: un error guardado aquí ya no se borraría solo
@@ -95,8 +133,14 @@ self.addEventListener('fetch', e => {
     }))));
   }
 });
-// Al cambiar de versión, las librerías de Firebase ya guardadas pasan a la versión nueva (no se descargan otra vez).
-self.addEventListener('message', e => { if (e.data === 'version') e.source && e.source.postMessage({ v: V }); });
+// Si entró sin tener todo guardado, termina de guardarlo cuando la página ya abrió (para que después abra sin señal).
+let COMPL = null;
+const completar = () => COMPL || (COMPL = (async () => { if (await vigente() !== V) return; await new Promise(r => setTimeout(r, 8000)); await llenar(V, APP); })().catch(() => { COMPL = null; }));
+self.addEventListener('message', e => {
+  const d = e.data, di = m => e.source && e.source.postMessage(m);
+  if (d === 'version') e.waitUntil(vigente().then(v => di({ v })));
+  else if (d && d.tcBajar) e.waitUntil(adelantar(+d.tcBajar).then(v => di({ tcLista: numV(v) }), () => di({ tcFalla: +d.tcBajar })));
+});
 
 // Al tocar un aviso (lista nueva, lista sin avance) se abre o se trae al frente la app.
 self.addEventListener('notificationclick', e => {
