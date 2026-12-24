@@ -1086,9 +1086,9 @@ async function cargaViejas() { const d = MF.d0 ? new Date(MF.d0 + 'T00:00:00').g
 const sinMov = l => l.estado === 'activa' && l.res?.pend > 0 && !!ms(l.ult) && Date.now() - ms(l.ult) > minSinAvance() * 60000;
 // Ya no queda nada por surtir: cómo terminó. Un folio con todo negado no está surtido
 const comoQuedo = c => !c.ped || c.sin ? '' : !c.neg ? 'Surtido completo' : c.sur ? 'Surtido en parte' : 'Nada surtido';
-// Tiempo del folio (general = de la primera marca a ahora, o a la última marca si ya no queda nada por surtir; activo = trabajando) y piezas por hora: procesadas (surtidas + negadas) y solo surtidas
+// Tiempo del folio (general = de la primera a la última marca, sin lo que se esperó a bodega; activo = trabajando) y piezas por hora: procesadas (surtidas + negadas) y solo surtidas
 function ritmoL(l) {
-  const r = l.res || {}, t0 = ms(l.t0), fin = comoQuedo(cifras(l)) ? ms(l.t1) || ms(l.ult) : 0, u = fin || ms(l.estado === 'activa' ? 0 : l.estado === 'archivada' ? l.archivada : l.terminada) || (l.estado === 'activa' ? Date.now() : ms(l.ult)), gen = t0 ? Math.max(fin ? 1 : 0, u - t0) : 0, act = l.act || 0;
+  const r = l.res || {}, t0 = ms(l.t0), u = ms(l.t1) || ms(l.ult) || ms(l.terminada) || t0, act = l.act || 0, gen = t0 ? Math.max(1, act, u - t0 - (+r.esp || 0)) : 0;
   const bs = act >= 6e5 ? act : gen >= 6e5 ? gen : 0, h = n => bs && n ? Math.round(n / (bs / 36e5)) : 0;
   return { gen, act, proc: h(trabajadas(r, true)), sur: h(r.U || 0) };
 }

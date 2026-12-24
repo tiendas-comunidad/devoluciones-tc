@@ -219,6 +219,10 @@ export function tiempoDe(T, pausa = 10 * 60000) {
 // Tiempo activo de la persona en el día: cada rato entre dos marcas suyas cuenta una sola vez, aunque alterne listas, tiendas o ropa.
 // Las pausas de más de 10 minutos no cuentan. Regresa los milisegundos desde su marca anterior (de cualquier lista) y apunta la de ahora.
 export const PAUSA = 10 * 60000;
+// Espera de la lista: si antes de esta marca ya no quedaba nada por buscar (solo faltaba bodega) y pasaron más de 10 minutos, ese rato no es tiempo del folio.
+// Va dentro de res (esp, en ms) porque es lo que el colaborador puede escribir en la lista; solo se guarda si hay.
+export const sumaEspera = (esp, t1, pendAntes, ahora) => (+esp || 0) + (t1 && pendAntes === 0 && ahora - t1 > PAUSA ? ahora - t1 : 0);
+export const conEspera = (res, esp) => (+esp > 0 ? { ...res, esp: +esp } : res);
 export function ratoActivo(uid, ahora = Date.now()) {
   const k = 'tc:marca:' + uid; let antes = 0;
   try { antes = +localStorage.getItem(k) || 0; localStorage.setItem(k, String(ahora)); } catch (e) {}
