@@ -1,0 +1,26 @@
+# Temporal: averigua con qué nombres entrega jsDelivr una versión.
+name: Diagnostico espejo
+on: { push: { branches: [claude/prueba-espejo] } }
+permissions: { contents: write }
+jobs:
+  d:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - run: |
+          B=https://cdn.jsdelivr.net/gh/${{ github.repository }}@
+          p() { echo "== $1"; curl -s -D - "$B$1" | grep -iE '^HTTP|^cache-control|^age|^x-jsd|^access-control-allow-o|^content-type|APPV =|ouldn|"v"' | cut -c1-200; }
+          git tag vversion-901 origin/main; git tag 0.0.902 origin/main; git tag -f version-903 origin/main
+          git push origin vversion-901 0.0.902 version-903 origin/main:refs/heads/version-904
+          for n in 1 2 3; do
+            echo "##### vuelta $n $(date -u +%T)"; sleep 20
+            for r in version-185 ersion-185 version-184 version-901 0.0.902 version-903 ersion-903 version-904; do p "$r/version.js?n=$n"; done
+          done
+          p main/version.json; p main/index.html
+          curl -s "https://data.jsdelivr.com/v1/packages/gh/${{ github.repository }}" | head -c 1500
+          curl -s https://purge.jsdelivr.net/gh/${{ github.repository }}@version-185/version.js | head -c 600
+          sleep 5; p version-185/version.js
+      - if: always()
+        run: git push origin --delete refs/tags/vversion-901 refs/tags/0.0.902 refs/tags/version-903 refs/heads/version-904
