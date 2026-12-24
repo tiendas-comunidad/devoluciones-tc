@@ -1,19 +1,29 @@
-# Temporal: averigua con qué nombres entrega jsDelivr una versión.
-name: Diagnostico espejo
-on: { push: { branches: [claude/prueba-espejo] } }
-permissions: { contents: write }
+# Al publicar una versión en main le pone su etiqueta y avisa a jsDelivr, de donde la bajan los celulares cuya red de datos no
+# llega a GitHub Pages (ver ESPEJO en sw.js y salud.js). La app pide @version-185, pero jsDelivr le quita la «v» inicial a lo que se le
+# pide: por eso la etiqueta se llama ersion-185. No es un error de dedo; con otro nombre contesta 404.
+name: Espejo de la versión
+on:
+  push:
+    branches: [claude/prueba-espejo]
+permissions:
+  contents: write
 jobs:
-  d:
+  espejo:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
       - run: |
-          B=https://cdn.jsdelivr.net/gh/${{ github.repository }}@
-          p() { echo "== $1"; curl -s -D - "$B$1" | grep -iE '^HTTP|^cache-control|^age|^x-jsd|^access-control-allow-o|^content-type|APPV =|ouldn|"v"' | cut -c1-200; }
-          git tag ersion-905 origin/main; git push origin ersion-905; sleep 5
-          p version-905/version.js; p version-905/index.html; p version-905/sw.js; sleep 10; p version-905/lista.js
-          curl -s https://purge.jsdelivr.net/gh/${{ github.repository }}@main/version.json | head -c 800
-      - if: always()
-        run: git push origin --delete ersion-905
+          set -euo pipefail
+          herramientas/preparar_version.sh --revisar
+          N=$(sed -n 's/^export const APPV = \([0-9][0-9]*\);$/\1/p' version.js)
+          git ls-remote --exit-code origin "refs/tags/ersion-$N" >/dev/null || { git tag "ersion-$N" origin/main; git push origin "ersion-$N"; }
+          B=https://cdn.jsdelivr.net/gh/${{ github.repository }}@version-$N/
+          # primero los archivos, para que nadie se entere de una versión que todavía no se puede bajar
+          for f in sw.js $(sed -n '/^const APP = \[/,/\];/p' sw.js | grep -o "'\./[^']*'" | tr -d "'" | sed 's#^\./##' | grep .); do
+            for i in 1 2 3 4 5 6; do curl -fsS "$B$f" -o /tmp/f && cmp -s /tmp/f "$f" && continue 2; sleep 10; done
+            echo "::error::El otro servidor no entrega bien $f"; exit 1
+          done
+          curl -fsS "https://purge.jsdelivr.net/gh/${{ github.repository }}@main/version.json"
+      - run: pip install -q playwright && python -m playwright install --with-deps chromium >/dev/null && python e2e.py
